@@ -10,6 +10,8 @@ namespace MotorBrawl.Tests.EditMode
         [TestCase("MotorBrawl/URP/BlackHoleDistortion")]
         [TestCase("MotorBrawl/URP/CarToonOutline")]
         [TestCase("MotorBrawl/URP/WorldToonCel")]
+        [TestCase("MotorBrawl/URP/StylizedTrack")]
+        [TestCase("MotorBrawl/URP/StylizedGrass")]
         [TestCase("MotorBrawl/URP/ItemBoxGlow")]
         public void CustomUrpShaders_CompileCleanlyWithoutErrors(string shaderName)
         {

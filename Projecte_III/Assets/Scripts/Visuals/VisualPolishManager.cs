@@ -25,6 +25,8 @@ namespace MotorBrawl.Visuals
 
         // Shared material caches across scene + procedural tiles for fast GPU batching and zero leaks
         private static readonly Dictionary<Material, Material> WorldOutlinedCache = new Dictionary<Material, Material>();
+        private static readonly Dictionary<Material, Material> WorldTrackCache = new Dictionary<Material, Material>();
+        private static readonly Dictionary<Material, Material> WorldGrassCache = new Dictionary<Material, Material>();
         private static readonly Dictionary<Material, Material> WorldFlatCelCache = new Dictionary<Material, Material>();
         private static readonly Dictionary<Material, Material> OriginalByStylized = new Dictionary<Material, Material>();
 
@@ -78,6 +80,7 @@ namespace MotorBrawl.Visuals
                 return;
             }
             Instance = this;
+            ProceduralTileBeautifier.ResetSceneTracking();
         }
 
         private void OnEnable()
@@ -96,6 +99,7 @@ namespace MotorBrawl.Visuals
             SetupUrpPostProcessing();
             AttachStylizersToVehicles();
             StylizeHierarchy(null);
+            ProceduralTileBeautifier.BeautifyAllExistingTiles();
             ApplyAllVisualStates();
         }
 
@@ -118,6 +122,7 @@ namespace MotorBrawl.Visuals
         {
             if (tileRoot == null) return;
             StylizeHierarchy(tileRoot.transform);
+            ProceduralTileBeautifier.BeautifyTile(tileRoot, isInitialStartTile: false);
         }
 
         private void CaptureOriginalLighting()
@@ -239,6 +244,8 @@ namespace MotorBrawl.Visuals
             if (GlobalVolume != null)
                 GlobalVolume.enabled = EnhancedVisualsEnabled;
 
+            ProceduralTileBeautifier.SetAllBeautifiersVisible(EnhancedVisualsEnabled);
+
             // Golden-hour cartoon sun key + rich cool sky-blue ambient + gentle sunny aerial perspective
             if (_savedOriginalLighting)
             {
@@ -335,6 +342,26 @@ namespace MotorBrawl.Visuals
             return true;
         }
 
+        private static bool IsGrassOrMeadow(Renderer r, Material mat)
+        {
+            string n = r.gameObject.name.ToLowerInvariant();
+            string mn = mat != null ? mat.name.ToLowerInvariant() : string.Empty;
+            if (n.Contains("grass") || n.Contains("lawn") || n.Contains("meadow") ||
+                n.Contains("tile_10") ||
+                mn.Contains("groundcolor") || mn.Contains("grass"))
+                return true;
+            // Detect green-tinted per-tile ground planes (e.g. LowPolyMegapolis_MAIN 1 on Tile_10)
+            if (mat != null && (n.Contains("plane") || n.Contains("ground") || n.Contains("terrain") || n.Contains("floor") || n.Contains("tile_")))
+            {
+                Color c = Color.white;
+                if (mat.HasProperty("_BaseColor")) c = mat.GetColor("_BaseColor");
+                else if (mat.HasProperty("_Color")) c = mat.GetColor("_Color");
+                if (c.g > c.r + 0.08f && c.g > c.b + 0.08f)
+                    return true;
+            }
+            return false;
+        }
+
         private static bool IsFlatGroundOrRoad(Renderer r)
         {
             if (r.CompareTag("Road") || r.CompareTag("ground") || r.CompareTag("Sand"))
@@ -388,9 +415,13 @@ namespace MotorBrawl.Visuals
                 if (src.renderQueue >= 2900) continue; // Keep transparent glass/effects transparent
                 if (src.HasProperty("_Surface") && src.GetFloat("_Surface") > 0.5f) continue;
 
-                Material stylized = flatCelOnly
-                    ? GetOrCreateWorldCelMaterial(src)
-                    : GetOrCreateOutlinedWorldMaterial(src, heroPart ? 3.1f : 2.1f);
+                Material stylized;
+                if (IsGrassOrMeadow(r, src))
+                    stylized = GetOrCreateStylizedGrassMaterial(src);
+                else if (flatCelOnly)
+                    stylized = GetOrCreateStylizedTrackMaterial(src);
+                else
+                    stylized = GetOrCreateOutlinedWorldMaterial(src, heroPart ? 3.1f : 2.1f);
 
                 if (stylized != null && stylized != src)
                 {
@@ -449,6 +480,60 @@ namespace MotorBrawl.Visuals
             mat.SetFloat("_OutlinePixels", outlinePixels);
 
             WorldOutlinedCache[source] = mat;
+            OriginalByStylized[mat] = source;
+            return mat;
+        }
+
+        private static Material GetOrCreateStylizedTrackMaterial(Material source)
+        {
+            if (WorldTrackCache.TryGetValue(source, out Material cached) && cached != null)
+                return cached;
+
+            Shader shader = Shader.Find("MotorBrawl/URP/StylizedTrack") ?? Shader.Find("MotorBrawl/URP/WorldToonCel");
+            if (shader == null) return source;
+
+            Material mat = new Material(shader);
+            mat.name = source.name;
+            CopyBaseTextureAndColor(source, mat);
+
+            // Neutralize LowPolyMegapolis_MAIN 1's accidental greenish tint on roads/sidewalks
+            string lowerName = source.name.ToLowerInvariant();
+            if (lowerName.Contains("megapolis") || lowerName.Contains("asphalt") || lowerName.Contains("road"))
+            {
+                Color c = mat.GetColor("_BaseColor");
+                if (c.g > c.r + 0.08f && c.g > c.b + 0.08f)
+                    mat.SetColor("_BaseColor", Color.white);
+            }
+
+            if (mat.HasProperty("_AsphaltTint")) mat.SetColor("_AsphaltTint", new Color(0.26f, 0.30f, 0.41f, 1f));
+            if (mat.HasProperty("_LightSurfaceTint")) mat.SetColor("_LightSurfaceTint", new Color(1.16f, 1.11f, 1.00f, 1f));
+            if (mat.HasProperty("_SunTint")) mat.SetColor("_SunTint", new Color(1.07f, 1.02f, 0.93f, 1f));
+            if (mat.HasProperty("_ShadeColor")) mat.SetColor("_ShadeColor", new Color(0.50f, 0.60f, 0.88f, 1f));
+            if (mat.HasProperty("_GrainStrength")) mat.SetFloat("_GrainStrength", 0.048f);
+
+            WorldTrackCache[source] = mat;
+            OriginalByStylized[mat] = source;
+            return mat;
+        }
+
+        private static Material GetOrCreateStylizedGrassMaterial(Material source)
+        {
+            if (WorldGrassCache.TryGetValue(source, out Material cached) && cached != null)
+                return cached;
+
+            Shader shader = Shader.Find("MotorBrawl/URP/StylizedGrass") ?? Shader.Find("MotorBrawl/URP/WorldToonCel");
+            if (shader == null) return source;
+
+            Material mat = new Material(shader);
+            mat.name = source.name;
+            CopyBaseTextureAndColor(source, mat);
+
+            if (mat.HasProperty("_GrassSunColor")) mat.SetColor("_GrassSunColor", new Color(0.55f, 0.84f, 0.24f, 1f));
+            if (mat.HasProperty("_GrassMidColor")) mat.SetColor("_GrassMidColor", new Color(0.31f, 0.73f, 0.26f, 1f));
+            if (mat.HasProperty("_GrassDeepColor")) mat.SetColor("_GrassDeepColor", new Color(0.20f, 0.57f, 0.27f, 1f));
+            if (mat.HasProperty("_ShadeColor")) mat.SetColor("_ShadeColor", new Color(0.50f, 0.62f, 0.86f, 1f));
+
+            WorldGrassCache[source] = mat;
             OriginalByStylized[mat] = source;
             return mat;
         }

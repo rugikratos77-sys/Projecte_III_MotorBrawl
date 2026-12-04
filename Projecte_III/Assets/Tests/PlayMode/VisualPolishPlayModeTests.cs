@@ -114,20 +114,76 @@ namespace MotorBrawl.Tests.PlayMode
                 yield return new WaitForSeconds(0.4f);
 
                 int toonWorldCount = 0;
-                int celRoadCount = 0;
+                int stylizedTrackCount = 0;
+                int stylizedGrassCount = 0;
+                int celWorldCount = 0;
                 foreach (var r in UnityEngine.Object.FindObjectsOfType<MeshRenderer>(false))
                 {
                     if (r == null || r.sharedMaterial == null || r.sharedMaterial.shader == null) continue;
                     string sn = r.sharedMaterial.shader.name;
                     if (sn == "MotorBrawl/URP/CarToonOutline") toonWorldCount++;
-                    else if (sn == "MotorBrawl/URP/WorldToonCel") celRoadCount++;
+                    else if (sn == "MotorBrawl/URP/StylizedTrack") stylizedTrackCount++;
+                    else if (sn == "MotorBrawl/URP/StylizedGrass") stylizedGrassCount++;
+                    else if (sn == "MotorBrawl/URP/WorldToonCel") celWorldCount++;
                 }
                 Assert.Greater(toonWorldCount, 5, "Arena props/cars/buildings should be stylized with CarToonOutline.");
-                Assert.Greater(celRoadCount, 0, "Arena roads/ground should be stylized with WorldToonCel.");
+                Assert.Greater(stylizedTrackCount + celWorldCount, 0, "Arena roads should be stylized with StylizedTrack or WorldToonCel.");
+                Assert.Greater(stylizedGrassCount, 1, "Arena ground and per-tile grass planes should be stylized with StylizedGrass.");
+
+                GameObject startRoad = GameObject.Find("StartRoad");
+                Assert.IsNotNull(startRoad, "StartRoad should exist in ProceduralMapSceneTest.");
+                Assert.Greater(startRoad.transform.childCount, 0);
+                Transform beautifier = startRoad.transform.GetChild(0).Find("SteamTileBeautifier");
+                Assert.IsNotNull(beautifier, "ProceduralTileBeautifier should dress initial StartRoad tile.");
 
                 if (!string.IsNullOrEmpty(captureDir) && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null)
                 {
-                    CaptureCamera(System.IO.Path.Combine(captureDir, "cartoon_arena.png"));
+                    Debug.Log($"[VisualCapture] Shaders: ToonOutline={toonWorldCount}, StylizedTrack={stylizedTrackCount}, StylizedGrass={stylizedGrassCount}, WorldToonCel={celWorldCount}, Tiles={startRoad.transform.childCount}");
+                    // Warm up Metal PSOs with two off-screen renders before capturing the final PNGs
+                    if (Camera.main != null)
+                    {
+                        var warmRt = new RenderTexture(256, 144, 24);
+                        var prev = Camera.main.targetTexture;
+                        Camera.main.targetTexture = warmRt;
+                        Camera.main.Render();
+                        yield return null;
+                        Camera.main.Render();
+                        Camera.main.targetTexture = prev;
+                        UnityEngine.Object.Destroy(warmRt);
+                    }
+                    yield return null;
+                    CaptureCamera(System.IO.Path.Combine(captureDir, "steam_arena_start.png"));
+
+                    // Also capture a forward procedural tile (preferring a turn tile if spawned)
+                    Transform sampleTile = null;
+                    var roadDataType = GetGameType("RoadData");
+                    for (int i = 1; i < startRoad.transform.childCount; i++)
+                    {
+                        Transform child = startRoad.transform.GetChild(i);
+                        Component rd = child.GetComponent(roadDataType);
+                        if (rd != null)
+                        {
+                            object rtVal = roadDataType.GetProperty("RoadType", AllFlags)?.GetValue(rd);
+                            if (rtVal != null && rtVal.ToString() != "STRAIGHT")
+                            {
+                                sampleTile = child;
+                                break;
+                            }
+                        }
+                        if (sampleTile == null) sampleTile = child;
+                    }
+                    if (sampleTile != null && Camera.main != null)
+                    {
+                        var cam = Camera.main;
+                        Vector3 savedPos = cam.transform.position;
+                        Quaternion savedRot = cam.transform.rotation;
+                        Vector3 tileFocus = sampleTile.position + sampleTile.forward * 14f;
+                        cam.transform.position = tileFocus - sampleTile.forward * 18f + Vector3.up * 24f;
+                        cam.transform.LookAt(tileFocus);
+                        CaptureCamera(System.IO.Path.Combine(captureDir, "steam_arena_turn.png"));
+                        cam.transform.position = savedPos;
+                        cam.transform.rotation = savedRot;
+                    }
                 }
 
                 Assert.IsEmpty(unexpectedErrors, "Unexpected errors in VisualPolish test:\n" + string.Join("\n---\n", unexpectedErrors));

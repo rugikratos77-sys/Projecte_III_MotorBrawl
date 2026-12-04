@@ -310,3 +310,21 @@
 - **Warm Golden-Hour Sun vs Cool Sky-Blue Cel Shadows** (`MotorBrawl_CarToonOutline.shader`, `MotorBrawl_WorldToonCel.shader`, `VisualPolishManager.cs`, `CarToonStylizer.cs`, `CarHatAttachment.cs`):
   - Replaced flat overhead lighting with angled afternoon golden sunshine (`Euler(44°, -42°, 0°)` in Arena, warm 3/4 front key `Euler(32°, 152°, 0°)` in Lobby), paired with rich luminous periwinkle-blue cel shadows (`(0.55, 0.64, 0.88)`), deep navy-indigo ink outlines (`(0.07, 0.06, 0.12)`), warm sunny rim glow + cool sky bounce rim, subtle painterly ground variation, soft sunny blue aerial perspective fog (`70–220m`), and warm golden bloom + `WhiteBalance` (`+8`) + soft navy-tinted vignette (`0.10`).
 - Verified visually with GPU renders of both Lobby and Arena (`22/22` EditMode, `16/16` PlayMode).
+
+---
+
+## Steam-Quality Map Tile Makeover (Stylized Track, Painted Meadow Grass & Procedural Tile Dressing)
+- **Stylized Road & Limestone Promenade Shader** (`Assets/Resources/Shaders/MotorBrawl_StylizedTrack.shader`):
+  - Remaps murky gray asphalt into rich satin arcade blue-charcoal tarmac with world-space painted grain, sunlit grazing sheen, and razor-sharp cream-white lane dashes.
+  - Transforms dull gray sidewalks (in Linear color space) into sunlit European cream-limestone promenades with crisp procedural paving-stone seams and luminous periwinkle-blue cel cast shadows.
+- **Hand-Painted Meadow Turf Shader** (`Assets/Resources/Shaders/MotorBrawl_StylizedGrass.shader`):
+  - Replaces flat green ground planes (both the outer terrain AND every per-tile `Tile_10` grass mesh) with wind-swept sunlit lime/emerald/clover stepped cel grass, painted grass-blade tufts, and pastel meadow wildflowers (white daisies, buttercups, coral blossoms).
+- **Procedural Tile Beautifier** (`Assets/Scripts/Visuals/ProceduralTileBeautifier.cs`, wired in `VisualPolishManager.cs`, synced with `F8` toggle):
+  - **Seamless Racing Curbs**: uniform arc-length-resampled alternating red & cream-white racing rumble curbs hugging both road edges on straight AND curved tiles (computing exact inner/outer arc lengths and neutralizing mirrored `-1` scale on `LeftTurn` prefabs for zero gaps and zero Z-fighting).
+  - **Oriented Mediterranean Rooftop Makeovers**: aligns inset colorful roof decks (terracotta, coastal turquoise, ochre, cream, coral rose, sky-slate) pixel-perfectly to every building mesh's true local bounds & yaw rotation (straight & curved), furnished with non-overlapping 4-quadrant skylights, cute AC vents, café patio umbrellas, and flower planters.
+  - **Hero Starting Grid**: 2-row checkered start/finish strip, widened lane starting boxes around `InitPos 1..4`, overhead red/gold/navy racing gantry with glowing start lights, and twin retro streetlamps flanking the start line.
+  - **Roadside Life & Readability**: glowing amber-on-navy curve-warning chevron signs (`<<` / `>>`) mounted along the outer rim of turn tiles, retro glowing streetlamps, colorful sidewalk flower boxes, fluffy multi-puff cartoon trees on open meadow grass, festive overhead pennant bunting on select straight tiles, and floating golden ambient sun-mote particles.
+- **Verification Results**:
+  - EditMode tests: **24/24 passed** (including shader compilation checks for `StylizedTrack` and `StylizedGrass`).
+  - PlayMode tests: **16/16 passed** (including `VisualPolishPlayModeTests` verifying `StylizedTrack`, `StylizedGrass`, and `SteamTileBeautifier` + GPU visual inspection of both starting grid and curved turn tiles).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors).
