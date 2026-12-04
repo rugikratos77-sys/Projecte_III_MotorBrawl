@@ -552,3 +552,20 @@
   - EditMode tests: **32/32 passed** (added `DerbyArenaEditModeTests` and aligned `NewItemsEditModeTests` with `5.0f` Black Hole radius).
   - PlayMode tests: **34/34 passed** (added 3 `DerbyArenaPlayModeTests` tests, aligned `NewItemsPlayModeTests`, and expanded `LobbyAudio_PlaysMusicAndSfx_AfterSceneTransitions`).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors, 7.5s) and verified clean launch play-test with zero runtime exceptions.
+
+
+---
+
+## Fix F-011: Restore Full-Arena Movement in Upper Derby Arena (`TopCollider` / `CamLimits` & Ground Detection)
+- **Root Causes Found**:
+  1. **`Target/CamLimits/TopCollider` active in upper Derby Arena**: `ProceduralMapSceneTest.unity` has a legacy Road Mode `TopCollider` trigger spanning `z = +10.6..+17.7` right across the superior/north half of the circular Derby Arena. `DerbyArenaManager.HideLegacyRoadAndCameraLimits()` previously only disabled objects tagged `"CamLimit"`, leaving `"TopCollider"` active so `VehicleTriggerAndCollisionEvents.OnTriggerStay()` continuously pushed cars backward (`Vector3.back`) whenever they entered the upper arena.
+  2. **Wheel ground detection gated on local `ControlData`**: `PlayerVehicleScript.Update()` previously only evaluated `WheelCollider.GetGroundHit(...)` (`touchingGround`) inside `if (inputs.ControlData != null)`, causing vehicles without a local `ControlData` binding (remote online players or bots) to stay stuck in airborne drag (`FallFunction`) instead of accelerating forward.
+- **Fixes Implemented**:
+  - **`DerbyArenaManager.cs`**: Disabled `Target/CamLimits` immediately in `Awake()` and in `HideLegacyRoadAndCameraLimits()`, disabled all colliders under `Target`, deactivated all `"CamLimit"` and `"TopCollider"` tagged objects and any stray `RoadData` tiles, and set `deckCol.convex = true` on `DerbyArenaDeck` for consistent 360-degree `WheelCollider` contact.
+  - **`VehicleTriggerAndCollisionEvents.cs`**: Guarded legacy Road Mode `CamLimit` and `TopCollider` handlers in `OnTriggerStay()` with `if (!MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive)`.
+  - **`PlayerVehicleScript.cs`**: Moved `touchingGround` evaluation (`InmunityCheck()` + `wheelCollider[i].GetGroundHit(...)`), wheel pose updates, and `RigidbodyConstraints.None` unlock outside `if (inputs.ControlData != null)`, guarding only front-wheel steering input checks on `ControlData` / `parsecEnabled`.
+- **Verification Results**:
+  - Headless compile check: **0 compile errors**.
+  - EditMode tests: **32/32 passed**.
+  - PlayMode tests: **35/35 passed** (added `DerbyArena_DisablesTopColliderAndCamLimits_SoCarsMoveFreelyInUpperArena` verifying `TopCollider` & `CamLimits` inactive, `touchingGround == true`, and forward driving/acceleration across the upper Derby Arena at `z = +11.5..+14+`).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-05/MotorBrawl.app`): **Succeeded** (0 errors, 7.2s).

@@ -472,12 +472,15 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
                 player.vehicleMaxSpeed = player.savedMaxSpeed;
         }
 
-        if (other.CompareTag("CamLimit") && other.name.Equals("Backward"))
+        if (!MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive)
         {
-            exitCamera = true;
+            if (other.CompareTag("CamLimit") && other.name.Equals("Backward"))
+            {
+                exitCamera = true;
+            }
+            if (other.CompareTag("TopCollider"))
+                player.vehicleRB.velocity += transform.TransformDirection(Vector3.back * Time.deltaTime * 5);
         }
-        if (other.CompareTag("TopCollider"))
-            player.vehicleRB.velocity += transform.TransformDirection(Vector3.back * Time.deltaTime * 5);
 
 
         //Terrain

@@ -66,6 +66,14 @@ namespace MotorBrawl.Derby
 
             CameraNavFollowScript camNav = FindObjectOfType<CameraNavFollowScript>();
             if (camNav != null) camNav.enabled = false;
+
+            GameObject targetObj = GameObject.FindGameObjectWithTag("CameraObjective");
+            if (targetObj != null)
+            {
+                Transform camLimitsGroup = targetObj.transform.Find("CamLimits");
+                if (camLimitsGroup != null)
+                    camLimitsGroup.gameObject.SetActive(false);
+            }
         }
 
         private void Start()
@@ -129,12 +137,40 @@ namespace MotorBrawl.Derby
                 }
             }
 
-            // Disable road CameraLimits triggers so cars aren't killed by invisible forward/back scroll walls
+            // Disable ALL legacy Road Mode camera limits & triggers (CamLimits, Forward, Backward, TopCollider)
+            // so cars drive freely across the entire 360-degree circular Derby Arena including the upper/north half!
+            GameObject targetObj = GameObject.FindGameObjectWithTag("CameraObjective");
+            if (targetObj != null)
+            {
+                Transform camLimitsGroup = targetObj.transform.Find("CamLimits");
+                if (camLimitsGroup != null)
+                    camLimitsGroup.gameObject.SetActive(false);
+
+                foreach (Collider col in targetObj.GetComponentsInChildren<Collider>(true))
+                {
+                    if (col != null) col.enabled = false;
+                }
+            }
+
             GameObject[] camLimits = GameObject.FindGameObjectsWithTag("CamLimit");
             for (int i = 0; i < camLimits.Length; i++)
             {
                 if (camLimits[i] != null)
                     camLimits[i].SetActive(false);
+            }
+
+            GameObject[] topColliders = GameObject.FindGameObjectsWithTag("TopCollider");
+            for (int i = 0; i < topColliders.Length; i++)
+            {
+                if (topColliders[i] != null)
+                    topColliders[i].SetActive(false);
+            }
+
+            // Also ensure no stray RoadData tiles or road InvisibleWalls remain active
+            foreach (RoadData rd in FindObjectsOfType<RoadData>(false))
+            {
+                if (rd != null && rd.gameObject != null)
+                    rd.gameObject.SetActive(false);
             }
         }
 
@@ -160,6 +196,7 @@ namespace MotorBrawl.Derby
 
             MeshCollider deckCol = deck.AddComponent<MeshCollider>();
             deckCol.sharedMesh = deckMesh;
+            deckCol.convex = true;
 
             // 2. Stylized circular arena surface overlay (hazard crimson-gold danger rim + center SunGold medallion)
             GameObject overlay = new GameObject("DerbyArenaSurfaceOverlay");

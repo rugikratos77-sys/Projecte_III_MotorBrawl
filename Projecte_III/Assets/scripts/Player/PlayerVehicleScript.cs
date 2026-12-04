@@ -169,9 +169,11 @@ public class PlayerVehicleScript : MonoBehaviour
 
     void Update()
     {
-        if (inputs.ControlData != null)
+        bool hasControlData = inputs != null && inputs.ControlData != null;
+
+        if (wheelsPivot != null && wheelCollider != null && wheelsModels != null && wheelsModels.transform.childCount > 0)
         {
-            touchingGround = InmunityCheck();
+            touchingGround = events != null && InmunityCheck();
 
             if (timerShake < 10000)
                 timerShake += Time.deltaTime;
@@ -184,9 +186,12 @@ public class PlayerVehicleScript : MonoBehaviour
             Vector3 wheelPosition;
             Quaternion wheelRotation;
 
-            for (int i = 0; i < wheelsPivot.transform.childCount; i++)
+            Transform wheelsGroup = wheelsModels.transform.GetChild(0);
+            int wheelCount = Mathf.Min(wheelsPivot.transform.childCount, wheelCollider.Length, wheelsGroup.childCount);
+
+            for (int i = 0; i < wheelCount; i++)
             {
-                Transform wheel = wheelsModels.transform.GetChild(0).GetChild(i);
+                Transform wheel = wheelsGroup.GetChild(i);
                 wheelCollider[i].GetWorldPose(out wheelPosition, out wheelRotation);
                 if (wheelCollider[i].GetGroundHit(out var touchingGroundV))
                 {
@@ -196,15 +201,13 @@ public class PlayerVehicleScript : MonoBehaviour
                 //if (!wheel.name.Contains("Front"))
                     wheel.position = wheelPosition;
 
-                if (wheel.name.Contains("Front") && (inputs.Right || inputs.Left))
-                {
-                    int left = 0;
-                    int right = 0;
+                bool steeringLeft = (hasControlData && inputs.Left) || (iaComponent != null && iaComponent.parsecEnabled && inputs != null && inputs.parsecP.left);
+                bool steeringRight = (hasControlData && inputs.Right) || (iaComponent != null && iaComponent.parsecEnabled && inputs != null && inputs.parsecP.right);
 
-                    if (inputs.Left)
-                        left = 1;
-                    else if (inputs.Right)
-                        right = 1;
+                if (wheel.name.Contains("Front") && (steeringRight || steeringLeft))
+                {
+                    int left = steeringLeft ? 1 : 0;
+                    int right = steeringRight ? 1 : 0;
 
                     wheel.transform.localRotation = Quaternion.Lerp(wheel.transform.localRotation, new Quaternion(0, Mathf.Clamp(right, -0.2f, 0.2f) - Mathf.Clamp(left, -0.2f, 0.2f), 0, 1), Time.deltaTime * 3);
                 }
@@ -215,7 +218,7 @@ public class PlayerVehicleScript : MonoBehaviour
                 wheelsModels.transform.localRotation = transform.localRotation;
             }
 
-            if (touchingGround && vehicleRB.constraints != RigidbodyConstraints.None)
+            if (touchingGround && vehicleRB != null && vehicleRB.constraints != RigidbodyConstraints.None)
                 vehicleRB.constraints = RigidbodyConstraints.None;
 
             //transform.parent.GetChild(2).localPosition = transform.localPosition;

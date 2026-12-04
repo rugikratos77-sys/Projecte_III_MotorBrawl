@@ -201,5 +201,85 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator DerbyArena_DisablesTopColliderAndCamLimits_SoCarsMoveFreelyInUpperArena()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+
+                // 1. Verify TopCollider and CamLimits are disabled in Derby Arena (F-011)
+                Assert.AreEqual(0, GameObject.FindGameObjectsWithTag("TopCollider").Length,
+                    "All TopCollider objects must be inactive in Derby Arena so cars are not pushed back in the upper half.");
+                Assert.AreEqual(0, GameObject.FindGameObjectsWithTag("CamLimit").Length,
+                    "All CamLimit objects must be inactive in Derby Arena.");
+
+                GameObject targetObj = GameObject.FindGameObjectWithTag("CameraObjective");
+                Assert.IsNotNull(targetObj);
+                Transform camLimitsGroup = targetObj.transform.Find("CamLimits");
+                if (camLimitsGroup != null)
+                    Assert.IsFalse(camLimitsGroup.gameObject.activeInHierarchy, "Target/CamLimits must be disabled in Derby Arena.");
+
+                // 2. Place a car in the superior/north half (z=+11.5, right where TopCollider used to sit!) facing +Z
+                //    with race started and drive forward using real vehicle controls -> must move freely forward!
+                Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                var pvType = GetGameType("PlayerVehicleScript");
+                var iaType = GetGameType("IA");
+                var inputsType = GetGameType("PlayerInputs");
+
+                Component pv = p0.GetComponent(pvType);
+                Component ia = p0.GetComponent(iaType);
+                Component inp = p0.GetComponent(inputsType);
+
+                pvType.GetField("timerStartRace", AllFlags).SetValue(pv, -1f);
+                pvType.GetField("raceStarted", AllFlags).SetValue(pv, true);
+                pvType.GetField("startAcceleration", AllFlags).SetValue(pv, true);
+                pvType.GetField("iaEnabled", AllFlags).SetValue(pv, false);
+                iaType.GetField("parsecEnabled", AllFlags).SetValue(ia, true);
+
+                object parsecP = inputsType.GetField("parsecP", AllFlags).GetValue(inp);
+                parsecP.GetType().GetField("forward", AllFlags).SetValue(parsecP, true);
+                inputsType.GetField("parsecP", AllFlags).SetValue(inp, parsecP);
+
+                Rigidbody rb = p0.GetComponent<Rigidbody>();
+                p0.position = new Vector3(0f, 1.0f, 11.5f);
+                p0.rotation = Quaternion.identity;
+                rb.velocity = new Vector3(0f, 0f, 6f);
+
+                float startZ = p0.position.z;
+                yield return new WaitForSeconds(0.45f);
+
+                bool grounded = (bool)pvType.GetField("touchingGround", AllFlags).GetValue(pv);
+                Assert.IsTrue(grounded, "Car wheels must stay grounded on the circular DerbyArenaDeck in the upper half.");
+                Assert.Greater(p0.position.z, startZ + 2.5f,
+                    "Car in the superior/north half of Derby Arena must drive forward freely without TopCollider pushback.");
+                Assert.Greater(rb.velocity.z, 5f,
+                    "Car forward velocity in upper Derby Arena must accelerate cleanly without stall or reversal.");
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }
