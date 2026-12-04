@@ -115,6 +115,8 @@ namespace MotorBrawl.Tests.PlayMode
 
             Vector3 center = singComp.transform.position;
             Vector3 initialCasterPos = caster.transform.position;
+            Assert.AreEqual(initialCasterPos.x, center.x, 0.05f, "Black hole X must spawn at the triggering player's position.");
+            Assert.AreEqual(initialCasterPos.z, center.z, 0.05f, "Black hole Z must spawn at the triggering player's position.");
             float initialRival1Dist = Vector3.Distance(rival1.transform.position, center);
 
             // Let physics pull for ~0.25s (during Pulling phase)

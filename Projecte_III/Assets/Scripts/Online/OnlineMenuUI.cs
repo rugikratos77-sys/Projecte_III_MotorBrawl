@@ -517,7 +517,7 @@ namespace MotorBrawl.Online
                 Image rBg = row.AddComponent<Image>();
                 CartoonUITheme.StyleComicBox(rBg, CartoonUITheme.CreamCard, pill: false, shadowOffsetY: -4f, addInkBorder: true);
 
-                string modeLabel = srv.Mode == MatchMode.HotPotato ? "HOT POTATO" : "DEATHMATCH";
+                string modeLabel = GameModeConfig.GetModeDisplayName(srv.Mode);
                 string statusLabel = srv.InProgress ? "In Match" : "Open";
                 CartoonUITheme.CreateComicText("Info", row.transform,
                     new Vector2(0f, 0f), new Vector2(0.76f, 1f), new Vector2(18f, 4f), new Vector2(-8f, -4f),
@@ -542,9 +542,11 @@ namespace MotorBrawl.Online
             if (_browserPanel != null) _browserPanel.SetActive(!connected);
             if (_lobbyPanel != null) _lobbyPanel.SetActive(connected);
 
-            bool isHp = GameModeConfig.IsHotPotato;
-            string modeStr = isHp ? "MODE: HOT POTATO" : "MODE: DEATHMATCH";
-            Color modeCol = isHp ? CartoonUITheme.HotOrange : CartoonUITheme.ArcadeBlue;
+            MatchMode curMode = GameModeConfig.CurrentMode;
+            string modeStr = "MODE: " + GameModeConfig.GetModeDisplayName(curMode);
+            Color modeCol = curMode == MatchMode.HotPotato
+                ? CartoonUITheme.HotOrange
+                : (curMode == MatchMode.CrownRush ? CartoonUITheme.RoyalPurple : CartoonUITheme.ArcadeBlue);
             if (_hostModeButtonText != null) _hostModeButtonText.text = modeStr;
             if (_hostModeButtonBg != null) _hostModeButtonBg.color = modeCol;
             if (_lobbyModeButtonText != null) _lobbyModeButtonText.text = modeStr;
@@ -556,7 +558,7 @@ namespace MotorBrawl.Online
             if (connected && net != null)
             {
                 if (_lobbyTitleText != null)
-                    _lobbyTitleText.text = $"ROOM: {net.LobbyState.RoomName.ToUpperInvariant()}  ({net.LobbyState.OccupiedCount}/4)  •  {(net.LobbyState.Mode == MatchMode.HotPotato ? "HOT POTATO" : "DEATHMATCH")}";
+                    _lobbyTitleText.text = $"ROOM: {net.LobbyState.RoomName.ToUpperInvariant()}  ({net.LobbyState.OccupiedCount}/4)  |  {GameModeConfig.GetModeDisplayName(net.LobbyState.Mode)}";
 
                 if (_hostControlsGroup != null)
                     _hostControlsGroup.SetActive(net.IsHost);

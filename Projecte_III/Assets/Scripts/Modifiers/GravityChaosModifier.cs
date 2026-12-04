@@ -55,6 +55,14 @@ namespace MotorBrawl.Modifiers
                 Rigidbody rb = rawTargets[i];
                 if (rb == null || rb == selfRb || rb.transform == transform) continue;
                 targets.Add(rb);
+
+                if (MotorBrawl.CrownRush.CrownRushManager.Instance != null)
+                {
+                    PlayerVehicleScript selfVehicle = GetComponent<PlayerVehicleScript>();
+                    PlayerVehicleScript rivalVehicle = rb.GetComponent<PlayerVehicleScript>();
+                    if (selfVehicle != null && rivalVehicle != null)
+                        MotorBrawl.CrownRush.CrownRushManager.Instance.NotifyPlayerAttacked(selfVehicle.playerNum, rivalVehicle.playerNum);
+                }
             }
 
             Vector3 singularityCenter = ComputeSingularityCenter(targets);
@@ -120,24 +128,9 @@ namespace MotorBrawl.Modifiers
 
         private Vector3 ComputeSingularityCenter(List<Rigidbody> targets)
         {
-            if (targets != null && targets.Count > 0)
-            {
-                Vector3 sum = Vector3.zero;
-                int valid = 0;
-                foreach (Rigidbody rb in targets)
-                {
-                    if (rb == null) continue;
-                    sum += rb.position;
-                    valid++;
-                }
-                if (valid > 0)
-                {
-                    Vector3 centroid = sum / valid;
-                    return new Vector3(centroid.x, Mathf.Max(centroid.y + 1.6f, transform.position.y + 1.6f), centroid.z);
-                }
-            }
-
-            return transform.position + transform.forward * 7f + Vector3.up * 1.6f;
+            // Spawn directly at the triggering player's exact world position (elevated slightly for clean visual readability)
+            Vector3 triggerPos = transform.position;
+            return new Vector3(triggerPos.x, triggerPos.y + 1.4f, triggerPos.z);
         }
     }
 

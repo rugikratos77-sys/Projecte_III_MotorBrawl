@@ -1,4 +1,5 @@
 using MotorBrawl.Core;
+using MotorBrawl.CrownRush;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -36,6 +37,11 @@ namespace MotorBrawl.HotPotato
                 {
                     GameObject mgrObj = new GameObject("HotPotatoManager");
                     mgrObj.AddComponent<HotPotatoManager>();
+                }
+                else if (GameModeConfig.IsCrownRush && Object.FindObjectOfType<CrownRushManager>() == null)
+                {
+                    GameObject mgrObj = new GameObject("CrownRushManager");
+                    mgrObj.AddComponent<CrownRushManager>();
                 }
             }
         }

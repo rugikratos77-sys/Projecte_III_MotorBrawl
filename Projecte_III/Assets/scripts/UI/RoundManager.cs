@@ -45,6 +45,21 @@ public class RoundManager : MonoBehaviour
         }
     }
 
+    public void FinishRoundWithWinner(int winnerId, string customHeadline = null)
+    {
+        if (roundFinished) return;
+        playerWinner = winnerId;
+        if (WinnerUI != null) WinnerUI.SetActive(true);
+        if (WinnerText != null)
+            WinnerText.text = string.IsNullOrEmpty(customHeadline)
+                ? "Player " + (playerWinner + 1) + " Wins!"
+                : customHeadline;
+        if (inGameMenu != null) inGameMenu.SetActive(false);
+        if (coroutine != null) StartCoroutine(coroutine);
+        roundFinished = true;
+        OnRoundFinished?.Invoke(playerWinner);
+    }
+
     public void StopTimescale()
     {
         StopCoroutine(coroutine);

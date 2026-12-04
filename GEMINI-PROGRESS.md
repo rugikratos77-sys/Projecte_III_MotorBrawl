@@ -368,3 +368,30 @@
   - EditMode tests: **24/24 passed**.
   - PlayMode tests: **19/19 passed** (including chassis-local hat roof-clearance check, end-to-end virtual Gamepad `LobbyGamepad_UpDownSwitchesBetweenColorAndHat_AndLeftRightSwapsActiveRow` confirming active `Player1..4` binding instead of inactive legacy `Garage_Lists 1..4`, and `VehicleSpeedRegulation_ProducesIdenticalMaxSpeedAtEveryHeadingAngle` across all 24 headings `0°..345°`).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors).
+
+
+---
+
+## Black Hole Trigger-Position Spawn & Competitive Mode: Crown Rush (+ Competitive League RP)
+- **Black Hole Trigger-Position Spawn** (`Assets/Scripts/Modifiers/GravityChaosModifier.cs`):
+  - Updated `ComputeSingularityCenter` so the Black Hole singularity spawns directly at the triggering player's exact world position (`triggerPos.x`, `triggerPos.y + 1.4f`, `triggerPos.z`) instead of the centroid of rival cars, while preserving activator immunity and fast balanced `0.65s` pull duration.
+  - Updated `NewItemsPlayModeTests.GravityChaos_PullsRivalsThenLaunches_WhileExcludingActivator` to verify singularity XZ matches the activator's exact trigger position within `0.05f`.
+- **Competitive Game Mode — Crown Rush** (`Assets/Scripts/Core/CrownRushEngine.cs`, `Assets/Scripts/CrownRush/CrownRushManager.cs`, `Assets/Scripts/CrownRush/CrownRushVisual.cs`):
+  - **High-Replayability Competitive Loop**: fast continuous respawns (`infiniteLifes = true`, zero waiting on sidelines), loose **3D Golden Crown** with golden beacon light pillar spawning ahead on the moving road (auto-repositions ahead if scrolled past), **+4 pts/sec** while holding the Crown, **+8 STEAL BONUS** on ramming the Crown carrier (`0.85s` anti-ping-pong steal shield), **+12 KO BOUNTY** for knocking any rival off the track (credited for rams, Dash, Shockwave, and Black Hole within a `4.0s` attacker window; knocking off the Crown holder also drops the Crown!), **Final 20s 2X Points Sprint** (doubling hold ticks, steals, and KO bounties for dramatic comebacks), and **Sudden Death Overtime** on ties at `0:00`.
+  - **Persistent Competitive League & RP Progression** (`Assets/Scripts/Core/CompetitiveRankStore.cs`):
+    - Saves locally to `Application.persistentDataPath/motorbrawl_competitive.json`.
+    - **6 Competitive Leagues**: **Bronze** (`0+`), **Silver** (`1100+`), **Gold** (`1300+`), **Platinum** (`1550+`), **Diamond** (`1850+`), and **Champion** (`2200+`).
+    - Awards per-match RP by placement (`1st: +32` + escalating **Win Streak Bonus** up to `+15` + steal/KO hustle bonus; `2nd: +12`; `3rd: -6`; `4th: -14`), tracking peak RP, best streak, wins, steals, KOs, and best score.
+  - **Full UI, AI & Online Integration**:
+    - `GameModeConfig.cs` & `MainMenuModeSelectorUI.cs`: 3-mode cycling (`DEATHMATCH` -> `HOT POTATO` -> `CROWN RUSH`) via button click or Left/Right on Play; selecting Crown Rush reveals royal-purple styling, your live **Competitive League & RP/Streak badge**, and configurable **Target Score (`75 / 100 / 150 PTS`)** in both Main Menu and Lobby.
+    - `CrownRushManager.cs`: top-center Cartoon Championship Scoreboard HUD with live match clock, carrier callout, 4 color-coded live score bars (`P1–P4`), animated event toasts, and a bottom-docked **Competitive League Podium Card** on Victory showing Tier Badge, RP delta, promotion banner, progress bar to next League, and full `#1–#4` match standings (while also hooking into `RoundManager.FinishRoundWithWinner` so cosmetic hat unlock progression fires cleanly).
+    - `IA.cs`: Crown Rush CPU AI sprints for loose Crown pickups, hunts and intercepts Crown carriers with velocity lead, and weaves laterally + uses defensive items when carrying the Crown.
+    - `OnlineMenuUI.cs` & `HotPotatoBootstrap.cs`: full `MatchMode.CrownRush` display labels and automatic arena bootstrap.
+- **How to Test in Game**:
+  1. On the Main Menu (or Lobby top bar), switch **GAME MODE** to `< CROWN RUSH >` (notice your live League & RP pill + configurable Target Score `75 / 100 / 150 PTS`).
+  2. Enter an arena match: grab the gleaming **3D Golden Crown** ahead on the road, hold it to tick `+4 pts/s`, ram rivals or knock them off with Shockwave/Black Hole for `+8 Steal` / `+12 KO Bounty`, feel the **Final 20s 2X Points** clutch sprint, and inspect your **Competitive League RP & Promotion Card** on the Victory screen.
+  3. Trigger a **Black Hole (Gravity Chaos)** item and confirm the vortex spawns right at your car's trigger position while leaving you immune.
+- **Verification Results**:
+  - EditMode tests: **29/29 passed** (added 5 Crown Rush & Competitive Rank Store unit tests).
+  - PlayMode tests: **21/21 passed** (updated Black Hole trigger-position assertion + added 2 Crown Rush end-to-end PlayMode tests + verified GPU-rendered Menu, Arena Crown Rush HUD, and Victory Competitive League screenshots).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors).

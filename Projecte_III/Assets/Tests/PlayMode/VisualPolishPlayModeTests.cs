@@ -281,6 +281,14 @@ namespace MotorBrawl.Tests.PlayMode
                 yield return null;
                 CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_menu_hotpotato.png"));
 
+                // Switch to Crown Rush to verify Competitive League Rank card + Target Score toggle
+                gmcType.GetProperty("CurrentMode", AllFlags)?.SetValue(null, Enum.Parse(matchModeType, "CrownRush"));
+                yield return null;
+                CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_menu_crownrush.png"));
+
+                // Return to Hot Potato for Lobby capture below
+                gmcType.GetProperty("CurrentMode", AllFlags)?.SetValue(null, Enum.Parse(matchModeType, "HotPotato"));
+
                 // Open Online Multiplayer modal
                 var onlineType = GetGameType("MotorBrawl.Online.OnlineMenuUI");
                 var onlineUi = UnityEngine.Object.FindObjectOfType(onlineType, true) as Component;
@@ -372,6 +380,79 @@ namespace MotorBrawl.Tests.PlayMode
                         yield return new WaitForSecondsRealtime(0.85f);
                         CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_arena_finish.png"));
                     }
+                }
+
+                // 5. Arena in Crown Rush Mode (shows 3D Golden Crown + Championship Scoreboard HUD + Victory Competitive Rank Card!)
+                var rankStoreType = GetGameType("MotorBrawl.Core.CompetitiveRankStore");
+                object rankStore = rankStoreType?.GetProperty("Shared", AllFlags)?.GetValue(null);
+                object rankData = rankStore?.GetType().GetProperty("Data", AllFlags)?.GetValue(rankStore);
+                int prevRating = rankData != null ? (int)rankData.GetType().GetField("rating", AllFlags).GetValue(rankData) : 1000;
+                int prevPeak = rankData != null ? (int)rankData.GetType().GetField("peakRating", AllFlags).GetValue(rankData) : 1000;
+                int prevStreak = rankData != null ? (int)rankData.GetType().GetField("winStreak", AllFlags).GetValue(rankData) : 0;
+                int prevBestStreak = rankData != null ? (int)rankData.GetType().GetField("bestWinStreak", AllFlags).GetValue(rankData) : 0;
+                int prevMatches = rankData != null ? (int)rankData.GetType().GetField("crownRushMatches", AllFlags).GetValue(rankData) : 0;
+                int prevWins = rankData != null ? (int)rankData.GetType().GetField("crownRushWins", AllFlags).GetValue(rankData) : 0;
+                int prevSteals = rankData != null ? (int)rankData.GetType().GetField("totalCrownSteals", AllFlags).GetValue(rankData) : 0;
+                int prevKos = rankData != null ? (int)rankData.GetType().GetField("totalKoBounties", AllFlags).GetValue(rankData) : 0;
+                int prevBestScore = rankData != null ? (int)rankData.GetType().GetField("bestScore", AllFlags).GetValue(rankData) : 0;
+
+                Time.timeScale = 1f;
+                gmcType.GetProperty("CurrentMode", AllFlags)?.SetValue(null, Enum.Parse(matchModeType, "CrownRush"));
+                gmcType.GetProperty("CrownRushTargetScore", AllFlags)?.SetValue(null, 100);
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+                var tut2 = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut2 != null) tutType.GetMethod("DismissNow", AllFlags)?.Invoke(tut2, null);
+                var crType = GetGameType("MotorBrawl.CrownRush.CrownRushManager");
+                var cr = UnityEngine.Object.FindObjectOfType(crType, true) as Component;
+                if (cr != null)
+                {
+                    crType.GetMethod("StartCrownRushNow", AllFlags)?.Invoke(cr, null);
+                    object crEngine = crType.GetProperty("Engine", AllFlags)?.GetValue(cr);
+                    if (crEngine != null)
+                    {
+                        var engT = crEngine.GetType();
+                        engT.GetMethod("PickupLooseCrown", AllFlags)?.Invoke(crEngine, new object[] { 0 });
+                        engT.GetMethod("Tick", AllFlags)?.Invoke(crEngine, new object[] { 6.0f }); // P1=24 pts
+                        crType.GetMethod("NotifyPlayerCollision", AllFlags)?.Invoke(cr, new object[] { 0, 1 }); // P2 steals +8
+                        engT.GetMethod("Tick", AllFlags)?.Invoke(crEngine, new object[] { 3.5f }); // P2=22 pts
+                        crType.GetMethod("NotifyPlayerCollision", AllFlags)?.Invoke(cr, new object[] { 1, 0 }); // P1 steals back!
+                    }
+                }
+                yield return new WaitForSeconds(0.25f);
+                foreach (var img in UnityEngine.Object.FindObjectsOfType<UnityEngine.UI.Image>(false))
+                {
+                    string n = img.gameObject.name.ToLowerInvariant();
+                    if (n.Contains("fade") || n.Contains("blackbg"))
+                        img.gameObject.SetActive(false);
+                }
+                yield return null;
+                CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_arena_crownrush.png"));
+                CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_arena_crownrush.png"));
+
+                if (cr != null)
+                {
+                    object crEngine = crType.GetProperty("Engine", AllFlags)?.GetValue(cr);
+                    crEngine?.GetType().GetMethod("Tick", AllFlags)?.Invoke(crEngine, new object[] { 20.0f }); // P1 wins!
+                    yield return new WaitForSecondsRealtime(0.85f);
+                    CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_arena_crownrush_victory.png"));
+                }
+
+                Time.timeScale = 1f;
+                if (rankData != null)
+                {
+                    rankData.GetType().GetField("rating", AllFlags).SetValue(rankData, prevRating);
+                    rankData.GetType().GetField("peakRating", AllFlags).SetValue(rankData, prevPeak);
+                    rankData.GetType().GetField("winStreak", AllFlags).SetValue(rankData, prevStreak);
+                    rankData.GetType().GetField("bestWinStreak", AllFlags).SetValue(rankData, prevBestStreak);
+                    rankData.GetType().GetField("crownRushMatches", AllFlags).SetValue(rankData, prevMatches);
+                    rankData.GetType().GetField("crownRushWins", AllFlags).SetValue(rankData, prevWins);
+                    rankData.GetType().GetField("totalCrownSteals", AllFlags).SetValue(rankData, prevSteals);
+                    rankData.GetType().GetField("totalKoBounties", AllFlags).SetValue(rankData, prevKos);
+                    rankData.GetType().GetField("bestScore", AllFlags).SetValue(rankData, prevBestScore);
+                    rankStore?.GetType().GetMethod("Save", AllFlags)?.Invoke(rankStore, null);
                 }
 
                 // Restore Deathmatch default

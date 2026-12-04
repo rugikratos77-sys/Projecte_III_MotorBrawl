@@ -125,6 +125,13 @@ namespace MotorBrawl.Modifiers
                 rivalVehicle.dashCollided = true;
                 rivalVehicle.savedVelocity = pushVelocity;
                 StartCoroutine(ReleaseKnockbackLock(rivalVehicle, knockbackOverrideTime));
+
+                if (MotorBrawl.CrownRush.CrownRushManager.Instance != null)
+                {
+                    PlayerVehicleScript selfVehicle = GetComponent<PlayerVehicleScript>();
+                    if (selfVehicle != null)
+                        MotorBrawl.CrownRush.CrownRushManager.Instance.NotifyPlayerAttacked(selfVehicle.playerNum, rivalVehicle.playerNum);
+                }
             }
 
             rb.velocity = pushVelocity;

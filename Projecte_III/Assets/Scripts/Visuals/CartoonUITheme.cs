@@ -29,6 +29,8 @@ namespace MotorBrawl.Visuals
         public static readonly Color HotCrimson = new Color(0.93f, 0.17f, 0.22f, 1f);         // #ED2B38
         public static readonly Color Emerald = new Color(0.157f, 0.788f, 0.416f, 1f);         // #28C96A
         public static readonly Color EmeraldDark = new Color(0.10f, 0.58f, 0.32f, 1f);
+        public static readonly Color RoyalPurple = new Color(0.51f, 0.24f, 0.94f, 1f);         // #823DF0
+        public static readonly Color RoyalPurpleDark = new Color(0.32f, 0.13f, 0.68f, 1f);
         public static readonly Color CoralRed = new Color(0.949f, 0.239f, 0.298f, 1f);        // #F23D4C
         public static readonly Color SoftSlate = new Color(0.76f, 0.82f, 0.94f, 1f);
 

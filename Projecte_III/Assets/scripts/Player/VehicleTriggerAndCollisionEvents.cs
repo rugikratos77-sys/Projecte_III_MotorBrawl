@@ -211,6 +211,8 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
 
             if (MotorBrawl.HotPotato.HotPotatoManager.Instance != null)
                 MotorBrawl.HotPotato.HotPotatoManager.Instance.NotifyPlayerRespawnedFromFall(player.playerNum);
+            if (MotorBrawl.CrownRush.CrownRushManager.Instance != null)
+                MotorBrawl.CrownRush.CrownRushManager.Instance.NotifyPlayerRespawnedFromFall(player.playerNum);
 
             if (playerHud != null)
                 playerHud.UpdateLifes(player.lifes);
@@ -348,6 +350,10 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             if (MotorBrawl.HotPotato.HotPotatoManager.Instance != null)
             {
                 MotorBrawl.HotPotato.HotPotatoManager.Instance.NotifyPlayerCollision(player.playerNum, otherPlayer.playerNum);
+            }
+            if (MotorBrawl.CrownRush.CrownRushManager.Instance != null)
+            {
+                MotorBrawl.CrownRush.CrownRushManager.Instance.NotifyPlayerCollision(player.playerNum, otherPlayer.playerNum);
             }
         }
 

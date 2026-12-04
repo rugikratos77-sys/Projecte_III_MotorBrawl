@@ -212,11 +212,18 @@ public class IA : MonoBehaviour
             }
         }
 
-        // 3. Mode-aware tactical goal selection (Hot Potato vs Deathmatch + Item Box / Boost Pad hunting)
+        // 3. Mode-aware tactical goal selection (Hot Potato vs Crown Rush vs Deathmatch + Item Box / Boost Pad hunting)
         var hotPotato = MotorBrawl.HotPotato.HotPotatoManager.Instance;
         bool inHotPotato = hotPotato != null && hotPotato.IsActive;
         bool isBombHolder = inHotPotato && hotPotato.CurrentHolderId == playerNum;
         bool evadingBombHolder = false;
+
+        var crownRush = MotorBrawl.CrownRush.CrownRushManager.Instance;
+        bool inCrownRush = crownRush != null && crownRush.IsActive;
+        bool isCrownHolder = inCrownRush && crownRush.CurrentHolderId == playerNum;
+        bool huntingCrownHolder = false;
+        bool defendingCrown = false;
+
         bool urgentCatchUp = signedAheadOfCamera < -5.5f;
 
         if (urgentCatchUp)
@@ -252,6 +259,57 @@ public class IA : MonoBehaviour
                         if (Mathf.Approximately(escapeSide, 0f)) escapeSide = 1f;
                         desiredWorldGoal = baseRoadGoal + roadRight * (escapeSide * 5.2f) + awayFromHolder * 4f;
                     }
+                }
+            }
+        }
+        else if (inCrownRush)
+        {
+            if (crownRush.IsCrownLoose)
+            {
+                // Race straight for the loose Golden Crown on the track!
+                Vector3 crownPos = crownRush.GetCrownWorldPosition();
+                desiredWorldGoal = Vector3.Lerp(crownPos, baseRoadGoal, 0.10f);
+            }
+            else if (isCrownHolder)
+            {
+                // Keep the Crown safe: weave laterally away from the closest chasing rival while advancing!
+                if (nearestRival != null && nearestRivalDist < 13.5f)
+                {
+                    defendingCrown = true;
+                    Vector3 away = transform.position - nearestRival.position;
+                    away.y = 0f;
+                    if (away.sqrMagnitude > 0.01f)
+                    {
+                        away.Normalize();
+                        float escapeSide = Mathf.Sign(Vector3.Dot(away, roadRight));
+                        if (Mathf.Approximately(escapeSide, 0f)) escapeSide = 1f;
+                        desiredWorldGoal = baseRoadGoal + roadRight * (escapeSide * 5.4f) + away * 3.5f;
+                    }
+                }
+                else
+                {
+                    // Grab boost pads / defensive item boxes while safely leading
+                    UpdateCachedPickupTarget(roadForward);
+                    if (cachedPickupTarget != null)
+                        desiredWorldGoal = cachedPickupTarget.position;
+                }
+            }
+            else
+            {
+                // Hunt and ram the Crown holder with velocity lead to steal the Crown!
+                Transform holderTransform = crownRush.GetCrownHolderTransform();
+                if (holderTransform != null && Vector3.Distance(transform.position, holderTransform.position) < 26f)
+                {
+                    huntingCrownHolder = true;
+                    Rigidbody holderRb = holderTransform.GetComponent<Rigidbody>();
+                    Vector3 leadVel = holderRb != null ? new Vector3(holderRb.velocity.x, 0f, holderRb.velocity.z) * 0.32f : Vector3.zero;
+                    desiredWorldGoal = Vector3.Lerp(holderTransform.position + leadVel, baseRoadGoal, 0.14f);
+                }
+                else
+                {
+                    UpdateCachedPickupTarget(roadForward);
+                    if (cachedPickupTarget != null)
+                        desiredWorldGoal = cachedPickupTarget.position;
                 }
             }
         }
@@ -336,8 +394,8 @@ public class IA : MonoBehaviour
                 rivalsWithinGravity,
                 clearAhead,
                 urgentCatchUp,
-                isBombHolder,
-                evadingBombHolder);
+                isBombHolder || huntingCrownHolder,
+                evadingBombHolder || defendingCrown);
 
             if (itemDec.ShouldTrigger)
             {

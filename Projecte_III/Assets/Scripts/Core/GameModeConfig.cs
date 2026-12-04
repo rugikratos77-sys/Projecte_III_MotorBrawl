@@ -6,7 +6,8 @@ namespace MotorBrawl.Core
     public enum MatchMode
     {
         Deathmatch = 0,
-        HotPotato = 1
+        HotPotato = 1,
+        CrownRush = 2
     }
 
     public enum HotPotatoExplosionRule
@@ -23,15 +24,21 @@ namespace MotorBrawl.Core
         private const string PrefMatchMode = "MotorBrawl_MatchMode";
         private const string PrefHotPotatoRule = "MotorBrawl_HotPotatoRule";
         private const string PrefHotPotatoDuration = "MotorBrawl_HotPotatoDuration";
+        private const string PrefCrownRushTarget = "MotorBrawl_CrownRushTarget";
+        private const string PrefCrownRushDuration = "MotorBrawl_CrownRushDuration";
 
         public const float DefaultBombDuration = 15f;
         public const float DefaultPassCooldown = 0.75f;
+        public const int DefaultCrownRushTarget = CrownRushEngine.DefaultTargetScore;
+        public const float DefaultCrownRushDuration = CrownRushEngine.DefaultMatchDuration;
 
         private static bool _loaded;
         private static MatchMode _currentMode = MatchMode.Deathmatch;
         private static HotPotatoExplosionRule _hotPotatoRule = HotPotatoExplosionRule.EliminateHolder;
         private static float _bombDuration = DefaultBombDuration;
         private static float _passCooldown = DefaultPassCooldown;
+        private static int _crownRushTargetScore = DefaultCrownRushTarget;
+        private static float _crownRushMatchDuration = DefaultCrownRushDuration;
 
         public static event Action OnConfigChanged;
 
@@ -96,11 +103,75 @@ namespace MotorBrawl.Core
             set => _passCooldown = Mathf.Clamp(value, 0.1f, 5f);
         }
 
+        public static int CrownRushTargetScore
+        {
+            get
+            {
+                EnsureLoaded();
+                return _crownRushTargetScore;
+            }
+            set
+            {
+                EnsureLoaded();
+                int clamped = Mathf.Clamp(value, 25, 300);
+                if (_crownRushTargetScore == clamped) return;
+                _crownRushTargetScore = clamped;
+                PlayerPrefs.SetInt(PrefCrownRushTarget, _crownRushTargetScore);
+                PlayerPrefs.Save();
+                OnConfigChanged?.Invoke();
+            }
+        }
+
+        public static float CrownRushMatchDuration
+        {
+            get
+            {
+                EnsureLoaded();
+                return _crownRushMatchDuration;
+            }
+            set
+            {
+                EnsureLoaded();
+                float clamped = Mathf.Clamp(value, 30f, 300f);
+                if (Mathf.Approximately(_crownRushMatchDuration, clamped)) return;
+                _crownRushMatchDuration = clamped;
+                PlayerPrefs.SetFloat(PrefCrownRushDuration, _crownRushMatchDuration);
+                PlayerPrefs.Save();
+                OnConfigChanged?.Invoke();
+            }
+        }
+
         public static bool IsHotPotato => CurrentMode == MatchMode.HotPotato;
+        public static bool IsCrownRush => CurrentMode == MatchMode.CrownRush;
+
+        public static string GetModeDisplayName(MatchMode mode)
+        {
+            switch (mode)
+            {
+                case MatchMode.HotPotato: return "HOT POTATO";
+                case MatchMode.CrownRush: return "CROWN RUSH";
+                default: return "DEATHMATCH";
+            }
+        }
+
+        public static void CycleMatchMode(int direction = 1)
+        {
+            const int modeCount = 3;
+            int step = direction >= 0 ? 1 : -1;
+            int next = ((int)CurrentMode + step + modeCount) % modeCount;
+            CurrentMode = (MatchMode)next;
+        }
 
         public static void ToggleMatchMode()
         {
-            CurrentMode = CurrentMode == MatchMode.Deathmatch ? MatchMode.HotPotato : MatchMode.Deathmatch;
+            CycleMatchMode(1);
+        }
+
+        public static void CycleCrownRushTargetScore()
+        {
+            if (CrownRushTargetScore < 90) CrownRushTargetScore = 100;
+            else if (CrownRushTargetScore < 130) CrownRushTargetScore = 150;
+            else CrownRushTargetScore = 75;
         }
 
         public static void ToggleHotPotatoRule()
@@ -124,9 +195,13 @@ namespace MotorBrawl.Core
             _hotPotatoRule = HotPotatoExplosionRule.EliminateHolder;
             _bombDuration = DefaultBombDuration;
             _passCooldown = DefaultPassCooldown;
+            _crownRushTargetScore = DefaultCrownRushTarget;
+            _crownRushMatchDuration = DefaultCrownRushDuration;
             PlayerPrefs.SetInt(PrefMatchMode, (int)_currentMode);
             PlayerPrefs.SetInt(PrefHotPotatoRule, (int)_hotPotatoRule);
             PlayerPrefs.SetFloat(PrefHotPotatoDuration, _bombDuration);
+            PlayerPrefs.SetInt(PrefCrownRushTarget, _crownRushTargetScore);
+            PlayerPrefs.SetFloat(PrefCrownRushDuration, _crownRushMatchDuration);
             PlayerPrefs.Save();
             OnConfigChanged?.Invoke();
         }
@@ -135,10 +210,12 @@ namespace MotorBrawl.Core
         {
             if (_loaded) return;
             _loaded = true;
-            _currentMode = (MatchMode)Mathf.Clamp(PlayerPrefs.GetInt(PrefMatchMode, (int)MatchMode.Deathmatch), 0, 1);
+            _currentMode = (MatchMode)Mathf.Clamp(PlayerPrefs.GetInt(PrefMatchMode, (int)MatchMode.Deathmatch), 0, 2);
             _hotPotatoRule = (HotPotatoExplosionRule)Mathf.Clamp(
                 PlayerPrefs.GetInt(PrefHotPotatoRule, (int)HotPotatoExplosionRule.EliminateHolder), 0, 1);
             _bombDuration = Mathf.Clamp(PlayerPrefs.GetFloat(PrefHotPotatoDuration, DefaultBombDuration), 5f, 45f);
+            _crownRushTargetScore = Mathf.Clamp(PlayerPrefs.GetInt(PrefCrownRushTarget, DefaultCrownRushTarget), 25, 300);
+            _crownRushMatchDuration = Mathf.Clamp(PlayerPrefs.GetFloat(PrefCrownRushDuration, DefaultCrownRushDuration), 30f, 300f);
         }
     }
 }
