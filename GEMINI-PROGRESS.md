@@ -192,3 +192,28 @@
 1. **Level Schema (`MotorBrawl.Core/CustomLevelData.cs`)**: JSON-serializable tile/piece list (road segments, boost pads, modifier box spawners, hazard obstacles, 4 spawn points, arena bounds, metadata: title, author, version).
 2. **In-Game Level Editor Scene/Overlay (`Assets/scripts/LevelEditor/`)**: top-down/angled free camera, grid snapping, piece palette (road tiles, jumps, boost pads, oil/puddle/barrel hazards, item boxes, spawn markers), rotate/delete/undo, instant **Playtest** in Deathmatch or Hot Potato, and local JSON save/load.
 3. **Online Upload/Download**: configurable HTTP REST endpoint client (`UnityWebRequest` with JSON upload/list/download + local folder export/import fallback so sharing works even without a hosted backend, plus a lightweight optional self-hosted/free-tier relay API spec).
+
+---
+
+## Live Playtest Bugfix: Controllers Across Scenes & Procedural Road / Camera Freeze
+
+### Root Causes Found (from `Player-prev.log`)
+1. **Controllers stopped working after leaving Menu**:
+   - `InputSystem.controls` is `static`, and `InputSystem.OnDestroy()` was disposing it when the previous scene unloaded (`Menu` -> `Current Building Scene` -> `ProceduralMapSceneTest`), killing all controller and keyboard input.
+   - `PlayerInputs` (inside `DontDestroyOnLoad` `PlayersManager`) kept a stale reference to the destroyed `Current Building Scene` `InputSystem`.
+   - `InputSystem.GetActiveControllerData()` hardcoded `deviceId == 1` (Keyboard) and `deviceId == 2` (Mouse), which misclassifies/drops gamepads on macOS + Input System 1.14 when device IDs shift.
+2. **Camera stopped and broke the game**:
+   - `NavMesh-StartRoad.asset` was baked in Unity `2020.3.14f1`, logging `Failed to create agent because there is no valid NavMesh` on Unity `2022.3.62f3`.
+   - `GenerateNewTile.CalculateNewTile()` threw `NullReferenceException` when calling `navMesh.UpdateNavMesh(navMesh.navMeshData)` on the first tile trigger, aborting road spawning and halting `CameraNavFollowScript`.
+
+### Fixes Implemented
+- `InputSystem.cs`: reference-counted `activeInstances` so `static QuadControls` is only disposed when the last instance unloads, added `EnsureControls()` guards everywhere, replaced hardcoded `deviceId == 1/2` checks with proper `Keyboard`/`Mouse`/`Gamepad` type detection, deduplicated devices, and allowed joining with Gamepad Start / South (A/Cross) / RT.
+- `PlayerInputs.cs` & `GlobalMenuInputs.cs`: re-acquire `InputSystem` automatically across scene loads and refresh controller list on hot-plug (`InputSystem.onDeviceChange`).
+- `GenerateNewTile.cs` & `SpawnTileWithCollider.cs`: rebuild runtime Unity 2022.3 `NavMesh` on scene start, fix `GetNewRoad` boundary condition + recursive `NewSpawn` lookup, run tile coroutines on `GenerateNewTile` itself, and guard `UpdateNavMesh` with `BuildNavMesh()` fallback.
+- `CameraNavFollowScript.cs`: re-bind `NavMeshAgent` after NavMesh rebuild (`EnsureAgentOnNavMesh`), check horizontal XZ checkpoint distance (`< 1.5m`) so height offsets never stall checkpoints, skip eliminated players in speed calculation, and fall back to smooth checkpoint following if the NavMesh is mid-rebuild.
+- `PlayerVehicleScript.cs`: commented out per-frame `Debug.Log` spam that was writing ~4 MB/min to `Player.log`.
+
+### Verification Results
+- EditMode tests: **18/18 passed**.
+- PlayMode tests: **13/13 passed** (added `Controllers_SurviveSceneTransitions_AndGamepadJoinsAndDrives` and `ProceduralRoadAndCamera_NavMeshRebuildsAndSpawnsFiveTilesWithoutStopping`).
+- macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors, 6.8s).

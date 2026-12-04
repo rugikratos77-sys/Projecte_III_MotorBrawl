@@ -22,7 +22,7 @@ public class InputSystem : MonoBehaviour
             deviceType = DeviceTypes.KEYBOARD;
 
             mainDeviceId = _controls.Quad.ActivateController.controls[_keyboardIdx].device.deviceId;
-            mouseDeviceId = _controls.Quad.ActivateController.controls[_mouseIdx].device.deviceId;
+            mouseDeviceId = _mouseIdx >= 0 ? _controls.Quad.ActivateController.controls[_mouseIdx].device.deviceId : -1;
 
         }
         public void InitController(QuadControls _controls, int _controllerIdx)
@@ -32,6 +32,13 @@ public class InputSystem : MonoBehaviour
             mainDeviceId = _controls.Quad.ActivateController.controls[_controllerIdx].device.deviceId;
             mouseDeviceId = -1;
 
+        }
+
+        public void InitFromDeviceId(int _deviceId, DeviceTypes _type, int _mouseId = -1)
+        {
+            deviceType = _type;
+            mainDeviceId = _deviceId;
+            mouseDeviceId = _mouseId;
         }
 
     }
@@ -45,6 +52,7 @@ public class InputSystem : MonoBehaviour
 
 
     public static QuadControls controls;
+    private static int activeInstances = 0;
 
     Dictionary<int, Vector2> j2Dirs = new Dictionary<int, Vector2>();
     Dictionary<int, Vector2> lateJ2Dirs = new Dictionary<int, Vector2>();
@@ -52,18 +60,28 @@ public class InputSystem : MonoBehaviour
 
     List<ControlData> activatedControllers = new List<ControlData>();
 
-    void Awake()
+    public static void EnsureControls()
     {
         if (controls == null)
         {
             controls = new QuadControls();
         }
-        controls.Enable();
+        if (!controls.asset.enabled)
+        {
+            controls.Enable();
+        }
+    }
+
+    void Awake()
+    {
+        activeInstances++;
+        EnsureControls();
     }
 
     void OnDestroy()
     {
-        if (controls != null)
+        activeInstances = Mathf.Max(0, activeInstances - 1);
+        if (activeInstances == 0 && controls != null)
         {
             controls.Disable();
             controls.Dispose();
@@ -74,13 +92,7 @@ public class InputSystem : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
-        //DontDestroyOnLoad(gameObject);
-
-        if (controls == null)
-        {
-            controls = new QuadControls();
-            controls.Enable();
-        }
+        EnsureControls();
     }
 
     private void LateUpdate()
@@ -94,29 +106,52 @@ public class InputSystem : MonoBehaviour
         }
     }
 
+    private static bool IsKeyboardDevice(UnityEngine.InputSystem.InputDevice device)
+    {
+        return device is UnityEngine.InputSystem.Keyboard;
+    }
+
+    private static bool IsMouseDevice(UnityEngine.InputSystem.InputDevice device)
+    {
+        return device is UnityEngine.InputSystem.Mouse;
+    }
+
     // Plantejat perque puguis fer inputs amb tots el devices en el mode d'un jugador
     public ControlData[] GetAllControllersData()
     {
+        EnsureControls();
         List<ControlData> controllers = new List<ControlData>();
+        HashSet<int> addedDeviceIds = new HashSet<int>();
         int keyboardIdx = -1, mouseIdx = -1;
         for (int i = 0; i < controls.Quad.ActivateController.controls.Count; i++)
         {
-            if (controls.Quad.ActivateController.controls[i].path.Contains("Keyboard"))
+            var ctrl = controls.Quad.ActivateController.controls[i];
+            if (IsKeyboardDevice(ctrl.device) || ctrl.path.Contains("Keyboard"))
                 keyboardIdx = i;
-            else if (controls.Quad.ActivateController.controls[i].path.Contains("Mouse"))
+            else if (IsMouseDevice(ctrl.device) || ctrl.path.Contains("Mouse"))
                 mouseIdx = i;
-            else
+            else if (addedDeviceIds.Add(ctrl.device.deviceId))
             {
                 controllers.Add(new ControlData());
                 controllers[controllers.Count - 1].InitController(controls, i);
             }
-
         }
 
-        if (keyboardIdx >= 0 && mouseIdx >= 0)
+        if (keyboardIdx >= 0)
         {
             controllers.Add(new ControlData());
             controllers[controllers.Count - 1].InitKeyboard(controls, keyboardIdx, mouseIdx);
+        }
+
+        // Also include any connected Unity Gamepads that weren't yet listed
+        foreach (var gp in UnityEngine.InputSystem.Gamepad.all)
+        {
+            if (gp != null && addedDeviceIds.Add(gp.deviceId))
+            {
+                var cd = new ControlData();
+                cd.InitFromDeviceId(gp.deviceId, DeviceTypes.CONTROLLER);
+                controllers.Add(cd);
+            }
         }
 
         return controllers.ToArray();
@@ -125,89 +160,101 @@ public class InputSystem : MonoBehaviour
     // Plantejat pel mode multijugador
     public ControlData GetActiveControllerData()
     {
-        if (controls.Quad.ActivateController.activeControl == null)
-            return null;
+        EnsureControls();
 
-        int deviceId = controls.Quad.ActivateController.activeControl.device.deviceId;
-        if (activatedControllers.Find(_control => _control.mainDeviceId == deviceId || _control.mouseDeviceId == deviceId) != null)
-            return null;
-
-        for (int i = 0; i < controls.Quad.ActivateController.controls.Count; i++)
+        // Check activeControl on ActivateController first (only when actively pressed)
+        if (controls.Quad.ActivateController.activeControl != null
+            && (controls.Quad.ActivateController.IsPressed()
+                || controls.Quad.ActivateController.activeControl.EvaluateMagnitude() > INPUT_THRESHOLD))
         {
-            if (controls.Quad.ActivateController.controls[i].device.deviceId == deviceId)
+            var activeDevice = controls.Quad.ActivateController.activeControl.device;
+            ControlData matched = TryRegisterActiveDevice(activeDevice);
+            if (matched != null) return matched;
+        }
+
+        // Also check any Gamepad pressing Start, South (A/Cross), or any face/trigger button so controllers always join reliably on macOS
+        foreach (var gp in UnityEngine.InputSystem.Gamepad.all)
+        {
+            if (gp == null) continue;
+            if (gp.startButton.isPressed || gp.buttonSouth.isPressed || gp.rightTrigger.ReadValue() > INPUT_THRESHOLD)
             {
-                if (controls.Quad.ActivateController.controls[i].EvaluateMagnitude() > INPUT_THRESHOLD)
-                {
-                    ControlData control = new ControlData();
-                    if (deviceId == 1)  // Search from Keyboard
-                    {
-                        for (int j = 0; j < controls.Quad.ActivateController.controls.Count; j++)
-                        {
-                            if (controls.Quad.ActivateController.controls[j].device.deviceId == 2)
-                            {
-                                control.InitKeyboard(controls, i, j);
-                                activatedControllers.Add(control);
-                                Debug.Log("Added " + control.deviceType + " " + control.mainDeviceId);
-                                return control;
-                            }
-                        }
-                    }
-                    else if (deviceId == 2) // Search From Mouse
-                    {
-                        for (int j = 0; j < controls.Quad.ActivateController.controls.Count; j++)
-                        {
-                            if (controls.Quad.ActivateController.controls[j].device.deviceId == 1)
-                            {
-                                control.InitKeyboard(controls, j, i);
-                                activatedControllers.Add(control);
-                                Debug.Log("Added " + control.deviceType + " " + control.mainDeviceId);
-                                return control;
-                            }
-                        }
-                    }
-                    else
-                    {
-                        control.InitController(controls, i);
-                        activatedControllers.Add(control);
-                        Debug.Log("Added " + control.deviceType + " " + control.mainDeviceId);
-                        return control;
-                    }
-
-                }
+                ControlData matched = TryRegisterActiveDevice(gp);
+                if (matched != null) return matched;
             }
-
         }
 
         return null;
     }
 
+    private ControlData TryRegisterActiveDevice(UnityEngine.InputSystem.InputDevice device)
+    {
+        if (device == null) return null;
+        int deviceId = device.deviceId;
+        if (activatedControllers.Find(_control => _control.mainDeviceId == deviceId || _control.mouseDeviceId == deviceId) != null)
+            return null;
+
+        if (IsKeyboardDevice(device))
+        {
+            int mouseId = UnityEngine.InputSystem.Mouse.current != null ? UnityEngine.InputSystem.Mouse.current.deviceId : -1;
+            ControlData control = new ControlData();
+            control.InitFromDeviceId(deviceId, DeviceTypes.KEYBOARD, mouseId);
+            activatedControllers.Add(control);
+            Debug.Log("Added " + control.deviceType + " " + control.mainDeviceId);
+            return control;
+        }
+        else if (IsMouseDevice(device))
+        {
+            if (UnityEngine.InputSystem.Keyboard.current != null)
+            {
+                int kbId = UnityEngine.InputSystem.Keyboard.current.deviceId;
+                if (activatedControllers.Find(_control => _control.mainDeviceId == kbId) != null)
+                    return null;
+                ControlData control = new ControlData();
+                control.InitFromDeviceId(kbId, DeviceTypes.KEYBOARD, deviceId);
+                activatedControllers.Add(control);
+                Debug.Log("Added " + control.deviceType + " " + control.mainDeviceId);
+                return control;
+            }
+            return null;
+        }
+        else
+        {
+            ControlData control = new ControlData();
+            control.InitFromDeviceId(deviceId, DeviceTypes.CONTROLLER, -1);
+            activatedControllers.Add(control);
+            Debug.Log("Added " + control.deviceType + " " + control.mainDeviceId);
+            return control;
+        }
+    }
+
     public ControlData GetControllerData(int _deviceId)
     {
-        ControlData controller = new ControlData();
+        EnsureControls();
+        if (_deviceId < 0) return null;
+
         for (int i = 0; i < controls.Quad.ActivateController.controls.Count; i++)
         {
-            if (controls.Quad.ActivateController.controls[i].device.deviceId != _deviceId)
+            var ctrl = controls.Quad.ActivateController.controls[i];
+            if (ctrl.device.deviceId != _deviceId)
                 continue;
 
-            if (controls.Quad.ActivateController.controls[i].path.Contains("Keyboard"))
+            if (IsKeyboardDevice(ctrl.device) || ctrl.path.Contains("Keyboard"))
             {
-                for (int j = 0; j < controls.Quad.ActivateController.controls.Count; j++)
-                {
-                    if (controls.Quad.ActivateController.controls[j].path.Contains("Mouse"))
-                    {
-                        controller.InitKeyboard(controls, i, j);
-                        activatedControllers.Add(controller);
-                        return controller;
-                    }
-                }
-            }
-            else
-            {
-                controller.InitController(controls, i);
-                activatedControllers.Add(controller);
+                int mouseId = UnityEngine.InputSystem.Mouse.current != null ? UnityEngine.InputSystem.Mouse.current.deviceId : -1;
+                ControlData controller = new ControlData();
+                controller.InitFromDeviceId(_deviceId, DeviceTypes.KEYBOARD, mouseId);
+                if (activatedControllers.Find(c => c.mainDeviceId == _deviceId) == null)
+                    activatedControllers.Add(controller);
                 return controller;
             }
-
+            else if (!IsMouseDevice(ctrl.device))
+            {
+                ControlData controller = new ControlData();
+                controller.InitFromDeviceId(_deviceId, DeviceTypes.CONTROLLER, -1);
+                if (activatedControllers.Find(c => c.mainDeviceId == _deviceId) == null)
+                    activatedControllers.Add(controller);
+                return controller;
+            }
         }
 
         return null;
@@ -216,8 +263,11 @@ public class InputSystem : MonoBehaviour
 
     public float GetKeyFloat(KeyCodes _key, ControlData[] _controlData)
     {
+        EnsureControls();
+        if (_controlData == null) return 0.0f;
         for (int idx = 0; idx < _controlData.Length; idx++)
         {
+            if (_controlData[idx] == null) continue;
             int mainDeviceId = _controlData[idx].mainDeviceId;
             switch (_key)
             {
@@ -298,8 +348,11 @@ public class InputSystem : MonoBehaviour
 
     public KeyData GetKeyData(KeyCodes _key, ControlData[] _controlData)
     {
+        EnsureControls();
+        if (_controlData == null) return new KeyData(-1, DeviceTypes.DEFAULT, false);
         for (int idx = 0; idx < _controlData.Length; idx++)
         {
+            if (_controlData[idx] == null) continue;
             int mainDeviceId = _controlData[idx].mainDeviceId;
             KeyData currKeyData = new KeyData(mainDeviceId, _controlData[idx].deviceType, true);
             switch (_key)

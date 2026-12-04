@@ -17,11 +17,17 @@ public class SpawnTileWithCollider : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
-        //Debug.Log("Collider");
-        if(other.gameObject.tag.Contains("Objective"))
+        if (other.gameObject.tag.Contains("Objective"))
         {
-            StartCoroutine(prefab.parent.GetComponent<GenerateNewTile>().CalculateNewTile());
-            _coll.enabled = false;
+            GenerateNewTile generator = prefab != null && prefab.parent != null
+                ? prefab.parent.GetComponent<GenerateNewTile>()
+                : FindObjectOfType<GenerateNewTile>();
+            if (generator != null)
+            {
+                generator.SpawnNextTile();
+            }
+            if (_coll != null)
+                _coll.enabled = false;
         }
     }
 }

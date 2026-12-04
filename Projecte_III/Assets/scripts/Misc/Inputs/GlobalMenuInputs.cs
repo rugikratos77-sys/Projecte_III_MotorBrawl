@@ -70,6 +70,22 @@ public class GlobalMenuInputs : MonoBehaviour
         if (inputObj != null)
             inputSystem = inputObj.GetComponent<InputSystem>();
         controlData[0] = null;
+        UnityEngine.InputSystem.InputSystem.onDeviceChange += OnInputDeviceChanged;
+    }
+
+    private void OnDestroy()
+    {
+        UnityEngine.InputSystem.InputSystem.onDeviceChange -= OnInputDeviceChanged;
+    }
+
+    private void OnInputDeviceChanged(UnityEngine.InputSystem.InputDevice device, UnityEngine.InputSystem.InputDeviceChange change)
+    {
+        if (inputSystem != null && (change == UnityEngine.InputSystem.InputDeviceChange.Added
+            || change == UnityEngine.InputSystem.InputDeviceChange.Reconnected
+            || change == UnityEngine.InputSystem.InputDeviceChange.Removed))
+        {
+            controlData = inputSystem.GetAllControllersData();
+        }
     }
 
     private void Update()

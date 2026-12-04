@@ -100,6 +100,15 @@ public class PlayerInputs : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
+        if (inputSystem == null)
+        {
+            GameObject inputObj = GameObject.FindGameObjectWithTag("InputSystem");
+            if (inputObj != null)
+                inputSystem = inputObj.GetComponent<InputSystem>();
+            if (inputSystem == null)
+                return;
+        }
+
         switch (playersManagers.gameMode)
         {
             case PlayersManager.GameModes.MONO:
