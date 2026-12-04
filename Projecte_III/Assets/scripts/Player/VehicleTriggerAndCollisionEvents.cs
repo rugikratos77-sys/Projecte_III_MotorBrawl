@@ -143,6 +143,10 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             }
             //Vehicle recover zone
             player.timerReversed += Time.deltaTime;
+            if (player.timerReversed >= 1f)
+            {
+                respawnPosition = PickRandomSafeRespawnPosition();
+            }
             if (DeathScript.DeathByFlipping(player.timerReversed, transform, player.vehicleRB, respawnPosition, respawnRotation, respawnVelocity, out outTransform, out outVehicleRB))
             {
 
@@ -154,9 +158,12 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             }
             //_________________________________________________________________________________________________________________________________________________________________
         }
-        else if(DeathScript.DeathByFalling(false, transform, player.vehicleRB, respawnPosition, respawnRotation, respawnVelocity, out outTransform, out outVehicleRB)
-            || DeathScript.DeathByExitCamera(exitCamera, transform, player.vehicleRB, respawnPosition, respawnRotation, respawnVelocity, out outTransform, out outVehicleRB))
+        else if (player.vehicleRB.velocity.y <= -30f || exitCamera)
         {
+            respawnPosition = PickRandomSafeRespawnPosition();
+            if (DeathScript.DeathByFalling(false, transform, player.vehicleRB, respawnPosition, respawnRotation, respawnVelocity, out outTransform, out outVehicleRB)
+                || DeathScript.DeathByExitCamera(exitCamera, transform, player.vehicleRB, respawnPosition, respawnRotation, respawnVelocity, out outTransform, out outVehicleRB))
+            {
             if (playerHud == null && playersHUDManager != null && transform.parent != null)
             {
                 PlayerData pd = transform.parent.GetComponent<PlayerData>();
@@ -251,6 +258,7 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
 
             if (exitCamera)
                 exitCamera = false;
+            }
         }
 
         if (reduceSpeed && player.vehicleMaxSpeed > player.savedMaxSpeed)
@@ -268,6 +276,126 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
 
 
         ///End of Update
+    }
+
+    /// <summary>
+    /// Chooses a randomized, drivable respawn position spread across the road lanes around centerRespawn
+    /// instead of always dropping every car at the exact same center point. Validates solid road ground
+    /// underneath, avoids void holes / death zones / buildings, and prefers spacing away from other cars.
+    /// </summary>
+    public Vector3 PickRandomSafeRespawnPosition()
+    {
+        if (centerRespawn == null)
+            return transform.position;
+
+        Vector3 basePos = centerRespawn.position;
+        Vector3 roadFwd = centerRespawn.forward;
+        roadFwd.y = 0f;
+        if (roadFwd.sqrMagnitude < 0.001f) roadFwd = Vector3.forward;
+        roadFwd.Normalize();
+        Vector3 roadRight = Vector3.Cross(Vector3.up, roadFwd).normalized;
+
+        const int maxAttempts = 16;
+        const float maxLateralHalfWidth = 5.4f;
+        const float minForwardOffset = -2.5f;
+        const float maxForwardOffset = 5.5f;
+
+        Vector3 bestFallback = basePos;
+        bool hasSafeFallback = false;
+
+        for (int attempt = 0; attempt < maxAttempts; attempt++)
+        {
+            float lat = Random.Range(-maxLateralHalfWidth, maxLateralHalfWidth);
+            float fwd = Random.Range(minForwardOffset, maxForwardOffset);
+            Vector3 candidate = basePos + roadRight * lat + roadFwd * fwd;
+
+            if (!IsSafeRoadRespawnPoint(candidate, basePos.y, out float groundY))
+                continue;
+
+            Vector3 resolved = new Vector3(candidate.x, Mathf.Max(basePos.y, groundY + 1.15f), candidate.z);
+
+            if (!hasSafeFallback)
+            {
+                bestFallback = resolved;
+                hasSafeFallback = true;
+            }
+
+            if (!IsTooCloseToOtherCar(resolved, 3.1f))
+                return resolved;
+        }
+
+        return bestFallback;
+    }
+
+    private bool IsSafeRoadRespawnPoint(Vector3 candidate, float referenceY, out float groundY)
+    {
+        groundY = referenceY;
+
+        // 1. Verify flat, solid road ground directly beneath the candidate (reject cliffs & high rooftops)
+        Vector3 rayOrigin = new Vector3(candidate.x, referenceY + 4.0f, candidate.z);
+        RaycastHit[] hits = Physics.RaycastAll(rayOrigin, Vector3.down, 11.0f, ~0, QueryTriggerInteraction.Ignore);
+        bool foundRoad = false;
+        float bestHitY = float.NegativeInfinity;
+        for (int i = 0; i < hits.Length; i++)
+        {
+            Collider c = hits[i].collider;
+            if (c == null) continue;
+            if (transform.parent != null && c.transform.IsChildOf(transform.parent)) continue;
+            if (c.CompareTag("PlayerVehicle") || c.CompareTag("vehicleElement")) continue;
+            if (hits[i].normal.y < 0.72f) continue;
+
+            float y = hits[i].point.y;
+            // Reject elevated rooftops (> 2.6m above road baseline) and abyss below (-3.0m)
+            if (y > referenceY + 2.6f || y < referenceY - 3.5f) continue;
+
+            if (y > bestHitY)
+            {
+                bestHitY = y;
+                foundRoad = true;
+            }
+        }
+
+        if (!foundRoad)
+            return false;
+
+        groundY = bestHitY;
+
+        // 2. Reject void holes, death zones, and solid obstacles/buildings overlapping the car footprint
+        Vector3 probePos = new Vector3(candidate.x, groundY + 1.15f, candidate.z);
+        Collider[] overlaps = Physics.OverlapSphere(probePos, 1.75f, ~0, QueryTriggerInteraction.Collide);
+        for (int i = 0; i < overlaps.Length; i++)
+        {
+            Collider c = overlaps[i];
+            if (c == null) continue;
+            if (transform.parent != null && c.transform.IsChildOf(transform.parent)) continue;
+            if (c.CompareTag("VoidObstacle") || c.CompareTag("Death Zone"))
+                return false;
+            if (c.isTrigger) continue;
+            if (c.CompareTag("ground") || c.CompareTag("PlayerVehicle") || c.CompareTag("vehicleElement")) continue;
+
+            // Solid obstacle whose top sits significantly above the road surface (wall, pillar, car barrier, building)
+            if (c.bounds.max.y > groundY + 0.65f)
+                return false;
+        }
+
+        return true;
+    }
+
+    private bool IsTooCloseToOtherCar(Vector3 pos, float minSpacing)
+    {
+        if (playersManager == null || playersManager.players == null) return false;
+        float minSq = minSpacing * minSpacing;
+        for (int i = 0; i < playersManager.players.Length; i++)
+        {
+            Transform other = playersManager.GetPlayer(i);
+            if (other == null || other == transform || !other.gameObject.activeInHierarchy) continue;
+            if (other.parent != null && !other.parent.gameObject.activeSelf) continue;
+            Vector3 d = other.position - pos;
+            d.y = 0f;
+            if (d.sqrMagnitude < minSq)
+                return true;
+        }
+        return false;
     }
 
     public void ApplyForce(float forceValue, float _seconds)

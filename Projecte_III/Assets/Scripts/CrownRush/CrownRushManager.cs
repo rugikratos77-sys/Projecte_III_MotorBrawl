@@ -30,6 +30,7 @@ namespace MotorBrawl.CrownRush
         private bool _matchStarted;
         private bool _rankRecorded;
         private int _lastCountdownBeep = -1;
+        private float _lastImmuneHintTime = -10f;
 
         // Top-center Cartoon Championship HUD widgets
         private GameObject _hudCanvasObj;
@@ -209,10 +210,36 @@ namespace MotorBrawl.CrownRush
             RefreshHudDisplay();
         }
 
+        public bool IsPlayerImmune(int playerId)
+        {
+            if (_playersManager == null || Engine == null || playerId < 0 || playerId >= Engine.PlayerCount)
+                return false;
+            Transform p = _playersManager.GetPlayer(playerId);
+            if (p == null) return false;
+            VehicleTriggerAndCollisionEvents events = p.GetComponent<VehicleTriggerAndCollisionEvents>();
+            return events != null && events.inmunity;
+        }
+
+        public bool TryPickupLooseCrown(int playerId)
+        {
+            if (Engine == null || !_matchStarted || Engine.MatchFinished || !Engine.IsCrownLoose)
+                return false;
+            if (IsPlayerImmune(playerId))
+                return false;
+            return Engine.PickupLooseCrown(playerId);
+        }
+
         public bool NotifyPlayerCollision(int playerA, int playerB)
         {
             if (Engine == null || !_matchStarted || Engine.MatchFinished)
                 return false;
+
+            // An immune (ghost-respawned) player cannot steal the Crown until immunity wears off!
+            if (Engine.CrownHolderId == playerA && IsPlayerImmune(playerB))
+                return false;
+            if (Engine.CrownHolderId == playerB && IsPlayerImmune(playerA))
+                return false;
+
             return Engine.TryStealOnCollision(playerA, playerB);
         }
 
@@ -261,6 +288,7 @@ namespace MotorBrawl.CrownRush
 
             float bestDistSq = LooseCrownPickupRadius * LooseCrownPickupRadius;
             int pickerId = -1;
+            int immuneBlockedId = -1;
 
             for (int i = 0; i < Engine.PlayerCount; i++)
             {
@@ -271,6 +299,11 @@ namespace MotorBrawl.CrownRush
                 float dSq = delta.sqrMagnitude;
                 if (dSq <= bestDistSq)
                 {
+                    if (IsPlayerImmune(i))
+                    {
+                        immuneBlockedId = i;
+                        continue;
+                    }
                     bestDistSq = dSq;
                     pickerId = i;
                 }
@@ -278,7 +311,12 @@ namespace MotorBrawl.CrownRush
 
             if (pickerId >= 0)
             {
-                Engine.PickupLooseCrown(pickerId);
+                TryPickupLooseCrown(pickerId);
+            }
+            else if (immuneBlockedId >= 0 && Time.unscaledTime - _lastImmuneHintTime >= 1.5f)
+            {
+                _lastImmuneHintTime = Time.unscaledTime;
+                ShowEventToast($"P{immuneBlockedId + 1} IMMUNE  -  CANNOT GRAB CROWN YET!", CartoonUITheme.NavyPanelMid, CartoonUITheme.CreamCard, 1.3f);
             }
         }
 

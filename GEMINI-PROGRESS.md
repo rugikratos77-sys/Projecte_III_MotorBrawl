@@ -432,3 +432,18 @@
   - EditMode tests: **29/29 passed**.
   - PlayMode tests: **23/23 passed** (added `PostMatch_ReturnToLobby_AllowsChoosingHatsByControllerAndMouse` and `LobbyBackButton_ReturnsToMenu_AndAllMainMenuSubmenusNavigateCleanly`).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors).
+
+
+---
+
+## Randomized Safe Road Respawn & Crown Rush Immunity Guard
+- **Randomized Safe Road Respawn** (`VehicleTriggerAndCollisionEvents.cs`):
+  - Replaced fixed `centerRespawn.position` respawns with `PickRandomSafeRespawnPosition()`, sampling randomized offsets across all 4 road lanes (`±5.4m` lateral, `-2.5m..+5.5m` longitudinal relative to `CameraObjective`) on every fall, camera-exit, or flip recovery.
+  - Validates each candidate with a downward ground raycast (flat drivable road only — rejects cliffs and rooftops), overlap check (rejects void holes, death zones, and solid walls/buildings), and car-spacing preference (`> 3.1m` from active cars) so cars spread naturally across the track without stacking at the center.
+- **No Crown Acquisition During Respawn Immunity** (`CrownRushManager.cs`):
+  - Added `IsPlayerImmune(int playerId)` checking `VehicleTriggerAndCollisionEvents.inmunity` (3-second blinking ghost state after respawn).
+  - Blocked immune players from both picking up the loose Golden Crown (`CheckLooseCrownPickup` + `TryPickupLooseCrown`, showing a subtle status toast when driving over it while immune) and stealing the Crown on collision (`NotifyPlayerCollision`), until immunity expires.
+- **Verification Results**:
+  - EditMode tests: **29/29 passed**.
+  - PlayMode tests: **25/25 passed** (added `RespawnPosition_IsRandomizedAcrossRoad_AndNotAlwaysCenter` and `CrownRush_ImmunePlayerCannotPickupOrStealCrown_UntilImmunityEnds`).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors).

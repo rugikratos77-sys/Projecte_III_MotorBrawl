@@ -208,5 +208,131 @@ namespace MotorBrawl.Tests.PlayMode
                 CompetitiveRankStore.Shared.Save();
             }
         }
+
+        [UnityTest]
+        public IEnumerator RespawnPosition_IsRandomizedAcrossRoad_AndNotAlwaysCenter()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.ResetToDefaults();
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                Component pm = FindComponentByTypeName("PlayersManager");
+                pm.GetType().GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                Transform p0 = (Transform)pm.GetType().GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                Type eventsType = GetGameType("VehicleTriggerAndCollisionEvents");
+                Component ev = p0.GetComponent(eventsType);
+                MethodInfo pickMethod = eventsType.GetMethod("PickRandomSafeRespawnPosition", AllFlags);
+                Assert.IsNotNull(pickMethod);
+
+                GameObject camObj = GameObject.FindGameObjectWithTag("CameraObjective");
+                Assert.IsNotNull(camObj);
+                Vector3 center = camObj.transform.position;
+
+                var samples = new List<Vector3>();
+                int nonCenterCount = 0;
+                for (int i = 0; i < 16; i++)
+                {
+                    Vector3 pos = (Vector3)pickMethod.Invoke(ev, null);
+                    samples.Add(pos);
+                    Vector2 xzDelta = new Vector2(pos.x - center.x, pos.z - center.z);
+                    if (xzDelta.magnitude > 0.75f)
+                        nonCenterCount++;
+
+                    Assert.LessOrEqual(xzDelta.magnitude, 9.5f, $"Respawn sample {pos} drifted too far from road center {center}.");
+                    Assert.GreaterOrEqual(pos.y, 0.5f, "Respawn height must stay above road surface.");
+                    Assert.LessOrEqual(pos.y, 4.0f, "Respawn height must not land on building rooftops.");
+                }
+
+                Assert.GreaterOrEqual(nonCenterCount, 8, "Respawn positions must vary away from the exact road center.");
+
+                float maxPairDist = 0f;
+                for (int i = 0; i < samples.Count; i++)
+                    for (int j = i + 1; j < samples.Count; j++)
+                        maxPairDist = Mathf.Max(maxPairDist, Vector3.Distance(samples[i], samples[j]));
+
+                Assert.Greater(maxPairDist, 2.5f, "Randomized respawn positions should spread cleanly across the road.");
+            }
+            finally
+            {
+                Time.timeScale = 1f;
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator CrownRush_ImmunePlayerCannotPickupOrStealCrown_UntilImmunityEnds()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.CurrentMode = MatchMode.CrownRush;
+                GameModeConfig.CrownRushTargetScore = 250;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                Component pm = FindComponentByTypeName("PlayersManager");
+                pm.GetType().GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                Component crManager = FindComponentByTypeName("MotorBrawl.CrownRush.CrownRushManager");
+                Type crType = crManager.GetType();
+                crType.GetMethod("StartCrownRushNow", AllFlags).Invoke(crManager, null);
+
+                MethodInfo getPlayer = pm.GetType().GetMethod("GetPlayer", AllFlags);
+                Transform p0 = (Transform)getPlayer.Invoke(pm, new object[] { 0 });
+                Type eventsType = GetGameType("VehicleTriggerAndCollisionEvents");
+                Component ev0 = p0.GetComponent(eventsType);
+                FieldInfo inmunityField = eventsType.GetField("inmunity", AllFlags);
+
+                // 1. Place immune Player 0 directly on the loose Golden Crown -> must NOT pick it up!
+                inmunityField.SetValue(ev0, true);
+                Vector3 crownPos = (Vector3)crType.GetMethod("GetCrownWorldPosition", AllFlags).Invoke(crManager, null);
+                p0.position = new Vector3(crownPos.x, p0.position.y, crownPos.z);
+                yield return null;
+                yield return null;
+
+                Assert.IsTrue((bool)crType.GetProperty("IsCrownLoose", AllFlags).GetValue(crManager),
+                    "Immune player driving onto the loose Golden Crown must NOT pick it up.");
+                bool directPickup = (bool)crType.GetMethod("TryPickupLooseCrown", AllFlags).Invoke(crManager, new object[] { 0 });
+                Assert.IsFalse(directPickup, "TryPickupLooseCrown must reject an immune player.");
+
+                // 2. Non-immune Player 1 picks up Crown; after cooldown, immune Player 0 must NOT steal it!
+                Assert.IsTrue((bool)crType.GetMethod("TryPickupLooseCrown", AllFlags).Invoke(crManager, new object[] { 1 }));
+                CrownRushEngine engine = (CrownRushEngine)crType.GetProperty("Engine", AllFlags).GetValue(crManager);
+                engine.Tick(1.2f);
+
+                bool stealWhileImmune = (bool)crType.GetMethod("NotifyPlayerCollision", AllFlags).Invoke(crManager, new object[] { 0, 1 });
+                Assert.IsFalse(stealWhileImmune, "Immune player must NOT be able to steal the Crown.");
+                Assert.AreEqual(1, engine.CrownHolderId);
+
+                // 3. Once immunity ends, Player 0 CAN steal the Crown normally!
+                inmunityField.SetValue(ev0, false);
+                bool stealAfterImmunity = (bool)crType.GetMethod("NotifyPlayerCollision", AllFlags).Invoke(crManager, new object[] { 0, 1 });
+                Assert.IsTrue(stealAfterImmunity, "Non-immune player must be able to steal the Crown once immunity ends.");
+                Assert.AreEqual(0, engine.CrownHolderId);
+            }
+            finally
+            {
+                Time.timeScale = 1f;
+                LogAssert.ignoreFailingMessages = false;
+                GameModeConfig.ResetToDefaults();
+            }
+        }
     }
 }
