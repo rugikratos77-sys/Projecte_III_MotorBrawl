@@ -150,3 +150,45 @@
 - EditMode tests: **14/14 passed** (added 4 parameterized URP shader validation tests).
 - PlayMode tests: **9/9 passed** (added `VisualPolish_AppliesUrpPostProcessingAndToonOutlineToCarsPreservingMaterialNames`).
 - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors, 12.4s).
+
+---
+
+## Feature 5: Standalone Online Multiplayer (Independent of Parsec)
+
+### Packages Added (Free Official Unity Registry, Verified for 2022.3.62f3)
+- `com.unity.netcode.gameobjects`: `1.12.0`
+- `com.unity.transport`: `1.5.0`
+
+### What Was Built
+- **Protocol, Discovery & Serialization (`Assets/scripts/Core/OnlineProtocol.cs`)**:
+  - `LanDiscoveryProtocol` (`MBRAWL1|...` beacon encoder/decoder with delimiter sanitization) & `ServerListRegistry` (endpoint upsert/deduplication and stale-entry expiry).
+  - `OnlineLobbyState` (4-slot room state, match mode, Hot Potato settings, hats, ready states) and compact binary packets (`OnlineInputPacket`, `OnlineWorldSnapshot`, `OnlineItemEventPacket`).
+- **UDP LAN Discovery (`Assets/scripts/Online/LanDiscoveryService.cs`)**:
+  - Real `UdpClient` LAN broadcast advertiser & background listener on port `47777` (also sends to `127.0.0.1` so two instances on the same Mac discover each other immediately).
+- **Netcode Session & Match Sync (`Assets/scripts/Online/`)**:
+  - `OnlineMultiplayerManager.cs`: `DontDestroyOnLoad` controller wrapping Unity's `NetworkManager` + `UnityTransport` (`StartHost`, `StartClient`, `Disconnect`, `HostStartMatch`), lobby sync via NGO `CustomMessagingManager`, and coordinated `Current Building Scene` -> `ProceduralMapSceneTest` arena launch.
+  - `OnlineMatchSync.cs`: host-authoritative 30 Hz gameplay bridge — remote clients stream inputs (`WASD` + arrow item keys) into the Host's remote-input vehicle pipeline (`PlayerInputs.parsecP`), Host broadcasts 30 Hz world snapshots (positions, rotations, lives, hats, Hot Potato bomb holder/timer, winner) plus reliable Shockwave / Gravity Chaos FX triggers, and clients smoothly interpolate vehicles (`isKinematic = true`).
+  - `OnlineMenuUI.cs` & `OnlineMultiplayerBootstrap.cs`:
+    - Main Menu **ONLINE MULTIPLAYER** button alongside Local **Play**, opening the full Server Browser & Connection modal (**Host Game** with LAN IP readout, auto-refreshing **LAN Server List** with one-click **JOIN**, **Direct IP Connect**, and **Connected Room Lobby** with hat selection, ready toggle, mode switcher, and **START MATCH**).
+    - Also surfaces a quick **ONLINE (LAN / DIRECT IP)** button in `Current Building Scene` while preserving the existing Parsec path intact/switchable.
+
+### How to Test in Game
+1. Launch `~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app` (you can run two copies on the same Mac mini or across two machines on LAN).
+2. Local play still works identically via **Play**.
+3. Click **ONLINE MULTIPLAYER** on the Main Menu:
+   - Instance A: choose a Room Name and mode (`Deathmatch` or `Hot Potato`), click **HOST GAME**.
+   - Instance B: see Instance A appear automatically in **LAN SERVER LIST** and click **JOIN** (or enter Host IP / `127.0.0.1` + port `7777` under **DIRECT IP CONNECT** and click **CONNECT BY IP**).
+   - Both instances can pick hats and toggle ready; Host clicks **START MATCH** to launch the synchronized match (remaining slots fill with CPU bots).
+
+### Verification Results
+- Headless compile & shader check: **0 compile errors**, **0 shader errors**.
+- EditMode tests: **18/18 passed** (added 4 Online protocol, LAN discovery, lobby state, and binary packet round-trip tests).
+- PlayMode tests: **11/11 passed** (added `MainMenu_HasOnlineMultiplayerUI_AndCanOpenServerBrowser` and `OnlineHost_StartsViaNetcode_DiscoversOverLanLoopback_AndDisconnectsCleanly`).
+- macOS Universal (`x86_64` + `arm64`) build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors, 13.8s); verified standalone app startup cleanly.
+
+---
+
+## Next Optional Step (Proposed Plan — Awaiting Confirmation): Feature 6 Level Editor
+1. **Level Schema (`MotorBrawl.Core/CustomLevelData.cs`)**: JSON-serializable tile/piece list (road segments, boost pads, modifier box spawners, hazard obstacles, 4 spawn points, arena bounds, metadata: title, author, version).
+2. **In-Game Level Editor Scene/Overlay (`Assets/scripts/LevelEditor/`)**: top-down/angled free camera, grid snapping, piece palette (road tiles, jumps, boost pads, oil/puddle/barrel hazards, item boxes, spawn markers), rotate/delete/undo, instant **Playtest** in Deathmatch or Hot Potato, and local JSON save/load.
+3. **Online Upload/Download**: configurable HTTP REST endpoint client (`UnityWebRequest` with JSON upload/list/download + local folder export/import fallback so sharing works even without a hosted backend, plus a lightweight optional self-hosted/free-tier relay API spec).

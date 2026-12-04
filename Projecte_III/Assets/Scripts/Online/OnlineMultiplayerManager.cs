@@ -1,0 +1,548 @@
+using System;
+using System.Collections;
+using MotorBrawl.Core;
+using Unity.Collections;
+using Unity.Netcode;
+using Unity.Netcode.Transports.UTP;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace MotorBrawl.Online
+{
+    public enum OnlineRole
+    {
+        OfflineLocal = 0,
+        Host = 1,
+        Client = 2
+    }
+
+    /// <summary>
+    /// Standalone online multiplayer session manager built on Unity Netcode for GameObjects (1.12.0)
+    /// and Unity Transport (1.5.0). Independent of Parsec, with LAN discovery + Direct IP support.
+    /// </summary>
+    public class OnlineMultiplayerManager : MonoBehaviour
+    {
+        public const string MsgLobbyUpdate = "MB_LobbyUpdate";
+        public const string MsgLobbySnapshot = "MB_LobbySnapshot";
+        public const string MsgStartMatch = "MB_StartMatch";
+        public const string MsgClientInput = "MB_ClientInput";
+        public const string MsgWorldSnapshot = "MB_WorldSnapshot";
+        public const string MsgItemEvent = "MB_ItemEvent";
+
+        public static OnlineMultiplayerManager Instance { get; private set; }
+
+        public OnlineRole Role { get; private set; } = OnlineRole.OfflineLocal;
+        public bool IsOnlineSessionActive => Role != OnlineRole.OfflineLocal && _networkManager != null && _networkManager.IsListening;
+        public bool IsHost => Role == OnlineRole.Host && _networkManager != null && _networkManager.IsHost;
+        public bool IsClientOnly => Role == OnlineRole.Client && _networkManager != null && _networkManager.IsClient && !_networkManager.IsHost;
+        public bool MatchInProgress { get; private set; }
+
+        public OnlineLobbyState LobbyState { get; private set; } = new OnlineLobbyState();
+        public int LocalSlotIndex { get; private set; } = 0;
+        public string StatusMessage { get; private set; } = "Local Play";
+        public ushort ActivePort { get; private set; } = LanDiscoveryProtocol.DefaultGamePort;
+        public LanDiscoveryService Discovery { get; private set; }
+
+        public event Action OnLobbyStateChanged;
+        public event Action<string> OnStatusChanged;
+        public event Action<OnlineInputPacket> OnRemoteInputReceived;
+        public event Action<OnlineWorldSnapshot> OnWorldSnapshotReceived;
+        public event Action<OnlineItemEventPacket> OnItemEventReceived;
+
+        private NetworkManager _networkManager;
+        private UnityTransport _transport;
+        private string _serverId;
+        private bool _messagesRegistered;
+
+        public static OnlineMultiplayerManager EnsureInstance()
+        {
+            if (Instance != null) return Instance;
+            GameObject go = new GameObject("OnlineMultiplayerManager");
+            DontDestroyOnLoad(go);
+            Instance = go.AddComponent<OnlineMultiplayerManager>();
+            return Instance;
+        }
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            Instance = this;
+            DontDestroyOnLoad(gameObject);
+
+            _serverId = Guid.NewGuid().ToString("N").Substring(0, 8);
+            Discovery = gameObject.AddComponent<LanDiscoveryService>();
+            EnsureNetcodeComponents();
+        }
+
+        private void EnsureNetcodeComponents()
+        {
+            if (_transport == null)
+                _transport = gameObject.GetComponent<UnityTransport>() ?? gameObject.AddComponent<UnityTransport>();
+
+            if (_networkManager == null)
+                _networkManager = gameObject.GetComponent<NetworkManager>() ?? gameObject.AddComponent<NetworkManager>();
+
+            if (_networkManager.NetworkConfig == null)
+                _networkManager.NetworkConfig = new NetworkConfig();
+
+            _networkManager.NetworkConfig.NetworkTransport = _transport;
+            _networkManager.NetworkConfig.TickRate = 30;
+            _networkManager.NetworkConfig.EnableSceneManagement = false;
+            _networkManager.NetworkConfig.ForceSamePrefabs = false;
+        }
+
+        public bool StartHost(string roomName, ushort port = LanDiscoveryProtocol.DefaultGamePort, int? discoveryPortOverride = null)
+        {
+            Disconnect();
+            EnsureNetcodeComponents();
+
+            ActivePort = port == 0 ? LanDiscoveryProtocol.DefaultGamePort : port;
+            _transport.SetConnectionData("127.0.0.1", ActivePort, "0.0.0.0");
+
+            LobbyState = new OnlineLobbyState
+            {
+                RoomName = string.IsNullOrWhiteSpace(roomName) ? "MotorBrawl Room" : roomName.Trim(),
+                Mode = GameModeConfig.CurrentMode,
+                HotPotatoRule = GameModeConfig.HotPotatoRule,
+                BombDuration = GameModeConfig.HotPotatoBombDuration
+            };
+
+            MatchInProgress = false;
+            HookNetworkCallbacks();
+
+            bool started = _networkManager.StartHost();
+            if (!started)
+            {
+                UnhookNetworkCallbacks();
+                SetStatus($"Failed to host on port {ActivePort}.");
+                return false;
+            }
+
+            Role = OnlineRole.Host;
+            LocalSlotIndex = LobbyState.AssignClient(_networkManager.LocalClientId, "Host (P1)", CosmeticProgressStore.Shared.GetEquippedHat(0));
+            RegisterNamedMessages();
+
+            Discovery.StartAdvertising(() => LanDiscoveryProtocol.EncodeBeacon(
+                _serverId,
+                LobbyState.RoomName,
+                ActivePort,
+                LobbyState.Mode,
+                LobbyState.OccupiedCount,
+                OnlineLobbyState.MaxSlots,
+                MatchInProgress), discoveryPortOverride);
+
+            SetStatus($"Hosting '{LobbyState.RoomName}' on {LanDiscoveryService.GetLocalLanIPv4()}:{ActivePort}");
+            OnLobbyStateChanged?.Invoke();
+            return true;
+        }
+
+        public bool StartClient(string ipAddress, ushort port = LanDiscoveryProtocol.DefaultGamePort)
+        {
+            Disconnect();
+            EnsureNetcodeComponents();
+
+            string targetIp = string.IsNullOrWhiteSpace(ipAddress) ? "127.0.0.1" : ipAddress.Trim();
+            ActivePort = port == 0 ? LanDiscoveryProtocol.DefaultGamePort : port;
+            _transport.SetConnectionData(targetIp, ActivePort);
+
+            MatchInProgress = false;
+            HookNetworkCallbacks();
+
+            bool started = _networkManager.StartClient();
+            if (!started)
+            {
+                UnhookNetworkCallbacks();
+                SetStatus($"Failed to start client for {targetIp}:{ActivePort}.");
+                return false;
+            }
+
+            Role = OnlineRole.Client;
+            LocalSlotIndex = -1;
+            SetStatus($"Connecting to {targetIp}:{ActivePort}...");
+            OnLobbyStateChanged?.Invoke();
+            return true;
+        }
+
+        public void Disconnect()
+        {
+            if (Discovery != null)
+            {
+                Discovery.StopAdvertising();
+            }
+
+            UnregisterNamedMessages();
+            UnhookNetworkCallbacks();
+
+            if (_networkManager != null && _networkManager.IsListening)
+            {
+                _networkManager.Shutdown();
+            }
+
+            Role = OnlineRole.OfflineLocal;
+            MatchInProgress = false;
+            LocalSlotIndex = 0;
+            LobbyState = new OnlineLobbyState();
+            SetStatus("Local Play");
+            OnLobbyStateChanged?.Invoke();
+        }
+
+        public void UpdateHostMatchSettings()
+        {
+            if (!IsHost) return;
+            LobbyState.Mode = GameModeConfig.CurrentMode;
+            LobbyState.HotPotatoRule = GameModeConfig.HotPotatoRule;
+            LobbyState.BombDuration = GameModeConfig.HotPotatoBombDuration;
+            BroadcastLobbySnapshot();
+            OnLobbyStateChanged?.Invoke();
+        }
+
+        public void CycleLocalHat(int direction)
+        {
+            if (!IsOnlineSessionActive || LocalSlotIndex < 0) return;
+            HatId hat = CosmeticProgressStore.Shared.CycleEquippedHat(LocalSlotIndex, direction);
+            if (IsHost)
+            {
+                LobbyState.Slots[LocalSlotIndex].Hat = hat;
+                BroadcastLobbySnapshot();
+                OnLobbyStateChanged?.Invoke();
+            }
+            else if (IsClientOnly)
+            {
+                SendClientLobbyUpdate(hat, LobbyState.Slots[LocalSlotIndex].Ready);
+            }
+        }
+
+        public void ToggleLocalReady()
+        {
+            if (!IsOnlineSessionActive || LocalSlotIndex < 0) return;
+            bool nextReady = !LobbyState.Slots[LocalSlotIndex].Ready;
+            if (IsHost)
+            {
+                LobbyState.Slots[LocalSlotIndex].Ready = nextReady;
+                BroadcastLobbySnapshot();
+                OnLobbyStateChanged?.Invoke();
+            }
+            else if (IsClientOnly)
+            {
+                SendClientLobbyUpdate(LobbyState.Slots[LocalSlotIndex].Hat, nextReady);
+            }
+        }
+
+        /// <summary>
+        /// Host launches the match for everyone in the room (all clients transition together).
+        /// </summary>
+        public void HostStartMatch()
+        {
+            if (!IsHost || MatchInProgress) return;
+
+            MatchInProgress = true;
+            LobbyState.Mode = GameModeConfig.CurrentMode;
+            LobbyState.HotPotatoRule = GameModeConfig.HotPotatoRule;
+            LobbyState.BombDuration = GameModeConfig.HotPotatoBombDuration;
+
+            BroadcastLobbySnapshot();
+            SendNamedMessageToAllClients(MsgStartMatch, LobbyState.Serialize(), NetworkDelivery.ReliableSequenced);
+            StartCoroutine(TransitionToOnlineArenaCoroutine());
+        }
+
+        public void SendClientInput(OnlineInputPacket packet)
+        {
+            if (!IsClientOnly || _networkManager.CustomMessagingManager == null) return;
+            SendNamedMessage(MsgClientInput, NetworkManager.ServerClientId, packet.Serialize(), NetworkDelivery.Unreliable);
+        }
+
+        public void BroadcastWorldSnapshot(OnlineWorldSnapshot snapshot)
+        {
+            if (!IsHost || snapshot == null) return;
+            SendNamedMessageToAllClients(MsgWorldSnapshot, snapshot.Serialize(), NetworkDelivery.Unreliable);
+        }
+
+        public void BroadcastItemEvent(OnlineItemEventPacket ev)
+        {
+            if (!IsHost) return;
+            SendNamedMessageToAllClients(MsgItemEvent, ev.Serialize(), NetworkDelivery.ReliableSequenced);
+        }
+
+        private void HookNetworkCallbacks()
+        {
+            if (_networkManager == null) return;
+            _networkManager.OnClientConnectedCallback -= HandleClientConnected;
+            _networkManager.OnClientDisconnectCallback -= HandleClientDisconnected;
+            _networkManager.OnClientConnectedCallback += HandleClientConnected;
+            _networkManager.OnClientDisconnectCallback += HandleClientDisconnected;
+        }
+
+        private void UnhookNetworkCallbacks()
+        {
+            if (_networkManager == null) return;
+            _networkManager.OnClientConnectedCallback -= HandleClientConnected;
+            _networkManager.OnClientDisconnectCallback -= HandleClientDisconnected;
+        }
+
+        private void RegisterNamedMessages()
+        {
+            if (_messagesRegistered || _networkManager == null || _networkManager.CustomMessagingManager == null)
+                return;
+
+            var cmm = _networkManager.CustomMessagingManager;
+            cmm.RegisterNamedMessageHandler(MsgLobbyUpdate, OnReceiveLobbyUpdate);
+            cmm.RegisterNamedMessageHandler(MsgLobbySnapshot, OnReceiveLobbySnapshot);
+            cmm.RegisterNamedMessageHandler(MsgStartMatch, OnReceiveStartMatch);
+            cmm.RegisterNamedMessageHandler(MsgClientInput, OnReceiveClientInput);
+            cmm.RegisterNamedMessageHandler(MsgWorldSnapshot, OnReceiveWorldSnapshot);
+            cmm.RegisterNamedMessageHandler(MsgItemEvent, OnReceiveItemEvent);
+            _messagesRegistered = true;
+        }
+
+        private void UnregisterNamedMessages()
+        {
+            if (!_messagesRegistered || _networkManager == null || _networkManager.CustomMessagingManager == null)
+            {
+                _messagesRegistered = false;
+                return;
+            }
+
+            var cmm = _networkManager.CustomMessagingManager;
+            cmm.UnregisterNamedMessageHandler(MsgLobbyUpdate);
+            cmm.UnregisterNamedMessageHandler(MsgLobbySnapshot);
+            cmm.UnregisterNamedMessageHandler(MsgStartMatch);
+            cmm.UnregisterNamedMessageHandler(MsgClientInput);
+            cmm.UnregisterNamedMessageHandler(MsgWorldSnapshot);
+            cmm.UnregisterNamedMessageHandler(MsgItemEvent);
+            _messagesRegistered = false;
+        }
+
+        private void HandleClientConnected(ulong clientId)
+        {
+            RegisterNamedMessages();
+
+            if (IsHost)
+            {
+                if (clientId != _networkManager.LocalClientId)
+                {
+                    int assigned = LobbyState.AssignClient(clientId, $"Player {LobbyState.OccupiedCount + 1}", HatId.None);
+                    if (assigned < 0)
+                    {
+                        _networkManager.DisconnectClient(clientId);
+                        return;
+                    }
+                    SetStatus($"Player joined slot P{assigned + 1} ({LobbyState.OccupiedCount}/4)");
+                }
+                BroadcastLobbySnapshot();
+                OnLobbyStateChanged?.Invoke();
+            }
+            else if (IsClientOnly && clientId == _networkManager.LocalClientId)
+            {
+                SetStatus("Connected to Host! Syncing lobby...");
+                SendClientLobbyUpdate(CosmeticProgressStore.Shared.GetEquippedHat(0), true);
+            }
+        }
+
+        private void HandleClientDisconnected(ulong clientId)
+        {
+            if (IsHost)
+            {
+                if (LobbyState.RemoveClient(clientId))
+                {
+                    SetStatus($"Player disconnected ({LobbyState.OccupiedCount}/4)");
+                    BroadcastLobbySnapshot();
+                    OnLobbyStateChanged?.Invoke();
+                }
+            }
+            else if (IsClientOnly && clientId == _networkManager.LocalClientId)
+            {
+                SetStatus("Disconnected from server.");
+                Role = OnlineRole.OfflineLocal;
+                MatchInProgress = false;
+                OnLobbyStateChanged?.Invoke();
+            }
+        }
+
+        private void SendClientLobbyUpdate(HatId hat, bool ready)
+        {
+            if (!IsClientOnly) return;
+            byte[] payload = { (byte)hat, (byte)(ready ? 1 : 0) };
+            SendNamedMessage(MsgLobbyUpdate, NetworkManager.ServerClientId, payload, NetworkDelivery.ReliableSequenced);
+        }
+
+        private void BroadcastLobbySnapshot()
+        {
+            if (!IsHost) return;
+            SendNamedMessageToAllClients(MsgLobbySnapshot, LobbyState.Serialize(), NetworkDelivery.ReliableSequenced);
+        }
+
+        private void SendNamedMessage(string messageName, ulong targetClientId, byte[] payload, NetworkDelivery delivery)
+        {
+            if (_networkManager == null || _networkManager.CustomMessagingManager == null || payload == null)
+                return;
+
+            using (var writer = new FastBufferWriter(payload.Length + 4, Allocator.Temp))
+            {
+                writer.WriteValueSafe(payload.Length);
+                writer.WriteBytesSafe(payload, payload.Length);
+                _networkManager.CustomMessagingManager.SendNamedMessage(messageName, targetClientId, writer, delivery);
+            }
+        }
+
+        private void SendNamedMessageToAllClients(string messageName, byte[] payload, NetworkDelivery delivery)
+        {
+            if (_networkManager == null || _networkManager.CustomMessagingManager == null || payload == null)
+                return;
+
+            using (var writer = new FastBufferWriter(payload.Length + 4, Allocator.Temp))
+            {
+                writer.WriteValueSafe(payload.Length);
+                writer.WriteBytesSafe(payload, payload.Length);
+                _networkManager.CustomMessagingManager.SendNamedMessageToAll(messageName, writer, delivery);
+            }
+        }
+
+        private static byte[] ReadBytes(FastBufferReader reader)
+        {
+            reader.ReadValueSafe(out int len);
+            if (len <= 0 || len > 65536) return Array.Empty<byte>();
+            byte[] buf = new byte[len];
+            reader.ReadBytesSafe(ref buf, len);
+            return buf;
+        }
+
+        private void OnReceiveLobbyUpdate(ulong senderClientId, FastBufferReader reader)
+        {
+            if (!IsHost) return;
+            byte[] data = ReadBytes(reader);
+            if (data.Length < 2) return;
+            int slot = LobbyState.FindSlotByClientId(senderClientId);
+            if (slot < 0) return;
+
+            LobbyState.Slots[slot].Hat = (HatId)data[0];
+            LobbyState.Slots[slot].Ready = data[1] != 0;
+            BroadcastLobbySnapshot();
+            OnLobbyStateChanged?.Invoke();
+        }
+
+        private void OnReceiveLobbySnapshot(ulong senderClientId, FastBufferReader reader)
+        {
+            if (IsHost) return;
+            byte[] data = ReadBytes(reader);
+            LobbyState = OnlineLobbyState.Deserialize(data);
+            LocalSlotIndex = LobbyState.FindSlotByClientId(_networkManager.LocalClientId);
+
+            GameModeConfig.CurrentMode = LobbyState.Mode;
+            GameModeConfig.HotPotatoRule = LobbyState.HotPotatoRule;
+            GameModeConfig.HotPotatoBombDuration = LobbyState.BombDuration;
+
+            SetStatus($"Connected to '{LobbyState.RoomName}' as P{LocalSlotIndex + 1}");
+            OnLobbyStateChanged?.Invoke();
+        }
+
+        private void OnReceiveStartMatch(ulong senderClientId, FastBufferReader reader)
+        {
+            if (IsHost) return;
+            byte[] data = ReadBytes(reader);
+            LobbyState = OnlineLobbyState.Deserialize(data);
+            LocalSlotIndex = LobbyState.FindSlotByClientId(_networkManager.LocalClientId);
+
+            GameModeConfig.CurrentMode = LobbyState.Mode;
+            GameModeConfig.HotPotatoRule = LobbyState.HotPotatoRule;
+            GameModeConfig.HotPotatoBombDuration = LobbyState.BombDuration;
+            MatchInProgress = true;
+
+            StartCoroutine(TransitionToOnlineArenaCoroutine());
+        }
+
+        private void OnReceiveClientInput(ulong senderClientId, FastBufferReader reader)
+        {
+            if (!IsHost) return;
+            byte[] data = ReadBytes(reader);
+            OnlineInputPacket packet = OnlineInputPacket.Deserialize(data);
+            int slot = LobbyState.FindSlotByClientId(senderClientId);
+            if (slot >= 0)
+            {
+                packet.SlotIndex = (byte)slot;
+                OnRemoteInputReceived?.Invoke(packet);
+            }
+        }
+
+        private void OnReceiveWorldSnapshot(ulong senderClientId, FastBufferReader reader)
+        {
+            if (IsHost) return;
+            byte[] data = ReadBytes(reader);
+            OnlineWorldSnapshot snap = OnlineWorldSnapshot.Deserialize(data);
+            OnWorldSnapshotReceived?.Invoke(snap);
+        }
+
+        private void OnReceiveItemEvent(ulong senderClientId, FastBufferReader reader)
+        {
+            if (IsHost) return;
+            byte[] data = ReadBytes(reader);
+            OnlineItemEventPacket ev = OnlineItemEventPacket.Deserialize(data);
+            OnItemEventReceived?.Invoke(ev);
+        }
+
+        private IEnumerator TransitionToOnlineArenaCoroutine()
+        {
+            // Load Current Building Scene briefly to spawn the standard PlayersManager + 4 VehicleSets cleanly
+            SceneManager.LoadScene("Current Building Scene");
+            yield return null;
+            yield return null;
+
+            GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+            if (pmObj != null)
+            {
+                PlayersManager pm = pmObj.GetComponent<PlayersManager>();
+                if (pm != null)
+                {
+                    pm.numOfPlayers = OnlineLobbyState.MaxSlots;
+                    for (int i = 0; i < OnlineLobbyState.MaxSlots; i++)
+                    {
+                        Transform p = pm.GetPlayer(i);
+                        if (p == null) continue;
+                        var slot = LobbyState.Slots[i];
+                        PlayerVehicleScript v = p.GetComponent<PlayerVehicleScript>();
+                        IA ia = p.GetComponent<IA>();
+
+                        if (IsHost)
+                        {
+                            // Slot 0 = Host local player; Occupied slots 1..3 = Remote clients; Empty slots = CPU AI
+                            bool isRemoteHuman = i > 0 && slot.Occupied;
+                            bool isBot = !slot.Occupied;
+                            if (v != null) v.iaEnabled = isBot;
+                            if (ia != null) ia.parsecEnabled = isRemoteHuman;
+                        }
+                        else
+                        {
+                            // Remote clients receive authoritative transforms from Host
+                            if (v != null) v.iaEnabled = false;
+                            if (ia != null) ia.parsecEnabled = false;
+                        }
+
+                        var hat = p.GetComponent<MotorBrawl.Cosmetics.CarHatAttachment>()
+                            ?? p.gameObject.AddComponent<MotorBrawl.Cosmetics.CarHatAttachment>();
+                        hat.EquipHat(slot.Hat);
+                    }
+                }
+            }
+
+            SceneManager.LoadScene("ProceduralMapSceneTest");
+        }
+
+        private void SetStatus(string status)
+        {
+            StatusMessage = status;
+            OnStatusChanged?.Invoke(status);
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+            {
+                Disconnect();
+                Instance = null;
+            }
+        }
+    }
+}

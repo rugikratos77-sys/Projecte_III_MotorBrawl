@@ -51,6 +51,18 @@ namespace MotorBrawl.Modifiers
             PlaySfxSafe("ExplodingBarrel_SFX", 1.38f);
             SpawnShockwaveVisual(origin, radius, visualDuration);
 
+            if (MotorBrawl.Online.OnlineMultiplayerManager.Instance != null && MotorBrawl.Online.OnlineMultiplayerManager.Instance.IsHost)
+            {
+                PlayerData pd = GetComponentInParent<PlayerData>();
+                MotorBrawl.Online.OnlineMultiplayerManager.Instance.BroadcastItemEvent(new OnlineItemEventPacket
+                {
+                    EventType = OnlineItemEventType.Shockwave,
+                    CasterSlot = (byte)(pd != null ? pd.id : 0),
+                    Origin = origin,
+                    Seed = 0
+                });
+            }
+
             int pushedCount = 0;
 
             // Push registered PlayersManager rivals first

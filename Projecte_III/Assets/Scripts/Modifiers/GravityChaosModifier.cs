@@ -49,6 +49,19 @@ namespace MotorBrawl.Modifiers
         {
             List<Rigidbody> targets = explicitTargets ?? CollectAllActiveVehicleRigidbodies();
             Vector3 singularityCenter = ComputeSingularityCenter(targets);
+            int actualSeed = seed ?? UnityEngine.Random.Range(1, int.MaxValue);
+
+            if (MotorBrawl.Online.OnlineMultiplayerManager.Instance != null && MotorBrawl.Online.OnlineMultiplayerManager.Instance.IsHost)
+            {
+                PlayerData pd = GetComponentInParent<PlayerData>();
+                MotorBrawl.Online.OnlineMultiplayerManager.Instance.BroadcastItemEvent(new OnlineItemEventPacket
+                {
+                    EventType = OnlineItemEventType.GravityChaos,
+                    CasterSlot = (byte)(pd != null ? pd.id : 0),
+                    Origin = singularityCenter,
+                    Seed = actualSeed
+                });
+            }
 
             GameObject host = new GameObject("GravityChaosSingularity");
             host.transform.position = singularityCenter;
@@ -63,7 +76,7 @@ namespace MotorBrawl.Modifiers
                 maxLaunchSpeed,
                 minUpwardLaunch,
                 maxUpwardLaunch,
-                seed);
+                actualSeed);
 
             return singularity;
         }
