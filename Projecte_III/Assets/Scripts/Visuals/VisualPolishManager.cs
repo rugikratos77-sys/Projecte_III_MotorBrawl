@@ -60,7 +60,13 @@ namespace MotorBrawl.Visuals
         private bool _savedOriginalLighting;
         private AmbientMode _origAmbientMode;
         private Color _origAmbientSky, _origAmbientEquator, _origAmbientGround, _origAmbientLight;
+        private bool _origFog;
+        private FogMode _origFogMode;
+        private Color _origFogColor;
+        private float _origFogStart, _origFogEnd;
         private Light _mainDirLight;
+        private Quaternion _origLightRot;
+        private Color _origLightColor;
         private float _origShadowStrength = 1f;
         private float _origLightIntensity = 1f;
 
@@ -123,12 +129,19 @@ namespace MotorBrawl.Visuals
             _origAmbientEquator = RenderSettings.ambientEquatorColor;
             _origAmbientGround = RenderSettings.ambientGroundColor;
             _origAmbientLight = RenderSettings.ambientLight;
+            _origFog = RenderSettings.fog;
+            _origFogMode = RenderSettings.fogMode;
+            _origFogColor = RenderSettings.fogColor;
+            _origFogStart = RenderSettings.fogStartDistance;
+            _origFogEnd = RenderSettings.fogEndDistance;
 
             foreach (Light l in FindObjectsOfType<Light>(true))
             {
                 if (l != null && l.type == LightType.Directional && l.gameObject.activeInHierarchy)
                 {
                     _mainDirLight = l;
+                    _origLightRot = l.transform.rotation;
+                    _origLightColor = l.color;
                     _origShadowStrength = l.shadowStrength;
                     _origLightIntensity = l.intensity;
                     break;
@@ -146,6 +159,7 @@ namespace MotorBrawl.Visuals
                 if (camData != null)
                 {
                     camData.renderPostProcessing = true;
+                    camData.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
                 }
             }
 
@@ -157,26 +171,34 @@ namespace MotorBrawl.Visuals
 
             RuntimeProfile = ScriptableObject.CreateInstance<VolumeProfile>();
 
-            // Subtle crisp bloom for bright highlights & item glow
+            // Warm sunny soft bloom for bright highlights, headlights, and glowing item boxes
             Bloom bloom = RuntimeProfile.Add<Bloom>(true);
-            bloom.threshold.Override(1.08f);
-            bloom.intensity.Override(0.24f);
-            bloom.scatter.Override(0.55f);
+            bloom.threshold.Override(0.98f);
+            bloom.intensity.Override(0.32f);
+            bloom.scatter.Override(0.66f);
+            bloom.tint.Override(new Color(1.0f, 0.96f, 0.90f, 1f));
             bloom.highQualityFiltering.Override(false);
 
-            // Neutral tonemapping preserves bright punchy cartoon colors (ACES darkens yellows/greens)
+            // Neutral tonemapping preserves lush bright cartoon hues cleanly
             Tonemapping tonemap = RuntimeProfile.Add<Tonemapping>(true);
             tonemap.mode.Override(TonemappingMode.Neutral);
 
             ColorAdjustments colorAdj = RuntimeProfile.Add<ColorAdjustments>(true);
-            colorAdj.postExposure.Override(0.16f);
-            colorAdj.contrast.Override(8f);
-            colorAdj.saturation.Override(24f);
+            colorAdj.postExposure.Override(0.12f);
+            colorAdj.contrast.Override(12f);
+            colorAdj.saturation.Override(20f);
+            colorAdj.colorFilter.Override(new Color(1.02f, 1.00f, 0.97f, 1f));
 
-            // Very light vignette so corners stay bright and sunny like a cartoon illustration
+            // Gentle sunny golden-hour warmth
+            WhiteBalance wb = RuntimeProfile.Add<WhiteBalance>(true);
+            wb.temperature.Override(8f);
+            wb.tint.Override(2f);
+
+            // Soft cool-navy subtle framing vignette (clean and pretty, never muddy black)
             Vignette vignette = RuntimeProfile.Add<Vignette>(true);
-            vignette.intensity.Override(0.05f);
-            vignette.smoothness.Override(0.5f);
+            vignette.color.Override(new Color(0.06f, 0.08f, 0.18f, 1f));
+            vignette.intensity.Override(0.10f);
+            vignette.smoothness.Override(0.55f);
 
             GlobalVolume.profile = RuntimeProfile;
         }
@@ -217,19 +239,39 @@ namespace MotorBrawl.Visuals
             if (GlobalVolume != null)
                 GlobalVolume.enabled = EnhancedVisualsEnabled;
 
-            // High-key bright cartoon ambient fill + crisp soft graphic shadows
+            // Golden-hour cartoon sun key + rich cool sky-blue ambient + gentle sunny aerial perspective
             if (_savedOriginalLighting)
             {
+                string sceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+                bool isLobby = sceneName.Contains("Building Scene");
+
                 if (EnhancedVisualsEnabled)
                 {
                     RenderSettings.ambientMode = AmbientMode.Trilight;
-                    RenderSettings.ambientSkyColor = new Color(0.78f, 0.88f, 1.0f, 1f);
-                    RenderSettings.ambientEquatorColor = new Color(0.78f, 0.82f, 0.88f, 1f);
-                    RenderSettings.ambientGroundColor = new Color(0.60f, 0.65f, 0.70f, 1f);
+                    RenderSettings.ambientSkyColor = new Color(0.68f, 0.84f, 1.0f, 1f);
+                    RenderSettings.ambientEquatorColor = new Color(0.84f, 0.86f, 0.94f, 1f);
+                    RenderSettings.ambientGroundColor = new Color(0.52f, 0.58f, 0.68f, 1f);
+
+                    if (!isLobby)
+                    {
+                        RenderSettings.fog = true;
+                        RenderSettings.fogMode = FogMode.Linear;
+                        RenderSettings.fogColor = new Color(0.72f, 0.86f, 0.98f, 1f);
+                        RenderSettings.fogStartDistance = 70f;
+                        RenderSettings.fogEndDistance = 220f;
+                    }
+
                     if (_mainDirLight != null)
                     {
-                        _mainDirLight.shadowStrength = Mathf.Min(_origShadowStrength, 0.40f);
-                        _mainDirLight.intensity = Mathf.Max(_origLightIntensity, 1.15f);
+                        // Studio 3/4 warm front key in Lobby; golden angled afternoon sun in Arena/Menu
+                        _mainDirLight.transform.rotation = isLobby
+                            ? Quaternion.Euler(32f, 152f, 0f)
+                            : Quaternion.Euler(44f, -42f, 0f);
+                        _mainDirLight.color = new Color(1.0f, 0.94f, 0.80f, 1f);
+                        _mainDirLight.intensity = isLobby ? 1.22f : 1.30f;
+                        _mainDirLight.shadowStrength = isLobby ? 0.35f : 0.68f;
+                        _mainDirLight.shadowBias = 0.04f;
+                        _mainDirLight.shadowNormalBias = 0.35f;
                     }
                 }
                 else
@@ -239,8 +281,15 @@ namespace MotorBrawl.Visuals
                     RenderSettings.ambientEquatorColor = _origAmbientEquator;
                     RenderSettings.ambientGroundColor = _origAmbientGround;
                     RenderSettings.ambientLight = _origAmbientLight;
+                    RenderSettings.fog = _origFog;
+                    RenderSettings.fogMode = _origFogMode;
+                    RenderSettings.fogColor = _origFogColor;
+                    RenderSettings.fogStartDistance = _origFogStart;
+                    RenderSettings.fogEndDistance = _origFogEnd;
                     if (_mainDirLight != null)
                     {
+                        _mainDirLight.transform.rotation = _origLightRot;
+                        _mainDirLight.color = _origLightColor;
                         _mainDirLight.shadowStrength = _origShadowStrength;
                         _mainDirLight.intensity = _origLightIntensity;
                     }
@@ -341,7 +390,7 @@ namespace MotorBrawl.Visuals
 
                 Material stylized = flatCelOnly
                     ? GetOrCreateWorldCelMaterial(src)
-                    : GetOrCreateOutlinedWorldMaterial(src, heroPart ? 3.8f : 2.8f);
+                    : GetOrCreateOutlinedWorldMaterial(src, heroPart ? 3.1f : 2.1f);
 
                 if (stylized != null && stylized != src)
                 {
@@ -386,16 +435,17 @@ namespace MotorBrawl.Visuals
             mat.name = source.name;
             CopyBaseTextureAndColor(source, mat);
 
-            mat.SetColor("_ShadeColor", new Color(0.68f, 0.72f, 0.86f, 1f));
-            mat.SetColor("_HighlightColor", new Color(1.09f, 1.08f, 1.03f, 1f));
-            mat.SetFloat("_ShadowThreshold", 0.49f);
-            mat.SetFloat("_ShadowFeather", 0.014f);
-            mat.SetFloat("_SaturationBoost", 1.26f);
-            mat.SetColor("_RimColor", new Color(1f, 0.99f, 0.94f, 1f));
-            mat.SetFloat("_RimIntensity", 0.32f);
-            mat.SetFloat("_InnerInkStrength", 0.20f);
-            mat.SetColor("_OutlineColor", new Color(0.03f, 0.03f, 0.05f, 1f));
-            mat.SetFloat("_OutlineWidth", 0.026f);
+            mat.SetColor("_SunTint", new Color(1.07f, 1.02f, 0.92f, 1f));
+            mat.SetColor("_ShadeColor", new Color(0.56f, 0.65f, 0.88f, 1f));
+            mat.SetColor("_HighlightColor", new Color(1.14f, 1.11f, 1.03f, 1f));
+            mat.SetFloat("_ShadowThreshold", 0.50f);
+            mat.SetFloat("_ShadowFeather", 0.022f);
+            mat.SetFloat("_SaturationBoost", 1.24f);
+            mat.SetColor("_RimColor", new Color(1f, 0.96f, 0.84f, 1f));
+            mat.SetFloat("_RimIntensity", 0.42f);
+            mat.SetFloat("_InnerInkStrength", 0.16f);
+            mat.SetColor("_OutlineColor", new Color(0.07f, 0.06f, 0.12f, 1f));
+            mat.SetFloat("_OutlineWidth", 0.022f);
             mat.SetFloat("_OutlinePixels", outlinePixels);
 
             WorldOutlinedCache[source] = mat;
@@ -416,7 +466,7 @@ namespace MotorBrawl.Visuals
             CopyBaseTextureAndColor(source, mat);
 
             // Neutralize LowPolyMegapolis_MAIN 1's accidental greenish tint on asphalt roads/sidewalks
-            // so the road reads as crisp comic slate-gray with bright white lane markings!
+            // so asphalt reads as crisp cool-slate with bright white lane stripes and lovely blue cast shadows!
             string lowerName = source.name.ToLowerInvariant();
             bool isRoadAtlas = lowerName.Contains("megapolis") || lowerName.Contains("asphalt") || lowerName.Contains("road");
             if (isRoadAtlas)
@@ -424,20 +474,21 @@ namespace MotorBrawl.Visuals
                 Color c = mat.GetColor("_BaseColor");
                 if (c.g > c.r + 0.08f && c.g > c.b + 0.08f)
                 {
-                    mat.SetColor("_BaseColor", new Color(0.92f, 0.93f, 0.96f, 1f));
+                    mat.SetColor("_BaseColor", new Color(0.84f, 0.87f, 0.94f, 1f));
                 }
-                mat.SetFloat("_SaturationBoost", 1.08f);
-                mat.SetFloat("_BrightnessLift", 1.15f);
+                mat.SetFloat("_SaturationBoost", 1.06f);
+                mat.SetFloat("_BrightnessLift", 1.08f);
             }
             else
             {
-                mat.SetFloat("_SaturationBoost", 1.25f);
-                mat.SetFloat("_BrightnessLift", 1.18f);
+                mat.SetFloat("_SaturationBoost", 1.24f);
+                mat.SetFloat("_BrightnessLift", 1.14f);
             }
 
-            mat.SetColor("_ShadeColor", new Color(0.72f, 0.76f, 0.88f, 1f));
-            mat.SetFloat("_ShadowThreshold", 0.46f);
-            mat.SetFloat("_ShadowFeather", 0.02f);
+            mat.SetColor("_SunTint", new Color(1.06f, 1.02f, 0.93f, 1f));
+            mat.SetColor("_ShadeColor", new Color(0.56f, 0.65f, 0.88f, 1f));
+            mat.SetFloat("_ShadowThreshold", 0.50f);
+            mat.SetFloat("_ShadowFeather", 0.08f);
 
             WorldFlatCelCache[source] = mat;
             OriginalByStylized[mat] = source;

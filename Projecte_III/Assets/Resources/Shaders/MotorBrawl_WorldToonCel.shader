@@ -4,11 +4,12 @@ Shader "MotorBrawl/URP/WorldToonCel"
     {
         _BaseMap ("Base Map", 2D) = "white" {}
         _BaseColor ("Base Color", Color) = (1, 1, 1, 1)
-        _ShadeColor ("Shadow Tint", Color) = (0.72, 0.76, 0.88, 1)
-        _ShadowThreshold ("Cel Shadow Threshold", Range(0.1, 0.9)) = 0.46
-        _ShadowFeather ("Cel Edge Crispness", Range(0.005, 0.15)) = 0.025
+        _SunTint ("Warm Sun Tint", Color) = (1.06, 1.02, 0.93, 1)
+        _ShadeColor ("Cool Shadow Tint", Color) = (0.56, 0.65, 0.88, 1)
+        _ShadowThreshold ("Cel Shadow Threshold", Range(0.1, 0.9)) = 0.50
+        _ShadowFeather ("Cel Edge Crispness", Range(0.01, 0.20)) = 0.08
         _SaturationBoost ("Cartoon Saturation", Range(0.8, 1.6)) = 1.22
-        _BrightnessLift ("Brightness Lift", Range(0.8, 1.5)) = 1.16
+        _BrightnessLift ("Brightness Lift", Range(0.8, 1.5)) = 1.12
     }
 
     SubShader
@@ -20,7 +21,7 @@ Shader "MotorBrawl/URP/WorldToonCel"
             "RenderPipeline" = "UniversalPipeline"
         }
 
-        // Bright flat-painted cel shading for roads, sidewalks, grass, and ground planes (no hull z-fighting)
+        // Lush golden-sunlit vs cool-sky-shadow cel shading for roads, sidewalks, and grass
         Pass
         {
             Name "WorldToonForward"
@@ -60,6 +61,7 @@ Shader "MotorBrawl/URP/WorldToonCel"
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
                 half4 _BaseColor;
+                half4 _SunTint;
                 half4 _ShadeColor;
                 float _ShadowThreshold;
                 float _ShadowFeather;
@@ -89,7 +91,11 @@ Shader "MotorBrawl/URP/WorldToonCel"
             {
                 half4 texCol = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, IN.uv) * _BaseColor;
                 half3 baseRgb = BoostSaturation(texCol.rgb, _SaturationBoost);
-                baseRgb = saturate(baseRgb * (half)_BrightnessLift + half3(0.035h, 0.035h, 0.035h));
+                baseRgb = saturate(baseRgb * (half)_BrightnessLift + half3(0.02h, 0.02h, 0.025h));
+
+                // Subtle painterly world-space sun variation so large grass/asphalt areas feel alive, not plastic
+                float subtleWave = sin(IN.positionWS.x * 0.16) * cos(IN.positionWS.z * 0.14) * 0.028;
+                baseRgb = saturate(baseRgb * (1.0h + (half)subtleWave));
 
                 float3 N = normalize(IN.normalWS);
                 float4 shadowCoord = TransformWorldToShadowCoord(IN.positionWS);
@@ -97,14 +103,14 @@ Shader "MotorBrawl/URP/WorldToonCel"
                 float3 L = normalize(mainLight.direction);
 
                 float ndotl = dot(N, L) * 0.5 + 0.5;
-                float shadowTerm = lerp(0.55, 1.0, mainLight.shadowAttenuation);
-                float lit = saturate(ndotl * 0.85 + 0.18) * shadowTerm;
+                // Clean, crisp-yet-antialiased cast shadows from buildings, trees, and cars in cool sky-blue tint
+                float shadowBand = smoothstep(0.22, 0.68, mainLight.shadowAttenuation);
+                float diffuseBand = smoothstep(_ShadowThreshold - _ShadowFeather, _ShadowThreshold + _ShadowFeather, ndotl);
+                float combinedLit = diffuseBand * shadowBand;
 
-                // Crisp cel-shaded cast shadows on road/ground without gloomy blackness
-                float band = smoothstep(_ShadowThreshold - _ShadowFeather, _ShadowThreshold + _ShadowFeather, lit);
-                half3 celTint = lerp(_ShadeColor.rgb, half3(1.0h, 1.0h, 1.0h), (half)band);
+                half3 celTint = lerp(_ShadeColor.rgb, _SunTint.rgb, (half)combinedLit);
 
-                half3 lightCol = lerp(half3(1.0h, 1.0h, 1.0h), max(mainLight.color, half3(0.92h, 0.92h, 0.92h)), 0.35h);
+                half3 lightCol = lerp(half3(1.0h, 0.98h, 0.94h), max(mainLight.color, half3(0.92h, 0.90h, 0.86h)), 0.40h);
                 half3 finalCol = baseRgb * celTint * lightCol;
                 finalCol = MixFog(finalCol, IN.fogCoord);
                 return half4(finalCol, 1.0h);

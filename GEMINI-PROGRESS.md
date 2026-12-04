@@ -300,3 +300,13 @@
   - Automatically stylizes cars, wheels, cosmetic hats, buildings, awnings, trees, fences, obstacles, and roads across every scene AND every dynamically spawned procedural road tile via `GenerateNewTile.OnTileSpawned` (using shared cached materials for high FPS and zero leaks).
   - Switched URP post-processing to `TonemappingMode.Neutral` with vibrant cartoon saturation (`+24`), lifted exposure (`+0.16`), soft shadows (`shadowStrength = 0.40`), and bright trilight cartoon ambient fill (`F8` toggles cleanly between Cartoon and Original visuals).
 - Verified visually via Lobby + Arena GPU renders and updated EditMode (`22/22`) + PlayMode (`16/16`) suites.
+
+---
+
+## Illumination & Visual Beauty Upgrade (Golden-Hour Cartoon Lighting + 4x MSAA + Crisp Shadows)
+- **URP Rendering Quality** (`UniversalRenderPipelineAsset.asset`, `VisualPolishManager.cs`):
+  - Enabled **4x hardware MSAA** + **FXAA** on cameras so ink outlines and silhouette edges render silky-smooth without pixel jaggies.
+  - Upgraded directional shadow map to **4096** with tight **95m** shadow distance (`3` cascades `0.16 / 0.42`) so building, awning, tree, and car cast shadows are razor-sharp and graphic instead of blurry low-res blobs.
+- **Warm Golden-Hour Sun vs Cool Sky-Blue Cel Shadows** (`MotorBrawl_CarToonOutline.shader`, `MotorBrawl_WorldToonCel.shader`, `VisualPolishManager.cs`, `CarToonStylizer.cs`, `CarHatAttachment.cs`):
+  - Replaced flat overhead lighting with angled afternoon golden sunshine (`Euler(44°, -42°, 0°)` in Arena, warm 3/4 front key `Euler(32°, 152°, 0°)` in Lobby), paired with rich luminous periwinkle-blue cel shadows (`(0.55, 0.64, 0.88)`), deep navy-indigo ink outlines (`(0.07, 0.06, 0.12)`), warm sunny rim glow + cool sky bounce rim, subtle painterly ground variation, soft sunny blue aerial perspective fog (`70–220m`), and warm golden bloom + `WhiteBalance` (`+8`) + soft navy-tinted vignette (`0.10`).
+- Verified visually with GPU renders of both Lobby and Arena (`22/22` EditMode, `16/16` PlayMode).

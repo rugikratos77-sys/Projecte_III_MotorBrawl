@@ -47,7 +47,7 @@ namespace MotorBrawl.Visuals
             }
         }
 
-        public static Material GetOrCreateToonMaterial(Material source, float outlinePixels = 4.2f, float innerInk = 0.28f)
+        public static Material GetOrCreateToonMaterial(Material source, float outlinePixels = 3.4f, float innerInk = 0.22f)
         {
             if (source == null) return null;
             if (source.shader != null && source.shader.name == "MotorBrawl/URP/CarToonOutline")
@@ -89,17 +89,18 @@ namespace MotorBrawl.Visuals
             else if (source.HasProperty("_Color")) baseCol = source.GetColor("_Color");
             toonMat.SetColor("_BaseColor", baseCol);
 
-            // Bright crisp hand-drawn cel style ("A DRAWING" look) with bold solid black ink outlines
-            toonMat.SetColor("_ShadeColor", new Color(0.68f, 0.72f, 0.86f, 1f));
-            toonMat.SetColor("_HighlightColor", new Color(1.10f, 1.09f, 1.04f, 1f));
+            // Lush warm-sunlight vs cool-sky-shadow cartoon palette with deep indigo-black ink lines
+            toonMat.SetColor("_SunTint", new Color(1.07f, 1.02f, 0.92f, 1f));
+            toonMat.SetColor("_ShadeColor", new Color(0.55f, 0.64f, 0.88f, 1f));
+            toonMat.SetColor("_HighlightColor", new Color(1.16f, 1.13f, 1.04f, 1f));
             toonMat.SetFloat("_ShadowThreshold", 0.50f);
-            toonMat.SetFloat("_ShadowFeather", 0.012f);
-            toonMat.SetFloat("_SaturationBoost", 1.28f);
-            toonMat.SetColor("_RimColor", new Color(1f, 0.99f, 0.94f, 1f));
-            toonMat.SetFloat("_RimIntensity", 0.38f);
+            toonMat.SetFloat("_ShadowFeather", 0.022f);
+            toonMat.SetFloat("_SaturationBoost", 1.24f);
+            toonMat.SetColor("_RimColor", new Color(1f, 0.96f, 0.82f, 1f));
+            toonMat.SetFloat("_RimIntensity", 0.52f);
             toonMat.SetFloat("_InnerInkStrength", innerInk);
-            toonMat.SetColor("_OutlineColor", new Color(0.03f, 0.03f, 0.05f, 1f));
-            toonMat.SetFloat("_OutlineWidth", 0.032f);
+            toonMat.SetColor("_OutlineColor", new Color(0.07f, 0.06f, 0.12f, 1f));
+            toonMat.SetFloat("_OutlineWidth", 0.024f);
             toonMat.SetFloat("_OutlinePixels", outlinePixels);
 
             ToonCache[source] = toonMat;

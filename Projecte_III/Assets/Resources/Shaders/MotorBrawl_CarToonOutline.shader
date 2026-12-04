@@ -4,19 +4,20 @@ Shader "MotorBrawl/URP/CarToonOutline"
     {
         _BaseMap ("Base Map", 2D) = "white" {}
         _BaseColor ("Base Color", Color) = (1, 1, 1, 1)
-        _ShadeColor ("Shadow Tint", Color) = (0.68, 0.72, 0.86, 1)
-        _HighlightColor ("Highlight Tint", Color) = (1.10, 1.09, 1.04, 1)
+        _SunTint ("Warm Sun Tint", Color) = (1.07, 1.02, 0.92, 1)
+        _ShadeColor ("Cool Cel Shadow Tint", Color) = (0.55, 0.64, 0.88, 1)
+        _HighlightColor ("Highlight Tint", Color) = (1.16, 1.13, 1.04, 1)
         _ShadowThreshold ("Cel Shadow Threshold", Range(0.1, 0.9)) = 0.50
-        _ShadowFeather ("Cel Edge Crispness", Range(0.002, 0.12)) = 0.012
-        _SaturationBoost ("Cartoon Saturation", Range(0.8, 1.6)) = 1.28
-        _RimColor ("Rim Highlight Color", Color) = (1.0, 0.99, 0.94, 1)
-        _RimPower ("Rim Power", Range(1.0, 8.0)) = 3.8
-        _RimIntensity ("Rim Intensity", Range(0.0, 2.0)) = 0.38
-        _SpecSmoothness ("Toon Specular Threshold", Range(0.5, 0.99)) = 0.95
-        _InnerInkStrength ("Inner Contour Ink", Range(0.0, 1.0)) = 0.28
-        _OutlineColor ("Outline Color", Color) = (0.03, 0.03, 0.05, 1)
-        _OutlineWidth ("Outline Width (Legacy Scale)", Range(0.0, 0.08)) = 0.032
-        _OutlinePixels ("Outline Thickness (Pixels)", Range(0.0, 8.0)) = 4.0
+        _ShadowFeather ("Cel Edge Crispness", Range(0.002, 0.12)) = 0.022
+        _SaturationBoost ("Cartoon Saturation", Range(0.8, 1.6)) = 1.24
+        _RimColor ("Sunny Rim Glow Color", Color) = (1.0, 0.96, 0.82, 1)
+        _RimPower ("Rim Power", Range(1.0, 8.0)) = 3.2
+        _RimIntensity ("Rim Intensity", Range(0.0, 2.0)) = 0.52
+        _SpecSmoothness ("Toon Specular Threshold", Range(0.5, 0.99)) = 0.93
+        _InnerInkStrength ("Inner Contour Ink", Range(0.0, 1.0)) = 0.22
+        _OutlineColor ("Outline Color", Color) = (0.07, 0.06, 0.12, 1)
+        _OutlineWidth ("Outline Width (Legacy Scale)", Range(0.0, 0.08)) = 0.024
+        _OutlinePixels ("Outline Thickness (Pixels)", Range(0.0, 8.0)) = 3.2
     }
 
     SubShader
@@ -28,7 +29,7 @@ Shader "MotorBrawl/URP/CarToonOutline"
             "RenderPipeline" = "UniversalPipeline"
         }
 
-        // Pass 1: Bright, crisp hand-drawn cel shading ("A DRAWING" cartoon style)
+        // Pass 1: Lush warm-sunlight vs cool-sky-shadow cartoon cel shading
         Pass
         {
             Name "ToonForward"
@@ -68,6 +69,7 @@ Shader "MotorBrawl/URP/CarToonOutline"
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
                 half4 _BaseColor;
+                half4 _SunTint;
                 half4 _ShadeColor;
                 half4 _HighlightColor;
                 float _ShadowThreshold;
@@ -104,11 +106,10 @@ Shader "MotorBrawl/URP/CarToonOutline"
             half4 frag(Varyings IN) : SV_Target
             {
                 half4 texCol = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, IN.uv) * _BaseColor;
-                // Keep near-black materials crisp neutral charcoal; boost vibrant cartoon chroma on colored assets
                 half maxC = max(texCol.r, max(texCol.g, texCol.b));
                 half3 baseRgb = BoostSaturation(texCol.rgb, _SaturationBoost);
-                half lift = maxC > 0.08h ? 0.035h : 0.015h;
-                baseRgb = saturate(baseRgb * 1.10h + half3(lift, lift, lift));
+                half lift = maxC > 0.08h ? 0.025h : 0.01h;
+                baseRgb = saturate(baseRgb * 1.06h + half3(lift, lift, lift));
 
                 float3 N = normalize(IN.normalWS);
                 float3 V = GetWorldSpaceNormalizeViewDir(IN.positionWS);
@@ -117,42 +118,49 @@ Shader "MotorBrawl/URP/CarToonOutline"
                 Light mainLight = GetMainLight(shadowCoord);
                 float3 L = normalize(mainLight.direction);
 
-                // High-key cartoon cel lighting: sun direction + gentle camera fill so fronts never crush black
+                // Expressive warm-key vs cool-sky cartoon lighting
                 float ndotl = dot(N, L) * 0.5 + 0.5;
                 float ndotv = saturate(dot(N, V));
-                float skyLift = saturate(N.y * 0.5 + 0.5) * 0.18;
-                float viewFill = ndotv * 0.24;
-                float shadowSoft = lerp(0.78, 1.0, mainLight.shadowAttenuation);
-                float lit = saturate(ndotl * 0.70 + skyLift + viewFill) * shadowSoft;
+                float skyHemi = saturate(N.y * 0.5 + 0.5);
 
-                // Crisp 2-tone cel band + subtle top highlight band ("A DRAWING" ink-painted look)
+                // Smoothly filtered graphic cast shadow blended with NdotL so surfaces have rich 3D volume
+                float castShadow = smoothstep(0.25, 0.75, mainLight.shadowAttenuation);
+                float lit = saturate(ndotl * 0.84 + skyHemi * 0.14 + ndotv * 0.10) * lerp(0.58, 1.0, castShadow);
+
+                // Crisp 3-step anime/Nintendo cel ramp: cool blue-violet shadow -> vibrant mid -> warm sunlit crown
                 float mainBand = smoothstep(_ShadowThreshold - _ShadowFeather, _ShadowThreshold + _ShadowFeather, lit);
-                float hiBand = smoothstep(0.84, 0.86, lit);
+                float midBand = smoothstep(0.26, 0.30, lit);
+                float hiBand = smoothstep(0.80, 0.84, lit) * castShadow;
 
-                // Bright saturated cool-tinted shadow vs vibrant lit cel tone (never muddy black)
-                half3 celTint = lerp(_ShadeColor.rgb, half3(1.0h, 1.0h, 1.0h), (half)mainBand);
-                celTint = lerp(celTint, _HighlightColor.rgb, (half)(hiBand * 0.52));
+                // Deep cool shadow -> rich mid shadow -> warm golden sunlit color
+                half3 deepShade = _ShadeColor.rgb * 0.84h;
+                half3 celTint = lerp(deepShade, _ShadeColor.rgb, (half)midBand);
+                celTint = lerp(celTint, _SunTint.rgb, (half)mainBand);
+                celTint = lerp(celTint, _HighlightColor.rgb, (half)(hiBand * 0.26));
 
-                half3 lightCol = lerp(half3(1.0h, 1.0h, 1.0h), max(mainLight.color, half3(0.95h, 0.95h, 0.95h)), 0.30h);
-                half3 diffuse = baseRgb * celTint * lightCol;
+                // Subtle sky-blue zenith bounce + warm ground bounce for painterly polish
+                half3 hemiBounce = lerp(half3(0.96h, 0.92h, 0.88h), half3(0.96h, 1.00h, 1.05h), (half)skyHemi);
+                half3 lightCol = lerp(half3(1.0h, 0.98h, 0.94h), max(mainLight.color, half3(0.92h, 0.90h, 0.86h)), 0.45h);
+                half3 diffuse = baseRgb * celTint * hemiBounce * lightCol;
 
-                // Tight hard-edged cartoon specular glint
+                // Crisp painted cartoon specular glint on sunlit curves
                 float3 H = normalize(L + V);
                 float ndoth = saturate(dot(N, H));
-                float specBand = smoothstep(_SpecSmoothness, _SpecSmoothness + 0.01, ndoth) * mainBand;
-                half3 specular = half3(1.0h, 0.99h, 0.95h) * (half)(specBand * 0.28);
+                float specBand = smoothstep(_SpecSmoothness, _SpecSmoothness + 0.015, ndoth) * mainBand * castShadow;
+                half3 specular = half3(1.0h, 0.98h, 0.88h) * (half)(specBand * 0.20);
 
-                // Crisp stepped cartoon rim highlight on lit edge
+                // Lush sunny golden rim light on sunlit edges + gentle cool sky rim on shadow side
                 float fresnel = pow(1.0 - ndotv, _RimPower);
-                float rimStep = smoothstep(0.45, 0.52, fresnel) * mainBand;
-                half3 rim = _RimColor.rgb * (half)(rimStep * _RimIntensity * 0.55);
+                float rimStep = smoothstep(0.38, 0.48, fresnel);
+                half3 rimTint = lerp(half3(0.55h, 0.78h, 1.0h) * 0.45h, _RimColor.rgb, (half)(mainBand * castShadow));
+                half3 rim = rimTint * (half)(rimStep * _RimIntensity);
 
                 half3 finalCol = diffuse + specular + rim;
 
-                // Subtle grazing-angle inner contour ink reinforces hand-drawn interior lines
+                // Subtle colored dark-indigo inner contour line on grazing curved edges
                 if (_InnerInkStrength > 0.001)
                 {
-                    float grazing = 1.0 - smoothstep(0.10, 0.22, ndotv);
+                    float grazing = 1.0 - smoothstep(0.08, 0.20, ndotv);
                     finalCol = lerp(finalCol, _OutlineColor.rgb, (half)(grazing * _InnerInkStrength));
                 }
 
@@ -162,7 +170,7 @@ Shader "MotorBrawl/URP/CarToonOutline"
             ENDHLSL
         }
 
-        // Pass 2: Bold, screen-space pixel-consistent black ink outline (SRPDefaultUnlit)
+        // Pass 2: Smooth screen-space pixel-consistent ink outline (deep navy-ink instead of harsh pure black)
         Pass
         {
             Name "ToonOutline"
@@ -192,6 +200,7 @@ Shader "MotorBrawl/URP/CarToonOutline"
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
                 half4 _BaseColor;
+                half4 _SunTint;
                 half4 _ShadeColor;
                 half4 _HighlightColor;
                 float _ShadowThreshold;
@@ -210,8 +219,7 @@ Shader "MotorBrawl/URP/CarToonOutline"
             Varyings vertOutline(Attributes IN)
             {
                 Varyings OUT;
-                // Tiny object-space pre-extrusion closes micro-seams + clip-space pixel-consistent ink width
-                float3 posOS = IN.positionOS.xyz + normalize(IN.normalOS) * (_OutlineWidth * 0.18);
+                float3 posOS = IN.positionOS.xyz + normalize(IN.normalOS) * (_OutlineWidth * 0.14);
                 VertexPositionInputs posInputs = GetVertexPositionInputs(posOS);
                 float3 normalWS = TransformObjectToWorldNormal(IN.normalOS);
                 float3 normalCS = TransformWorldToHClipDir(normalWS, true);
@@ -220,9 +228,8 @@ Shader "MotorBrawl/URP/CarToonOutline"
                 float len2D = length(dir2D);
                 dir2D = len2D > 0.0001 ? (dir2D / len2D) : float2(0.0, 0.0);
 
-                // Scale cleanly with screen height relative to 1080p so line thickness matches across resolutions
                 float resScale = max(_ScreenParams.y / 1080.0, 0.65);
-                float distTaper = clamp(20.0 / max(posInputs.positionCS.w, 2.0), 0.58, 1.25);
+                float distTaper = clamp(20.0 / max(posInputs.positionCS.w, 2.0), 0.55, 1.18);
                 float px = _OutlinePixels * resScale * distTaper;
                 float2 ndcOffset = dir2D * (px / _ScreenParams.xy) * 2.0;
 

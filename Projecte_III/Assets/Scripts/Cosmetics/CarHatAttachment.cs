@@ -121,8 +121,9 @@ namespace MotorBrawl.Cosmetics
             Material mat = new Material(shader);
             mat.color = color;
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
-            if (mat.HasProperty("_OutlinePixels")) mat.SetFloat("_OutlinePixels", 2.8f);
-            if (mat.HasProperty("_OutlineWidth")) mat.SetFloat("_OutlineWidth", 0.02f);
+            if (mat.HasProperty("_OutlinePixels")) mat.SetFloat("_OutlinePixels", 2.4f);
+            if (mat.HasProperty("_OutlineWidth")) mat.SetFloat("_OutlineWidth", 0.018f);
+            if (mat.HasProperty("_OutlineColor")) mat.SetColor("_OutlineColor", new Color(0.07f, 0.06f, 0.12f, 1f));
             if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.55f);
             go.GetComponent<Renderer>().material = mat;
             return go;
