@@ -1,5 +1,6 @@
 using System.Collections;
 using MotorBrawl.Core;
+using MotorBrawl.Visuals;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -9,7 +10,7 @@ namespace MotorBrawl.HotPotato
     /// <summary>
     /// Scene controller for Hot Potato mode inside ProceduralMapSceneTest.
     /// Integrates HotPotatoEngine with PlayersManager, VehicleTriggerAndCollisionEvents,
-    /// PlayersHUD, RoundManager, on-car bomb visuals, and the HUD timer banner.
+    /// PlayersHUD, RoundManager, on-car bomb visuals, and the stylized Cartoon Bomb Fuse HUD.
     /// </summary>
     public class HotPotatoManager : MonoBehaviour
     {
@@ -27,13 +28,28 @@ namespace MotorBrawl.HotPotato
         private bool _bombStarted;
         private int _lastUrgentBeepSecond = -1;
 
-        // Runtime HUD widgets
+        // Stylized Cartoon Bomb Fuse HUD widgets
         private GameObject _hudCanvasObj;
-        private TextMeshProUGUI _holderText;
-        private TextMeshProUGUI _timerText;
-        private TextMeshProUGUI _ruleBadgeText;
-        private Image _timerFillBar;
+        private RectTransform _bannerRect;
         private Image _bannerBackground;
+        private Image _headerRibbonBg;
+        private TextMeshProUGUI _ruleBadgeText;
+        private RectTransform _bombMedallionRect;
+        private Image _bombSparkOuter;
+        private Image _bombSparkCore;
+        private Image _holderBadgeBg;
+        private TextMeshProUGUI _holderBadgeText;
+        private TextMeshProUGUI _holderText;
+        private TextMeshProUGUI _subtitleText;
+        private TextMeshProUGUI _timerText;
+        private RectTransform _timerTextRect;
+        private Image _timerFillBar;
+        private RectTransform _fuseSparkRect;
+        private Image _fuseSparkImg;
+        private Image[] _dangerEdgeGlows;
+
+        private float _passPopTimer;
+        private int _lastDisplayedHolder = -1;
 
         private void Awake()
         {
@@ -47,6 +63,7 @@ namespace MotorBrawl.HotPotato
 
         private void Start()
         {
+            CartoonUITheme.RefreshFontCache();
             InitializeForScene();
         }
 
@@ -106,7 +123,7 @@ namespace MotorBrawl.HotPotato
             _bombVisual.Detach();
 
             BuildHudBanner();
-            UpdateBannerDisplay("HOT POTATO", "Get Ready...", GameModeConfig.HotPotatoBombDuration, 1f);
+            UpdateBannerDisplay(-1, "GET READY!", "RAM RIVALS TO PASS THE BOMB!", "READY", GameModeConfig.HotPotatoBombDuration, 1f);
         }
 
         public void StartHotPotatoNow(int? forcedHolderId = null)
@@ -124,6 +141,9 @@ namespace MotorBrawl.HotPotato
         {
             if (Engine == null || _playersManager == null) return;
 
+            if (_passPopTimer > 0f)
+                _passPopTimer = Mathf.Max(0f, _passPopTimer - Time.unscaledDeltaTime * 3.5f);
+
             if (!_bombStarted)
             {
                 Transform p0 = _playersManager.GetPlayer(0);
@@ -135,6 +155,7 @@ namespace MotorBrawl.HotPotato
                         StartHotPotatoNow();
                     }
                 }
+                AnimateBombVisualElements(GameModeConfig.HotPotatoBombDuration, 1f);
                 return;
             }
 
@@ -151,8 +172,14 @@ namespace MotorBrawl.HotPotato
                 if (_bombVisual != null)
                     _bombVisual.UpdateState(timeLeft, total, Engine.PassCooldownRemaining);
 
+                string sub = timeLeft <= 4f
+                    ? "DANGER! RAM SOMEONE NOW!"
+                    : "RAM RIVALS TO PASS THE BOMB!";
+
                 UpdateBannerDisplay(
-                    $"PLAYER {Engine.BombHolderId + 1} HAS THE BOMB!",
+                    Engine.BombHolderId,
+                    "HAS THE BOMB!",
+                    sub,
                     timeLeft.ToString("0.0") + "s",
                     timeLeft,
                     normalized);
@@ -167,10 +194,6 @@ namespace MotorBrawl.HotPotato
             }
         }
 
-        /// <summary>
-        /// Called by VehicleTriggerAndCollisionEvents whenever two player cars collide
-        /// (including during Gravity Chaos chain collisions).
-        /// </summary>
         public bool NotifyPlayerCollision(int playerA, int playerB)
         {
             if (Engine == null || !_bombStarted || Engine.RoundFinished)
@@ -178,9 +201,6 @@ namespace MotorBrawl.HotPotato
             return Engine.TryPassOnCollision(playerA, playerB);
         }
 
-        /// <summary>
-        /// Called when a car falls off the map and respawns. Bomb stays on the holder.
-        /// </summary>
         public void NotifyPlayerRespawnedFromFall(int playerId)
         {
             if (Engine == null) return;
@@ -203,17 +223,19 @@ namespace MotorBrawl.HotPotato
         private void HandleBombAssigned(int holderId, float duration)
         {
             _lastUrgentBeepSecond = -1;
+            _passPopTimer = 1f;
             if (_playersManager == null) return;
             Transform holder = _playersManager.GetPlayer(holderId);
             if (holder != null && _bombVisual != null)
             {
                 _bombVisual.AttachToCar(holder);
             }
-            UpdateBannerDisplay($"PLAYER {holderId + 1} HAS THE BOMB!", duration.ToString("0.0") + "s", duration, 1f);
+            UpdateBannerDisplay(holderId, "HAS THE BOMB!", "RAM RIVALS TO PASS THE BOMB!", duration.ToString("0.0") + "s", duration, 1f);
         }
 
         private void HandleBombPassed(int fromId, int toId)
         {
+            _passPopTimer = 1f;
             PlaySfxSafe("Hit_SFX", 1.25f);
             if (_playersManager == null) return;
             Transform newHolder = _playersManager.GetPlayer(toId);
@@ -225,6 +247,7 @@ namespace MotorBrawl.HotPotato
 
         private void HandleBombExploded(int holderId, bool eliminated, int remainingLives)
         {
+            _passPopTimer = 1f;
             PlaySfxSafe("ExplodingBarrel_SFX");
 
             if (_playersManager == null) return;
@@ -240,7 +263,6 @@ namespace MotorBrawl.HotPotato
                 {
                     vehicle.vehicleRB.AddForce(Vector3.up * 22f, ForceMode.VelocityChange);
                 }
-
                 vehicle.lifes = remainingLives;
             }
 
@@ -265,28 +287,48 @@ namespace MotorBrawl.HotPotato
                 VehicleTriggerAndCollisionEvents.NotifyExternalElimination(holderId);
                 if (_bombVisual != null) _bombVisual.Detach();
                 if (holder.parent != null)
-                {
                     holder.parent.gameObject.SetActive(false);
-                }
                 else
-                {
                     holder.gameObject.SetActive(false);
-                }
             }
         }
 
         private void HandleWinnerDetermined(int winnerId)
         {
             if (_bombVisual != null) _bombVisual.Detach();
-            UpdateBannerDisplay($"PLAYER {winnerId + 1} SURVIVED!", "WIN", 0f, 0f);
+            UpdateBannerDisplay(winnerId, "SURVIVED!", "HOT POTATO CHAMPION!", "WIN!", 0f, 0f);
+            // Keep screen clean once the victory podium modal appears
+            if (_dangerEdgeGlows != null)
+            {
+                for (int i = 0; i < _dangerEdgeGlows.Length; i++)
+                    if (_dangerEdgeGlows[i] != null) _dangerEdgeGlows[i].color = new Color(1f, 0.14f, 0.10f, 0f);
+            }
         }
 
         private static void PlaySfxSafe(string sfxName, float customPitch = -1f)
         {
             if (AudioManager.Instance != null)
-            {
                 AudioManager.Instance.Play_SFX(sfxName, customPitch);
+        }
+
+        private Color ResolvePlayerColor(int playerId)
+        {
+            if (playerId < 0) return CartoonUITheme.HotOrange;
+            if (_playersManager != null)
+            {
+                Transform p = _playersManager.GetPlayer(playerId);
+                if (p != null && p.childCount > 0 && p.GetChild(0).childCount > 0)
+                {
+                    MeshRenderer mr = p.GetChild(0).GetChild(0).GetComponent<MeshRenderer>();
+                    if (mr != null && mr.sharedMaterial != null)
+                    {
+                        Color c = UseGradientMaterials.GetColor(mr.sharedMaterial.name);
+                        if (c.r + c.g + c.b > 0.15f)
+                            return new Color(c.r, c.g, c.b, 1f);
+                    }
+                }
             }
+            return CartoonUITheme.GetPlayerAccentColor(playerId);
         }
 
         private void BuildHudBanner()
@@ -300,119 +342,332 @@ namespace MotorBrawl.HotPotato
             CanvasScaler scaler = _hudCanvasObj.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
 
-            // Top-center banner panel
+            // Subtle urgent edge glow strips (invisible until final 3.5 seconds, zero center obstruction)
+            _dangerEdgeGlows = new Image[4];
+            Vector2[] edgeMin = { new Vector2(0, 0), new Vector2(0.975f, 0), new Vector2(0, 0.965f), new Vector2(0, 0) };
+            Vector2[] edgeMax = { new Vector2(0.025f, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 0.035f) };
+            for (int e = 0; e < 4; e++)
+            {
+                GameObject edgeObj = new GameObject($"DangerEdge_{e}");
+                edgeObj.transform.SetParent(_hudCanvasObj.transform, false);
+                RectTransform eRt = edgeObj.AddComponent<RectTransform>();
+                eRt.anchorMin = edgeMin[e];
+                eRt.anchorMax = edgeMax[e];
+                eRt.offsetMin = Vector2.zero;
+                eRt.offsetMax = Vector2.zero;
+                Image eImg = edgeObj.AddComponent<Image>();
+                eImg.color = new Color(1f, 0.14f, 0.10f, 0f);
+                eImg.raycastTarget = false;
+                _dangerEdgeGlows[e] = eImg;
+            }
+
+            // Top-center Cartoon Bomb Fuse Dashboard card
             GameObject panel = new GameObject("HotPotatoBanner");
             panel.transform.SetParent(_hudCanvasObj.transform, false);
-            RectTransform panelRect = panel.AddComponent<RectTransform>();
-            panelRect.anchorMin = new Vector2(0.5f, 1f);
-            panelRect.anchorMax = new Vector2(0.5f, 1f);
-            panelRect.pivot = new Vector2(0.5f, 1f);
-            panelRect.anchoredPosition = new Vector2(0f, -18f);
-            panelRect.sizeDelta = new Vector2(560f, 112f);
+            _bannerRect = panel.AddComponent<RectTransform>();
+            _bannerRect.anchorMin = new Vector2(0.5f, 1f);
+            _bannerRect.anchorMax = new Vector2(0.5f, 1f);
+            _bannerRect.pivot = new Vector2(0.5f, 1f);
+            _bannerRect.anchoredPosition = new Vector2(0f, -22f);
+            _bannerRect.sizeDelta = new Vector2(676f, 128f);
 
             _bannerBackground = panel.AddComponent<Image>();
-            _bannerBackground.color = new Color(0.11f, 0.07f, 0.09f, 0.84f);
+            CartoonUITheme.StyleComicBox(_bannerBackground, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -8f, addInkBorder: true);
 
-            // Mode + rule subtitle
-            GameObject ruleObj = new GameObject("RuleBadge");
-            ruleObj.transform.SetParent(panel.transform, false);
-            RectTransform ruleRect = ruleObj.AddComponent<RectTransform>();
-            ruleRect.anchorMin = new Vector2(0f, 1f);
-            ruleRect.anchorMax = new Vector2(1f, 1f);
-            ruleRect.pivot = new Vector2(0.5f, 1f);
-            ruleRect.anchoredPosition = new Vector2(0f, -6f);
-            ruleRect.sizeDelta = new Vector2(-24f, 24f);
-            _ruleBadgeText = ruleObj.AddComponent<TextMeshProUGUI>();
-            _ruleBadgeText.alignment = TextAlignmentOptions.Center;
-            _ruleBadgeText.fontSize = 18f;
-            _ruleBadgeText.fontStyle = FontStyles.Bold;
-            _ruleBadgeText.color = new Color(1f, 0.72f, 0.25f, 1f);
+            // Top fiery mode/rule ribbon perched over the top border
+            GameObject headerRibbon = new GameObject("RuleRibbon");
+            headerRibbon.transform.SetParent(panel.transform, false);
+            RectTransform hrRt = headerRibbon.AddComponent<RectTransform>();
+            hrRt.anchorMin = new Vector2(0.5f, 1f);
+            hrRt.anchorMax = new Vector2(0.5f, 1f);
+            hrRt.pivot = new Vector2(0.5f, 0.5f);
+            hrRt.anchoredPosition = new Vector2(0f, 2f);
+            hrRt.sizeDelta = new Vector2(360f, 34f);
+            _headerRibbonBg = headerRibbon.AddComponent<Image>();
+            CartoonUITheme.StyleComicBox(_headerRibbonBg, CartoonUITheme.HotOrange, pill: true, shadowOffsetY: -3f, addInkBorder: true);
+
             string ruleStr = GameModeConfig.HotPotatoRule == HotPotatoExplosionRule.EliminateHolder
                 ? "ELIMINATION"
                 : "-1 LIFE ON BOOM";
-            _ruleBadgeText.text = $"HOT POTATO  |  {ruleStr}";
+            _ruleBadgeText = CartoonUITheme.CreateComicText("RuleBadge", headerRibbon.transform,
+                Vector2.zero, Vector2.one, new Vector2(12f, 0f), new Vector2(-12f, 0f),
+                $"HOT POTATO  |  {ruleStr}", 16f, Color.white, TextAlignmentOptions.Center, true, true);
 
-            // Holder status
-            GameObject holderObj = new GameObject("HolderLabel");
-            holderObj.transform.SetParent(panel.transform, false);
-            RectTransform holderRect = holderObj.AddComponent<RectTransform>();
-            holderRect.anchorMin = new Vector2(0f, 0.5f);
-            holderRect.anchorMax = new Vector2(0.72f, 0.5f);
-            holderRect.pivot = new Vector2(0f, 0.5f);
-            holderRect.anchoredPosition = new Vector2(18f, -2f);
-            holderRect.sizeDelta = new Vector2(0f, 44f);
-            _holderText = holderObj.AddComponent<TextMeshProUGUI>();
-            _holderText.alignment = TextAlignmentOptions.MidlineLeft;
-            _holderText.fontSize = 24f;
-            _holderText.fontStyle = FontStyles.Bold;
-            _holderText.color = Color.white;
+            // Left Animated Cartoon Bomb Medallion
+            GameObject bombHolder = new GameObject("BombMedallion");
+            bombHolder.transform.SetParent(panel.transform, false);
+            _bombMedallionRect = bombHolder.AddComponent<RectTransform>();
+            _bombMedallionRect.anchorMin = new Vector2(0f, 0.5f);
+            _bombMedallionRect.anchorMax = new Vector2(0f, 0.5f);
+            _bombMedallionRect.pivot = new Vector2(0.5f, 0.5f);
+            _bombMedallionRect.anchoredPosition = new Vector2(54f, 6f);
+            _bombMedallionRect.sizeDelta = new Vector2(72f, 72f);
 
-            // Countdown text
+            // Cream circular backing badge
+            Image bombRing = bombHolder.AddComponent<Image>();
+            CartoonUITheme.StyleComicCircle(bombRing, CartoonUITheme.CreamCard, -3f, true);
+
+            // Glossy dark cartoon bomb body inside medallion
+            GameObject bombBody = new GameObject("BombBody");
+            bombBody.transform.SetParent(bombHolder.transform, false);
+            RectTransform bbRt = bombBody.AddComponent<RectTransform>();
+            bbRt.anchorMin = new Vector2(0.5f, 0.5f);
+            bbRt.anchorMax = new Vector2(0.5f, 0.5f);
+            bbRt.anchoredPosition = new Vector2(-2f, -6f);
+            bbRt.sizeDelta = new Vector2(44f, 44f);
+            Image bbImg = bombBody.AddComponent<Image>();
+            CartoonUITheme.StyleComicCircle(bbImg, CartoonUITheme.InkNavy, 0f, false);
+
+            // Cute white specular dot on bomb sphere
+            GameObject spec = new GameObject("BombGloss");
+            spec.transform.SetParent(bombBody.transform, false);
+            RectTransform spRt = spec.AddComponent<RectTransform>();
+            spRt.anchorMin = new Vector2(0.5f, 0.5f);
+            spRt.anchorMax = new Vector2(0.5f, 0.5f);
+            spRt.anchoredPosition = new Vector2(-9f, 9f);
+            spRt.sizeDelta = new Vector2(12f, 12f);
+            Image spImg = spec.AddComponent<Image>();
+            spImg.sprite = CartoonUITheme.CircleFillSprite;
+            spImg.color = new Color(0.86f, 0.92f, 1f, 0.72f);
+
+            // Bomb cap + spark flame
+            GameObject cap = new GameObject("BombCap");
+            cap.transform.SetParent(bombHolder.transform, false);
+            RectTransform capRt = cap.AddComponent<RectTransform>();
+            capRt.anchorMin = new Vector2(0.5f, 0.5f);
+            capRt.anchorMax = new Vector2(0.5f, 0.5f);
+            capRt.anchoredPosition = new Vector2(10f, 14f);
+            capRt.sizeDelta = new Vector2(16f, 12f);
+            capRt.localRotation = Quaternion.Euler(0f, 0f, -35f);
+            Image capImg = cap.AddComponent<Image>();
+            capImg.color = new Color(0.55f, 0.62f, 0.76f, 1f);
+
+            GameObject sparkOut = new GameObject("BombSparkOuter");
+            sparkOut.transform.SetParent(bombHolder.transform, false);
+            RectTransform soRt = sparkOut.AddComponent<RectTransform>();
+            soRt.anchorMin = new Vector2(0.5f, 0.5f);
+            soRt.anchorMax = new Vector2(0.5f, 0.5f);
+            soRt.anchoredPosition = new Vector2(19f, 22f);
+            soRt.sizeDelta = new Vector2(24f, 24f);
+            _bombSparkOuter = sparkOut.AddComponent<Image>();
+            _bombSparkOuter.sprite = CartoonUITheme.CircleFillSprite;
+            _bombSparkOuter.color = CartoonUITheme.HotOrange;
+
+            GameObject sparkCore = new GameObject("BombSparkCore");
+            sparkCore.transform.SetParent(sparkOut.transform, false);
+            RectTransform scRt = sparkCore.AddComponent<RectTransform>();
+            scRt.anchorMin = new Vector2(0.5f, 0.5f);
+            scRt.anchorMax = new Vector2(0.5f, 0.5f);
+            scRt.sizeDelta = new Vector2(12f, 12f);
+            _bombSparkCore = sparkCore.AddComponent<Image>();
+            _bombSparkCore.sprite = CartoonUITheme.CircleFillSprite;
+            _bombSparkCore.color = CartoonUITheme.SunGold;
+
+            // Player color pill medallion (P1 / P2 / P3 / P4)
+            GameObject pBadge = new GameObject("HolderPlayerBadge");
+            pBadge.transform.SetParent(panel.transform, false);
+            RectTransform pbRt = pBadge.AddComponent<RectTransform>();
+            pbRt.anchorMin = new Vector2(0f, 0.5f);
+            pbRt.anchorMax = new Vector2(0f, 0.5f);
+            pbRt.pivot = new Vector2(0f, 0.5f);
+            pbRt.anchoredPosition = new Vector2(106f, 16f);
+            pbRt.sizeDelta = new Vector2(68f, 38f);
+            _holderBadgeBg = pBadge.AddComponent<Image>();
+            CartoonUITheme.StyleComicBox(_holderBadgeBg, CartoonUITheme.ArcadeBlue, pill: true, shadowOffsetY: -3f, addInkBorder: true);
+            _holderBadgeText = CartoonUITheme.CreateComicText("PBadgeTxt", pBadge.transform,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+                "P1", 21f, Color.white, TextAlignmentOptions.Center, true, true);
+
+            // Holder headline ("HAS THE BOMB!")
+            _holderText = CartoonUITheme.CreateComicText("HolderLabel", panel.transform,
+                new Vector2(0f, 0.5f), new Vector2(0.75f, 0.5f),
+                new Vector2(184f, -4f), new Vector2(-6f, 36f),
+                "HAS THE BOMB!", 26f, Color.white, TextAlignmentOptions.MidlineLeft, true, true);
+
+            // Action subtitle ("RAM RIVALS TO PASS THE BOMB!")
+            _subtitleText = CartoonUITheme.CreateComicText("SubtitleLabel", panel.transform,
+                new Vector2(0f, 0.5f), new Vector2(0.76f, 0.5f),
+                new Vector2(108f, -26f), new Vector2(-6f, -2f),
+                "RAM RIVALS TO PASS THE BOMB!", 14f, CartoonUITheme.SunGold, TextAlignmentOptions.MidlineLeft, true, false);
+
+            // Oversized Countdown Timer readout on the right
             GameObject timerObj = new GameObject("TimerLabel");
             timerObj.transform.SetParent(panel.transform, false);
-            RectTransform timerRect = timerObj.AddComponent<RectTransform>();
-            timerRect.anchorMin = new Vector2(0.72f, 0.5f);
-            timerRect.anchorMax = new Vector2(1f, 0.5f);
-            timerRect.pivot = new Vector2(1f, 0.5f);
-            timerRect.anchoredPosition = new Vector2(-18f, -2f);
-            timerRect.sizeDelta = new Vector2(0f, 48f);
+            _timerTextRect = timerObj.AddComponent<RectTransform>();
+            _timerTextRect.anchorMin = new Vector2(0.73f, 0.5f);
+            _timerTextRect.anchorMax = new Vector2(1f, 0.5f);
+            _timerTextRect.pivot = new Vector2(0.5f, 0.5f);
+            _timerTextRect.anchoredPosition = new Vector2(-14f, 6f);
+            _timerTextRect.sizeDelta = new Vector2(-12f, 56f);
             _timerText = timerObj.AddComponent<TextMeshProUGUI>();
             _timerText.alignment = TextAlignmentOptions.MidlineRight;
-            _timerText.fontSize = 36f;
-            _timerText.fontStyle = FontStyles.Bold;
-            _timerText.color = new Color(1f, 0.85f, 0.2f, 1f);
+            CartoonUITheme.StyleComicText(_timerText, 44f, CartoonUITheme.SunGold, bold: true, addShadow: true);
 
-            // Progress bar background
+            // Bottom Chunky Striped Burning Fuse Progress Bar
             GameObject barBg = new GameObject("TimerBarBg");
             barBg.transform.SetParent(panel.transform, false);
             RectTransform barBgRect = barBg.AddComponent<RectTransform>();
             barBgRect.anchorMin = new Vector2(0f, 0f);
             barBgRect.anchorMax = new Vector2(1f, 0f);
             barBgRect.pivot = new Vector2(0.5f, 0f);
-            barBgRect.anchoredPosition = new Vector2(0f, 10f);
-            barBgRect.sizeDelta = new Vector2(-28f, 14f);
+            barBgRect.anchoredPosition = new Vector2(0f, 12f);
+            barBgRect.sizeDelta = new Vector2(-36f, 22f);
             Image bgImg = barBg.AddComponent<Image>();
-            bgImg.color = new Color(0.25f, 0.2f, 0.22f, 0.9f);
+            CartoonUITheme.StyleComicBox(bgImg, CartoonUITheme.NavyDeep, pill: true, shadowOffsetY: 0f, addInkBorder: true);
 
-            // Progress bar fill
+            // Inner clipped fill bar with arcade diagonal hazard stripes
             GameObject barFill = new GameObject("TimerBarFill");
             barFill.transform.SetParent(barBg.transform, false);
             RectTransform barFillRect = barFill.AddComponent<RectTransform>();
-            barFillRect.anchorMin = Vector2.zero;
-            barFillRect.anchorMax = Vector2.one;
-            barFillRect.offsetMin = Vector2.zero;
-            barFillRect.offsetMax = Vector2.zero;
+            barFillRect.anchorMin = new Vector2(0f, 0f);
+            barFillRect.anchorMax = new Vector2(1f, 1f);
+            barFillRect.offsetMin = new Vector2(4f, 4f);
+            barFillRect.offsetMax = new Vector2(-4f, -4f);
             _timerFillBar = barFill.AddComponent<Image>();
-            _timerFillBar.color = new Color(1f, 0.55f, 0.1f, 1f);
+            _timerFillBar.sprite = CartoonUITheme.HazardStripeSprite;
+            _timerFillBar.type = Image.Type.Tiled;
+            _timerFillBar.color = CartoonUITheme.SunGold;
+
+            // Burning spark tip riding on the right edge of the fuse bar!
+            GameObject fuseSpark = new GameObject("FuseTipSpark");
+            fuseSpark.transform.SetParent(barBg.transform, false);
+            _fuseSparkRect = fuseSpark.AddComponent<RectTransform>();
+            _fuseSparkRect.anchorMin = new Vector2(1f, 0.5f);
+            _fuseSparkRect.anchorMax = new Vector2(1f, 0.5f);
+            _fuseSparkRect.pivot = new Vector2(0.5f, 0.5f);
+            _fuseSparkRect.sizeDelta = new Vector2(22f, 22f);
+            _fuseSparkImg = fuseSpark.AddComponent<Image>();
+            _fuseSparkImg.sprite = CartoonUITheme.CircleFillSprite;
+            _fuseSparkImg.color = new Color(1f, 0.94f, 0.55f, 1f);
+
+            Transform barBorder = barBg.transform.Find("MB_ComicBorder");
+            if (barBorder != null) barBorder.SetAsLastSibling();
+            fuseSpark.transform.SetAsLastSibling();
+
+            Transform panelBorder = panel.transform.Find("MB_ComicBorder");
+            if (panelBorder != null) panelBorder.SetAsLastSibling();
+            headerRibbon.transform.SetAsLastSibling();
         }
 
-        private void UpdateBannerDisplay(string holderMessage, string timerMessage, float timeLeft, float normalized)
+        private void UpdateBannerDisplay(int holderId, string holderMessage, string subtitle, string timerMessage, float timeLeft, float normalized)
         {
+            if (_holderBadgeText != null)
+            {
+                bool hasHolder = holderId >= 0;
+                _holderBadgeBg.gameObject.SetActive(hasHolder);
+                if (hasHolder)
+                {
+                    _holderBadgeText.text = $"P{holderId + 1}";
+                    if (holderId != _lastDisplayedHolder)
+                    {
+                        _lastDisplayedHolder = holderId;
+                        _holderBadgeBg.color = ResolvePlayerColor(holderId);
+                    }
+                }
+            }
+
             if (_holderText != null) _holderText.text = holderMessage;
+            if (_subtitleText != null)
+            {
+                _subtitleText.text = subtitle;
+                _subtitleText.color = (timeLeft > 0f && timeLeft <= 4f)
+                    ? new Color(1f, 0.48f, 0.38f, 1f)
+                    : CartoonUITheme.SunGold;
+            }
+
             if (_timerText != null)
             {
                 _timerText.text = timerMessage;
-                _timerText.color = timeLeft <= 4f
-                    ? new Color(1f, 0.22f, 0.16f, 1f)
-                    : new Color(1f, 0.88f, 0.22f, 1f);
+                _timerText.color = (timeLeft > 0f && timeLeft <= 4f)
+                    ? new Color(1f, 0.30f, 0.24f, 1f)
+                    : CartoonUITheme.SunGold;
             }
 
+            float clampedNorm = Mathf.Clamp01(normalized);
             if (_timerFillBar != null)
             {
                 RectTransform rt = _timerFillBar.rectTransform;
-                rt.anchorMax = new Vector2(Mathf.Clamp01(normalized), 1f);
-                _timerFillBar.color = Color.Lerp(new Color(0.95f, 0.12f, 0.08f, 1f), new Color(1f, 0.65f, 0.12f, 1f), normalized);
+                rt.anchorMax = new Vector2(clampedNorm, 1f);
+                // Smooth green-gold -> orange -> blazing crimson fuse ramp
+                _timerFillBar.color = clampedNorm > 0.45f
+                    ? Color.Lerp(CartoonUITheme.HotOrange, CartoonUITheme.SunGold, (clampedNorm - 0.45f) / 0.55f)
+                    : Color.Lerp(CartoonUITheme.HotCrimson, CartoonUITheme.HotOrange, clampedNorm / 0.45f);
+            }
+
+            if (_fuseSparkRect != null)
+            {
+                _fuseSparkRect.anchorMin = new Vector2(clampedNorm, 0.5f);
+                _fuseSparkRect.anchorMax = new Vector2(clampedNorm, 0.5f);
+                _fuseSparkRect.gameObject.SetActive(clampedNorm > 0.02f);
+            }
+
+            AnimateBombVisualElements(timeLeft, clampedNorm);
+        }
+
+        private void AnimateBombVisualElements(float timeLeft, float clampedNorm)
+        {
+            bool urgent = _bombStarted && timeLeft > 0f && timeLeft <= 4f;
+            float freq = urgent ? 16f : 6f;
+            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * freq);
+
+            // Banner urgent glow + pass celebration pop
+            if (_bannerRect != null)
+            {
+                float pop = 1f + _passPopTimer * 0.08f;
+                _bannerRect.localScale = new Vector3(pop, pop, 1f);
             }
 
             if (_bannerBackground != null)
             {
-                bool urgent = timeLeft > 0f && timeLeft <= 4f;
-                float flash = urgent ? 0.5f + 0.5f * Mathf.Sin(Time.time * 16f) : 0f;
-                _bannerBackground.color = Color.Lerp(
-                    new Color(0.11f, 0.07f, 0.09f, 0.84f),
-                    new Color(0.45f, 0.06f, 0.06f, 0.92f),
-                    flash);
+                _bannerBackground.color = urgent
+                    ? Color.Lerp(CartoonUITheme.NavyPanel, new Color(0.42f, 0.07f, 0.11f, 0.98f), pulse * 0.85f)
+                    : CartoonUITheme.NavyPanel;
+            }
+
+            if (_headerRibbonBg != null)
+            {
+                _headerRibbonBg.color = urgent
+                    ? Color.Lerp(CartoonUITheme.HotOrange, CartoonUITheme.HotCrimson, pulse)
+                    : CartoonUITheme.HotOrange;
+            }
+
+            if (_bombMedallionRect != null)
+            {
+                float bombScale = urgent ? 1f + pulse * 0.14f : 1f + pulse * 0.04f;
+                float tilt = urgent ? Mathf.Sin(Time.unscaledTime * 22f) * 8f : Mathf.Sin(Time.unscaledTime * 3.5f) * 3f;
+                _bombMedallionRect.localScale = new Vector3(bombScale, bombScale, 1f);
+                _bombMedallionRect.localRotation = Quaternion.Euler(0f, 0f, tilt);
+            }
+
+            if (_bombSparkOuter != null)
+            {
+                float s = 0.85f + pulse * (urgent ? 0.55f : 0.25f);
+                _bombSparkOuter.transform.localScale = new Vector3(s, s, 1f);
+            }
+
+            if (_fuseSparkRect != null && _fuseSparkRect.gameObject.activeSelf)
+            {
+                float fs = 0.80f + pulse * 0.50f;
+                _fuseSparkRect.localScale = new Vector3(fs, fs, 1f);
+            }
+
+            if (_timerTextRect != null)
+            {
+                float ts = urgent ? (1f + pulse * 0.11f) : 1f;
+                _timerTextRect.localScale = new Vector3(ts, ts, 1f);
+            }
+
+            // Soft urgent danger pulse on screen perimeter edges only
+            if (_dangerEdgeGlows != null)
+            {
+                float edgeAlpha = urgent ? (0.14f + pulse * 0.24f) * (1f - clampedNorm * 0.5f) : 0f;
+                for (int i = 0; i < _dangerEdgeGlows.Length; i++)
+                {
+                    if (_dangerEdgeGlows[i] != null)
+                        _dangerEdgeGlows[i].color = new Color(1f, 0.14f, 0.10f, edgeAlpha);
+                }
             }
         }
     }

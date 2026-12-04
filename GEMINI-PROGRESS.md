@@ -328,3 +328,28 @@
   - EditMode tests: **24/24 passed** (including shader compilation checks for `StylizedTrack` and `StylizedGrass`).
   - PlayMode tests: **16/16 passed** (including `VisualPolishPlayModeTests` verifying `StylizedTrack`, `StylizedGrass`, and `SteamTileBeautifier` + GPU visual inspection of both starting grid and curved turn tiles).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors).
+
+---
+
+## Full Steam-Grade Cartoon UI Overhaul & Integration
+- **Shared Cartoon Arcade UI Theme Kit** (`Assets/Scripts/Visuals/CartoonUITheme.cs`):
+  - Procedurally generates crisp anti-aliased 9-sliced rounded cards, capsule pills, circular medallions, thick deep-navy comic ink borders (`#111526`), hard offset comic drop shadows, diagonal hazard-stripe fuse bars, cohesive sunny arcade palette (`CreamCard`, `NavyPanel`, `SunGold`, `ArcadeBlue`, `HotOrange`, `Emerald`, `CoralRed`), full-glyph crisp bold typography, and juicy unscaled-time spring hover/select/press animation (`CartoonButtonJuice`).
+- **Integrated Game Mode UI** (`MainMenuModeSelectorUI.cs`):
+  - Main Menu: compact auto-sizing cream-and-navy comic card with floating `GAME MODE` header ribbon, vibrant blue (`DEATHMATCH`) / fiery orange (`HOT POTATO`) pill switcher, and smooth expansion for Hot Potato Explosion Rule & Fuse Timer pills (zero wasted empty box).
+  - Lobby (`Current Building Scene`): sleek top-center arcade ribbon with inline Hot Potato rule & fuse toggles.
+- **Integrated Lobby Hat Customization & Visual Unlocks Gallery** (`HatPickerLobbyUI.cs`, `PlayerMenuInputsPressed.cs`):
+  - Re-anchored from broken 2×2 quadrants to the exact **4 vertical car bay columns** (`x = 0.125, 0.375, 0.625, 0.875`), sitting seamlessly underneath each player's `< PLAYER 1..4 >` color picker bar and cleanly above the `PRESS START` button.
+  - Added per-player gamepad/keyboard **Up/Down** hat cycling right inside the lobby (plus null-safe `PlayerMenuInputsPressed.Inited()`).
+  - Redesigned the Hats & Unlocks modal into a 2-column visual card grid with numbered colored badges, `OWNED` / progress pills, and clean bottom trophy ribbon.
+- **Showstopper Hot Potato Bomb Fuse HUD** (`HotPotatoManager.cs`):
+  - Top-center cartoon bomb fuse dashboard with fiery `HOT POTATO | ELIMINATION` header ribbon, animated wobbling bomb medallion with pulsing sparking flame, team-colored holder medallion (`P1–P4`), bold action callout, pulsing countdown timer, chunky diagonal-striped burning fuse bar with riding spark tip, pass celebration scale pop, and subtle urgent red perimeter edge glow during the final 3.5s.
+- **Online Multiplayer UI Makeover** (`OnlineMenuUI.cs`):
+  - Glossy emerald cartoon entry pill on Main Menu (bottom-left) and cleanly docked `ONLINE (LAN / IP)` pill to the left of the Parsec icon in Lobby (zero overlap), plus full cartoon comic redesign of the Server Browser, Host/Direct IP cards, and Connected Online Room slot cards.
+- **Full Built-In Scene UI Beautification** (`SceneUIBeautifier.cs`, hooked via `VisualPolishManager.cs`):
+  - Main Menu (`Play`/`Settings`/`Credits`/`Exit` comic drop shadows + hover springs, stylized Credits & Settings panels).
+  - Lobby: replaced giant car-blocking `PRESS START OR CLICK` text with sleek scale-compensated navy-and-gold join badges above each car so all 4 cars & 3D hats stay unobstructed; polished `< PLAYER 1..4 >` color bars, bottom `PRESS START` pills, Back button, and Parsec button.
+  - Arena: upgraded all 4 `PlayersHUD` cards into compact rounded cream comic bars with team-colored square item slots, crisp `P1–P4` circular corner medallions, and shaded life icons; upgraded Tutorial prompt pill (auto-hiding on dismiss), Countdown, Pause Menu, Settings, and gold-trimmed Victory / Finish Round screen.
+- **Verification Results**:
+  - EditMode tests: **24/24 passed**.
+  - PlayMode tests: **17/17 passed** (including live GPU UI capture verification across all 7 screens: Main Menu Deathmatch, Main Menu Hot Potato, Online Modal, Lobby, Hats Gallery Modal, Arena Hot Potato HUD, and Victory Screen).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors).

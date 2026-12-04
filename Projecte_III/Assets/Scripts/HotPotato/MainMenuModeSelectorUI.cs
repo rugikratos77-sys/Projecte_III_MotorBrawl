@@ -1,4 +1,5 @@
 using MotorBrawl.Core;
+using MotorBrawl.Visuals;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -7,15 +8,16 @@ using UnityEngine.UI;
 namespace MotorBrawl.HotPotato
 {
     /// <summary>
-    /// Adds a clean, interactive Game Mode selector panel to the Main Menu
-    /// (Deathmatch vs Hot Potato, plus Hot Potato explosion rule & bomb timer)
-    /// and a compact mode toggle pill to Current Building Scene.
-    /// Supports both mouse clicks and keyboard/gamepad Left/Right switching on Play.
+    /// Stylized Cartoon Arcade Game Mode selector integrated seamlessly into:
+    /// - Main Menu (compact auto-sizing comic card in bottom-right; Left/Right on Play toggles mode)
+    /// - Lobby / Current Building Scene (sleek top-center arcade ribbon with inline Hot Potato rule & fuse toggles)
     /// </summary>
     public class MainMenuModeSelectorUI : MonoBehaviour
     {
         private GameObject _canvasObj;
         private GameObject _panelRoot;
+        private RectTransform _panelRect;
+        private Image _panelBg;
         private TextMeshProUGUI _modeButtonText;
         private Image _modeButtonBg;
         private GameObject _hotPotatoSettingsGroup;
@@ -27,12 +29,9 @@ namespace MotorBrawl.HotPotato
         private GlobalMenuInputs _globalInputs;
         private bool _isMainMenu;
 
-        private static readonly Color DeathmatchAccent = new Color(0.18f, 0.48f, 0.85f, 0.94f);
-        private static readonly Color HotPotatoAccent = new Color(0.88f, 0.28f, 0.12f, 0.94f);
-        private static readonly Color SecondaryButtonColor = new Color(0.20f, 0.20f, 0.26f, 0.92f);
-
         private void Start()
         {
+            CartoonUITheme.RefreshFontCache();
             string sceneName = SceneManager.GetActiveScene().name;
             _isMainMenu = sceneName == "Menu";
 
@@ -83,149 +82,153 @@ namespace MotorBrawl.HotPotato
             CanvasScaler scaler = _canvasObj.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
             _canvasObj.AddComponent<GraphicRaycaster>();
 
             _panelRoot = new GameObject("GameModePanel");
             _panelRoot.transform.SetParent(_canvasObj.transform, false);
-            RectTransform panelRect = _panelRoot.AddComponent<RectTransform>();
+            _panelRect = _panelRoot.AddComponent<RectTransform>();
 
             if (_isMainMenu)
             {
-                // Bottom-right corner of Main Menu — cleanly separated from Play/Settings/Credits/Exit
-                panelRect.anchorMin = new Vector2(1f, 0f);
-                panelRect.anchorMax = new Vector2(1f, 0f);
-                panelRect.pivot = new Vector2(1f, 0f);
-                panelRect.anchoredPosition = new Vector2(-42f, 42f);
-                panelRect.sizeDelta = new Vector2(410f, 250f);
+                _panelRect.anchorMin = new Vector2(1f, 0f);
+                _panelRect.anchorMax = new Vector2(1f, 0f);
+                _panelRect.pivot = new Vector2(1f, 0f);
+                _panelRect.anchoredPosition = new Vector2(-36f, 36f);
+                _panelRect.sizeDelta = new Vector2(436f, 146f);
             }
             else
             {
-                // Compact top-center badge inside Current Building Scene
-                panelRect.anchorMin = new Vector2(0.5f, 1f);
-                panelRect.anchorMax = new Vector2(0.5f, 1f);
-                panelRect.pivot = new Vector2(0.5f, 1f);
-                panelRect.anchoredPosition = new Vector2(0f, -12f);
-                panelRect.sizeDelta = new Vector2(460f, 108f);
+                _panelRect.anchorMin = new Vector2(0.5f, 1f);
+                _panelRect.anchorMax = new Vector2(0.5f, 1f);
+                _panelRect.pivot = new Vector2(0.5f, 1f);
+                _panelRect.anchoredPosition = new Vector2(0f, -14f);
+                _panelRect.sizeDelta = new Vector2(476f, 70f);
             }
 
-            Image panelBg = _panelRoot.AddComponent<Image>();
-            panelBg.color = new Color(0.08f, 0.09f, 0.13f, 0.84f);
+            _panelBg = _panelRoot.AddComponent<Image>();
+            CartoonUITheme.StyleComicBox(_panelBg, CartoonUITheme.CreamCard, pill: false, shadowOffsetY: -7f, addInkBorder: true);
 
-            // Header label
-            GameObject titleObj = CreateTextObject("ModeHeader", _panelRoot.transform,
-                _isMainMenu ? "GAME MODE" : "MATCH MODE (CLICK TO CHANGE)",
-                _isMainMenu ? 20f : 16f, new Color(0.85f, 0.88f, 0.95f, 0.9f), TextAlignmentOptions.Center);
-            RectTransform titleRect = titleObj.GetComponent<RectTransform>();
-            titleRect.anchorMin = new Vector2(0f, 1f);
-            titleRect.anchorMax = new Vector2(1f, 1f);
-            titleRect.pivot = new Vector2(0.5f, 1f);
-            titleRect.anchoredPosition = new Vector2(0f, -8f);
-            titleRect.sizeDelta = new Vector2(-20f, 28f);
+            if (_isMainMenu)
+            {
+                BuildMainMenuContent();
+            }
+            else
+            {
+                BuildLobbyHeaderContent();
+            }
 
-            // Main Mode Toggle Button
-            Button modeBtn = CreateButton("ModeToggleButton", _panelRoot.transform,
-                new Vector2(0.5f, 1f), new Vector2(0f, _isMainMenu ? -42f : -36f),
-                new Vector2(_isMainMenu ? 366f : 420f, _isMainMenu ? 58f : 42f),
-                out _modeButtonBg, out _modeButtonText);
-            modeBtn.onClick.AddListener(OnToggleModeClicked);
+            // Ensure outer ink border draws cleanly over interior child fills, with floating badge on top!
+            Transform border = _panelRoot.transform.Find("MB_ComicBorder");
+            if (border != null) border.SetAsLastSibling();
+            Transform badge = _panelRoot.transform.Find("ModeHeaderBadge");
+            if (badge != null) badge.SetAsLastSibling();
+        }
 
-            // Hot Potato sub-settings container
+        private void BuildMainMenuContent()
+        {
+            // Small floating navy header tag perched cleanly at top-center of the card
+            GameObject badgeObj = new GameObject("ModeHeaderBadge");
+            badgeObj.transform.SetParent(_panelRoot.transform, false);
+            RectTransform bRt = badgeObj.AddComponent<RectTransform>();
+            bRt.anchorMin = new Vector2(0.5f, 1f);
+            bRt.anchorMax = new Vector2(0.5f, 1f);
+            bRt.pivot = new Vector2(0.5f, 0.5f);
+            bRt.anchoredPosition = new Vector2(0f, 2f);
+            bRt.sizeDelta = new Vector2(216f, 38f);
+            Image bImg = badgeObj.AddComponent<Image>();
+            CartoonUITheme.StyleComicBox(bImg, CartoonUITheme.NavyPanel, pill: true, shadowOffsetY: -3f, addInkBorder: true);
+
+            CartoonUITheme.CreateComicText("ModeHeader", badgeObj.transform,
+                Vector2.zero, Vector2.one, new Vector2(10f, 2f), new Vector2(-10f, -2f),
+                "GAME MODE", 16f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, bold: true, addShadow: false);
+
+            // Primary glossy mode toggle pill
+            CartoonUITheme.CreateComicButton(
+                "ModeToggleButton", _panelRoot.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -26f), new Vector2(392f, 62f),
+                CartoonUITheme.ArcadeBlue, "<  DEATHMATCH  >", 26f, Color.white,
+                OnToggleModeClicked, out _modeButtonBg, out _modeButtonText, pill: true, shadowY: -5f);
+
+            // Hot Potato expandable sub-settings group (hidden in Deathmatch -> zero wasted space!)
             _hotPotatoSettingsGroup = new GameObject("HotPotatoSettings");
             _hotPotatoSettingsGroup.transform.SetParent(_panelRoot.transform, false);
-            RectTransform hpRect = _hotPotatoSettingsGroup.AddComponent<RectTransform>();
-            hpRect.anchorMin = Vector2.zero;
-            hpRect.anchorMax = Vector2.one;
-            hpRect.offsetMin = Vector2.zero;
-            hpRect.offsetMax = Vector2.zero;
+            RectTransform hpRt = _hotPotatoSettingsGroup.AddComponent<RectTransform>();
+            hpRt.anchorMin = Vector2.zero;
+            hpRt.anchorMax = Vector2.one;
+            hpRt.offsetMin = Vector2.zero;
+            hpRt.offsetMax = Vector2.zero;
 
-            if (_isMainMenu)
-            {
-                Button ruleBtn = CreateButton("HotPotatoRuleButton", _hotPotatoSettingsGroup.transform,
-                    new Vector2(0.5f, 1f), new Vector2(0f, -110f), new Vector2(366f, 44f),
-                    out Image ruleBg, out _ruleButtonText);
-                ruleBg.color = SecondaryButtonColor;
-                ruleBtn.onClick.AddListener(OnToggleRuleClicked);
+            CartoonUITheme.CreateComicButton(
+                "HotPotatoRuleButton", _hotPotatoSettingsGroup.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -100f), new Vector2(392f, 44f),
+                CartoonUITheme.NavyPanelMid, "ON BOOM: ELIMINATE HOLDER", 17f, CartoonUITheme.CreamCard,
+                OnToggleRuleClicked, out _, out _ruleButtonText, pill: true, shadowY: -4f);
 
-                Button timerBtn = CreateButton("HotPotatoTimerButton", _hotPotatoSettingsGroup.transform,
-                    new Vector2(0.5f, 1f), new Vector2(0f, -162f), new Vector2(366f, 42f),
-                    out Image timerBg, out _timerButtonText);
-                timerBg.color = SecondaryButtonColor;
-                timerBtn.onClick.AddListener(OnCycleTimerClicked);
+            CartoonUITheme.CreateComicButton(
+                "HotPotatoTimerButton", _hotPotatoSettingsGroup.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -152f), new Vector2(392f, 44f),
+                CartoonUITheme.SunGold, "BOMB FUSE: 15s", 18f, CartoonUITheme.InkNavy,
+                OnCycleTimerClicked, out _, out _timerButtonText, pill: true, shadowY: -4f);
 
-                GameObject hintObj = CreateTextObject("ModeHint", _panelRoot.transform,
-                    "Click or press Left/Right on Play", 15f, new Color(0.75f, 0.78f, 0.84f, 0.85f), TextAlignmentOptions.Center);
-                RectTransform hintRect = hintObj.GetComponent<RectTransform>();
-                hintRect.anchorMin = new Vector2(0f, 0f);
-                hintRect.anchorMax = new Vector2(1f, 0f);
-                hintRect.pivot = new Vector2(0.5f, 0f);
-                hintRect.anchoredPosition = new Vector2(0f, 10f);
-                hintRect.sizeDelta = new Vector2(-20f, 24f);
-                _hintText = hintObj.GetComponent<TextMeshProUGUI>();
-            }
-            else
-            {
-                Button ruleBtn = CreateButton("HotPotatoRuleButton", _hotPotatoSettingsGroup.transform,
-                    new Vector2(0.5f, 0f), new Vector2(0f, 6f), new Vector2(420f, 24f),
-                    out Image ruleBg, out _ruleButtonText);
-                ruleBg.color = new Color(0.18f, 0.14f, 0.16f, 0.9f);
-                _ruleButtonText.fontSize = 15f;
-                ruleBtn.onClick.AddListener(OnToggleRuleClicked);
-            }
+            _hintText = CartoonUITheme.CreateComicText(
+                "ModeHint", _panelRoot.transform,
+                new Vector2(0f, 0f), new Vector2(1f, 0f),
+                new Vector2(16f, 12f), new Vector2(-16f, 42f),
+                "Classic 3-Life Arena Brawl  |  Left/Right on Play", 15f,
+                CartoonUITheme.NavyPanel, TextAlignmentOptions.Center, bold: true, addShadow: false);
         }
 
-        private static Button CreateButton(
-            string name,
-            Transform parent,
-            Vector2 anchorPivot,
-            Vector2 anchoredPos,
-            Vector2 size,
-            out Image bgImage,
-            out TextMeshProUGUI labelText)
+        private void BuildLobbyHeaderContent()
         {
-            GameObject btnObj = new GameObject(name);
-            btnObj.transform.SetParent(parent, false);
-            RectTransform rt = btnObj.AddComponent<RectTransform>();
-            rt.anchorMin = anchorPivot;
-            rt.anchorMax = anchorPivot;
-            rt.pivot = anchorPivot;
-            rt.anchoredPosition = anchoredPos;
-            rt.sizeDelta = size;
+            // Left "MODE" accent pill
+            GameObject tagObj = new GameObject("ModeTag");
+            tagObj.transform.SetParent(_panelRoot.transform, false);
+            RectTransform tagRt = tagObj.AddComponent<RectTransform>();
+            tagRt.anchorMin = new Vector2(0f, 1f);
+            tagRt.anchorMax = new Vector2(0f, 1f);
+            tagRt.pivot = new Vector2(0f, 1f);
+            tagRt.anchoredPosition = new Vector2(12f, -12f);
+            tagRt.sizeDelta = new Vector2(100f, 44f);
+            Image tagBg = tagObj.AddComponent<Image>();
+            CartoonUITheme.StyleComicBox(tagBg, CartoonUITheme.NavyPanel, pill: true, shadowOffsetY: -3f, addInkBorder: true);
+            CartoonUITheme.CreateComicText("TagText", tagObj.transform,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+                "MODE", 18f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, bold: true, addShadow: false);
 
-            bgImage = btnObj.AddComponent<Image>();
-            bgImage.color = DeathmatchAccent;
+            // Right mode toggle pill
+            CartoonUITheme.CreateComicButton(
+                "ModeToggleButton", _panelRoot.transform,
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-12f, -12f), new Vector2(342f, 44f),
+                CartoonUITheme.ArcadeBlue, "<  DEATHMATCH  >", 22f, Color.white,
+                OnToggleModeClicked, out _modeButtonBg, out _modeButtonText, pill: true, shadowY: -4f);
 
-            Button btn = btnObj.AddComponent<Button>();
-            btn.targetGraphic = bgImage;
+            // Inline Hot Potato rule + fuse toggles tucked neatly underneath in a second row
+            _hotPotatoSettingsGroup = new GameObject("HotPotatoSettings");
+            _hotPotatoSettingsGroup.transform.SetParent(_panelRoot.transform, false);
+            RectTransform hpRt = _hotPotatoSettingsGroup.AddComponent<RectTransform>();
+            hpRt.anchorMin = Vector2.zero;
+            hpRt.anchorMax = Vector2.one;
+            hpRt.offsetMin = Vector2.zero;
+            hpRt.offsetMax = Vector2.zero;
 
-            GameObject textObj = CreateTextObject("Label", btnObj.transform, "", 22f, Color.white, TextAlignmentOptions.Center);
-            RectTransform textRt = textObj.GetComponent<RectTransform>();
-            textRt.anchorMin = Vector2.zero;
-            textRt.anchorMax = Vector2.one;
-            textRt.offsetMin = new Vector2(8f, 2f);
-            textRt.offsetMax = new Vector2(-8f, -2f);
-            labelText = textObj.GetComponent<TextMeshProUGUI>();
-            labelText.fontStyle = FontStyles.Bold;
+            CartoonUITheme.CreateComicButton(
+                "HotPotatoRuleButton", _hotPotatoSettingsGroup.transform,
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(12f, 10f), new Vector2(320f, 34f),
+                CartoonUITheme.NavyPanelMid, "ON BOOM: ELIMINATE", 15f, CartoonUITheme.CreamCard,
+                OnToggleRuleClicked, out _, out _ruleButtonText, pill: true, shadowY: -3f);
 
-            return btn;
-        }
-
-        private static GameObject CreateTextObject(
-            string name,
-            Transform parent,
-            string content,
-            float fontSize,
-            Color color,
-            TextAlignmentOptions alignment)
-        {
-            GameObject obj = new GameObject(name);
-            obj.transform.SetParent(parent, false);
-            obj.AddComponent<RectTransform>();
-            TextMeshProUGUI tmp = obj.AddComponent<TextMeshProUGUI>();
-            tmp.text = content;
-            tmp.fontSize = fontSize;
-            tmp.color = color;
-            tmp.alignment = alignment;
-            return obj;
+            CartoonUITheme.CreateComicButton(
+                "HotPotatoTimerButton", _hotPotatoSettingsGroup.transform,
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(-12f, 10f), new Vector2(180f, 34f),
+                CartoonUITheme.SunGold, "FUSE: 15s", 16f, CartoonUITheme.InkNavy,
+                OnCycleTimerClicked, out _, out _timerButtonText, pill: true, shadowY: -3f);
         }
 
         public void OnToggleModeClicked()
@@ -256,14 +259,22 @@ namespace MotorBrawl.HotPotato
         {
             bool isHotPotato = GameModeConfig.IsHotPotato;
 
+            if (_panelRect != null)
+            {
+                if (_isMainMenu)
+                    _panelRect.sizeDelta = isHotPotato ? new Vector2(436f, 248f) : new Vector2(436f, 142f);
+                else
+                    _panelRect.sizeDelta = isHotPotato ? new Vector2(536f, 108f) : new Vector2(476f, 68f);
+            }
+
             if (_modeButtonText != null)
             {
-                _modeButtonText.text = isHotPotato ? "<  HOT POTATO  >" : "<  DEATHMATCH  >";
+                _modeButtonText.text = isHotPotato ? "<   HOT POTATO   >" : "<   DEATHMATCH   >";
             }
 
             if (_modeButtonBg != null)
             {
-                _modeButtonBg.color = isHotPotato ? HotPotatoAccent : DeathmatchAccent;
+                _modeButtonBg.color = isHotPotato ? CartoonUITheme.HotOrange : CartoonUITheme.ArcadeBlue;
             }
 
             if (_hotPotatoSettingsGroup != null)
@@ -273,22 +284,32 @@ namespace MotorBrawl.HotPotato
 
             if (_ruleButtonText != null)
             {
-                string ruleLabel = GameModeConfig.HotPotatoRule == HotPotatoExplosionRule.EliminateHolder
-                    ? "On Boom: Eliminate Holder"
-                    : "On Boom: Lose 1 Life (3 Lives)";
-                _ruleButtonText.text = ruleLabel;
+                if (_isMainMenu)
+                {
+                    _ruleButtonText.text = GameModeConfig.HotPotatoRule == HotPotatoExplosionRule.EliminateHolder
+                        ? "ON BOOM: ELIMINATE HOLDER"
+                        : "ON BOOM: LOSE 1 LIFE (3 LIVES)";
+                }
+                else
+                {
+                    _ruleButtonText.text = GameModeConfig.HotPotatoRule == HotPotatoExplosionRule.EliminateHolder
+                        ? "BOOM: ELIMINATE HOLDER"
+                        : "BOOM: -1 LIFE (3 LIVES)";
+                }
             }
 
             if (_timerButtonText != null)
             {
-                _timerButtonText.text = $"Bomb Timer: {GameModeConfig.HotPotatoBombDuration:0}s";
+                _timerButtonText.text = _isMainMenu
+                    ? $"BOMB FUSE TIMER: {GameModeConfig.HotPotatoBombDuration:0}s"
+                    : $"FUSE: {GameModeConfig.HotPotatoBombDuration:0}s";
             }
 
             if (_hintText != null)
             {
                 _hintText.text = isHotPotato
                     ? "Ram rivals to pass the bomb! Falls keep it."
-                    : "Classic 3-life arena brawl. Left/Right toggles.";
+                    : "Classic 3-Life Arena Brawl  |  Left/Right on Play";
             }
         }
     }

@@ -213,5 +213,168 @@ namespace MotorBrawl.Tests.PlayMode
             System.IO.File.WriteAllBytes(path, tex.EncodeToPNG());
             UnityEngine.Object.Destroy(tex);
         }
+
+        private static void CaptureCameraWithUI(string path)
+        {
+            var cam = Camera.main;
+            if (cam == null) return;
+
+            var canvases = UnityEngine.Object.FindObjectsOfType<Canvas>(false);
+            var saved = new List<(Canvas c, RenderMode mode, Camera worldCam, float planeDist)>();
+            for (int i = 0; i < canvases.Length; i++)
+            {
+                Canvas c = canvases[i];
+                if (c != null && c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceOverlay)
+                {
+                    saved.Add((c, c.renderMode, c.worldCamera, c.planeDistance));
+                    c.renderMode = RenderMode.ScreenSpaceCamera;
+                    c.worldCamera = cam;
+                    c.planeDistance = 1.0f;
+                }
+            }
+            Canvas.ForceUpdateCanvases();
+            CaptureCamera(path);
+            for (int i = 0; i < saved.Count; i++)
+            {
+                var s = saved[i];
+                if (s.c != null)
+                {
+                    s.c.renderMode = s.mode;
+                    s.c.worldCamera = s.worldCam;
+                    s.c.planeDistance = s.planeDist;
+                }
+            }
+            Canvas.ForceUpdateCanvases();
+        }
+
+        [UnityTest]
+        public IEnumerator VisualPolish_CapturesUiScreensWhenRequested()
+        {
+            string uiDir = Environment.GetEnvironmentVariable("MOTORBRAWL_UI_CAPTURE_DIR");
+            if (string.IsNullOrEmpty(uiDir) || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+                yield break;
+
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                var gmcType = GetGameType("MotorBrawl.Core.GameModeConfig");
+                var matchModeType = GetGameType("MotorBrawl.Core.MatchMode");
+                gmcType.GetProperty("CurrentMode", AllFlags)?.SetValue(null, Enum.Parse(matchModeType, "Deathmatch"));
+
+                // 1. Main Menu (Deathmatch + Hot Potato expanded + Online modal)
+                SceneManager.LoadScene("Menu");
+                yield return null;
+                yield return null;
+                yield return null;
+                var cutscene = UnityEngine.Object.FindObjectOfType(GetGameType("InitCutscene"), true) as Component;
+                if (cutscene != null) cutscene.gameObject.SetActive(false);
+                var fade = GameObject.Find("FadeBlackImage");
+                if (fade != null) fade.SetActive(false);
+                var blackCut = GameObject.Find("BlackBGCutScene");
+                if (blackCut != null) blackCut.SetActive(false);
+                yield return null;
+                CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_menu.png"));
+                CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_menu.png"));
+
+                // Switch to Hot Potato to verify expanded mode card
+                gmcType.GetProperty("CurrentMode", AllFlags)?.SetValue(null, Enum.Parse(matchModeType, "HotPotato"));
+                yield return null;
+                CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_menu_hotpotato.png"));
+
+                // Open Online Multiplayer modal
+                var onlineType = GetGameType("MotorBrawl.Online.OnlineMenuUI");
+                var onlineUi = UnityEngine.Object.FindObjectOfType(onlineType, true) as Component;
+                if (onlineUi != null)
+                {
+                    onlineType.GetMethod("OpenModal", AllFlags)?.Invoke(onlineUi, null);
+                    yield return null;
+                    CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_online_modal.png"));
+                    onlineType.GetMethod("CloseModal", AllFlags)?.Invoke(onlineUi, null);
+                }
+
+                // 2. Lobby (Current Building Scene) in Hot Potato mode + Hats Gallery modal
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+                yield return null;
+                var fadeLobby = GameObject.Find("FadeBlackImage");
+                if (fadeLobby != null) fadeLobby.SetActive(false);
+
+                // Apply vibrant colors to lobby cars so preview reflects live gameplay
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                string[] sampleMats = { "Cars_Red", "Cars_Blue", "Cars_Yellow", "Cars_Green" };
+                var veType = GetGameType("VehicleTriggerAndCollisionEvents");
+                for (int i = 0; i < 4; i++)
+                {
+                    Material m = Resources.Load<Material>("Materials/CarMaterials/Flat/" + sampleMats[i]);
+                    Transform pi = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { i });
+                    if (m != null && pi != null)
+                    {
+                        var ve = pi.GetComponent(veType);
+                        veType.GetProperty("DefaultMaterial", AllFlags).SetValue(ve, m);
+                    }
+                }
+                yield return null;
+                CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_lobby.png"));
+                CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_lobby.png"));
+
+                var hatUiType = GetGameType("MotorBrawl.Cosmetics.HatPickerLobbyUI");
+                var hatUi = UnityEngine.Object.FindObjectOfType(hatUiType, true) as Component;
+                if (hatUi != null)
+                {
+                    hatUiType.GetMethod("ToggleGalleryModal", AllFlags)?.Invoke(hatUi, null);
+                    yield return null;
+                    CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_hats_modal.png"));
+                    hatUiType.GetMethod("ToggleGalleryModal", AllFlags)?.Invoke(hatUi, null);
+                }
+
+                // 3. Arena in Hot Potato Mode (shows colorful cars + stylized PlayersHUD + Hot Potato Fuse Dashboard!)
+                pmType.GetField("numOfPlayers", AllFlags)?.SetValue(pm, 4);
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags)?.Invoke(tut, null);
+                var hpType = GetGameType("MotorBrawl.HotPotato.HotPotatoManager");
+                var hp = UnityEngine.Object.FindObjectOfType(hpType, true) as Component;
+                if (hp != null) hpType.GetMethod("StartHotPotatoNow", AllFlags)?.Invoke(hp, new object[] { 0 });
+                yield return new WaitForSeconds(0.45f);
+                foreach (var img in UnityEngine.Object.FindObjectsOfType<UnityEngine.UI.Image>(false))
+                {
+                    string n = img.gameObject.name.ToLowerInvariant();
+                    if (n.Contains("fade") || n.Contains("blackbg"))
+                        img.gameObject.SetActive(false);
+                }
+                yield return null;
+                CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_arena_hotpotato.png"));
+                CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_arena_hotpotato.png"));
+
+                // 4. Victory / Finish Round Screen (set WinnerText and wait for open animation to settle)
+                var rmType = GetGameType("RoundManager");
+                var rm = UnityEngine.Object.FindObjectOfType(rmType, true) as Component;
+                if (rm != null)
+                {
+                    GameObject winUi = rmType.GetField("WinnerUI", AllFlags)?.GetValue(rm) as GameObject;
+                    object winTxt = rmType.GetField("WinnerText", AllFlags)?.GetValue(rm);
+                    winTxt?.GetType().GetProperty("text", AllFlags)?.SetValue(winTxt, "PLAYER 1 WINS!");
+                    if (winUi != null)
+                    {
+                        winUi.SetActive(true);
+                        yield return new WaitForSecondsRealtime(0.85f);
+                        CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_arena_finish.png"));
+                    }
+                }
+
+                // Restore Deathmatch default
+                gmcType.GetProperty("CurrentMode", AllFlags)?.SetValue(null, Enum.Parse(matchModeType, "Deathmatch"));
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }

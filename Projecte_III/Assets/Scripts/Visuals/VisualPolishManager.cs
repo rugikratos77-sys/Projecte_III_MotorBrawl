@@ -101,6 +101,14 @@ namespace MotorBrawl.Visuals
             StylizeHierarchy(null);
             ProceduralTileBeautifier.BeautifyAllExistingTiles();
             ApplyAllVisualStates();
+            StartCoroutine(BeautifySceneUiAfterInit());
+        }
+
+        private System.Collections.IEnumerator BeautifySceneUiAfterInit()
+        {
+            // Wait 1 frame so ChangeColor.Start() and PlayersHUD.Start() finish initializing team colors & child caches
+            yield return null;
+            SceneUIBeautifier.BeautifyActiveScene();
         }
 
         private void OnDestroy()

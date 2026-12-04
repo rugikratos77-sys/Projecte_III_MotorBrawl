@@ -170,11 +170,11 @@ public class PlayerMenuInputsPressed : MonoBehaviour
 
     public bool Inited()
     {
-        return playerInputs.Inited();
+        return playerInputs != null && playerInputs.Inited();
     }
     public bool UsesKeyboard()
     {
-        return playerInputs.UsesKeyboard();
+        return playerInputs != null && playerInputs.UsesKeyboard();
     }
 
 }

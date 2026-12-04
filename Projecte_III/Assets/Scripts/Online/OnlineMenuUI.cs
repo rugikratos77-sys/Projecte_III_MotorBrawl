@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using MotorBrawl.Core;
+using MotorBrawl.Visuals;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -8,10 +9,10 @@ using UnityEngine.UI;
 namespace MotorBrawl.Online
 {
     /// <summary>
-    /// Full standalone Online Multiplayer UI:
-    /// - Main Menu "ONLINE MULTIPLAYER" button (next to Local Play)
-    /// - Server Browser modal: Host Room, live LAN Server List, Direct IP connect, and Connected Lobby view
-    /// - Compact "Standalone Online (LAN / IP)" shortcut in Current Building Scene alongside legacy Parsec
+    /// Steam-storefront stylized Cartoon Arcade Online Multiplayer UI:
+    /// - Main Menu glossy Emerald "ONLINE MULTIPLAYER" pill button (bottom-left)
+    /// - Lobby compact "ONLINE (LAN / IP)" pill cleanly docked to the left of the Parsec button (zero overlap!)
+    /// - Styled Cartoon Comic Server Browser & Connected Room Lobby modal
     /// </summary>
     public class OnlineMenuUI : MonoBehaviour
     {
@@ -29,15 +30,17 @@ namespace MotorBrawl.Online
         private TextMeshProUGUI _statusText;
         private TextMeshProUGUI _hostIpHintText;
         private TextMeshProUGUI _hostModeButtonText;
+        private Image _hostModeButtonBg;
         private Transform _serverListContainer;
         private TextMeshProUGUI _emptyListLabel;
 
         // Connected lobby widgets
         private TextMeshProUGUI _lobbyTitleText;
-        private TextMeshProUGUI _lobbySlotsText;
+        private Transform _lobbySlotsContainer;
         private TextMeshProUGUI _lobbyHatText;
         private GameObject _hostControlsGroup;
         private TextMeshProUGUI _lobbyModeButtonText;
+        private Image _lobbyModeButtonBg;
 
         private MainMenuManageInputs _mainMenuInputs;
         private bool _isMainMenu;
@@ -46,6 +49,7 @@ namespace MotorBrawl.Online
 
         private void Start()
         {
+            CartoonUITheme.RefreshFontCache();
             _isMainMenu = SceneManager.GetActiveScene().name == "Menu";
             if (_isMainMenu)
                 _mainMenuInputs = FindObjectOfType<MainMenuManageInputs>();
@@ -178,18 +182,23 @@ namespace MotorBrawl.Online
             CanvasScaler scaler = _canvasObj.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
             _canvasObj.AddComponent<GraphicRaycaster>();
 
-            // Entry button: bottom-left on Main Menu (or top-right in Current Building Scene next to Parsec)
+            // Bottom-left on Main Menu; cleanly to the LEFT of the Parsec icon in Lobby (zero overlap!)
             Vector2 entryAnchor = _isMainMenu ? new Vector2(0f, 0f) : new Vector2(1f, 1f);
-            Vector2 entryPos = _isMainMenu ? new Vector2(42f, 42f) : new Vector2(-18f, -14f);
-            Vector2 entrySize = _isMainMenu ? new Vector2(360f, 68f) : new Vector2(280f, 42f);
+            Vector2 entryPos = _isMainMenu ? new Vector2(36f, 36f) : new Vector2(-218f, -20f);
+            Vector2 entrySize = _isMainMenu ? new Vector2(368f, 78f) : new Vector2(216f, 54f);
 
-            Button entryBtn = CreateButton("OnlineMultiplayerEntryBtn", _canvasObj.transform,
-                entryAnchor, entryPos, entrySize,
-                new Color(0.14f, 0.56f, 0.42f, 0.95f),
-                _isMainMenu ? "ONLINE MULTIPLAYER\n<size=14>LAN Discovery & Direct IP</size>" : "ONLINE (LAN / DIRECT IP)",
-                _isMainMenu ? 22f : 16f, OpenModal);
+            string label = _isMainMenu
+                ? "ONLINE PLAY\n<size=14><color=#E4FFF0>LAN Discovery & Direct IP</color></size>"
+                : "ONLINE (LAN / IP)";
+
+            Button entryBtn = CartoonUITheme.CreateComicButton(
+                "OnlineMultiplayerEntryBtn", _canvasObj.transform,
+                entryAnchor, entryAnchor, entryAnchor, entryPos, entrySize,
+                CartoonUITheme.Emerald, label, _isMainMenu ? 24f : 17f, Color.white,
+                OpenModal, out _, out _, pill: true, shadowY: -6f);
             _entryButtonObj = entryBtn.gameObject;
 
             BuildModal();
@@ -205,7 +214,7 @@ namespace MotorBrawl.Online
             backdropRt.offsetMin = Vector2.zero;
             backdropRt.offsetMax = Vector2.zero;
             Image backdrop = _modalRoot.AddComponent<Image>();
-            backdrop.color = new Color(0.03f, 0.04f, 0.07f, 0.86f);
+            backdrop.color = new Color(0.04f, 0.05f, 0.11f, 0.84f);
 
             GameObject window = new GameObject("Window");
             window.transform.SetParent(_modalRoot.transform, false);
@@ -213,31 +222,58 @@ namespace MotorBrawl.Online
             winRt.anchorMin = new Vector2(0.5f, 0.5f);
             winRt.anchorMax = new Vector2(0.5f, 0.5f);
             winRt.pivot = new Vector2(0.5f, 0.5f);
-            winRt.sizeDelta = new Vector2(1120f, 700f);
+            winRt.sizeDelta = new Vector2(1180f, 720f);
             Image winBg = window.AddComponent<Image>();
-            winBg.color = new Color(0.09f, 0.11f, 0.16f, 0.98f);
+            CartoonUITheme.StyleComicBox(winBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -10f, addInkBorder: true);
 
-            // Title bar
-            CreateText("Title", window.transform, new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(24f, -54f), new Vector2(-140f, -12f),
-                "ONLINE MULTIPLAYER  (DIRECT IP & LAN DISCOVERY)", 28f, new Color(0.35f, 0.95f, 0.72f, 1f), TextAlignmentOptions.MidlineLeft, true);
+            // Top golden-emerald comic title ribbon perched across top edge
+            GameObject ribbon = new GameObject("HeaderRibbon");
+            ribbon.transform.SetParent(window.transform, false);
+            RectTransform ribRt = ribbon.AddComponent<RectTransform>();
+            ribRt.anchorMin = new Vector2(0.5f, 1f);
+            ribRt.anchorMax = new Vector2(0.5f, 1f);
+            ribRt.pivot = new Vector2(0.5f, 0.5f);
+            ribRt.anchoredPosition = new Vector2(0f, 0f);
+            ribRt.sizeDelta = new Vector2(560f, 58f);
+            Image ribBg = ribbon.AddComponent<Image>();
+            CartoonUITheme.StyleComicBox(ribBg, CartoonUITheme.Emerald, pill: true, shadowOffsetY: -5f, addInkBorder: true);
 
-            CreateButton("CloseModalBtn", window.transform, new Vector2(1f, 1f), new Vector2(-18f, -14f),
-                new Vector2(110f, 40f), new Color(0.75f, 0.22f, 0.22f, 0.95f), "BACK", 18f, CloseModal);
+            CartoonUITheme.CreateComicText("Title", ribbon.transform,
+                Vector2.zero, Vector2.one, new Vector2(16f, 0f), new Vector2(-16f, 0f),
+                "ONLINE MULTIPLAYER", 28f, Color.white, TextAlignmentOptions.Center, bold: true, addShadow: true);
 
-            // Status strip at bottom
-            _statusText = CreateText("StatusText", window.transform, new Vector2(0f, 0f), new Vector2(1f, 0f),
-                new Vector2(24f, 12f), new Vector2(-24f, 44f),
-                "Local Play | Parsec remains available in the lobby screen.", 18f, new Color(0.92f, 0.94f, 0.98f, 0.92f), TextAlignmentOptions.MidlineLeft, false);
+            CartoonUITheme.CreateComicButton(
+                "CloseModalBtn", window.transform,
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-22f, -20f), new Vector2(126f, 44f),
+                CartoonUITheme.CoralRed, "BACK", 19f, Color.white,
+                CloseModal, out _, out _, pill: true, shadowY: -4f);
 
-            // Browser Panel (Host + Server List + Direct IP)
+            // Status strip pill at bottom
+            GameObject statusBar = new GameObject("StatusStrip");
+            statusBar.transform.SetParent(window.transform, false);
+            RectTransform stRt = statusBar.AddComponent<RectTransform>();
+            stRt.anchorMin = new Vector2(0f, 0f);
+            stRt.anchorMax = new Vector2(1f, 0f);
+            stRt.pivot = new Vector2(0.5f, 0f);
+            stRt.anchoredPosition = new Vector2(0f, 16f);
+            stRt.sizeDelta = new Vector2(-52f, 40f);
+            Image stBg = statusBar.AddComponent<Image>();
+            CartoonUITheme.StyleComicBox(stBg, CartoonUITheme.NavyDeep, pill: true, shadowOffsetY: 0f, addInkBorder: true);
+
+            _statusText = CartoonUITheme.CreateComicText("StatusText", statusBar.transform,
+                Vector2.zero, Vector2.one, new Vector2(20f, 0f), new Vector2(-20f, 0f),
+                "Local Play & Parsec remain available in the Lobby.", 16f,
+                CartoonUITheme.SoftSlate, TextAlignmentOptions.MidlineLeft, bold: true, addShadow: false);
+
+            // Browser Panel (Host + Direct IP + LAN Server List)
             _browserPanel = new GameObject("BrowserPanel");
             _browserPanel.transform.SetParent(window.transform, false);
             RectTransform bpRt = _browserPanel.AddComponent<RectTransform>();
             bpRt.anchorMin = Vector2.zero;
             bpRt.anchorMax = Vector2.one;
-            bpRt.offsetMin = new Vector2(24f, 56f);
-            bpRt.offsetMax = new Vector2(-24f, -68f);
+            bpRt.offsetMin = new Vector2(26f, 68f);
+            bpRt.offsetMax = new Vector2(-26f, -52f);
 
             BuildHostColumn(_browserPanel.transform);
             BuildServerBrowserColumn(_browserPanel.transform);
@@ -248,10 +284,14 @@ namespace MotorBrawl.Online
             RectTransform lpRt = _lobbyPanel.AddComponent<RectTransform>();
             lpRt.anchorMin = Vector2.zero;
             lpRt.anchorMax = Vector2.one;
-            lpRt.offsetMin = new Vector2(24f, 56f);
-            lpRt.offsetMax = new Vector2(-24f, -68f);
+            lpRt.offsetMin = new Vector2(26f, 68f);
+            lpRt.offsetMax = new Vector2(-26f, -52f);
 
             BuildConnectedLobbyPanel(_lobbyPanel.transform);
+
+            Transform wBorder = window.transform.Find("MB_ComicBorder");
+            if (wBorder != null) wBorder.SetAsLastSibling();
+            ribbon.transform.SetAsLastSibling();
 
             _modalRoot.SetActive(false);
         }
@@ -262,41 +302,66 @@ namespace MotorBrawl.Online
             col.transform.SetParent(parent, false);
             RectTransform rt = col.AddComponent<RectTransform>();
             rt.anchorMin = new Vector2(0f, 0f);
-            rt.anchorMax = new Vector2(0.43f, 1f);
+            rt.anchorMax = new Vector2(0.44f, 1f);
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = new Vector2(-12f, 0f);
             Image bg = col.AddComponent<Image>();
-            bg.color = new Color(0.12f, 0.14f, 0.20f, 0.92f);
+            CartoonUITheme.StyleComicBox(bg, CartoonUITheme.CreamCard, pill: false, shadowOffsetY: -6f, addInkBorder: true);
 
             // Host section
-            CreateText("HostHeader", col.transform, new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(18f, -44f), new Vector2(-18f, -12f),
-                "HOST A GAME", 22f, new Color(1f, 0.85f, 0.30f, 1f), TextAlignmentOptions.MidlineLeft, true);
+            CartoonUITheme.CreateComicText("HostHeader", col.transform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(22f, -52f), new Vector2(-22f, -14f),
+                "HOST A ROOM", 23f, CartoonUITheme.InkNavy, TextAlignmentOptions.MidlineLeft, true, false);
 
-            _hostIpHintText = CreateText("HostIpHint", col.transform, new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(18f, -72f), new Vector2(-18f, -44f),
-                $"Your LAN IP: {LanDiscoveryService.GetLocalLanIPv4()}", 16f, new Color(0.76f, 0.84f, 0.92f, 1f), TextAlignmentOptions.MidlineLeft, false);
+            _hostIpHintText = CartoonUITheme.CreateComicText("HostIpHint", col.transform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(22f, -80f), new Vector2(-22f, -50f),
+                $"LAN IP: {LanDiscoveryService.GetLocalLanIPv4()}", 16f, CartoonUITheme.ArcadeBlueDark, TextAlignmentOptions.MidlineLeft, true, false);
 
-            _roomNameInput = CreateInputField("RoomNameInput", col.transform, new Vector2(18f, -124f), new Vector2(260f, 42f), "MotorBrawl Room", "Room Name");
-            _hostPortInput = CreateInputField("HostPortInput", col.transform, new Vector2(290f, -124f), new Vector2(120f, 42f), "7777", "Port");
+            _roomNameInput = CreateComicInputField("RoomNameInput", col.transform, new Vector2(22f, -92f), new Vector2(292f, 46f), "MotorBrawl Room", "Room Name");
+            _hostPortInput = CreateComicInputField("HostPortInput", col.transform, new Vector2(326f, -92f), new Vector2(126f, 46f), "7777", "Port");
 
-            Button modeBtn = CreateButton("HostModeBtn", col.transform, new Vector2(0f, 1f), new Vector2(18f, -178f),
-                new Vector2(392f, 42f), new Color(0.22f, 0.32f, 0.52f, 0.95f), "Mode: DEATHMATCH", 18f, OnToggleOnlineMatchMode);
-            _hostModeButtonText = modeBtn.GetComponentInChildren<TextMeshProUGUI>();
+            CartoonUITheme.CreateComicButton(
+                "HostModeBtn", col.transform,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(22f, -152f), new Vector2(430f, 46f),
+                CartoonUITheme.ArcadeBlue, "MODE: DEATHMATCH", 18f, Color.white,
+                OnToggleOnlineMatchMode, out _hostModeButtonBg, out _hostModeButtonText, pill: true, shadowY: -4f);
 
-            CreateButton("HostStartBtn", col.transform, new Vector2(0f, 1f), new Vector2(18f, -234f),
-                new Vector2(392f, 50f), new Color(0.16f, 0.62f, 0.38f, 0.98f), "HOST GAME", 21f, OnHostClicked);
+            CartoonUITheme.CreateComicButton(
+                "HostStartBtn", col.transform,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(22f, -210f), new Vector2(430f, 54f),
+                CartoonUITheme.Emerald, "HOST GAME", 22f, Color.white,
+                OnHostClicked, out _, out _, pill: true, shadowY: -5f);
+
+            // Subtle divider line
+            GameObject div = new GameObject("Divider");
+            div.transform.SetParent(col.transform, false);
+            RectTransform dRt = div.AddComponent<RectTransform>();
+            dRt.anchorMin = new Vector2(0f, 1f);
+            dRt.anchorMax = new Vector2(1f, 1f);
+            dRt.offsetMin = new Vector2(22f, -288f);
+            dRt.offsetMax = new Vector2(-22f, -284f);
+            Image dImg = div.AddComponent<Image>();
+            dImg.color = new Color(0.07f, 0.08f, 0.15f, 0.22f);
 
             // Direct IP section
-            CreateText("DirectHeader", col.transform, new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(18f, -342f), new Vector2(-18f, -308f),
-                "DIRECT IP CONNECT", 22f, new Color(0.45f, 0.82f, 1f, 1f), TextAlignmentOptions.MidlineLeft, true);
+            CartoonUITheme.CreateComicText("DirectHeader", col.transform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(22f, -340f), new Vector2(-22f, -300f),
+                "DIRECT IP CONNECT", 23f, CartoonUITheme.InkNavy, TextAlignmentOptions.MidlineLeft, true, false);
 
-            _directIpInput = CreateInputField("DirectIpInput", col.transform, new Vector2(18f, -396f), new Vector2(260f, 42f), "127.0.0.1", "Host IP");
-            _directPortInput = CreateInputField("DirectPortInput", col.transform, new Vector2(290f, -396f), new Vector2(120f, 42f), "7777", "Port");
+            _directIpInput = CreateComicInputField("DirectIpInput", col.transform, new Vector2(22f, -352f), new Vector2(292f, 46f), "127.0.0.1", "Host IP");
+            _directPortInput = CreateComicInputField("DirectPortInput", col.transform, new Vector2(326f, -352f), new Vector2(126f, 46f), "7777", "Port");
 
-            CreateButton("DirectConnectBtn", col.transform, new Vector2(0f, 1f), new Vector2(18f, -452f),
-                new Vector2(392f, 50f), new Color(0.18f, 0.48f, 0.86f, 0.98f), "CONNECT BY IP", 21f, OnDirectConnectClicked);
+            CartoonUITheme.CreateComicButton(
+                "DirectConnectBtn", col.transform,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(22f, -412f), new Vector2(430f, 54f),
+                CartoonUITheme.ArcadeBlue, "CONNECT BY IP", 22f, Color.white,
+                OnDirectConnectClicked, out _, out _, pill: true, shadowY: -5f);
+
+            Transform border = col.transform.Find("MB_ComicBorder");
+            if (border != null) border.SetAsLastSibling();
         }
 
         private void BuildServerBrowserColumn(Transform parent)
@@ -304,71 +369,106 @@ namespace MotorBrawl.Online
             GameObject col = new GameObject("ServerListColumn");
             col.transform.SetParent(parent, false);
             RectTransform rt = col.AddComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.44f, 0f);
+            rt.anchorMin = new Vector2(0.45f, 0f);
             rt.anchorMax = new Vector2(1f, 1f);
             rt.offsetMin = new Vector2(12f, 0f);
             rt.offsetMax = Vector2.zero;
             Image bg = col.AddComponent<Image>();
-            bg.color = new Color(0.12f, 0.14f, 0.20f, 0.92f);
+            CartoonUITheme.StyleComicBox(bg, CartoonUITheme.NavyPanelMid, pill: false, shadowOffsetY: -6f, addInkBorder: true);
 
-            CreateText("ServerListHeader", col.transform, new Vector2(0f, 1f), new Vector2(0.75f, 1f),
-                new Vector2(18f, -48f), new Vector2(0f, -10f),
-                "LAN SERVER LIST (AUTO-DISCOVERY)", 22f, new Color(0.35f, 0.95f, 0.72f, 1f), TextAlignmentOptions.MidlineLeft, true);
+            CartoonUITheme.CreateComicText("ServerListHeader", col.transform,
+                new Vector2(0f, 1f), new Vector2(0.74f, 1f), new Vector2(22f, -56f), new Vector2(0f, -14f),
+                "LAN SERVER BROWSER", 23f, CartoonUITheme.SunGold, TextAlignmentOptions.MidlineLeft, true, true);
 
-            CreateButton("RefreshServersBtn", col.transform, new Vector2(1f, 1f), new Vector2(-16f, -12f),
-                new Vector2(124f, 36f), new Color(0.26f, 0.34f, 0.46f, 0.95f), "REFRESH", 16f, OnRefreshServersClicked);
+            CartoonUITheme.CreateComicButton(
+                "RefreshServersBtn", col.transform,
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-18f, -14f), new Vector2(138f, 40f),
+                CartoonUITheme.SunGold, "REFRESH", 16f, CartoonUITheme.InkNavy,
+                OnRefreshServersClicked, out _, out _, pill: true, shadowY: -3f);
 
             GameObject listHost = new GameObject("ServerRows");
             listHost.transform.SetParent(col.transform, false);
             RectTransform lhRt = listHost.AddComponent<RectTransform>();
             lhRt.anchorMin = Vector2.zero;
             lhRt.anchorMax = Vector2.one;
-            lhRt.offsetMin = new Vector2(16f, 16f);
-            lhRt.offsetMax = new Vector2(-16f, -62f);
+            lhRt.offsetMin = new Vector2(18f, 18f);
+            lhRt.offsetMax = new Vector2(-18f, -68f);
 
             VerticalLayoutGroup vlg = listHost.AddComponent<VerticalLayoutGroup>();
-            vlg.spacing = 10f;
+            vlg.spacing = 12f;
             vlg.childControlHeight = false;
             vlg.childControlWidth = true;
             vlg.childForceExpandHeight = false;
             vlg.childForceExpandWidth = true;
             _serverListContainer = listHost.transform;
 
-            _emptyListLabel = CreateText("EmptyListLabel", col.transform, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f),
-                new Vector2(20f, -40f), new Vector2(-20f, 40f),
-                "Searching LAN for MotorBrawl hosts...\nClick HOST GAME or use Direct IP to connect.", 19f, new Color(0.70f, 0.75f, 0.84f, 0.9f), TextAlignmentOptions.Center, false);
+            _emptyListLabel = CartoonUITheme.CreateComicText("EmptyListLabel", col.transform,
+                new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(28f, -50f), new Vector2(-28f, 50f),
+                "Scanning local network for MotorBrawl rooms...\nHost a room on the left or connect by IP.", 19f,
+                CartoonUITheme.SoftSlate, TextAlignmentOptions.Center, true, false);
+
+            Transform border = col.transform.Find("MB_ComicBorder");
+            if (border != null) border.SetAsLastSibling();
         }
 
         private void BuildConnectedLobbyPanel(Transform parent)
         {
             Image bg = parent.gameObject.AddComponent<Image>();
-            bg.color = new Color(0.11f, 0.14f, 0.20f, 0.95f);
+            CartoonUITheme.StyleComicBox(bg, CartoonUITheme.NavyPanelMid, pill: false, shadowOffsetY: -6f, addInkBorder: true);
 
-            _lobbyTitleText = CreateText("LobbyTitle", parent, new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(24f, -54f), new Vector2(-24f, -14f),
-                "ONLINE ROOM LOBBY", 26f, new Color(1f, 0.86f, 0.28f, 1f), TextAlignmentOptions.MidlineLeft, true);
+            _lobbyTitleText = CartoonUITheme.CreateComicText("LobbyTitle", parent,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(26f, -58f), new Vector2(-26f, -14f),
+                "ONLINE ROOM LOBBY", 26f, CartoonUITheme.SunGold, TextAlignmentOptions.MidlineLeft, true, true);
 
-            _lobbySlotsText = CreateText("LobbySlots", parent, new Vector2(0f, 0f), new Vector2(1f, 1f),
-                new Vector2(28f, 160f), new Vector2(-28f, -74f),
-                "", 22f, Color.white, TextAlignmentOptions.TopLeft, false);
+            // 4 visual player slot cards
+            GameObject slotsHost = new GameObject("LobbySlotCards");
+            slotsHost.transform.SetParent(parent, false);
+            RectTransform shRt = slotsHost.AddComponent<RectTransform>();
+            shRt.anchorMin = Vector2.zero;
+            shRt.anchorMax = Vector2.one;
+            shRt.offsetMin = new Vector2(24f, 152f);
+            shRt.offsetMax = new Vector2(-24f, -70f);
+            VerticalLayoutGroup vlg = slotsHost.AddComponent<VerticalLayoutGroup>();
+            vlg.spacing = 12f;
+            vlg.childControlHeight = true;
+            vlg.childControlWidth = true;
+            vlg.childForceExpandHeight = true;
+            vlg.childForceExpandWidth = true;
+            _lobbySlotsContainer = slotsHost.transform;
 
-            // Local Hat & Ready buttons
-            CreateButton("LobbyPrevHatBtn", parent, new Vector2(0f, 0f), new Vector2(28f, 92f),
-                new Vector2(56f, 44f), new Color(0.95f, 0.78f, 0.16f, 0.95f), "<", 22f,
-                () => OnlineMultiplayerManager.EnsureInstance().CycleLocalHat(-1));
-            CreateButton("LobbyNextHatBtn", parent, new Vector2(0f, 0f), new Vector2(320f, 92f),
-                new Vector2(56f, 44f), new Color(0.95f, 0.78f, 0.16f, 0.95f), ">", 22f,
-                () => OnlineMultiplayerManager.EnsureInstance().CycleLocalHat(1));
+            // Local Hat selector & Ready button
+            CartoonUITheme.CreateComicButton("LobbyPrevHatBtn", parent,
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(26f, 88f), new Vector2(54f, 46f), CartoonUITheme.SunGold, "<", 24f, CartoonUITheme.InkNavy,
+                () => OnlineMultiplayerManager.EnsureInstance().CycleLocalHat(-1), out _, out _, pill: true, shadowY: -3f);
 
-            _lobbyHatText = CreateText("LobbyHatLabel", parent, new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(92f, 92f), new Vector2(312f, 136f),
-                "Hat: No Hat", 19f, new Color(1f, 0.92f, 0.45f, 1f), TextAlignmentOptions.Center, true);
+            GameObject hatPill = new GameObject("LobbyHatPill");
+            hatPill.transform.SetParent(parent, false);
+            RectTransform hpRt = hatPill.AddComponent<RectTransform>();
+            hpRt.anchorMin = new Vector2(0f, 0f);
+            hpRt.anchorMax = new Vector2(0f, 0f);
+            hpRt.pivot = new Vector2(0f, 0f);
+            hpRt.anchoredPosition = new Vector2(88f, 88f);
+            hpRt.sizeDelta = new Vector2(244f, 46f);
+            Image hpImg = hatPill.AddComponent<Image>();
+            CartoonUITheme.StyleComicBox(hpImg, CartoonUITheme.CreamCard, pill: true, shadowOffsetY: -3f, addInkBorder: true);
 
-            CreateButton("LobbyReadyBtn", parent, new Vector2(0f, 0f), new Vector2(400f, 92f),
-                new Vector2(190f, 44f), new Color(0.20f, 0.52f, 0.84f, 0.95f), "TOGGLE READY", 18f,
-                () => OnlineMultiplayerManager.EnsureInstance().ToggleLocalReady());
+            _lobbyHatText = CartoonUITheme.CreateComicText("LobbyHatLabel", hatPill.transform,
+                Vector2.zero, Vector2.one, new Vector2(10f, 0f), new Vector2(-10f, 0f),
+                "Hat: No Hat", 18f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
 
-            // Host-only controls (Mode toggle + Start Match)
+            CartoonUITheme.CreateComicButton("LobbyNextHatBtn", parent,
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(340f, 88f), new Vector2(54f, 46f), CartoonUITheme.SunGold, ">", 24f, CartoonUITheme.InkNavy,
+                () => OnlineMultiplayerManager.EnsureInstance().CycleLocalHat(1), out _, out _, pill: true, shadowY: -3f);
+
+            CartoonUITheme.CreateComicButton("LobbyReadyBtn", parent,
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(414f, 88f), new Vector2(210f, 46f), CartoonUITheme.ArcadeBlue, "TOGGLE READY", 18f, Color.white,
+                () => OnlineMultiplayerManager.EnsureInstance().ToggleLocalReady(), out _, out _, pill: true, shadowY: -4f);
+
+            // Host-only controls
             _hostControlsGroup = new GameObject("HostControls");
             _hostControlsGroup.transform.SetParent(parent, false);
             RectTransform hcRt = _hostControlsGroup.AddComponent<RectTransform>();
@@ -377,15 +477,23 @@ namespace MotorBrawl.Online
             hcRt.offsetMin = Vector2.zero;
             hcRt.offsetMax = Vector2.zero;
 
-            Button lobbyModeBtn = CreateButton("LobbyModeBtn", _hostControlsGroup.transform, new Vector2(1f, 0f), new Vector2(-280f, 92f),
-                new Vector2(240f, 44f), new Color(0.24f, 0.34f, 0.54f, 0.95f), "Mode: DEATHMATCH", 17f, OnToggleOnlineMatchMode);
-            _lobbyModeButtonText = lobbyModeBtn.GetComponentInChildren<TextMeshProUGUI>();
+            CartoonUITheme.CreateComicButton("LobbyModeBtn", _hostControlsGroup.transform,
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(-26f, 88f), new Vector2(260f, 46f), CartoonUITheme.ArcadeBlue, "MODE: DEATHMATCH", 17f, Color.white,
+                OnToggleOnlineMatchMode, out _lobbyModeButtonBg, out _lobbyModeButtonText, pill: true, shadowY: -4f);
 
-            CreateButton("StartOnlineMatchBtn", _hostControlsGroup.transform, new Vector2(1f, 0f), new Vector2(-24f, 22f),
-                new Vector2(260f, 54f), new Color(0.16f, 0.68f, 0.36f, 0.98f), "START MATCH", 22f, OnStartOnlineMatchClicked);
+            CartoonUITheme.CreateComicButton("StartOnlineMatchBtn", _hostControlsGroup.transform,
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(-26f, 20f), new Vector2(276f, 54f), CartoonUITheme.Emerald, "START MATCH", 22f, Color.white,
+                OnStartOnlineMatchClicked, out _, out _, pill: true, shadowY: -5f);
 
-            CreateButton("DisconnectBtn", parent, new Vector2(0f, 0f), new Vector2(28f, 22f),
-                new Vector2(220f, 50f), new Color(0.76f, 0.22f, 0.22f, 0.95f), "LEAVE ROOM", 19f, OnDisconnectClicked);
+            CartoonUITheme.CreateComicButton("DisconnectBtn", parent,
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(26f, 20f), new Vector2(226f, 52f), CartoonUITheme.CoralRed, "LEAVE ROOM", 19f, Color.white,
+                OnDisconnectClicked, out _, out _, pill: true, shadowY: -5f);
+
+            Transform border = parent.Find("MB_ComicBorder");
+            if (border != null) border.SetAsLastSibling();
         }
 
         private void RebuildServerListRows()
@@ -405,20 +513,24 @@ namespace MotorBrawl.Online
                 GameObject row = new GameObject($"ServerRow_{srv.ServerId}");
                 row.transform.SetParent(_serverListContainer, false);
                 RectTransform rRt = row.AddComponent<RectTransform>();
-                rRt.sizeDelta = new Vector2(0f, 64f);
+                rRt.sizeDelta = new Vector2(0f, 74f);
                 Image rBg = row.AddComponent<Image>();
-                rBg.color = new Color(0.16f, 0.20f, 0.28f, 0.95f);
+                CartoonUITheme.StyleComicBox(rBg, CartoonUITheme.CreamCard, pill: false, shadowOffsetY: -4f, addInkBorder: true);
 
-                string modeLabel = srv.Mode == MatchMode.HotPotato ? "Hot Potato" : "Deathmatch";
+                string modeLabel = srv.Mode == MatchMode.HotPotato ? "HOT POTATO" : "DEATHMATCH";
                 string statusLabel = srv.InProgress ? "In Match" : "Open";
-                CreateText("Info", row.transform, new Vector2(0f, 0f), new Vector2(0.76f, 1f),
-                    new Vector2(14f, 4f), new Vector2(-8f, -4f),
-                    $"<b>{srv.RoomName}</b>   ({srv.CurrentPlayers}/{srv.MaxPlayers})\n<size=15>{srv.HostAddress}:{srv.GamePort}  |  {modeLabel}  |  {statusLabel}</size>",
-                    18f, Color.white, TextAlignmentOptions.MidlineLeft, false);
+                CartoonUITheme.CreateComicText("Info", row.transform,
+                    new Vector2(0f, 0f), new Vector2(0.76f, 1f), new Vector2(18f, 4f), new Vector2(-8f, -4f),
+                    $"<b>{srv.RoomName}</b>   ({srv.CurrentPlayers}/{srv.MaxPlayers})\n<size=14>{srv.HostAddress}:{srv.GamePort}  •  {modeLabel}  •  {statusLabel}</size>",
+                    18f, CartoonUITheme.InkNavy, TextAlignmentOptions.MidlineLeft, true, false);
 
-                CreateButton("JoinBtn", row.transform, new Vector2(1f, 0.5f), new Vector2(-12f, 0f),
-                    new Vector2(110f, 42f), new Color(0.18f, 0.58f, 0.36f, 0.98f), "JOIN", 18f,
-                    () => OnJoinDiscoveredServer(captured));
+                CartoonUITheme.CreateComicButton("JoinBtn", row.transform,
+                    new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+                    new Vector2(-14f, 0f), new Vector2(118f, 46f), CartoonUITheme.Emerald, "JOIN", 19f, Color.white,
+                    () => OnJoinDiscoveredServer(captured), out _, out _, pill: true, shadowY: -4f);
+
+                Transform border = row.transform.Find("MB_ComicBorder");
+                if (border != null) border.SetAsLastSibling();
             }
         }
 
@@ -430,9 +542,13 @@ namespace MotorBrawl.Online
             if (_browserPanel != null) _browserPanel.SetActive(!connected);
             if (_lobbyPanel != null) _lobbyPanel.SetActive(connected);
 
-            string modeStr = GameModeConfig.IsHotPotato ? "Mode: HOT POTATO" : "Mode: DEATHMATCH";
+            bool isHp = GameModeConfig.IsHotPotato;
+            string modeStr = isHp ? "MODE: HOT POTATO" : "MODE: DEATHMATCH";
+            Color modeCol = isHp ? CartoonUITheme.HotOrange : CartoonUITheme.ArcadeBlue;
             if (_hostModeButtonText != null) _hostModeButtonText.text = modeStr;
+            if (_hostModeButtonBg != null) _hostModeButtonBg.color = modeCol;
             if (_lobbyModeButtonText != null) _lobbyModeButtonText.text = modeStr;
+            if (_lobbyModeButtonBg != null) _lobbyModeButtonBg.color = modeCol;
 
             if (net != null)
                 UpdateStatusText(net.StatusMessage);
@@ -440,35 +556,85 @@ namespace MotorBrawl.Online
             if (connected && net != null)
             {
                 if (_lobbyTitleText != null)
-                    _lobbyTitleText.text = $"ROOM: {net.LobbyState.RoomName}   ({net.LobbyState.OccupiedCount}/4)   |   {(net.LobbyState.Mode == MatchMode.HotPotato ? "HOT POTATO" : "DEATHMATCH")}";
+                    _lobbyTitleText.text = $"ROOM: {net.LobbyState.RoomName.ToUpperInvariant()}  ({net.LobbyState.OccupiedCount}/4)  •  {(net.LobbyState.Mode == MatchMode.HotPotato ? "HOT POTATO" : "DEATHMATCH")}";
 
                 if (_hostControlsGroup != null)
                     _hostControlsGroup.SetActive(net.IsHost);
 
-                var lines = new List<string>();
-                for (int i = 0; i < OnlineLobbyState.MaxSlots; i++)
-                {
-                    var s = net.LobbyState.Slots[i];
-                    if (s.Occupied)
-                    {
-                        string hatName = CosmeticProgressStore.GetDefinition(s.Hat).DisplayName;
-                        string readyTag = s.Ready ? "<color=#55FF88>[READY]</color>" : "<color=#FFCC55>[WAITING]</color>";
-                        string youTag = i == net.LocalSlotIndex ? " <b>(YOU)</b>" : "";
-                        lines.Add($"Slot P{i + 1}: <b>{s.PlayerName}</b>{youTag}  —  Hat: {hatName}  {readyTag}");
-                    }
-                    else
-                    {
-                        lines.Add($"<color=#8894AA>Slot P{i + 1}: Open (CPU bot if unfilled)</color>");
-                    }
-                }
-                if (_lobbySlotsText != null)
-                    _lobbySlotsText.text = string.Join("\n\n", lines);
+                RebuildLobbySlotCards(net);
 
                 if (_lobbyHatText != null && net.LocalSlotIndex >= 0 && net.LocalSlotIndex < OnlineLobbyState.MaxSlots)
                 {
                     HatId myHat = net.LobbyState.Slots[net.LocalSlotIndex].Hat;
-                    _lobbyHatText.text = "Hat: " + CosmeticProgressStore.GetDefinition(myHat).DisplayName;
+                    _lobbyHatText.text = "HAT: " + CosmeticProgressStore.GetDefinition(myHat).DisplayName.ToUpperInvariant();
                 }
+            }
+        }
+
+        private void RebuildLobbySlotCards(OnlineMultiplayerManager net)
+        {
+            if (_lobbySlotsContainer == null) return;
+            for (int i = _lobbySlotsContainer.childCount - 1; i >= 0; i--)
+                Destroy(_lobbySlotsContainer.GetChild(i).gameObject);
+
+            for (int i = 0; i < OnlineLobbyState.MaxSlots; i++)
+            {
+                var s = net.LobbyState.Slots[i];
+                GameObject card = new GameObject($"OnlineSlot_{i + 1}");
+                card.transform.SetParent(_lobbySlotsContainer, false);
+                Image cBg = card.AddComponent<Image>();
+                CartoonUITheme.StyleComicBox(cBg, s.Occupied ? CartoonUITheme.CreamCard : CartoonUITheme.NavyDeep,
+                    pill: true, shadowOffsetY: -4f, addInkBorder: true);
+
+                // Player medallion P1..P4
+                GameObject badge = new GameObject("PlayerMedallion");
+                badge.transform.SetParent(card.transform, false);
+                RectTransform bRt = badge.AddComponent<RectTransform>();
+                bRt.anchorMin = new Vector2(0f, 0.5f);
+                bRt.anchorMax = new Vector2(0f, 0.5f);
+                bRt.pivot = new Vector2(0f, 0.5f);
+                bRt.anchoredPosition = new Vector2(14f, 0f);
+                bRt.sizeDelta = new Vector2(50f, 50f);
+                Image bImg = badge.AddComponent<Image>();
+                CartoonUITheme.StyleComicCircle(bImg, CartoonUITheme.GetPlayerAccentColor(i), -2f, true);
+                CartoonUITheme.CreateComicText("PNum", badge.transform,
+                    Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+                    $"P{i + 1}", 19f, Color.white, TextAlignmentOptions.Center, true, true);
+
+                if (s.Occupied)
+                {
+                    string hatName = CosmeticProgressStore.GetDefinition(s.Hat).DisplayName;
+                    string youTag = i == net.LocalSlotIndex ? "  (YOU)" : "";
+                    CartoonUITheme.CreateComicText("SlotInfo", card.transform,
+                        new Vector2(0f, 0f), new Vector2(0.78f, 1f), new Vector2(78f, 0f), new Vector2(-10f, 0f),
+                        $"{s.PlayerName}{youTag}    <color=#253053>HAT: {hatName}</color>",
+                        20f, CartoonUITheme.InkNavy, TextAlignmentOptions.MidlineLeft, true, false);
+
+                    GameObject statusPill = new GameObject("ReadyPill");
+                    statusPill.transform.SetParent(card.transform, false);
+                    RectTransform spRt = statusPill.AddComponent<RectTransform>();
+                    spRt.anchorMin = new Vector2(1f, 0.5f);
+                    spRt.anchorMax = new Vector2(1f, 0.5f);
+                    spRt.pivot = new Vector2(1f, 0.5f);
+                    spRt.anchoredPosition = new Vector2(-16f, 0f);
+                    spRt.sizeDelta = new Vector2(138f, 38f);
+                    Image spImg = statusPill.AddComponent<Image>();
+                    CartoonUITheme.StyleComicBox(spImg, s.Ready ? CartoonUITheme.Emerald : CartoonUITheme.SunGold,
+                        pill: true, shadowOffsetY: -2f, addInkBorder: true);
+                    CartoonUITheme.CreateComicText("ReadyTxt", statusPill.transform,
+                        Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+                        s.Ready ? "READY!" : "WAITING", 16f,
+                        s.Ready ? Color.white : CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, s.Ready);
+                }
+                else
+                {
+                    CartoonUITheme.CreateComicText("SlotInfo", card.transform,
+                        new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(78f, 0f), new Vector2(-18f, 0f),
+                        "OPEN SLOT  (CPU Bot if unfilled)", 18f, CartoonUITheme.SoftSlate, TextAlignmentOptions.MidlineLeft, true, false);
+                }
+
+                Transform cBorder = card.transform.Find("MB_ComicBorder");
+                if (cBorder != null) cBorder.SetAsLastSibling();
             }
         }
 
@@ -485,52 +651,7 @@ namespace MotorBrawl.Online
             return LanDiscoveryProtocol.DefaultGamePort;
         }
 
-        private static TextMeshProUGUI CreateText(
-            string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax,
-            Vector2 offsetMin, Vector2 offsetMax, string content, float fontSize,
-            Color color, TextAlignmentOptions align, bool bold)
-        {
-            GameObject go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            RectTransform rt = go.AddComponent<RectTransform>();
-            rt.anchorMin = anchorMin;
-            rt.anchorMax = anchorMax;
-            rt.offsetMin = offsetMin;
-            rt.offsetMax = offsetMax;
-            TextMeshProUGUI tmp = go.AddComponent<TextMeshProUGUI>();
-            tmp.text = content;
-            tmp.fontSize = fontSize;
-            tmp.color = color;
-            tmp.alignment = align;
-            if (bold) tmp.fontStyle = FontStyles.Bold;
-            return tmp;
-        }
-
-        private static Button CreateButton(
-            string name, Transform parent, Vector2 anchorPivot, Vector2 pos,
-            Vector2 size, Color bgColor, string label, float fontSize, UnityEngine.Events.UnityAction onClick)
-        {
-            GameObject go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            RectTransform rt = go.AddComponent<RectTransform>();
-            rt.anchorMin = anchorPivot;
-            rt.anchorMax = anchorPivot;
-            rt.pivot = anchorPivot;
-            rt.anchoredPosition = pos;
-            rt.sizeDelta = size;
-
-            Image bg = go.AddComponent<Image>();
-            bg.color = bgColor;
-            Button btn = go.AddComponent<Button>();
-            btn.targetGraphic = bg;
-            btn.onClick.AddListener(onClick);
-
-            CreateText("Label", go.transform, Vector2.zero, Vector2.one, new Vector2(6f, 2f), new Vector2(-6f, -2f),
-                label, fontSize, Color.white, TextAlignmentOptions.Center, true);
-            return btn;
-        }
-
-        private static TMP_InputField CreateInputField(string name, Transform parent, Vector2 pos, Vector2 size, string defaultValue, string placeholder)
+        private static TMP_InputField CreateComicInputField(string name, Transform parent, Vector2 pos, Vector2 size, string defaultValue, string placeholder)
         {
             GameObject go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -542,26 +663,31 @@ namespace MotorBrawl.Online
             rt.sizeDelta = size;
 
             Image bg = go.AddComponent<Image>();
-            bg.color = new Color(0.06f, 0.08f, 0.12f, 0.96f);
+            CartoonUITheme.StyleComicBox(bg, Color.white, pill: true, shadowOffsetY: -3f, addInkBorder: true);
 
             GameObject textArea = new GameObject("TextArea");
             textArea.transform.SetParent(go.transform, false);
             RectTransform taRt = textArea.AddComponent<RectTransform>();
             taRt.anchorMin = Vector2.zero;
             taRt.anchorMax = Vector2.one;
-            taRt.offsetMin = new Vector2(10f, 4f);
-            taRt.offsetMax = new Vector2(-10f, -4f);
+            taRt.offsetMin = new Vector2(16f, 4f);
+            taRt.offsetMax = new Vector2(-16f, -4f);
 
-            TextMeshProUGUI phTxt = CreateText("Placeholder", textArea.transform, Vector2.zero, Vector2.one,
-                Vector2.zero, Vector2.zero, placeholder, 18f, new Color(0.55f, 0.6f, 0.7f, 0.7f), TextAlignmentOptions.MidlineLeft, false);
-            TextMeshProUGUI txt = CreateText("Text", textArea.transform, Vector2.zero, Vector2.one,
-                Vector2.zero, Vector2.zero, defaultValue, 18f, Color.white, TextAlignmentOptions.MidlineLeft, false);
+            TextMeshProUGUI phTxt = CartoonUITheme.CreateComicText("Placeholder", textArea.transform,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+                placeholder, 17f, new Color(0.45f, 0.50f, 0.62f, 0.75f), TextAlignmentOptions.MidlineLeft, false, false);
+            TextMeshProUGUI txt = CartoonUITheme.CreateComicText("Text", textArea.transform,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+                defaultValue, 18f, CartoonUITheme.InkNavy, TextAlignmentOptions.MidlineLeft, true, false);
 
             TMP_InputField input = go.AddComponent<TMP_InputField>();
             input.textViewport = taRt;
             input.textComponent = txt;
             input.placeholder = phTxt;
             input.text = defaultValue;
+
+            Transform border = go.transform.Find("MB_ComicBorder");
+            if (border != null) border.SetAsLastSibling();
             return input;
         }
 

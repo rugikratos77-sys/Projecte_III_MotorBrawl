@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using MotorBrawl.Core;
+using MotorBrawl.Visuals;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -7,25 +8,32 @@ using UnityEngine.UI;
 namespace MotorBrawl.Cosmetics
 {
     /// <summary>
-    /// Adds a per-player Hat Picker directly to Current Building Scene (the player/color selection screen),
-    /// plus a bottom progress bar and unlock gallery modal showing how to unlock every hat.
+    /// Seamless Cartoon Arcade Hat Customization integrated directly into the 4 vertical player bays
+    /// of Current Building Scene (right underneath each player's < PLAYER X > color selector),
+    /// supporting mouse clicks AND per-player controller/keyboard Up/Down hat cycling,
+    /// plus a stylized bottom progression ribbon and visual 2-column Unlocks Gallery modal.
     /// </summary>
     public class HatPickerLobbyUI : MonoBehaviour
     {
         private PlayersManager _playersManager;
         private GameObject _canvasObj;
         private readonly TextMeshProUGUI[] _hatLabels = new TextMeshProUGUI[4];
+        private readonly Image[] _hatTagBadges = new Image[4];
         private readonly CarHatAttachment[] _carHats = new CarHatAttachment[4];
+        private readonly PlayerMenuInputsPressed[] _playerMenuInputs = new PlayerMenuInputsPressed[4];
+
         private TextMeshProUGUI _statsFooterText;
         private GameObject _galleryModal;
-        private TextMeshProUGUI _galleryListText;
+        private Transform _galleryGridContainer;
 
         private void Start()
         {
+            CartoonUITheme.RefreshFontCache();
             GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
             if (pmObj != null)
                 _playersManager = pmObj.GetComponent<PlayersManager>();
 
+            FindPlayerMenuInputs();
             AttachHatsToAllPlayers();
             BuildUI();
             RefreshUI();
@@ -36,6 +44,36 @@ namespace MotorBrawl.Cosmetics
         {
             CosmeticProgressStore.Shared.OnProgressChanged -= RefreshUI;
             if (_canvasObj != null) Destroy(_canvasObj);
+        }
+
+        private void Update()
+        {
+            // Allow joined players in the lobby to cycle their hat directly with Up/Down on gamepad or keyboard!
+            for (int i = 0; i < 4; i++)
+            {
+                PlayerMenuInputsPressed inp = _playerMenuInputs[i];
+                if (inp == null || !inp.Inited()) continue;
+                if (inp.MenuUpPressed)
+                    CycleHatForPlayer(i, 1);
+                else if (inp.MenuDownPressed)
+                    CycleHatForPlayer(i, -1);
+            }
+
+            if (_galleryModal != null && _galleryModal.activeSelf && Input.GetKeyDown(KeyCode.Escape))
+            {
+                ToggleGalleryModal();
+            }
+        }
+
+        private void FindPlayerMenuInputs()
+        {
+            PlayerMenuInputsPressed[] all = FindObjectsOfType<PlayerMenuInputsPressed>(true);
+            for (int i = 0; i < all.Length; i++)
+            {
+                int id = all[i].playerId;
+                if (id >= 0 && id < 4)
+                    _playerMenuInputs[id] = all[i];
+            }
         }
 
         private void AttachHatsToAllPlayers()
@@ -68,7 +106,7 @@ namespace MotorBrawl.Cosmetics
             if (_galleryModal == null) return;
             _galleryModal.SetActive(!_galleryModal.activeSelf);
             if (_galleryModal.activeSelf)
-                RefreshGalleryText();
+                RebuildGalleryCards();
             if (AudioManager.Instance != null)
                 AudioManager.Instance.Play_SFX("Click_SFX");
         }
@@ -83,16 +121,13 @@ namespace MotorBrawl.Cosmetics
             CanvasScaler scaler = _canvasObj.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
             _canvasObj.AddComponent<GraphicRaycaster>();
 
-            // 4 quadrant positions matching the 4 player bays in Current Building Scene
-            Vector2[] anchors =
-            {
-                new Vector2(0.25f, 0.56f), // P1 top-left
-                new Vector2(0.75f, 0.56f), // P2 top-right
-                new Vector2(0.25f, 0.08f), // P3 bottom-left
-                new Vector2(0.75f, 0.08f)  // P4 bottom-right
-            };
+            // Align dead-center inside the 4 VERTICAL car columns (0..25%, 25..50%, 50..75%, 75..100%)
+            // Sitting snugly below < PLAYER 1..4 > color bars and cleanly above READY buttons!
+            float[] columnCentersX = { 0.125f, 0.375f, 0.625f, 0.875f };
+            const float hatRowAnchorY = 0.305f;
 
             for (int i = 0; i < 4; i++)
             {
@@ -100,83 +135,85 @@ namespace MotorBrawl.Cosmetics
                 GameObject bar = new GameObject($"HatPicker_P{i + 1}");
                 bar.transform.SetParent(_canvasObj.transform, false);
                 RectTransform barRt = bar.AddComponent<RectTransform>();
-                barRt.anchorMin = anchors[i];
-                barRt.anchorMax = anchors[i];
+                barRt.anchorMin = new Vector2(columnCentersX[i], hatRowAnchorY);
+                barRt.anchorMax = new Vector2(columnCentersX[i], hatRowAnchorY);
                 barRt.pivot = new Vector2(0.5f, 0.5f);
                 barRt.anchoredPosition = Vector2.zero;
-                barRt.sizeDelta = new Vector2(310f, 44f);
+                barRt.sizeDelta = new Vector2(396f, 60f);
 
                 Image barBg = bar.AddComponent<Image>();
-                barBg.color = new Color(0.08f, 0.10f, 0.15f, 0.82f);
+                CartoonUITheme.StyleComicBox(barBg, CartoonUITheme.CreamCard, pill: true, shadowOffsetY: -6f, addInkBorder: true);
 
-                CreateArrowButton("PrevHatBtn", bar.transform, new Vector2(0f, 0.5f), new Vector2(26f, 0f), "<", () => CycleHatForPlayer(playerIdx, -1));
-                CreateArrowButton("NextHatBtn", bar.transform, new Vector2(1f, 0.5f), new Vector2(-26f, 0f), ">", () => CycleHatForPlayer(playerIdx, 1));
+                // Small floating "HAT  ▲/▼" pill tag perched cleanly on top edge
+                GameObject tagObj = new GameObject("HatMiniTag");
+                tagObj.transform.SetParent(bar.transform, false);
+                RectTransform tagRt = tagObj.AddComponent<RectTransform>();
+                tagRt.anchorMin = new Vector2(0.5f, 1f);
+                tagRt.anchorMax = new Vector2(0.5f, 1f);
+                tagRt.pivot = new Vector2(0.5f, 0.5f);
+                tagRt.anchoredPosition = new Vector2(0f, 2f);
+                tagRt.sizeDelta = new Vector2(124f, 24f);
+                Image tagBg = tagObj.AddComponent<Image>();
+                CartoonUITheme.StyleComicBox(tagBg, CartoonUITheme.NavyPanel, pill: true, shadowOffsetY: -2f, addInkBorder: true);
+                _hatTagBadges[i] = tagBg;
 
-                GameObject lblObj = new GameObject("HatNameLabel");
-                lblObj.transform.SetParent(bar.transform, false);
-                RectTransform lblRt = lblObj.AddComponent<RectTransform>();
-                lblRt.anchorMin = new Vector2(0f, 0f);
-                lblRt.anchorMax = new Vector2(1f, 1f);
-                lblRt.offsetMin = new Vector2(52f, 2f);
-                lblRt.offsetMax = new Vector2(-52f, -2f);
-                TextMeshProUGUI lbl = lblObj.AddComponent<TextMeshProUGUI>();
-                lbl.alignment = TextAlignmentOptions.Center;
-                lbl.fontSize = 18f;
-                lbl.fontStyle = FontStyles.Bold;
-                lbl.color = new Color(1f, 0.92f, 0.45f, 1f);
-                _hatLabels[i] = lbl;
+                CartoonUITheme.CreateComicText("TagLabel", tagObj.transform,
+                    Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+                    "HAT  (UP/DN)", 12f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, bold: true, addShadow: false);
+
+                // Juicy gold comic left/right arrows matching the lobby aesthetic
+                CartoonUITheme.CreateComicButton(
+                    "PrevHatBtn", bar.transform,
+                    new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+                    new Vector2(10f, 0f), new Vector2(44f, 42f),
+                    CartoonUITheme.SunGold, "<", 24f, CartoonUITheme.InkNavy,
+                    () => CycleHatForPlayer(playerIdx, -1), out _, out _, pill: true, shadowY: -3f);
+
+                CartoonUITheme.CreateComicButton(
+                    "NextHatBtn", bar.transform,
+                    new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+                    new Vector2(-10f, 0f), new Vector2(44f, 42f),
+                    CartoonUITheme.SunGold, ">", 24f, CartoonUITheme.InkNavy,
+                    () => CycleHatForPlayer(playerIdx, 1), out _, out _, pill: true, shadowY: -3f);
+
+                _hatLabels[i] = CartoonUITheme.CreateComicText(
+                    "HatNameLabel", bar.transform,
+                    new Vector2(0f, 0f), new Vector2(1f, 1f),
+                    new Vector2(58f, 2f), new Vector2(-58f, -6f),
+                    "No Hat", 21f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, bold: true, addShadow: false);
+
+                Transform border = bar.transform.Find("MB_ComicBorder");
+                if (border != null) border.SetAsLastSibling();
+                tagObj.transform.SetAsLastSibling();
             }
 
-            // Bottom-center progression pill + Unlocks Gallery button
+            // Sleek bottom-center comic progression ribbon + Unlocks Gallery button
             GameObject footer = new GameObject("CosmeticsFooter");
             footer.transform.SetParent(_canvasObj.transform, false);
             RectTransform fRt = footer.AddComponent<RectTransform>();
             fRt.anchorMin = new Vector2(0.5f, 0f);
             fRt.anchorMax = new Vector2(0.5f, 0f);
             fRt.pivot = new Vector2(0.5f, 0f);
-            fRt.anchoredPosition = new Vector2(0f, 8f);
-            fRt.sizeDelta = new Vector2(680f, 38f);
+            fRt.anchoredPosition = new Vector2(0f, 14f);
+            fRt.sizeDelta = new Vector2(780f, 48f);
             Image fBg = footer.AddComponent<Image>();
-            fBg.color = new Color(0.07f, 0.08f, 0.12f, 0.88f);
+            CartoonUITheme.StyleComicBox(fBg, CartoonUITheme.NavyPanel, pill: true, shadowOffsetY: -5f, addInkBorder: true);
 
-            GameObject statsObj = new GameObject("StatsText");
-            statsObj.transform.SetParent(footer.transform, false);
-            RectTransform sRt = statsObj.AddComponent<RectTransform>();
-            sRt.anchorMin = new Vector2(0f, 0f);
-            sRt.anchorMax = new Vector2(0.75f, 1f);
-            sRt.offsetMin = new Vector2(14f, 0f);
-            sRt.offsetMax = new Vector2(-6f, 0f);
-            _statsFooterText = statsObj.AddComponent<TextMeshProUGUI>();
-            _statsFooterText.alignment = TextAlignmentOptions.MidlineLeft;
-            _statsFooterText.fontSize = 16f;
-            _statsFooterText.color = new Color(0.88f, 0.92f, 0.98f, 1f);
+            _statsFooterText = CartoonUITheme.CreateComicText(
+                "StatsText", footer.transform,
+                new Vector2(0f, 0f), new Vector2(0.72f, 1f),
+                new Vector2(22f, 0f), new Vector2(-8f, 0f),
+                "", 18f, CartoonUITheme.CreamCard, TextAlignmentOptions.MidlineLeft, bold: true, addShadow: false);
 
-            GameObject galleryBtnObj = new GameObject("HatsGalleryButton");
-            galleryBtnObj.transform.SetParent(footer.transform, false);
-            RectTransform gRt = galleryBtnObj.AddComponent<RectTransform>();
-            gRt.anchorMin = new Vector2(0.76f, 0.1f);
-            gRt.anchorMax = new Vector2(0.99f, 0.9f);
-            gRt.offsetMin = Vector2.zero;
-            gRt.offsetMax = Vector2.zero;
-            Image gBg = galleryBtnObj.AddComponent<Image>();
-            gBg.color = new Color(0.24f, 0.50f, 0.85f, 0.95f);
-            Button gBtn = galleryBtnObj.AddComponent<Button>();
-            gBtn.targetGraphic = gBg;
-            gBtn.onClick.AddListener(ToggleGalleryModal);
+            CartoonUITheme.CreateComicButton(
+                "HatsGalleryButton", footer.transform,
+                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+                new Vector2(-8f, 0f), new Vector2(210f, 36f),
+                CartoonUITheme.SunGold, "HATS & UNLOCKS", 16f, CartoonUITheme.InkNavy,
+                ToggleGalleryModal, out _, out _, pill: true, shadowY: -3f);
 
-            GameObject gTxtObj = new GameObject("Label");
-            gTxtObj.transform.SetParent(galleryBtnObj.transform, false);
-            RectTransform gtRt = gTxtObj.AddComponent<RectTransform>();
-            gtRt.anchorMin = Vector2.zero;
-            gtRt.anchorMax = Vector2.one;
-            gtRt.offsetMin = Vector2.zero;
-            gtRt.offsetMax = Vector2.zero;
-            TextMeshProUGUI gTxt = gTxtObj.AddComponent<TextMeshProUGUI>();
-            gTxt.alignment = TextAlignmentOptions.Center;
-            gTxt.fontSize = 15f;
-            gTxt.fontStyle = FontStyles.Bold;
-            gTxt.color = Color.white;
-            gTxt.text = "HATS & UNLOCKS";
+            Transform fBorder = footer.transform.Find("MB_ComicBorder");
+            if (fBorder != null) fBorder.SetAsLastSibling();
 
             BuildGalleryModal();
         }
@@ -185,102 +222,69 @@ namespace MotorBrawl.Cosmetics
         {
             _galleryModal = new GameObject("HatsGalleryModal");
             _galleryModal.transform.SetParent(_canvasObj.transform, false);
-            RectTransform mRt = _galleryModal.AddComponent<RectTransform>();
-            mRt.anchorMin = new Vector2(0.5f, 0.5f);
-            mRt.anchorMax = new Vector2(0.5f, 0.5f);
-            mRt.pivot = new Vector2(0.5f, 0.5f);
-            mRt.sizeDelta = new Vector2(640f, 440f);
-            Image mBg = _galleryModal.AddComponent<Image>();
-            mBg.color = new Color(0.07f, 0.08f, 0.13f, 0.96f);
+            RectTransform backdropRt = _galleryModal.AddComponent<RectTransform>();
+            backdropRt.anchorMin = Vector2.zero;
+            backdropRt.anchorMax = Vector2.one;
+            backdropRt.offsetMin = Vector2.zero;
+            backdropRt.offsetMax = Vector2.zero;
+            Image backdrop = _galleryModal.AddComponent<Image>();
+            backdrop.color = new Color(0.03f, 0.04f, 0.09f, 0.80f);
 
-            GameObject titleObj = new GameObject("Title");
-            titleObj.transform.SetParent(_galleryModal.transform, false);
-            RectTransform tRt = titleObj.AddComponent<RectTransform>();
-            tRt.anchorMin = new Vector2(0f, 1f);
-            tRt.anchorMax = new Vector2(1f, 1f);
-            tRt.pivot = new Vector2(0.5f, 1f);
-            tRt.anchoredPosition = new Vector2(0f, -14f);
-            tRt.sizeDelta = new Vector2(-32f, 36f);
-            TextMeshProUGUI title = titleObj.AddComponent<TextMeshProUGUI>();
-            title.alignment = TextAlignmentOptions.Center;
-            title.fontSize = 24f;
-            title.fontStyle = FontStyles.Bold;
-            title.color = new Color(1f, 0.85f, 0.25f, 1f);
-            title.text = "COSMETIC HATS & UNLOCKS";
+            GameObject window = new GameObject("GalleryWindow");
+            window.transform.SetParent(_galleryModal.transform, false);
+            RectTransform wRt = window.AddComponent<RectTransform>();
+            wRt.anchorMin = new Vector2(0.5f, 0.5f);
+            wRt.anchorMax = new Vector2(0.5f, 0.5f);
+            wRt.pivot = new Vector2(0.5f, 0.5f);
+            wRt.sizeDelta = new Vector2(920f, 600f);
+            Image wBg = window.AddComponent<Image>();
+            CartoonUITheme.StyleComicBox(wBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -10f, addInkBorder: true);
 
-            GameObject listObj = new GameObject("UnlockList");
-            listObj.transform.SetParent(_galleryModal.transform, false);
-            RectTransform lRt = listObj.AddComponent<RectTransform>();
-            lRt.anchorMin = new Vector2(0f, 0f);
-            lRt.anchorMax = new Vector2(1f, 1f);
-            lRt.offsetMin = new Vector2(28f, 66f);
-            lRt.offsetMax = new Vector2(-28f, -58f);
-            _galleryListText = listObj.AddComponent<TextMeshProUGUI>();
-            _galleryListText.alignment = TextAlignmentOptions.TopLeft;
-            _galleryListText.fontSize = 20f;
-            _galleryListText.color = Color.white;
+            // Golden top ribbon header
+            GameObject headerBar = new GameObject("HeaderRibbon");
+            headerBar.transform.SetParent(window.transform, false);
+            RectTransform hRt = headerBar.AddComponent<RectTransform>();
+            hRt.anchorMin = new Vector2(0.5f, 1f);
+            hRt.anchorMax = new Vector2(0.5f, 1f);
+            hRt.pivot = new Vector2(0.5f, 0.5f);
+            hRt.anchoredPosition = new Vector2(0f, 0f);
+            hRt.sizeDelta = new Vector2(460f, 56f);
+            Image hBg = headerBar.AddComponent<Image>();
+            CartoonUITheme.StyleComicBox(hBg, CartoonUITheme.SunGold, pill: true, shadowOffsetY: -5f, addInkBorder: true);
 
-            GameObject closeObj = new GameObject("CloseButton");
-            closeObj.transform.SetParent(_galleryModal.transform, false);
-            RectTransform cRt = closeObj.AddComponent<RectTransform>();
-            cRt.anchorMin = new Vector2(0.5f, 0f);
-            cRt.anchorMax = new Vector2(0.5f, 0f);
-            cRt.pivot = new Vector2(0.5f, 0f);
-            cRt.anchoredPosition = new Vector2(0f, 14f);
-            cRt.sizeDelta = new Vector2(180f, 40f);
-            Image cBg = closeObj.AddComponent<Image>();
-            cBg.color = new Color(0.8f, 0.22f, 0.22f, 0.95f);
-            Button cBtn = closeObj.AddComponent<Button>();
-            cBtn.targetGraphic = cBg;
-            cBtn.onClick.AddListener(ToggleGalleryModal);
+            CartoonUITheme.CreateComicText("Title", headerBar.transform,
+                Vector2.zero, Vector2.one, new Vector2(12f, 0f), new Vector2(-12f, 0f),
+                "COSMETIC HATS & UNLOCKS", 24f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, bold: true, addShadow: false);
 
-            GameObject ctObj = new GameObject("Label");
-            ctObj.transform.SetParent(closeObj.transform, false);
-            RectTransform ctRt = ctObj.AddComponent<RectTransform>();
-            ctRt.anchorMin = Vector2.zero;
-            ctRt.anchorMax = Vector2.one;
-            ctRt.offsetMin = Vector2.zero;
-            ctRt.offsetMax = Vector2.zero;
-            TextMeshProUGUI ct = ctObj.AddComponent<TextMeshProUGUI>();
-            ct.alignment = TextAlignmentOptions.Center;
-            ct.fontSize = 18f;
-            ct.fontStyle = FontStyles.Bold;
-            ct.color = Color.white;
-            ct.text = "CLOSE";
+            // 2-column visual card grid
+            GameObject gridObj = new GameObject("HatCardsGrid");
+            gridObj.transform.SetParent(window.transform, false);
+            RectTransform gRt = gridObj.AddComponent<RectTransform>();
+            gRt.anchorMin = Vector2.zero;
+            gRt.anchorMax = Vector2.one;
+            gRt.offsetMin = new Vector2(30f, 84f);
+            gRt.offsetMax = new Vector2(-30f, -48f);
+
+            GridLayoutGroup grid = gridObj.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2(416f, 96f);
+            grid.spacing = new Vector2(24f, 16f);
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = 2;
+            grid.childAlignment = TextAnchor.UpperCenter;
+            _galleryGridContainer = gridObj.transform;
+
+            CartoonUITheme.CreateComicButton(
+                "CloseButton", window.transform,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 20f), new Vector2(220f, 50f),
+                CartoonUITheme.CoralRed, "CLOSE", 22f, Color.white,
+                ToggleGalleryModal, out _, out _, pill: true, shadowY: -5f);
+
+            Transform wBorder = window.transform.Find("MB_ComicBorder");
+            if (wBorder != null) wBorder.SetAsLastSibling();
+            headerBar.transform.SetAsLastSibling();
 
             _galleryModal.SetActive(false);
-        }
-
-        private static void CreateArrowButton(string name, Transform parent, Vector2 anchor, Vector2 pos, string symbol, UnityEngine.Events.UnityAction onClick)
-        {
-            GameObject btnObj = new GameObject(name);
-            btnObj.transform.SetParent(parent, false);
-            RectTransform rt = btnObj.AddComponent<RectTransform>();
-            rt.anchorMin = anchor;
-            rt.anchorMax = anchor;
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = pos;
-            rt.sizeDelta = new Vector2(40f, 34f);
-
-            Image bg = btnObj.AddComponent<Image>();
-            bg.color = new Color(0.95f, 0.78f, 0.16f, 0.95f);
-            Button btn = btnObj.AddComponent<Button>();
-            btn.targetGraphic = bg;
-            btn.onClick.AddListener(onClick);
-
-            GameObject txtObj = new GameObject("Text");
-            txtObj.transform.SetParent(btnObj.transform, false);
-            RectTransform tRt = txtObj.AddComponent<RectTransform>();
-            tRt.anchorMin = Vector2.zero;
-            tRt.anchorMax = Vector2.one;
-            tRt.offsetMin = Vector2.zero;
-            tRt.offsetMax = Vector2.zero;
-            TextMeshProUGUI tmp = txtObj.AddComponent<TextMeshProUGUI>();
-            tmp.alignment = TextAlignmentOptions.Center;
-            tmp.fontSize = 22f;
-            tmp.fontStyle = FontStyles.Bold;
-            tmp.color = Color.black;
-            tmp.text = symbol;
         }
 
         private void RefreshUI()
@@ -291,7 +295,7 @@ namespace MotorBrawl.Cosmetics
                 HatId equipped = store.GetEquippedHat(i);
                 HatDefinition def = CosmeticProgressStore.GetDefinition(equipped);
                 if (_hatLabels[i] != null)
-                    _hatLabels[i].text = $"P{i + 1} Hat: {def.DisplayName}";
+                    _hatLabels[i].text = def.DisplayName.ToUpperInvariant();
                 if (_carHats[i] != null && _carHats[i].CurrentHat != equipped)
                     _carHats[i].EquipHat(equipped);
             }
@@ -300,32 +304,95 @@ namespace MotorBrawl.Cosmetics
             {
                 int unlockedCount = store.GetUnlockedHats().Count;
                 _statsFooterText.text =
-                    $"Matches: {store.Data.matchesPlayed}  |  Wins: {store.Data.wins}  |  KOs: {store.Data.eliminations}  |  Hats: {unlockedCount}/{CosmeticProgressStore.Catalog.Length}";
+                    $"<color=#FFD02E>MATCHES:</color> {store.Data.matchesPlayed}    <color=#FFD02E>WINS:</color> {store.Data.wins}    <color=#FFD02E>KOs:</color> {store.Data.eliminations}    <color=#28C96A>HATS:</color> {unlockedCount}/{CosmeticProgressStore.Catalog.Length}";
             }
 
             if (_galleryModal != null && _galleryModal.activeSelf)
-                RefreshGalleryText();
+                RebuildGalleryCards();
         }
 
-        private void RefreshGalleryText()
+        private void RebuildGalleryCards()
         {
-            if (_galleryListText == null) return;
+            if (_galleryGridContainer == null) return;
+            for (int i = _galleryGridContainer.childCount - 1; i >= 0; i--)
+                Destroy(_galleryGridContainer.GetChild(i).gameObject);
+
             var store = CosmeticProgressStore.Shared;
-            var lines = new List<string>();
-            foreach (HatDefinition def in CosmeticProgressStore.Catalog)
+            Color[] swatchPalette =
             {
+                CartoonUITheme.SoftSlate,
+                CartoonUITheme.ArcadeBlue,
+                CartoonUITheme.SunGold,
+                CartoonUITheme.HotOrange,
+                CartoonUITheme.CoralRed,
+                CartoonUITheme.NavyPanelMid,
+                CartoonUITheme.Emerald,
+            };
+
+            for (int i = 0; i < CosmeticProgressStore.Catalog.Length; i++)
+            {
+                HatDefinition def = CosmeticProgressStore.Catalog[i];
                 bool unlocked = store.IsUnlocked(def.Id);
-                if (unlocked)
-                {
-                    lines.Add($"<color=#55FF88>[UNLOCKED]</color>  <b>{def.DisplayName}</b>");
-                }
-                else
-                {
-                    int cur = store.GetCurrentMetricValue(def);
-                    lines.Add($"<color=#FF7777>[LOCKED]</color>    <b>{def.DisplayName}</b> — {def.UnlockHint} ({cur}/{def.Threshold})");
-                }
+                int cur = store.GetCurrentMetricValue(def);
+
+                GameObject card = new GameObject($"HatCard_{def.Id}");
+                card.transform.SetParent(_galleryGridContainer, false);
+                Image cardBg = card.AddComponent<Image>();
+                CartoonUITheme.StyleComicBox(cardBg, unlocked ? CartoonUITheme.CreamCard : CartoonUITheme.NavyPanelMid,
+                    pill: false, shadowOffsetY: -4f, addInkBorder: true);
+
+                // Left circular badge swatch
+                GameObject dot = new GameObject("Swatch");
+                dot.transform.SetParent(card.transform, false);
+                RectTransform dRt = dot.AddComponent<RectTransform>();
+                dRt.anchorMin = new Vector2(0f, 0.5f);
+                dRt.anchorMax = new Vector2(0f, 0.5f);
+                dRt.pivot = new Vector2(0f, 0.5f);
+                dRt.anchoredPosition = new Vector2(14f, 0f);
+                dRt.sizeDelta = new Vector2(54f, 54f);
+                Image dImg = dot.AddComponent<Image>();
+                Color swatch = swatchPalette[i % swatchPalette.Length];
+                CartoonUITheme.StyleComicCircle(dImg, unlocked ? swatch : new Color(0.22f, 0.25f, 0.34f, 1f), -3f, true);
+                CartoonUITheme.CreateComicText("IconTxt", dot.transform,
+                    Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+                    unlocked ? $"#{i + 1}" : "?", 21f, unlocked ? Color.white : CartoonUITheme.SoftSlate, TextAlignmentOptions.Center, true, true);
+
+                // Hat name + hint
+                CartoonUITheme.CreateComicText("HatName", card.transform,
+                    new Vector2(0f, 0.5f), new Vector2(0.72f, 1f),
+                    new Vector2(80f, -4f), new Vector2(-4f, -8f),
+                    def.DisplayName.ToUpperInvariant(), 19f,
+                    unlocked ? CartoonUITheme.InkNavy : CartoonUITheme.CreamCard,
+                    TextAlignmentOptions.BottomLeft, bold: true, addShadow: false);
+
+                string hintStr = unlocked ? "Ready to equip in Lobby" : $"{def.UnlockHint} ({cur}/{def.Threshold})";
+                CartoonUITheme.CreateComicText("HatHint", card.transform,
+                    new Vector2(0f, 0f), new Vector2(0.75f, 0.5f),
+                    new Vector2(80f, 8f), new Vector2(-4f, 2f),
+                    hintStr, 14f,
+                    unlocked ? CartoonUITheme.NavyPanelMid : CartoonUITheme.SoftSlate,
+                    TextAlignmentOptions.TopLeft, bold: false, addShadow: false);
+
+                // Status pill on right
+                GameObject pill = new GameObject("StatusPill");
+                pill.transform.SetParent(card.transform, false);
+                RectTransform pRt = pill.AddComponent<RectTransform>();
+                pRt.anchorMin = new Vector2(1f, 0.5f);
+                pRt.anchorMax = new Vector2(1f, 0.5f);
+                pRt.pivot = new Vector2(1f, 0.5f);
+                pRt.anchoredPosition = new Vector2(-12f, 0f);
+                pRt.sizeDelta = new Vector2(104f, 34f);
+                Image pImg = pill.AddComponent<Image>();
+                CartoonUITheme.StyleComicBox(pImg, unlocked ? CartoonUITheme.Emerald : CartoonUITheme.HotOrange,
+                    pill: true, shadowOffsetY: -2f, addInkBorder: true);
+                CartoonUITheme.CreateComicText("StatusTxt", pill.transform,
+                    Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+                    unlocked ? "OWNED" : $"{cur}/{def.Threshold}", 14f, Color.white,
+                    TextAlignmentOptions.Center, bold: true, addShadow: true);
+
+                Transform cBorder = card.transform.Find("MB_ComicBorder");
+                if (cBorder != null) cBorder.SetAsLastSibling();
             }
-            _galleryListText.text = string.Join("\n", lines);
         }
     }
 }

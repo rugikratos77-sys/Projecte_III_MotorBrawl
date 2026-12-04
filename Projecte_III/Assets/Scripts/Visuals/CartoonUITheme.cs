@@ -1,0 +1,510 @@
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace MotorBrawl.Visuals
+{
+    /// <summary>
+    /// Shared Steam-storefront-grade Cartoon Arcade UI design kit for MotorBrawl.
+    /// Procedurally generates crisp anti-aliased 9-sliced rounded cards, capsule pills,
+    /// thick comic ink borders, glossy top bevels, circular badges, hazard-stripe fuse bars,
+    /// and juicy spring hover/press button feel so EVERY screen shares one cohesive art style.
+    /// </summary>
+    public static class CartoonUITheme
+    {
+        // Cohesive cartoon palette matching MotorBrawl's 3D cel-shaded world
+        public static readonly Color InkNavy = new Color(0.067f, 0.082f, 0.149f, 1f);         // #111526
+        public static readonly Color InkShadow = new Color(0.055f, 0.067f, 0.125f, 0.90f);    // Hard comic drop shadow
+        public static readonly Color CreamCard = new Color(1.00f, 0.973f, 0.910f, 1f);        // #FFF8E8
+        public static readonly Color CreamWarm = new Color(0.965f, 0.922f, 0.824f, 1f);       // #F6EBD2
+        public static readonly Color NavyPanel = new Color(0.106f, 0.137f, 0.247f, 0.97f);    // #1B233F
+        public static readonly Color NavyPanelMid = new Color(0.145f, 0.188f, 0.325f, 0.96f); // #253053
+        public static readonly Color NavyDeep = new Color(0.075f, 0.098f, 0.180f, 0.96f);     // #13192E
+        public static readonly Color SunGold = new Color(1.00f, 0.816f, 0.180f, 1f);          // #FFD02E
+        public static readonly Color SunGoldDark = new Color(0.92f, 0.65f, 0.10f, 1f);
+        public static readonly Color ArcadeBlue = new Color(0.141f, 0.557f, 1.00f, 1f);       // #248EFF
+        public static readonly Color ArcadeBlueDark = new Color(0.11f, 0.38f, 0.78f, 1f);
+        public static readonly Color HotOrange = new Color(1.00f, 0.34f, 0.16f, 1f);          // #FF5729
+        public static readonly Color HotCrimson = new Color(0.93f, 0.17f, 0.22f, 1f);         // #ED2B38
+        public static readonly Color Emerald = new Color(0.157f, 0.788f, 0.416f, 1f);         // #28C96A
+        public static readonly Color EmeraldDark = new Color(0.10f, 0.58f, 0.32f, 1f);
+        public static readonly Color CoralRed = new Color(0.949f, 0.239f, 0.298f, 1f);        // #F23D4C
+        public static readonly Color SoftSlate = new Color(0.76f, 0.82f, 0.94f, 1f);
+
+        private static Sprite _cardFillSprite;
+        private static Sprite _cardBorderSprite;
+        private static Sprite _pillFillSprite;
+        private static Sprite _pillBorderSprite;
+        private static Sprite _circleFillSprite;
+        private static Sprite _circleBorderSprite;
+        private static Sprite _hazardStripeSprite;
+        private static TMP_FontAsset _cachedCartoonFont;
+        private static bool _searchedFont;
+
+        public static Sprite CardFillSprite => _cardFillSprite != null ? _cardFillSprite : (_cardFillSprite = BuildRoundedRectSprite(128, 128, 22f, 0f, true));
+        public static Sprite CardBorderSprite => _cardBorderSprite != null ? _cardBorderSprite : (_cardBorderSprite = BuildRoundedRectSprite(128, 128, 22f, 5.5f, false));
+        public static Sprite PillFillSprite => _pillFillSprite != null ? _pillFillSprite : (_pillFillSprite = BuildRoundedRectSprite(128, 64, 30f, 0f, true));
+        public static Sprite PillBorderSprite => _pillBorderSprite != null ? _pillBorderSprite : (_pillBorderSprite = BuildRoundedRectSprite(128, 64, 30f, 5.0f, false));
+        public static Sprite CircleFillSprite => _circleFillSprite != null ? _circleFillSprite : (_circleFillSprite = BuildCircleSprite(128, 0f, true));
+        public static Sprite CircleBorderSprite => _circleBorderSprite != null ? _circleBorderSprite : (_circleBorderSprite = BuildCircleSprite(128, 6.5f, false));
+        public static Sprite HazardStripeSprite => _hazardStripeSprite != null ? _hazardStripeSprite : (_hazardStripeSprite = BuildHazardStripeSprite(128, 32));
+
+        /// <summary>
+        /// Returns a crisp, full-glyph bold arcade sans-serif TMP font (LiberationSans SDF) so all labels,
+        /// arrows, numbers, and badges render razor-sharp with zero missing-glyph boxes at every size.
+        /// </summary>
+        public static TMP_FontAsset GetCartoonFont()
+        {
+            if (_cachedCartoonFont != null) return _cachedCartoonFont;
+            if (!_searchedFont)
+            {
+                _searchedFont = true;
+                TMP_FontAsset def = TMP_Settings.defaultFontAsset;
+                if (def != null)
+                {
+                    _cachedCartoonFont = def;
+                    return _cachedCartoonFont;
+                }
+                TMP_FontAsset[] loaded = Resources.FindObjectsOfTypeAll<TMP_FontAsset>();
+                for (int i = 0; i < loaded.Length; i++)
+                {
+                    if (loaded[i] != null && loaded[i].name.ToLowerInvariant().Contains("liberation"))
+                    {
+                        _cachedCartoonFont = loaded[i];
+                        break;
+                    }
+                }
+                if (_cachedCartoonFont == null && loaded.Length > 0)
+                    _cachedCartoonFont = loaded[0];
+            }
+            return _cachedCartoonFont;
+        }
+
+        /// <summary>
+        /// Resets cached font lookup on scene change so scene-referenced fonts (MODERNA_ / dassault) are always picked up.
+        /// </summary>
+        public static void RefreshFontCache()
+        {
+            _searchedFont = false;
+            _cachedCartoonFont = null;
+            GetCartoonFont();
+        }
+
+        /// <summary>
+        /// Styles an Image as a crisp cartoon rounded card or capsule pill with hard offset comic drop shadow
+        /// and thick deep-navy ink border (appended as last child so legacy GetChild(0..N) indices never shift!).
+        /// </summary>
+        public static void StyleComicBox(
+            Image targetImage,
+            Color fillColor,
+            bool pill = false,
+            float shadowOffsetY = -5f,
+            bool addInkBorder = true,
+            Color? borderColor = null)
+        {
+            if (targetImage == null) return;
+
+            targetImage.sprite = pill ? PillFillSprite : CardFillSprite;
+            targetImage.type = Image.Type.Sliced;
+            targetImage.pixelsPerUnitMultiplier = 1f;
+            targetImage.color = fillColor;
+
+            // Crisp hard comic drop shadow directly on the graphic (adds zero child GameObjects!)
+            Shadow shadow = targetImage.GetComponent<Shadow>();
+            if (shadowOffsetY != 0f)
+            {
+                if (shadow == null) shadow = targetImage.gameObject.AddComponent<Shadow>();
+                shadow.effectColor = InkShadow;
+                shadow.effectDistance = new Vector2(0f, shadowOffsetY);
+                shadow.useGraphicAlpha = true;
+            }
+
+            if (addInkBorder)
+            {
+                EnsureComicBorderOverlay(targetImage.transform, pill, borderColor ?? InkNavy);
+            }
+        }
+
+        public static void EnsureComicBorderOverlay(Transform parent, bool pill, Color borderColor)
+        {
+            if (parent == null) return;
+            Transform existing = parent.Find("MB_ComicBorder");
+            Image borderImg;
+            if (existing == null)
+            {
+                GameObject borderObj = new GameObject("MB_ComicBorder");
+                borderObj.transform.SetParent(parent, false);
+                RectTransform rt = borderObj.AddComponent<RectTransform>();
+                rt.anchorMin = Vector2.zero;
+                rt.anchorMax = Vector2.one;
+                rt.offsetMin = Vector2.zero;
+                rt.offsetMax = Vector2.zero;
+                borderImg = borderObj.AddComponent<Image>();
+                borderImg.raycastTarget = false;
+            }
+            else
+            {
+                borderImg = existing.GetComponent<Image>() ?? existing.gameObject.AddComponent<Image>();
+            }
+
+            borderImg.sprite = pill ? PillBorderSprite : CardBorderSprite;
+            borderImg.type = Image.Type.Sliced;
+            borderImg.pixelsPerUnitMultiplier = 1f;
+            borderImg.color = borderColor;
+            borderImg.transform.SetAsLastSibling();
+        }
+
+        public static void StyleComicCircle(Image targetImage, Color fillColor, float shadowOffsetY = -4f, bool addInkBorder = true, Color? borderColor = null)
+        {
+            if (targetImage == null) return;
+            targetImage.sprite = CircleFillSprite;
+            targetImage.type = Image.Type.Simple;
+            targetImage.color = fillColor;
+
+            if (shadowOffsetY != 0f)
+            {
+                Shadow sh = targetImage.GetComponent<Shadow>() ?? targetImage.gameObject.AddComponent<Shadow>();
+                sh.effectColor = InkShadow;
+                sh.effectDistance = new Vector2(0f, shadowOffsetY);
+                sh.useGraphicAlpha = true;
+            }
+
+            if (addInkBorder)
+            {
+                Transform existing = targetImage.transform.Find("MB_ComicBorder");
+                Image bImg;
+                if (existing == null)
+                {
+                    GameObject bObj = new GameObject("MB_ComicBorder");
+                    bObj.transform.SetParent(targetImage.transform, false);
+                    RectTransform rt = bObj.AddComponent<RectTransform>();
+                    rt.anchorMin = Vector2.zero;
+                    rt.anchorMax = Vector2.one;
+                    rt.offsetMin = Vector2.zero;
+                    rt.offsetMax = Vector2.zero;
+                    bImg = bObj.AddComponent<Image>();
+                    bImg.raycastTarget = false;
+                }
+                else
+                {
+                    bImg = existing.GetComponent<Image>() ?? existing.gameObject.AddComponent<Image>();
+                }
+                bImg.sprite = CircleBorderSprite;
+                bImg.type = Image.Type.Simple;
+                bImg.color = borderColor ?? InkNavy;
+                bImg.transform.SetAsLastSibling();
+            }
+        }
+
+        /// <summary>
+        /// Styles a TextMeshProUGUI with cohesive cartoon font, bold legibility, and crisp comic outline/shadow.
+        /// </summary>
+        public static void StyleComicText(
+            TextMeshProUGUI tmp,
+            float fontSize,
+            Color color,
+            bool bold = true,
+            bool addShadow = true,
+            bool forceCartoonFont = true)
+        {
+            if (tmp == null) return;
+            if (forceCartoonFont)
+            {
+                TMP_FontAsset font = GetCartoonFont();
+                if (font != null) tmp.font = font;
+            }
+            if (fontSize > 0f) tmp.fontSize = fontSize;
+            tmp.color = color;
+            tmp.fontStyle = bold ? FontStyles.Bold : FontStyles.Normal;
+
+            if (addShadow)
+            {
+                Shadow sh = tmp.GetComponent<Shadow>() ?? tmp.gameObject.AddComponent<Shadow>();
+                sh.effectColor = new Color(0.04f, 0.05f, 0.11f, 0.85f);
+                sh.effectDistance = new Vector2(1.5f, -2.5f);
+            }
+        }
+
+        /// <summary>
+        /// Creates a complete juicy cartoon arcade button with rounded glossy fill, comic ink border,
+        /// hard drop shadow, crisp outlined label, and smooth hover/press spring scaling.
+        /// </summary>
+        public static Button CreateComicButton(
+            string name,
+            Transform parent,
+            Vector2 anchorMin,
+            Vector2 anchorMax,
+            Vector2 pivot,
+            Vector2 anchoredPos,
+            Vector2 size,
+            Color fillColor,
+            string label,
+            float fontSize,
+            Color textColor,
+            UnityEngine.Events.UnityAction onClick,
+            out Image bgImage,
+            out TextMeshProUGUI labelText,
+            bool pill = true,
+            float shadowY = -5f)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            RectTransform rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.pivot = pivot;
+            rt.anchoredPosition = anchoredPos;
+            rt.sizeDelta = size;
+
+            bgImage = go.AddComponent<Image>();
+            StyleComicBox(bgImage, fillColor, pill: pill, shadowOffsetY: shadowY, addInkBorder: true);
+
+            Button btn = go.AddComponent<Button>();
+            btn.targetGraphic = bgImage;
+            ColorBlock cb = btn.colors;
+            cb.normalColor = Color.white;
+            cb.highlightedColor = new Color(1.08f, 1.08f, 1.08f, 1f);
+            cb.pressedColor = new Color(0.86f, 0.86f, 0.88f, 1f);
+            cb.selectedColor = new Color(1.05f, 1.05f, 1.05f, 1f);
+            cb.colorMultiplier = 1f;
+            cb.fadeDuration = 0.08f;
+            btn.colors = cb;
+
+            if (onClick != null) btn.onClick.AddListener(onClick);
+            AttachButtonJuice(go);
+
+            GameObject txtObj = new GameObject("Label");
+            txtObj.transform.SetParent(go.transform, false);
+            RectTransform tRt = txtObj.AddComponent<RectTransform>();
+            tRt.anchorMin = Vector2.zero;
+            tRt.anchorMax = Vector2.one;
+            tRt.offsetMin = new Vector2(12f, 3f);
+            tRt.offsetMax = new Vector2(-12f, -3f);
+
+            labelText = txtObj.AddComponent<TextMeshProUGUI>();
+            labelText.text = label;
+            labelText.alignment = TextAlignmentOptions.Center;
+            labelText.enableAutoSizing = false;
+            StyleComicText(labelText, fontSize, textColor, bold: true, addShadow: textColor.r + textColor.g + textColor.b > 1.2f);
+
+            // Keep border cleanly above label background edge
+            Transform border = go.transform.Find("MB_ComicBorder");
+            if (border != null) border.SetAsLastSibling();
+
+            return btn;
+        }
+
+        public static TextMeshProUGUI CreateComicText(
+            string name,
+            Transform parent,
+            Vector2 anchorMin,
+            Vector2 anchorMax,
+            Vector2 offsetMin,
+            Vector2 offsetMax,
+            string content,
+            float fontSize,
+            Color color,
+            TextAlignmentOptions alignment = TextAlignmentOptions.Center,
+            bool bold = true,
+            bool addShadow = true)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            RectTransform rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.offsetMin = offsetMin;
+            rt.offsetMax = offsetMax;
+
+            TextMeshProUGUI tmp = go.AddComponent<TextMeshProUGUI>();
+            tmp.text = content;
+            tmp.alignment = alignment;
+            StyleComicText(tmp, fontSize, color, bold, addShadow);
+            return tmp;
+        }
+
+        public static void AttachButtonJuice(GameObject buttonObj, float hoverScale = 1.055f)
+        {
+            if (buttonObj == null) return;
+            CartoonButtonJuice juice = buttonObj.GetComponent<CartoonButtonJuice>();
+            if (juice == null) juice = buttonObj.AddComponent<CartoonButtonJuice>();
+            juice.HoverScale = hoverScale;
+        }
+
+        public static Color GetPlayerAccentColor(int playerIndex)
+        {
+            switch (playerIndex)
+            {
+                case 0: return new Color(0.95f, 0.25f, 0.25f, 1f); // Crisp Red
+                case 1: return new Color(0.16f, 0.62f, 0.98f, 1f); // Electric Sky Blue
+                case 2: return new Color(1.00f, 0.78f, 0.14f, 1f); // Sunshine Yellow
+                case 3: return new Color(0.24f, 0.80f, 0.34f, 1f); // Vibrant Green
+                default: return SunGold;
+            }
+        }
+
+        /// <summary>
+        /// Generates a crisp anti-aliased SDF rounded-rectangle 9-sliced Sprite (either glossy fill or hollow stroke).
+        /// </summary>
+        private static Sprite BuildRoundedRectSprite(int w, int h, float radius, float strokeThickness, bool glossyFill)
+        {
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+
+            Color[] pixels = new Color[w * h];
+            Vector2 half = new Vector2(w * 0.5f, h * 0.5f);
+            Vector2 boxHalf = new Vector2(half.x - radius - 1.5f, half.y - radius - 1.5f);
+
+            for (int y = 0; y < h; y++)
+            {
+                float vNorm = (float)y / (h - 1); // 0 = bottom, 1 = top
+                for (int x = 0; x < w; x++)
+                {
+                    Vector2 p = new Vector2(x + 0.5f, y + 0.5f) - half;
+                    Vector2 q = new Vector2(Mathf.Abs(p.x), Mathf.Abs(p.y)) - boxHalf;
+                    float dist = Vector2.Max(q, Vector2.zero).magnitude + Mathf.Min(Mathf.Max(q.x, q.y), 0f) - radius;
+
+                    if (glossyFill)
+                    {
+                        float alpha = Mathf.Clamp01(0.5f - dist);
+                        // Subtle sunny top bevel + clean bottom shade so cards look tactile and illustrated
+                        float shade = Mathf.Lerp(0.89f, 1.0f, Mathf.SmoothStep(0f, 0.55f, vNorm));
+                        float topSpec = Mathf.SmoothStep(0.76f, 0.92f, vNorm) * 0.09f;
+                        float c = Mathf.Clamp01(shade + topSpec);
+                        pixels[y * w + x] = new Color(c, c, c, alpha);
+                    }
+                    else
+                    {
+                        // Hollow crisp outer ink border stroke
+                        float outerAlpha = Mathf.Clamp01(0.5f - dist);
+                        float innerAlpha = Mathf.Clamp01(0.5f - (dist + strokeThickness));
+                        float ringAlpha = Mathf.Clamp01(outerAlpha - innerAlpha);
+                        pixels[y * w + x] = new Color(1f, 1f, 1f, ringAlpha);
+                    }
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply();
+
+            float b = Mathf.Min(radius + 4f, Mathf.Min(w, h) * 0.48f);
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
+        }
+
+        private static Sprite BuildCircleSprite(int size, float strokeThickness, bool glossyFill)
+        {
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+
+            Color[] pixels = new Color[size * size];
+            float half = size * 0.5f;
+            float r = half - 2f;
+
+            for (int y = 0; y < size; y++)
+            {
+                float vNorm = (float)y / (size - 1);
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + 0.5f) - half;
+                    float dy = (y + 0.5f) - half;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy) - r;
+
+                    if (glossyFill)
+                    {
+                        float alpha = Mathf.Clamp01(0.5f - dist);
+                        float shade = Mathf.Lerp(0.86f, 1.0f, Mathf.SmoothStep(0.1f, 0.85f, vNorm));
+                        pixels[y * size + x] = new Color(shade, shade, shade, alpha);
+                    }
+                    else
+                    {
+                        float outerA = Mathf.Clamp01(0.5f - dist);
+                        float innerA = Mathf.Clamp01(0.5f - (dist + strokeThickness));
+                        pixels[y * size + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(outerA - innerA));
+                    }
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        private static Sprite BuildHazardStripeSprite(int w, int h)
+        {
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Repeat;
+            tex.filterMode = FilterMode.Bilinear;
+
+            Color[] pixels = new Color[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float v = (float)y / (h - 1);
+                float topGloss = Mathf.Lerp(0.86f, 1.06f, Mathf.SmoothStep(0.15f, 0.85f, v));
+                for (int x = 0; x < w; x++)
+                {
+                    float band = ((x + y) % 24) / 24f;
+                    float stripe = band < 0.5f ? 1.0f : 0.86f;
+                    float c = Mathf.Clamp01(stripe * topGloss);
+                    pixels[y * w + x] = new Color(c, c, c, 1f);
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+        }
+    }
+
+    /// <summary>
+    /// Adds crisp Nintendo/arcade spring hover, selection, and press punch to any button.
+    /// Runs on unscaledDeltaTime so it stays silky smooth even when the game is paused.
+    /// </summary>
+    public class CartoonButtonJuice : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler, ISelectHandler, IDeselectHandler
+    {
+        public float HoverScale = 1.055f;
+        public float PressScale = 0.94f;
+
+        private Vector3 _baseScale = Vector3.one;
+        private bool _capturedBase;
+        private bool _hovered;
+        private bool _selected;
+        private bool _pressed;
+
+        private void Awake()
+        {
+            CaptureBase();
+        }
+
+        private void OnEnable()
+        {
+            CaptureBase();
+            _hovered = false;
+            _pressed = false;
+            transform.localScale = _baseScale;
+        }
+
+        private void CaptureBase()
+        {
+            if (_capturedBase) return;
+            _capturedBase = true;
+            _baseScale = transform.localScale;
+            if (_baseScale.sqrMagnitude < 0.001f) _baseScale = Vector3.one;
+        }
+
+        private void Update()
+        {
+            float targetMul = _pressed ? PressScale : ((_hovered || _selected) ? HoverScale : 1f);
+            Vector3 target = _baseScale * targetMul;
+            transform.localScale = Vector3.Lerp(transform.localScale, target, 1f - Mathf.Exp(-18f * Time.unscaledDeltaTime));
+        }
+
+        public void OnPointerEnter(PointerEventData eventData) => _hovered = true;
+        public void OnPointerExit(PointerEventData eventData) { _hovered = false; _pressed = false; }
+        public void OnPointerDown(PointerEventData eventData) => _pressed = true;
+        public void OnPointerUp(PointerEventData eventData) => _pressed = false;
+        public void OnSelect(BaseEventData eventData) => _selected = true;
+        public void OnDeselect(BaseEventData eventData) => _selected = false;
+    }
+}
