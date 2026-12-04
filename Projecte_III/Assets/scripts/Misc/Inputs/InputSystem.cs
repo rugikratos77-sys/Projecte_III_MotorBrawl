@@ -198,11 +198,43 @@ public class InputSystem : MonoBehaviour
         return null;
     }
 
+    private bool IsDeviceAlreadyClaimed(int deviceId)
+    {
+        if (deviceId < 0) return false;
+        if (activatedControllers.Find(_control => _control.mainDeviceId == deviceId || _control.mouseDeviceId == deviceId) != null)
+            return true;
+
+        // Also check persisted DontDestroyOnLoad players across scene reloads so a new scene's InputSystem
+        // can NEVER re-assign a controller that another player already owns.
+        GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+        if (pmObj != null)
+        {
+            PlayersManager pm = pmObj.GetComponent<PlayersManager>();
+            if (pm != null && pm.players != null)
+            {
+                for (int i = 0; i < pm.players.Length; i++)
+                {
+                    Transform p = pm.players[i];
+                    if (p == null) continue;
+                    PlayerInputs pi = p.GetComponent<PlayerInputs>();
+                    if (pi == null || !pi.Inited() || pi.ControlData == null) continue;
+                    for (int j = 0; j < pi.ControlData.Length; j++)
+                    {
+                        ControlData cd = pi.ControlData[j];
+                        if (cd != null && (cd.mainDeviceId == deviceId || cd.mouseDeviceId == deviceId))
+                            return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     private ControlData TryRegisterActiveDevice(UnityEngine.InputSystem.InputDevice device)
     {
         if (device == null) return null;
         int deviceId = device.deviceId;
-        if (activatedControllers.Find(_control => _control.mainDeviceId == deviceId || _control.mouseDeviceId == deviceId) != null)
+        if (IsDeviceAlreadyClaimed(deviceId))
             return null;
 
         if (IsKeyboardDevice(device))
@@ -219,7 +251,7 @@ public class InputSystem : MonoBehaviour
             if (UnityEngine.InputSystem.Keyboard.current != null)
             {
                 int kbId = UnityEngine.InputSystem.Keyboard.current.deviceId;
-                if (activatedControllers.Find(_control => _control.mainDeviceId == kbId) != null)
+                if (IsDeviceAlreadyClaimed(kbId))
                     return null;
                 ControlData control = new ControlData();
                 control.InitFromDeviceId(kbId, DeviceTypes.KEYBOARD, deviceId);
@@ -243,6 +275,7 @@ public class InputSystem : MonoBehaviour
     {
         EnsureControls();
         if (_deviceId < 0) return null;
+        if (IsDeviceAlreadyClaimed(_deviceId)) return null;
 
         for (int i = 0; i < controls.Quad.ActivateController.controls.Count; i++)
         {
@@ -255,16 +288,26 @@ public class InputSystem : MonoBehaviour
                 int mouseId = UnityEngine.InputSystem.Mouse.current != null ? UnityEngine.InputSystem.Mouse.current.deviceId : -1;
                 ControlData controller = new ControlData();
                 controller.InitFromDeviceId(_deviceId, DeviceTypes.KEYBOARD, mouseId);
-                if (activatedControllers.Find(c => c.mainDeviceId == _deviceId) == null)
-                    activatedControllers.Add(controller);
+                activatedControllers.Add(controller);
                 return controller;
             }
             else if (!IsMouseDevice(ctrl.device))
             {
                 ControlData controller = new ControlData();
                 controller.InitFromDeviceId(_deviceId, DeviceTypes.CONTROLLER, -1);
-                if (activatedControllers.Find(c => c.mainDeviceId == _deviceId) == null)
-                    activatedControllers.Add(controller);
+                activatedControllers.Add(controller);
+                return controller;
+            }
+        }
+
+        // Fallback check directly against Gamepad.all (e.g., bridged macOS GCController devices)
+        foreach (var gp in UnityEngine.InputSystem.Gamepad.all)
+        {
+            if (gp != null && gp.deviceId == _deviceId)
+            {
+                ControlData controller = new ControlData();
+                controller.InitFromDeviceId(_deviceId, DeviceTypes.CONTROLLER, -1);
+                activatedControllers.Add(controller);
                 return controller;
             }
         }

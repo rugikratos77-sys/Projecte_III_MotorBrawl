@@ -239,5 +239,142 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator FirstSpawn_PlacesAllFourCarsAtOriginalGridPositionsFacingForward()
+        {
+            var unexpectedErrors = new List<string>();
+            Application.LogCallback logHandler = (condition, stackTrace, type) =>
+            {
+                if (type != LogType.Error && type != LogType.Exception && type != LogType.Assert) return;
+                if (condition.Contains("ParsecStreamFull") || condition.Contains("DllNotFoundException: parsec")) return;
+                unexpectedErrors.Add($"[{type}] {condition}\n{stackTrace}");
+            };
+
+            LogAssert.ignoreFailingMessages = true;
+            Application.logMessageReceived += logHandler;
+            try
+            {
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+
+                // Let physics settle for 0.5s so any PhysX transform/rigidbody snap-back would manifest
+                yield return new WaitForSeconds(0.5f);
+
+                var initObj = GameObject.FindGameObjectWithTag("InitPos");
+                Assert.IsNotNull(initObj, "InitPosManager must exist in ProceduralMapSceneTest.");
+
+                for (int i = 0; i < 4; i++)
+                {
+                    Transform p = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { i });
+                    Transform expected = initObj.transform.GetChild(i);
+
+                    float horizErr = Vector2.Distance(
+                        new Vector2(p.position.x, p.position.z),
+                        new Vector2(expected.position.x, expected.position.z));
+                    Assert.Less(horizErr, 0.75f, $"Player {i} spawned off grid: actual={p.position}, expected={expected.position}");
+                    Assert.Greater(p.position.y, 0.0f, $"Player {i} fell below road at spawn: y={p.position.y}");
+                    Assert.Less(p.position.y, 2.0f, $"Player {i} floating too high at spawn: y={p.position.y}");
+
+                    float forwardDot = Vector3.Dot(p.forward, Vector3.forward);
+                    Assert.Greater(forwardDot, 0.95f, $"Player {i} must face forward (+Z), actual forward={p.forward} rot={p.eulerAngles}");
+                }
+
+                Assert.IsEmpty(unexpectedErrors, "Unexpected errors in FirstSpawn test:\n" + string.Join("\n---\n", unexpectedErrors));
+            }
+            finally
+            {
+                Application.logMessageReceived -= logHandler;
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator FinishRound_RestartToLobby_DoesNotDuplicateSameControllerToSecondPlayer()
+        {
+            var unexpectedErrors = new List<string>();
+            Application.LogCallback logHandler = (condition, stackTrace, type) =>
+            {
+                if (type != LogType.Error && type != LogType.Exception && type != LogType.Assert) return;
+                if (condition.Contains("ParsecStreamFull") || condition.Contains("DllNotFoundException: parsec")) return;
+                unexpectedErrors.Add($"[{type}] {condition}\n{stackTrace}");
+            };
+
+            LogAssert.ignoreFailingMessages = true;
+            Application.logMessageReceived += logHandler;
+            try
+            {
+                _virtualGamepad = UnityEngine.InputSystem.InputSystem.AddDevice<Gamepad>();
+                Assert.IsNotNull(_virtualGamepad);
+                int gpId = _virtualGamepad.deviceId;
+
+                // Seed worst-case stale duplicate PlayerPrefs (P0 and P1 both pointing at gpId)
+                PlayerPrefs.SetInt("PlayerInputData0", gpId);
+                PlayerPrefs.SetInt("PlayerInputData1", gpId);
+                PlayerPrefs.SetInt("PlayerInputData2", -1);
+                PlayerPrefs.SetInt("PlayerInputData3", -1);
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                var piType = GetGameType("PlayerInputs");
+                var inputSysType = GetGameType("InputSystem");
+                var lobbyInputSys = GameObject.FindGameObjectWithTag("InputSystem").GetComponent(inputSysType);
+
+                Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                Transform p1 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 1 });
+                var pi0 = p0.GetComponent(piType);
+                var pi1 = p1.GetComponent(piType);
+
+                Assert.IsTrue((bool)piType.GetMethod("Inited", AllFlags).Invoke(pi0, null), "Player 0 should claim the gamepad.");
+                Assert.IsFalse((bool)piType.GetMethod("Inited", AllFlags).Invoke(pi1, null), "Player 1 must NOT claim the same gamepad as Player 0.");
+                Assert.AreEqual(-1, PlayerPrefs.GetInt("PlayerInputData1", -1), "Stale duplicate PlayerInputData1 must be cleared to -1.");
+
+                // Trying to register the same gamepad again in lobby must return null
+                object dupLobby = inputSysType.GetMethod("TryRegisterActiveDevice", AllFlags).Invoke(lobbyInputSys, new object[] { _virtualGamepad });
+                Assert.IsNull(dupLobby, "Same gamepad must never register twice in lobby.");
+
+                // Enter arena (new InputSystem instance) and verify same gamepad is STILL blocked from registering on Player 1
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return null;
+
+                var arenaInputSys = GameObject.FindGameObjectWithTag("InputSystem").GetComponent(inputSysType);
+                object dupArena = inputSysType.GetMethod("TryRegisterActiveDevice", AllFlags).Invoke(arenaInputSys, new object[] { _virtualGamepad });
+                Assert.IsNull(dupArena, "Fresh scene InputSystem must still recognize gamepad already owned by persisted Player 0.");
+                Assert.IsFalse((bool)piType.GetMethod("Inited", AllFlags).Invoke(pi1, null), "Unjoined Player 1 must remain uninitialized in arena.");
+
+                // Clean up PlayerPrefs
+                for (int i = 0; i < 4; i++) PlayerPrefs.SetInt("PlayerInputData" + i, -1);
+
+                Assert.IsEmpty(unexpectedErrors, "Unexpected errors in DuplicateController regression test:\n" + string.Join("\n---\n", unexpectedErrors));
+            }
+            finally
+            {
+                for (int i = 0; i < 4; i++) PlayerPrefs.SetInt("PlayerInputData" + i, -1);
+                Application.logMessageReceived -= logHandler;
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }

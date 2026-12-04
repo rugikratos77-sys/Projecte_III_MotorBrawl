@@ -59,17 +59,44 @@ public class PlayerData : MonoBehaviour
         }
         else if (scene.name != "Menu" && !gameSceneLoaded)
         {
-            //Transform initial = GameObject.FindGameObjectWithTag("InitPos").GetComponent<InitPosManager>().GetInitPos(id);
-            //gameObject.transform.position = initial.position;
-            //gameObject.transform.localRotation = initial.localRotation;
-            //gameObject.transform.localScale = initial.localScale;
-
             PlayersManager playersManager = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>();
             PlayerVehicleScript playerScript = playersManager.GetPlayer(id).GetComponent<PlayerVehicleScript>();
+
+            GameObject initPosObj = GameObject.FindGameObjectWithTag("InitPos");
+            if (initPosObj != null)
+            {
+                InitPlayerManager initMgr = initPosObj.GetComponent<InitPlayerManager>();
+                if (initMgr != null)
+                {
+                    Transform initial = initMgr.GetInitPos(id);
+                    if (initial != null)
+                    {
+                        Vector3 spawnPos = initial.position;
+                        Quaternion spawnRot = initMgr.transform.rotation;
+
+                        gameObject.transform.position = spawnPos;
+                        gameObject.transform.rotation = spawnRot;
+                        playerScript.transform.localPosition = Vector3.zero;
+                        playerScript.transform.localRotation = Quaternion.identity;
+                        playerScript.transform.position = spawnPos;
+                        playerScript.transform.rotation = spawnRot;
+
+                        Rigidbody spawnRb = playerScript.GetComponent<Rigidbody>();
+                        if (spawnRb != null)
+                        {
+                            spawnRb.velocity = Vector3.zero;
+                            spawnRb.angularVelocity = Vector3.zero;
+                            spawnRb.position = spawnPos;
+                            spawnRb.rotation = spawnRot;
+                        }
+                    }
+                }
+            }
 
             Rigidbody rb = playerScript.GetComponent<Rigidbody>();
             rb.constraints = RigidbodyConstraints.None;
             rb.useGravity = true;
+            Physics.SyncTransforms();
 
             GetComponentInChildren<VehicleTriggerAndCollisionEvents>().Init();
 

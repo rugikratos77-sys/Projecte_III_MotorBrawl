@@ -262,3 +262,13 @@
 - **Activator immunity**: `GravityChaosModifier` now excludes the activating car from pull, control lock, and explosion launch, spawning the singularity centered on rival cars (or ahead of the caster).
 - **Much shorter, balanced duration & forces**: `GravityChaosEngine.DefaultPullDuration` shortened from `2.0s` to `0.65s`, post-detonation lock reduced from `0.65s` to `0.20s`, pull speed tuned (`24 -> 18`), and launch speeds moderated (`24-38 -> 13-21` horizontal, `9-16 -> 4-7.5` upward) so it disrupts rivals crisply without wiping the whole pack off the moving road.
 - Updated EditMode & PlayMode tests (`NewItemsEditModeTests`, `NewItemsPlayModeTests`) to enforce brief duration and activator immunity.
+
+---
+
+## Live Playtest Bugfix: First-Spawn Car Pose (Unity 2022 PhysX) & Duplicate Controller on Round Finish
+- **First-spawn placement restored** (`InitPlayerManager.cs`, `PlayerData.cs`, `DeathScript.cs`):
+  - Root cause: in Unity 2022.3 (`Physics.autoSyncTransforms == false`), `InitPlayerManager.SetInitPoses()` updated `Transform` without syncing `Rigidbody.position`/`Rigidbody.rotation` or calling `Physics.SyncTransforms()`, causing PhysX to snap all 4 cars back to their backwards (180°), crooked lobby poses on the first physics tick.
+  - Fix: sync `Rigidbody.position`/`rotation`, zero linear/angular velocity, reset child local transforms + wheels root, and call `Physics.SyncTransforms()` in `PlayerData.OnSceneLoaded`, `InitPlayerManager.SetInitPoses`, and `DeathScript` respawns. Verified visually via rendered frame capture and automated assertion (`FirstSpawn_PlacesAllFourCarsAtOriginalGridPositionsFacingForward`).
+- **Duplicate controller on round finish fixed** (`InputSystem.cs`, `PlayerInputs.cs`):
+  - Root cause: unjoined CPU slots polled `GetActiveControllerData()` mid-race against `ProceduralMapSceneTest`'s fresh `InputSystem` (empty `activatedControllers`), claiming Player 0's active gamepad and saving a duplicate `PlayerInputData1 = 5` in `PlayerPrefs`, which then auto-spawned Player 2 with the same controller when returning to the lobby after a round.
+  - Fix: restrict local device claiming strictly to the lobby (`Current Building Scene`, non-AI slots), add cross-scene `IsDeviceAlreadyClaimed(deviceId)` checking both `activatedControllers` and persisted `PlayersManager` `PlayerInputs`, reject duplicate `GetControllerData()` lookups, and auto-clear stale duplicate `PlayerPrefs` entries. Verified by `FinishRound_RestartToLobby_DoesNotDuplicateSameControllerToSecondPlayer`.

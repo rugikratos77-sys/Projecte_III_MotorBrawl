@@ -3,6 +3,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 public class PlayerInputs : MonoBehaviour
 {
@@ -124,6 +125,14 @@ public class PlayerInputs : MonoBehaviour
             case PlayersManager.GameModes.MULTI_LOCAL:
                 if (controlData[0] == null)
                 {
+                    // Only bind/join new local players while in the car-selection lobby (Current Building Scene).
+                    // Unjoined CPU slots must NEVER steal an active controller mid-race or write duplicate PlayerPrefs.
+                    if (player == null)
+                        player = GetComponent<PlayerVehicleScript>();
+                    bool inLobby = SceneManager.GetActiveScene().name.Contains("Building Scene");
+                    if (!inLobby || (player != null && player.iaEnabled))
+                        break;
+
                     for (int i = 0; i <= playerId; i++)
                     {
                         if (i == playerId)
@@ -132,9 +141,14 @@ public class PlayerInputs : MonoBehaviour
                             {
                                 inputPathChecked = true;
                                 int deviceId = PlayerPrefs.GetInt(playerInputPath, -1);
-                                if (PlayerPrefs.GetInt(playerInputPath, -1) >= 0)
+                                if (deviceId >= 0)
                                 {
-                                    controlData[0] = inputSystem.GetControllerData(PlayerPrefs.GetInt(playerInputPath));
+                                    controlData[0] = inputSystem.GetControllerData(deviceId);
+                                    if (controlData[0] == null)
+                                    {
+                                        // Clear stale/duplicate binding so another player's device is never reused
+                                        PlayerPrefs.SetInt(playerInputPath, -1);
+                                    }
                                     return;
                                 }
                             }

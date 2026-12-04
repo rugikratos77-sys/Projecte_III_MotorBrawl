@@ -21,7 +21,10 @@ public static class DeathScript
             outPlayerTransform.position = respawnPosition;
             outPlayerTransform.localEulerAngles = respawnRotation + new Vector3(0, 180, 0);
             outPlayerTransform.localEulerAngles += new Vector3(0, 90, 0);
+            outPlayerRB.position = outPlayerTransform.position;
+            outPlayerRB.rotation = outPlayerTransform.rotation;
             outPlayerRB.velocity = new Vector3(respawnVelocity.x, respawnVelocity.y, respawnVelocity.z);
+            outPlayerRB.angularVelocity = Vector3.zero;
             timeInFlippedState = 0;
             return true;
         }
@@ -39,7 +42,10 @@ public static class DeathScript
             outPlayerTransform.localEulerAngles = respawnRotation + new Vector3(0, 180, 0);
             outPlayerTransform.localEulerAngles += new Vector3(0, 180, 0);
             outPlayerTransform.localEulerAngles = new Vector3(0, outPlayerTransform.localEulerAngles.y, outPlayerTransform.localEulerAngles.z);
+            outPlayerRB.position = outPlayerTransform.position;
+            outPlayerRB.rotation = outPlayerTransform.rotation;
             outPlayerRB.velocity = new Vector3(respawnVelocity.x, respawnVelocity.y, respawnVelocity.z);
+            outPlayerRB.angularVelocity = Vector3.zero;
             return true;
         }
         return false;
@@ -56,7 +62,10 @@ public static class DeathScript
             outPlayerTransform.localEulerAngles = respawnRotation + new Vector3(0, 180, 0);
             outPlayerTransform.localEulerAngles += new Vector3(0, 180, 0);
             outPlayerTransform.localEulerAngles = new Vector3(0, outPlayerTransform.localEulerAngles.y, outPlayerTransform.localEulerAngles.z);
+            outPlayerRB.position = outPlayerTransform.position;
+            outPlayerRB.rotation = outPlayerTransform.rotation;
             outPlayerRB.velocity = new Vector3(respawnVelocity.x, respawnVelocity.y, respawnVelocity.z);
+            outPlayerRB.angularVelocity = Vector3.zero;
             return true;
         }
         return false;

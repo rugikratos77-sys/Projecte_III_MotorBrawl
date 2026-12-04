@@ -34,12 +34,38 @@ public class InitPlayerManager : MonoBehaviour
         for (int i = 0; i < playersManager.numOfPlayers; i++)
         {
             Transform currPlayer = playersManager.GetPlayer(i);
-            currPlayer.parent.position = initPoses[i].position;
-            //currPlayer.parent.localScale = initPoses[i].localScale;
-            currPlayer.parent.rotation = transform.localRotation;
-            currPlayer.rotation = transform.localRotation;
-            currPlayer.position = initPoses[i].position;
+            if (currPlayer == null || i >= initPoses.Length || initPoses[i] == null) continue;
+
+            Vector3 spawnPos = initPoses[i].position;
+            Quaternion spawnRot = transform.rotation;
+
+            currPlayer.parent.position = spawnPos;
+            currPlayer.parent.rotation = spawnRot;
+
+            currPlayer.localPosition = Vector3.zero;
+            currPlayer.localRotation = Quaternion.identity;
+            currPlayer.position = spawnPos;
+            currPlayer.rotation = spawnRot;
+
+            Rigidbody rb = currPlayer.GetComponent<Rigidbody>();
+            if (rb != null)
+            {
+                rb.velocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+                rb.position = spawnPos;
+                rb.rotation = spawnRot;
+            }
+
+            // Keep sibling wheels visual root aligned with the car at spawn
+            if (currPlayer.parent.childCount > 1)
+            {
+                Transform wheelsRoot = currPlayer.parent.GetChild(1);
+                wheelsRoot.localPosition = Vector3.zero;
+                wheelsRoot.localRotation = Quaternion.identity;
+            }
         }
+
+        Physics.SyncTransforms();
     }
 
 }
