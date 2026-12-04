@@ -32,7 +32,7 @@ namespace MotorBrawl.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator MainMenu_CyclesToCrownRush_AndShowsTargetScoreAndRankPill()
+        public IEnumerator MainMenu_PressingPlayOpensGameModeMenu_AndCyclesCrownRushOptions()
         {
             GameModeConfig.ResetToDefaults();
             SceneManager.LoadScene("Menu");
@@ -41,6 +41,20 @@ namespace MotorBrawl.Tests.PlayMode
 
             Component selector = FindComponentByTypeName("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
             Assert.IsNotNull(selector, "MainMenuModeSelectorUI should auto-spawn on Menu.");
+            PropertyInfo isOpenProp = selector.GetType().GetProperty("IsModeMenuOpen", AllFlags);
+            Assert.IsFalse((bool)isOpenProp.GetValue(selector), "Game Mode Menu should stay hidden until Play is pressed.");
+
+            // Finish intro cutscene so MenuFunctions.Play() is enabled, then press Play!
+            Component cutscene = FindComponentByTypeName("InitCutscene");
+            if (cutscene != null) cutscene.gameObject.SetActive(false);
+            yield return null;
+
+            Component menuFunctions = FindComponentByTypeName("MenuFunctions");
+            Assert.IsNotNull(menuFunctions, "MenuFunctions should exist on Menu scene.");
+            menuFunctions.GetType().GetMethod("Play", AllFlags).Invoke(menuFunctions, null);
+            yield return null;
+
+            Assert.IsTrue((bool)isOpenProp.GetValue(selector), "Pressing Play must open the Game Mode Selection Menu.");
 
             MethodInfo toggleMode = selector.GetType().GetMethod("OnToggleModeClicked", AllFlags);
             toggleMode.Invoke(selector, null); // Deathmatch -> HotPotato
@@ -50,12 +64,17 @@ namespace MotorBrawl.Tests.PlayMode
             Assert.AreEqual(MatchMode.CrownRush, GameModeConfig.CurrentMode);
 
             GameObject rankPill = GameObject.Find("CompetitiveRankPill");
-            Assert.IsNotNull(rankPill, "CompetitiveRankPill should be active when Crown Rush is selected.");
+            Assert.IsNotNull(rankPill, "CompetitiveRankPill should be active inside the Game Mode Menu.");
             Assert.IsTrue(rankPill.activeInHierarchy);
 
+            Assert.AreEqual(250, GameModeConfig.CrownRushTargetScore);
             MethodInfo cycleTarget = selector.GetType().GetMethod("OnCycleCrownTargetClicked", AllFlags);
             cycleTarget.Invoke(selector, null);
-            Assert.AreEqual(150, GameModeConfig.CrownRushTargetScore);
+            Assert.AreEqual(350, GameModeConfig.CrownRushTargetScore);
+
+            // Closing the Game Mode Menu returns cleanly to the Main Menu
+            selector.GetType().GetMethod("CloseModeMenu", AllFlags).Invoke(selector, null);
+            Assert.IsFalse((bool)isOpenProp.GetValue(selector), "CloseModeMenu must hide the Game Mode Menu.");
 
             GameModeConfig.ResetToDefaults();
         }

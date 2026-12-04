@@ -28,9 +28,9 @@ namespace MotorBrawl.Core
     /// </summary>
     public class CrownRushEngine
     {
-        public const float DefaultMatchDuration = 90f;
-        public const int DefaultTargetScore = 100;
-        public const float FinalSprintThresholdSeconds = 20f;
+        public const float DefaultMatchDuration = 150f;
+        public const int DefaultTargetScore = 250;
+        public const float FinalSprintThresholdSeconds = 30f;
         public const float CrownHoldPointsPerSecond = 4f;
         public const int StealBonusPoints = 8;
         public const int KoBountyPoints = 12;
@@ -76,8 +76,8 @@ namespace MotorBrawl.Core
             float stealCooldown = DefaultStealCooldown)
         {
             PlayerCount = Mathf.Clamp(playerCount, 2, 4);
-            TargetScore = Mathf.Clamp(targetScore, 25, 500);
-            MatchDuration = Mathf.Clamp(matchDuration, 20f, 300f);
+            TargetScore = Mathf.Clamp(targetScore, 25, 1000);
+            MatchDuration = Mathf.Clamp(matchDuration, 20f, 360f);
             TimeRemaining = MatchDuration;
             ElapsedTime = 0f;
             StealCooldownDuration = Mathf.Clamp(stealCooldown, 0.1f, 3f);

@@ -24,8 +24,8 @@ namespace MotorBrawl.Core
         private const string PrefMatchMode = "MotorBrawl_MatchMode";
         private const string PrefHotPotatoRule = "MotorBrawl_HotPotatoRule";
         private const string PrefHotPotatoDuration = "MotorBrawl_HotPotatoDuration";
-        private const string PrefCrownRushTarget = "MotorBrawl_CrownRushTarget";
-        private const string PrefCrownRushDuration = "MotorBrawl_CrownRushDuration";
+        private const string PrefCrownRushTarget = "MotorBrawl_CrownRushTarget_v2";
+        private const string PrefCrownRushDuration = "MotorBrawl_CrownRushDuration_v2";
 
         public const float DefaultBombDuration = 15f;
         public const float DefaultPassCooldown = 0.75f;
@@ -113,7 +113,7 @@ namespace MotorBrawl.Core
             set
             {
                 EnsureLoaded();
-                int clamped = Mathf.Clamp(value, 25, 300);
+                int clamped = Mathf.Clamp(value, 25, 1000);
                 if (_crownRushTargetScore == clamped) return;
                 _crownRushTargetScore = clamped;
                 PlayerPrefs.SetInt(PrefCrownRushTarget, _crownRushTargetScore);
@@ -132,7 +132,7 @@ namespace MotorBrawl.Core
             set
             {
                 EnsureLoaded();
-                float clamped = Mathf.Clamp(value, 30f, 300f);
+                float clamped = Mathf.Clamp(value, 30f, 360f);
                 if (Mathf.Approximately(_crownRushMatchDuration, clamped)) return;
                 _crownRushMatchDuration = clamped;
                 PlayerPrefs.SetFloat(PrefCrownRushDuration, _crownRushMatchDuration);
@@ -169,9 +169,10 @@ namespace MotorBrawl.Core
 
         public static void CycleCrownRushTargetScore()
         {
-            if (CrownRushTargetScore < 90) CrownRushTargetScore = 100;
-            else if (CrownRushTargetScore < 130) CrownRushTargetScore = 150;
-            else CrownRushTargetScore = 75;
+            if (CrownRushTargetScore < 225) CrownRushTargetScore = 250;
+            else if (CrownRushTargetScore < 300) CrownRushTargetScore = 350;
+            else if (CrownRushTargetScore < 425) CrownRushTargetScore = 500;
+            else CrownRushTargetScore = 200;
         }
 
         public static void ToggleHotPotatoRule()
@@ -214,8 +215,8 @@ namespace MotorBrawl.Core
             _hotPotatoRule = (HotPotatoExplosionRule)Mathf.Clamp(
                 PlayerPrefs.GetInt(PrefHotPotatoRule, (int)HotPotatoExplosionRule.EliminateHolder), 0, 1);
             _bombDuration = Mathf.Clamp(PlayerPrefs.GetFloat(PrefHotPotatoDuration, DefaultBombDuration), 5f, 45f);
-            _crownRushTargetScore = Mathf.Clamp(PlayerPrefs.GetInt(PrefCrownRushTarget, DefaultCrownRushTarget), 25, 300);
-            _crownRushMatchDuration = Mathf.Clamp(PlayerPrefs.GetFloat(PrefCrownRushDuration, DefaultCrownRushDuration), 30f, 300f);
+            _crownRushTargetScore = Mathf.Clamp(PlayerPrefs.GetInt(PrefCrownRushTarget, DefaultCrownRushTarget), 25, 1000);
+            _crownRushMatchDuration = Mathf.Clamp(PlayerPrefs.GetFloat(PrefCrownRushDuration, DefaultCrownRushDuration), 30f, 360f);
         }
     }
 }

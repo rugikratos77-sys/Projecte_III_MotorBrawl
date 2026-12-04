@@ -388,7 +388,7 @@ namespace MotorBrawl.CrownRush
             PlaySfxSafe("CountdownNumbers_SFX", 1.35f);
             if (AudioManager.Instance != null && AudioManager.Instance.OST_AudioSource != null)
                 AudioManager.Instance.OST_AudioSource.pitch = 1.18f;
-            ShowEventToast("FINAL 20 SECONDS  -  2X POINTS!", CartoonUITheme.HotOrange, Color.white, 2.6f);
+            ShowEventToast("FINAL 30 SECONDS  -  2X POINTS!", CartoonUITheme.HotOrange, Color.white, 2.6f);
         }
 
         private void HandleOvertimeStarted()
@@ -707,7 +707,7 @@ namespace MotorBrawl.CrownRush
                 else if (Engine.IsFinalSprint)
                 {
                     _headerRibbonBg.color = Color.Lerp(CartoonUITheme.HotOrange, CartoonUITheme.SunGold, pulse * 0.45f);
-                    _headerRibbonText.text = $"FINAL 20s SPRINT!  |  2X POINTS  |  TARGET {Engine.TargetScore}";
+                    _headerRibbonText.text = $"FINAL 30s SPRINT!  |  2X POINTS  |  TARGET {Engine.TargetScore}";
                     _headerRibbonText.color = Color.white;
                 }
                 else

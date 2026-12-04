@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 public class MainMenuManageInputs : MonoBehaviour
 {
-    public enum MenuState { MAIN, SETTINGS, CREDITS, COUNT };
+    public enum MenuState { MAIN, SETTINGS, CREDITS, GAMEMODE, COUNT };
     enum UIElementType { DEFAULT, BUTTON, SLIDER };
 
     [SerializeField] Transform mainFather;

@@ -72,14 +72,14 @@ namespace MotorBrawl.Tests.EditMode
         public void CrownRush_FinalSprintDoublesPoints_AndTieTriggersSuddenDeathOvertime()
         {
             var engine = new CrownRushEngine();
-            engine.Initialize(playerCount: 3, targetScore: 200, matchDuration: 30f, stealCooldown: 0.5f);
+            engine.Initialize(playerCount: 3, targetScore: 250, matchDuration: 40f, stealCooldown: 0.5f);
 
             bool finalSprintFired = false;
             bool overtimeFired = false;
             engine.OnFinalSprintStarted += () => finalSprintFired = true;
             engine.OnOvertimeStarted += () => overtimeFired = true;
 
-            // Tick 11s -> 19s left -> Final 20s 2X Sprint activates!
+            // Tick 11s -> 29s left -> Final 30s 2X Sprint activates!
             engine.Tick(11f);
             Assert.IsTrue(finalSprintFired);
             Assert.IsTrue(engine.IsFinalSprint);
@@ -91,11 +91,11 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual(16, engine.GetScore(0));
 
             Assert.IsTrue(engine.TryStealOnCollision(0, 1));
-            Assert.AreEqual(16, engine.GetScore(1), "Steal during Final 20s 2X Sprint must award +16 pts.");
+            Assert.AreEqual(16, engine.GetScore(1), "Steal during Final 30s 2X Sprint must award +16 pts.");
 
             // P1 falls right after colliding with P0 -> drops Crown & P0 earns doubled +24 KO bounty (P0=40)
             Assert.IsTrue(engine.HandleFallOrKO(1));
-            Assert.AreEqual(40, engine.GetScore(0), "KO bounty during Final 20s 2X Sprint must award +24 pts.");
+            Assert.AreEqual(40, engine.GetScore(0), "KO bounty during Final 30s 2X Sprint must award +24 pts.");
             Assert.IsTrue(engine.IsCrownLoose);
 
             // P1 picks up loose Crown and holds 3.0s (+24 -> P1=40), then falls unassisted -> tied 40-40 with Crown loose!
@@ -106,8 +106,8 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual(40, engine.GetScore(0));
             Assert.AreEqual(40, engine.GetScore(1));
 
-            // Advance past remaining clock -> enters Sudden Death Overtime!
-            engine.Tick(15.0f);
+            // Advance past remaining clock (24s left) -> enters Sudden Death Overtime!
+            engine.Tick(25.0f);
             Assert.IsTrue(overtimeFired);
             Assert.IsTrue(engine.IsOvertime);
             Assert.IsFalse(engine.MatchFinished, "Tied match must enter Sudden Death Overtime instead of finishing.");
@@ -189,14 +189,17 @@ namespace MotorBrawl.Tests.EditMode
             GameModeConfig.CycleMatchMode(-1);
             Assert.AreEqual(MatchMode.CrownRush, GameModeConfig.CurrentMode);
 
-            // Target score cycling: 100 -> 150 -> 75 -> 100
-            Assert.AreEqual(100, GameModeConfig.CrownRushTargetScore);
+            // Target score cycling: 250 -> 350 -> 500 -> 200 -> 250, default match duration 150s (2:30)
+            Assert.AreEqual(250, GameModeConfig.CrownRushTargetScore);
+            Assert.AreEqual(150f, GameModeConfig.CrownRushMatchDuration, 0.01f);
             GameModeConfig.CycleCrownRushTargetScore();
-            Assert.AreEqual(150, GameModeConfig.CrownRushTargetScore);
+            Assert.AreEqual(350, GameModeConfig.CrownRushTargetScore);
             GameModeConfig.CycleCrownRushTargetScore();
-            Assert.AreEqual(75, GameModeConfig.CrownRushTargetScore);
+            Assert.AreEqual(500, GameModeConfig.CrownRushTargetScore);
             GameModeConfig.CycleCrownRushTargetScore();
-            Assert.AreEqual(100, GameModeConfig.CrownRushTargetScore);
+            Assert.AreEqual(200, GameModeConfig.CrownRushTargetScore);
+            GameModeConfig.CycleCrownRushTargetScore();
+            Assert.AreEqual(250, GameModeConfig.CrownRushTargetScore);
 
             GameModeConfig.ResetToDefaults();
         }

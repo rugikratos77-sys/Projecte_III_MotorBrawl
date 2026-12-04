@@ -76,7 +76,27 @@ public class MenuFunctions : MonoBehaviour
         if (!enableButtons) return;
 
         AudioManager.Instance.Play_SFX("Click_SFX");
-        transform.parent.GetComponent<Animator>().enabled = true;
+
+        var modeUi = MotorBrawl.HotPotato.MainMenuModeSelectorUI.Instance;
+        if (modeUi != null && modeUi.IsMainMenuModal)
+        {
+            MainMenuManageInputs mainMenuInputs = GetComponent<MainMenuManageInputs>();
+            if (mainMenuInputs != null)
+                mainMenuInputs.menuState = MainMenuManageInputs.MenuState.GAMEMODE;
+            modeUi.OpenModeMenu(this, mainMenuInputs);
+            return;
+        }
+
+        LaunchSelectedModeToLobby();
+    }
+
+    public void LaunchSelectedModeToLobby()
+    {
+        if (transform.parent != null)
+        {
+            Animator anim = transform.parent.GetComponent<Animator>();
+            if (anim != null) anim.enabled = true;
+        }
         StartCoroutine(ExitMenuAnimationCoroutine());
     }
     //public void PlaySingle()

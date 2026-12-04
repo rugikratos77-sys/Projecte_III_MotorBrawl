@@ -276,17 +276,19 @@ namespace MotorBrawl.Tests.PlayMode
                 CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_menu.png"));
                 CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_menu.png"));
 
-                // Switch to Hot Potato to verify expanded mode card
-                gmcType.GetProperty("CurrentMode", AllFlags)?.SetValue(null, Enum.Parse(matchModeType, "HotPotato"));
-                yield return null;
-                CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_menu_hotpotato.png"));
+                // Open the Play-triggered Game Mode Selection Menu with Crown Rush highlighted
+                var modeUiType = GetGameType("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
+                var modeUi = UnityEngine.Object.FindObjectOfType(modeUiType, true) as Component;
+                if (modeUi != null)
+                {
+                    gmcType.GetProperty("CurrentMode", AllFlags)?.SetValue(null, Enum.Parse(matchModeType, "CrownRush"));
+                    modeUiType.GetMethod("OpenModeMenu", AllFlags)?.Invoke(modeUi, new object[] { null, null });
+                    yield return new WaitForSecondsRealtime(0.25f);
+                    CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_menu_gamemode_modal.png"));
+                    modeUiType.GetMethod("CloseModeMenu", AllFlags)?.Invoke(modeUi, null);
+                }
 
-                // Switch to Crown Rush to verify Competitive League Rank card + Target Score toggle
-                gmcType.GetProperty("CurrentMode", AllFlags)?.SetValue(null, Enum.Parse(matchModeType, "CrownRush"));
-                yield return null;
-                CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_menu_crownrush.png"));
-
-                // Return to Hot Potato for Lobby capture below
+                // Set Hot Potato for Lobby capture below
                 gmcType.GetProperty("CurrentMode", AllFlags)?.SetValue(null, Enum.Parse(matchModeType, "HotPotato"));
 
                 // Open Online Multiplayer modal
@@ -398,7 +400,7 @@ namespace MotorBrawl.Tests.PlayMode
 
                 Time.timeScale = 1f;
                 gmcType.GetProperty("CurrentMode", AllFlags)?.SetValue(null, Enum.Parse(matchModeType, "CrownRush"));
-                gmcType.GetProperty("CrownRushTargetScore", AllFlags)?.SetValue(null, 100);
+                gmcType.GetProperty("CrownRushTargetScore", AllFlags)?.SetValue(null, 250);
                 SceneManager.LoadScene("ProceduralMapSceneTest");
                 yield return null;
                 yield return null;
@@ -435,7 +437,7 @@ namespace MotorBrawl.Tests.PlayMode
                 if (cr != null)
                 {
                     object crEngine = crType.GetProperty("Engine", AllFlags)?.GetValue(cr);
-                    crEngine?.GetType().GetMethod("Tick", AllFlags)?.Invoke(crEngine, new object[] { 20.0f }); // P1 wins!
+                    crEngine?.GetType().GetMethod("Tick", AllFlags)?.Invoke(crEngine, new object[] { 60.0f }); // P1 wins (250+)!
                     yield return new WaitForSecondsRealtime(0.85f);
                     CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_arena_crownrush_victory.png"));
                 }

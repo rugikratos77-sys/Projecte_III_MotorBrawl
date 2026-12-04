@@ -395,3 +395,20 @@
   - EditMode tests: **29/29 passed** (added 5 Crown Rush & Competitive Rank Store unit tests).
   - PlayMode tests: **21/21 passed** (updated Black Hole trigger-position assertion + added 2 Crown Rush end-to-end PlayMode tests + verified GPU-rendered Menu, Arena Crown Rush HUD, and Victory Competitive League screenshots).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors).
+
+
+---
+
+## Crown Rush Pacing Tuning & Play-Triggered Full-Screen Game Mode Selection Menu
+- **Longer, More Exciting Crown Rush Matches** (`CrownRushEngine.cs`, `GameModeConfig.cs`, `CrownRushManager.cs`):
+  - Raised default Target Score from `100` to **`250 PTS`** with configurable presets **`200 / 250 / 350 / 500 PTS`** (bumped PlayerPrefs key to `_v2` so existing installs upgrade immediately instead of staying on `100`).
+  - Extended default championship clock from `90s` to **`150s` (`2:30`)** with a **`FINAL 30s SPRINT! | 2X POINTS`** comeback window.
+- **Play-Triggered Full-Screen Game Mode Menu** (`MainMenuModeSelectorUI.cs`, `MenuFunctions.cs`, `MainMenuManageInputs.cs`):
+  - Removed the floating bottom-right corner mode widget from the Main Menu so the title screen stays clean and uncluttered.
+  - Pressing **Play** (mouse click or keyboard/gamepad Accept) now opens a full-screen 3-card **SELECT GAME MODE** showcase menu (`DEATHMATCH`, `HOT POTATO`, and `CROWN RUSH`) with golden active-card framing, rules summaries, inline rule/target-score toggles, and live Competitive League RP & next-tier progress bar right inside the Crown Rush card.
+  - Full Gamepad/Keyboard/Mouse navigation (`Left/Right` switch mode, `Up/Down` cycle rules/goal, `A / Enter` or `PLAY <MODE> >` launches into Garage Lobby, `B / Esc` or `< BACK` returns cleanly to Main Menu), with 1-frame open guard to prevent accidental double-accept.
+  - Kept the compact top-center mode ribbon inside `Current Building Scene` (Lobby).
+- **Verification Results**:
+  - EditMode tests: **29/29 passed** (updated Crown Rush target score presets, `150s` duration, and Final 30s sprint tests).
+  - PlayMode tests: **21/21 passed** (verified pressing `Play` opens the Game Mode Menu, cycles modes/options, and closes cleanly + visually inspected GPU renders of the clean Main Menu, 3-card Select Game Mode Menu, and updated `250 PTS / 2:30` Crown Rush Arena HUD).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors).
