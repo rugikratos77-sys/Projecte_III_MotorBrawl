@@ -86,6 +86,46 @@ namespace MotorBrawl.Tests.EditMode
         }
 
         [Test]
+        public void OnlineLobbyUpdatePacket_AndDistinctBotColors_PreservePlayerColorsAndHats()
+        {
+            var pkt = new OnlineLobbyUpdatePacket
+            {
+                Hat = HatId.VikingHelmet,
+                Ready = true,
+                ColorIndex = 7,
+                HasColor = true
+            };
+            var dec = OnlineLobbyUpdatePacket.Deserialize(pkt.Serialize());
+            Assert.AreEqual(HatId.VikingHelmet, dec.Hat);
+            Assert.IsTrue(dec.Ready);
+            Assert.IsTrue(dec.HasColor);
+            Assert.AreEqual(7, dec.ColorIndex);
+
+            // Legacy 2-byte update packet still decodes without throwing
+            var legacy = OnlineLobbyUpdatePacket.Deserialize(new byte[] { (byte)HatId.TopHat, 1 });
+            Assert.AreEqual(HatId.TopHat, legacy.Hat);
+            Assert.IsTrue(legacy.Ready);
+            Assert.IsFalse(legacy.HasColor);
+
+            // AssignClient respects explicit ColorIndex and EnsureDistinctBotColors keeps human colors intact
+            var lobby = new OnlineLobbyState();
+            lobby.AssignClient(0, "Host", HatId.TopHat, 7);
+            lobby.AssignClient(42, "Client1", HatId.RoyalCrown, 9);
+            lobby.EnsureDistinctBotColors(12);
+
+            Assert.AreEqual(7, lobby.Slots[0].ColorIndex);
+            Assert.AreEqual(9, lobby.Slots[1].ColorIndex);
+            Assert.AreNotEqual(lobby.Slots[0].ColorIndex, lobby.Slots[2].ColorIndex);
+            Assert.AreNotEqual(lobby.Slots[1].ColorIndex, lobby.Slots[2].ColorIndex);
+            Assert.AreNotEqual(lobby.Slots[2].ColorIndex, lobby.Slots[3].ColorIndex);
+
+            var wire = OnlineLobbyState.Deserialize(lobby.Serialize());
+            Assert.AreEqual(7, wire.Slots[0].ColorIndex);
+            Assert.AreEqual(9, wire.Slots[1].ColorIndex);
+            Assert.AreEqual(HatId.RoyalCrown, wire.Slots[1].Hat);
+        }
+
+        [Test]
         public void OnlinePackets_InputWorldSnapshotAndItemEventRoundTripCleanly()
         {
             var input = new OnlineInputPacket

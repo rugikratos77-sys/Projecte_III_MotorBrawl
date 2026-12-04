@@ -29,7 +29,6 @@ namespace MotorBrawl.Online
         private Transform _cameraTarget;
         private GenerateNewTile _roadGenerator;
 
-        private Material[] _flatCarMaterials;
         private Material _ghostMaterial;
         private readonly byte[] _appliedColorIdx = { 255, 255, 255, 255 };
         private readonly byte[] _appliedModType = { 255, 255, 255, 255 };
@@ -56,8 +55,6 @@ namespace MotorBrawl.Online
             Time.timeScale = 1f;
             TutorialWindow tut = FindObjectOfType<TutorialWindow>(true);
             if (tut != null) tut.DismissNow();
-
-            LoadSortedCarMaterials();
 
             GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
             if (pmObj != null) _playersManager = pmObj.GetComponent<PlayersManager>();
@@ -96,39 +93,9 @@ namespace MotorBrawl.Online
             }
         }
 
-        private void LoadSortedCarMaterials()
-        {
-            Material[] loaded = Resources.LoadAll<Material>("Materials/CarMaterials/Flat");
-            if (loaded != null && loaded.Length > 0)
-            {
-                Array.Sort(loaded, (a, b) => string.CompareOrdinal(a.name, b.name));
-                _flatCarMaterials = loaded;
-            }
-        }
-
         private byte ResolveCarColorIndex(Transform carTransform)
         {
-            if (_flatCarMaterials == null || _flatCarMaterials.Length == 0 || carTransform == null)
-                return 0;
-
-            string matName = null;
-            VehicleTriggerAndCollisionEvents ev = carTransform.GetComponent<VehicleTriggerAndCollisionEvents>();
-            if (ev != null && ev.DefaultMaterial != null)
-                matName = ev.DefaultMaterial.name;
-            else if (carTransform.childCount > 0 && carTransform.GetChild(0).childCount > 0)
-            {
-                MeshRenderer mr = carTransform.GetChild(0).GetChild(0).GetComponent<MeshRenderer>();
-                if (mr != null && mr.sharedMaterial != null) matName = mr.sharedMaterial.name;
-            }
-
-            if (string.IsNullOrEmpty(matName)) return 0;
-            string clean = matName.Replace(" (Instance)", "");
-            for (int i = 0; i < _flatCarMaterials.Length; i++)
-            {
-                if (_flatCarMaterials[i] != null && _flatCarMaterials[i].name == clean)
-                    return (byte)i;
-            }
-            return 0;
+            return (byte)OnlineCarColorUtility.ResolveCarColorIndex(carTransform);
         }
 
         private void ConfigureClientMirrorMode()
@@ -190,6 +157,16 @@ namespace MotorBrawl.Online
                     }
                     ev.infiniteLifes = true;
                     ev.enabled = false;
+                }
+
+                // Immediately apply synced LobbyState color & hat so frame 1 already matches Host
+                if (_net != null && _net.LobbyState != null && i < _net.LobbyState.Slots.Length)
+                {
+                    var slot = _net.LobbyState.Slots[i];
+                    ApplyCarMaterialState(i, p, (byte)OnlineCarColorUtility.WrapIndex(slot.ColorIndex), false);
+                    CarHatAttachment hat = p.GetComponent<CarHatAttachment>() ?? p.gameObject.AddComponent<CarHatAttachment>();
+                    if (hat.CurrentHat != slot.Hat)
+                        hat.EquipHat(slot.Hat);
                 }
             }
         }
@@ -522,27 +499,34 @@ namespace MotorBrawl.Online
 
         private void ApplyCarMaterialState(int slotIdx, Transform carTransform, byte colorIndex, bool immune)
         {
-            if (carTransform.childCount == 0 || carTransform.GetChild(0).childCount == 0) return;
-            MeshRenderer mr = carTransform.GetChild(0).GetChild(0).GetComponent<MeshRenderer>();
-            if (mr == null) return;
-
-            VehicleTriggerAndCollisionEvents ev = carTransform.GetComponent<VehicleTriggerAndCollisionEvents>();
-            if (_flatCarMaterials != null && colorIndex < _flatCarMaterials.Length && _appliedColorIdx[slotIdx] != colorIndex)
-            {
-                _appliedColorIdx[slotIdx] = colorIndex;
-                Material chosen = _flatCarMaterials[colorIndex];
-                if (ev != null) ev.DefaultMaterial = chosen;
-                if (!immune) mr.sharedMaterial = chosen;
-            }
-
+            if (carTransform == null) return;
+            int wrapped = OnlineCarColorUtility.WrapIndex(colorIndex);
             bool blinkGhost = immune && _ghostMaterial != null && ((Mathf.FloorToInt(Time.unscaledTime * 14f) & 1) == 0);
-            if (blinkGhost)
+
+            bool colorChanged = slotIdx >= 0 && slotIdx < _appliedColorIdx.Length && _appliedColorIdx[slotIdx] != (byte)wrapped;
+            if (colorChanged)
+                _appliedColorIdx[slotIdx] = (byte)wrapped;
+
+            OnlineCarColorUtility.ApplyColorToCar(
+                carTransform,
+                wrapped,
+                applyToonIfEnabled: true,
+                blinkGhost: blinkGhost,
+                ghostMaterial: _ghostMaterial);
+
+            if (colorChanged)
             {
-                mr.sharedMaterial = _ghostMaterial;
-            }
-            else if (ev != null && ev.DefaultMaterial != null)
-            {
-                mr.sharedMaterial = ev.DefaultMaterial;
+                if (_hudManager == null)
+                {
+                    GameObject hudObj = GameObject.Find("HUD");
+                    if (hudObj != null) _hudManager = hudObj.GetComponentInChildren<PlayersHUDManager>();
+                }
+                if (_hudManager != null)
+                {
+                    PlayersHUD pHud = _hudManager.GetPlayerHUD(slotIdx);
+                    if (pHud != null)
+                        pHud.ApplyPlayerColor(OnlineCarColorUtility.GetSwatchColor(wrapped));
+                }
             }
         }
 

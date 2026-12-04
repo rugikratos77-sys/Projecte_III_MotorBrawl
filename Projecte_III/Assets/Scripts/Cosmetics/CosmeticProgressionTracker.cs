@@ -31,6 +31,10 @@ namespace MotorBrawl.Cosmetics
         private void Start()
         {
             // Ensure all cars entering the arena have their equipped hats mounted
+            // In online matches, preserve authoritative LobbyState hats (do not overwrite with local PlayerPrefs!)
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            bool isOnline = onlineNet != null && onlineNet.IsOnlineSessionActive;
+
             GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
             if (pmObj != null)
             {
@@ -42,7 +46,11 @@ namespace MotorBrawl.Cosmetics
                         Transform p = pm.GetPlayer(i);
                         if (p == null) continue;
                         CarHatAttachment hat = p.GetComponent<CarHatAttachment>() ?? p.gameObject.AddComponent<CarHatAttachment>();
-                        hat.EquipHat(CosmeticProgressStore.Shared.GetEquippedHat(i));
+                        HatId targetHat = isOnline && onlineNet.LobbyState != null && i < onlineNet.LobbyState.Slots.Length
+                            ? onlineNet.LobbyState.Slots[i].Hat
+                            : CosmeticProgressStore.Shared.GetEquippedHat(i);
+                        if (hat.CurrentHat != targetHat)
+                            hat.EquipHat(targetHat);
                     }
                 }
             }

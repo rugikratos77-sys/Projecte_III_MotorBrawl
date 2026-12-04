@@ -286,13 +286,17 @@ namespace MotorBrawl.Cosmetics
         private void AttachHatsToAllPlayers()
         {
             if (_playersManager == null || _playersManager.players == null) return;
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            bool isOnline = onlineNet != null && onlineNet.IsOnlineSessionActive && onlineNet.LobbyState != null;
             for (int i = 0; i < Mathf.Min(4, _playersManager.players.Length); i++)
             {
                 Transform p = _playersManager.GetPlayer(i);
                 if (p == null) continue;
                 CarHatAttachment hat = p.GetComponent<CarHatAttachment>() ?? p.gameObject.AddComponent<CarHatAttachment>();
                 _carHats[i] = hat;
-                HatId equipped = CosmeticProgressStore.Shared.GetEquippedHat(i);
+                HatId equipped = (isOnline && i < onlineNet.LobbyState.Slots.Length && onlineNet.LobbyState.Slots[i].Occupied)
+                    ? onlineNet.LobbyState.Slots[i].Hat
+                    : CosmeticProgressStore.Shared.GetEquippedHat(i);
                 if (hat.CurrentHat != equipped)
                     hat.EquipHat(equipped);
             }
@@ -306,6 +310,10 @@ namespace MotorBrawl.Cosmetics
             if (playerIndex >= 0 && playerIndex < _carHats.Length && _carHats[playerIndex] != null)
             {
                 _carHats[playerIndex].EquipHat(nextHat);
+            }
+            if (MotorBrawl.Online.OnlineMultiplayerManager.Instance != null)
+            {
+                MotorBrawl.Online.OnlineMultiplayerManager.Instance.NotifyLocalLobbyHatChanged(playerIndex, nextHat);
             }
             if (AudioManager.Instance != null)
                 AudioManager.Instance.Play_SFX("Click_SFX");

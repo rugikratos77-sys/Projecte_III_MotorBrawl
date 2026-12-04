@@ -174,7 +174,7 @@ namespace MotorBrawl.Core
             }
         }
 
-        public int AssignClient(ulong clientId, string playerName, HatId hat)
+        public int AssignClient(ulong clientId, string playerName, HatId hat, int colorIndex = -1)
         {
             int existing = FindSlotByClientId(clientId);
             if (existing >= 0) return existing;
@@ -187,12 +187,48 @@ namespace MotorBrawl.Core
                     Slots[i].ClientId = clientId;
                     Slots[i].PlayerName = string.IsNullOrWhiteSpace(playerName) ? $"Player {i + 1}" : playerName;
                     Slots[i].Hat = hat;
-                    Slots[i].ColorIndex = i;
+                    Slots[i].ColorIndex = colorIndex >= 0 ? colorIndex : i;
                     Slots[i].Ready = i == 0;
                     return i;
                 }
             }
             return -1;
+        }
+
+        public void EnsureDistinctBotColors(int paletteCount)
+        {
+            if (paletteCount <= 0) return;
+
+            var used = new HashSet<int>();
+            for (int i = 0; i < MaxSlots; i++)
+            {
+                if (Slots[i].Occupied)
+                {
+                    int normalized = ((Slots[i].ColorIndex % paletteCount) + paletteCount) % paletteCount;
+                    Slots[i].ColorIndex = normalized;
+                    used.Add(normalized);
+                }
+            }
+
+            for (int i = 0; i < MaxSlots; i++)
+            {
+                if (Slots[i].Occupied) continue;
+                int candidate = ((Slots[i].ColorIndex % paletteCount) + paletteCount) % paletteCount;
+                if (used.Contains(candidate))
+                {
+                    for (int offset = 0; offset < paletteCount; offset++)
+                    {
+                        int probe = (candidate + offset) % paletteCount;
+                        if (!used.Contains(probe))
+                        {
+                            candidate = probe;
+                            break;
+                        }
+                    }
+                }
+                Slots[i].ColorIndex = candidate;
+                used.Add(candidate);
+            }
         }
 
         public bool RemoveClient(ulong clientId)
@@ -271,6 +307,38 @@ namespace MotorBrawl.Core
                     state.CrownRushTargetScore = r.ReadUInt16();
             }
             return state;
+        }
+    }
+
+    public struct OnlineLobbyUpdatePacket
+    {
+        public HatId Hat;
+        public bool Ready;
+        public byte ColorIndex;
+        public bool HasColor;
+
+        public byte[] Serialize()
+        {
+            return new byte[]
+            {
+                (byte)Hat,
+                (byte)(Ready ? 1 : 0),
+                ColorIndex
+            };
+        }
+
+        public static OnlineLobbyUpdatePacket Deserialize(byte[] data)
+        {
+            var pkt = new OnlineLobbyUpdatePacket();
+            if (data == null || data.Length < 2) return pkt;
+            pkt.Hat = (HatId)data[0];
+            pkt.Ready = data[1] != 0;
+            if (data.Length >= 3)
+            {
+                pkt.ColorIndex = data[2];
+                pkt.HasColor = true;
+            }
+            return pkt;
         }
     }
 

@@ -486,3 +486,21 @@
   - EditMode tests: **29/29 passed** (expanded `OnlineWorldSnapshot` & `OnlineTileSpawnPacket` binary round-trip tests).
   - PlayMode tests: **27/27 passed** (added `OnlineMatchSync_HostSnapshotAndTilePacket_MirrorCameraCarsWheelsAndCrownRushOnClient`).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors), launched 2 fresh windowed instances side-by-side.
+
+
+---
+
+## Fix F-003: End-to-End Online Client Car Color & Cosmetic Hat Synchronization
+- **Root Causes Fixed**:
+  - `CosmeticProgressionTracker.Start()` previously overwrote every car's hat on Arena load with local `CosmeticProgressStore.Shared.GetEquippedHat(i)`, clobbering synced remote hats before Host broadcast its first `OnlineWorldSnapshot`.
+  - `OnlineMultiplayerManager.SendClientLobbyUpdate` / `OnReceiveLobbyUpdate` only transmitted `(Hat, Ready)` and omitted `ColorIndex`; `OnlineMenuUI` lacked an online color selector and only mirrored hats onto 3D Lobby cars; `TransitionToOnlineArenaCoroutine` never applied `slot.ColorIndex` materials before loading the Arena; and `PlayersHUD` cached `mainColor` once on `Start()` without live online color updates.
+- **Changes**:
+  - **`OnlineProtocol.cs` (`MotorBrawl.Core`)**: Added `OnlineLobbyUpdatePacket` (`Hat`, `Ready`, `ColorIndex` with legacy 2-byte fallback), optional `colorIndex` on `OnlineLobbyState.AssignClient`, and `OnlineLobbyState.EnsureDistinctBotColors(int paletteCount)`.
+  - **`OnlineCarColorUtility.cs`**: Unified sorted 12-color car paint catalog (Flat + Gradient + `CarToonStylizer` toon shader support), display names, swatch colors, and `ResolveCarColorIndex` / `ApplyColorToCar`.
+  - **`OnlineMultiplayerManager.cs` & `OnlineMenuUI.cs`**: Captures local Lobby color & hat on Host/Client start, sends `ColorIndex` + `Hat` + `Ready` on connect (with first-snapshot race guard), adds a live `< COLOR >` selector and synced color badges to the Online Room modal, mirrors both car colors and 3D hats onto Lobby cars, syncs edits from local `ChangeColor` / `HatPickerLobbyUI`, and applies all 4 slots' colors and hats before Arena transition.
+  - **`CosmeticProgressionTracker.cs`, `OnlineMatchSync.cs`, `PlayersHUD.cs`**: Preserves authoritative `LobbyState` hats on online Arena load, mirrors Host `ColorIndex` & `HatId` via `OnlineCarColorUtility`, and updates `PlayersHUD.ApplyPlayerColor(...)` live on Clients.
+- **Verification Results**:
+  - Headless compile check: **0 compile errors**.
+  - EditMode tests: **30/30 passed** (added `OnlineLobbyUpdatePacket_AndDistinctBotColors_PreservePlayerColorsAndHats`).
+  - PlayMode tests: **28/28 passed** (expanded `OnlineMatchSync_HostSnapshotAndTilePacket_MirrorCameraCarsWheelsAndCrownRushOnClient` and added `OnlineClientSync_MirrorsCarColorsAndHatsInLobbyAndPreservesThemInArena`).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors, 7.5s) and verified clean launch play-test with zero runtime exceptions.

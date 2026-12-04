@@ -123,6 +123,8 @@ public class ChangeColor : MonoBehaviour
 
         backgroundColor.color = new Color(_curr.r, _curr.g, _curr.b, 0.45f);
         textBackgroundColor.color = _curr;
+
+        NotifyOnlineColorChanged();
     }
 
     public void IncreaseColorId()
@@ -155,6 +157,8 @@ public class ChangeColor : MonoBehaviour
 
         backgroundColor.color = new Color(_curr.r, _curr.g, _curr.b, 0.45f);
         textBackgroundColor.color = _curr;
+
+        NotifyOnlineColorChanged();
     }
 
     public void DecreaseColorId()
@@ -188,6 +192,17 @@ public class ChangeColor : MonoBehaviour
 
         backgroundColor.color = new Color(_curr.r, _curr.g, _curr.b, 0.45f);
         textBackgroundColor.color = _curr;
+
+        NotifyOnlineColorChanged();
+    }
+
+    private void NotifyOnlineColorChanged()
+    {
+        if (player == null) return;
+        var net = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+        if (net == null) return;
+        int bayId = playerInputs != null ? playerInputs.playerId : 0;
+        net.NotifyLocalLobbyCarColorChanged(bayId, player.transform);
     }
 
     public void PressButton(Button _button)

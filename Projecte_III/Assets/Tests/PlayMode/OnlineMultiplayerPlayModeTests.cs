@@ -259,7 +259,84 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsNotNull(crownVis);
                 Assert.IsTrue(crownVis.transform.IsChildOf(p1), "Client 3D Golden Crown must mount onto Host's authoritative CrownHolderId (P2).");
 
+                // 3. Verify car colors & 3D cosmetic hats synced from Host snapshot onto Client cars
+                var colorUtilType = GetGameType("MotorBrawl.Online.OnlineCarColorUtility");
+                Assert.IsNotNull(colorUtilType);
+                int p0Color = (int)colorUtilType.GetMethod("ResolveCarColorIndex", AllFlags).Invoke(null, new object[] { (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 }) });
+                int p1Color = (int)colorUtilType.GetMethod("ResolveCarColorIndex", AllFlags).Invoke(null, new object[] { p1 });
+                Assert.AreEqual(0, p0Color, "P1 car color should match snapshot ColorIndex 0.");
+                Assert.AreEqual(1, p1Color, "P2 car color should match snapshot ColorIndex 1.");
+
+                var hatType = GetGameType("MotorBrawl.Cosmetics.CarHatAttachment");
+                Component p1Hat = p1.GetComponent(hatType);
+                Assert.IsNotNull(p1Hat);
+                Assert.AreEqual(HatId.RoyalCrown, (HatId)hatType.GetProperty("CurrentHat", AllFlags).GetValue(p1Hat),
+                    "P2 3D cosmetic hat should sync from Host snapshot.");
+
                 UnityEngine.Object.Destroy(syncHost);
+            }
+            finally
+            {
+                Time.timeScale = 1f;
+                GameModeConfig.ResetToDefaults();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator OnlineClientSync_MirrorsCarColorsAndHatsInLobbyAndPreservesThemInArena()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                const ushort testGamePort = 17788;
+                const int testDiscoveryPort = 47911;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var netType = GetGameType("MotorBrawl.Online.OnlineMultiplayerManager");
+                var colorUtilType = GetGameType("MotorBrawl.Online.OnlineCarColorUtility");
+                var hatType = GetGameType("MotorBrawl.Cosmetics.CarHatAttachment");
+                var pmType = GetGameType("PlayersManager");
+
+                var net = netType.GetMethod("EnsureInstance", AllFlags).Invoke(null, null) as Component;
+                bool hosted = (bool)netType.GetMethod("StartHost", AllFlags).Invoke(net, new object[] { "Color Sync Room", testGamePort, (int?)testDiscoveryPort });
+                Assert.IsTrue(hosted);
+
+                // Simulate a remote client assigned to slot 1 with explicit ColorIndex=7 (Red) and Hat=VikingHelmet
+                OnlineLobbyState lobby = (OnlineLobbyState)netType.GetProperty("LobbyState", AllFlags).GetValue(net);
+                lobby.AssignClient(999, "Player 2", HatId.VikingHelmet, 7);
+                netType.GetMethod("SetLocalColor", AllFlags).Invoke(net, new object[] { 6 }); // Pink for Host P1
+                netType.GetMethod("SetLocalHat", AllFlags).Invoke(net, new object[] { HatId.TrafficCone });
+                yield return null;
+
+                // Lobby cars must mirror BOTH synced car colors AND 3D hats for Host and remote Client
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                Transform p1 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 1 });
+
+                Assert.AreEqual(6, (int)colorUtilType.GetMethod("ResolveCarColorIndex", AllFlags).Invoke(null, new object[] { p0 }),
+                    "Host lobby car P1 should mirror synced ColorIndex 6.");
+                Assert.AreEqual(7, (int)colorUtilType.GetMethod("ResolveCarColorIndex", AllFlags).Invoke(null, new object[] { p1 }),
+                    "Client lobby car P2 should mirror synced ColorIndex 7.");
+                Assert.AreEqual(HatId.TrafficCone, (HatId)hatType.GetProperty("CurrentHat", AllFlags).GetValue(p0.GetComponent(hatType)),
+                    "Host lobby car P1 should mirror synced TrafficCone hat.");
+                Assert.AreEqual(HatId.VikingHelmet, (HatId)hatType.GetProperty("CurrentHat", AllFlags).GetValue(p1.GetComponent(hatType)),
+                    "Client lobby car P2 should mirror synced VikingHelmet hat.");
+
+                // Apply arena load and verify CosmeticProgressionTracker does NOT overwrite online Client's hat with local PlayerPrefs!
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+
+                pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                p1 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 1 });
+                Assert.AreEqual(HatId.VikingHelmet, (HatId)hatType.GetProperty("CurrentHat", AllFlags).GetValue(p1.GetComponent(hatType)),
+                    "Arena load must preserve online Client P2's synced VikingHelmet hat instead of overwriting with local PlayerPrefs.");
+                Assert.AreEqual(7, (int)colorUtilType.GetMethod("ResolveCarColorIndex", AllFlags).Invoke(null, new object[] { p1 }),
+                    "Arena load must preserve online Client P2's synced ColorIndex 7.");
             }
             finally
             {

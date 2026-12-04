@@ -66,6 +66,9 @@ namespace MotorBrawl.Online
         private UnityTransport _transport;
         private string _serverId;
         private bool _messagesRegistered;
+        private HatId _localPreferredHat = HatId.None;
+        private int _localPreferredColorIndex = 0;
+        private bool _clientInitialSyncSent;
 
         public static OnlineMultiplayerManager EnsureInstance()
         {
@@ -143,6 +146,7 @@ namespace MotorBrawl.Online
             };
 
             MatchInProgress = false;
+            CaptureLocalLobbyCustomization();
             HookNetworkCallbacks();
 
             bool started = _networkManager.StartHost();
@@ -154,7 +158,8 @@ namespace MotorBrawl.Online
             }
 
             Role = OnlineRole.Host;
-            LocalSlotIndex = LobbyState.AssignClient(_networkManager.LocalClientId, "Host (P1)", CosmeticProgressStore.Shared.GetEquippedHat(0));
+            LocalSlotIndex = LobbyState.AssignClient(_networkManager.LocalClientId, "Host (P1)", _localPreferredHat, _localPreferredColorIndex);
+            LobbyState.EnsureDistinctBotColors(OnlineCarColorUtility.Count);
             RegisterNamedMessages();
 
             Discovery.StartAdvertising(() => LanDiscoveryProtocol.EncodeBeacon(
@@ -181,6 +186,8 @@ namespace MotorBrawl.Online
             _transport.SetConnectionData(targetIp, ActivePort);
 
             MatchInProgress = false;
+            CaptureLocalLobbyCustomization();
+            _clientInitialSyncSent = false;
             HookNetworkCallbacks();
 
             bool started = _networkManager.StartClient();
@@ -238,33 +245,112 @@ namespace MotorBrawl.Online
 
         public void CycleLocalHat(int direction)
         {
-            if (!IsOnlineSessionActive || LocalSlotIndex < 0) return;
-            HatId hat = CosmeticProgressStore.Shared.CycleEquippedHat(LocalSlotIndex, direction);
+            HatId hat = CosmeticProgressStore.Shared.CycleEquippedHat(0, direction);
+            SetLocalHat(hat);
+        }
+
+        public void SetLocalHat(HatId hat)
+        {
+            _localPreferredHat = hat;
+            if (CosmeticProgressStore.Shared.IsUnlocked(hat) && CosmeticProgressStore.Shared.GetEquippedHat(0) != hat)
+                CosmeticProgressStore.Shared.SetEquippedHat(0, hat);
+
+            if (!IsOnlineSessionActive || LocalSlotIndex < 0 || LocalSlotIndex >= OnlineLobbyState.MaxSlots) return;
+            LobbyState.Slots[LocalSlotIndex].Hat = hat;
             if (IsHost)
             {
-                LobbyState.Slots[LocalSlotIndex].Hat = hat;
                 BroadcastLobbySnapshot();
                 OnLobbyStateChanged?.Invoke();
             }
             else if (IsClientOnly)
             {
-                SendClientLobbyUpdate(hat, LobbyState.Slots[LocalSlotIndex].Ready);
+                SendClientLobbyUpdate(hat, LobbyState.Slots[LocalSlotIndex].Ready, LobbyState.Slots[LocalSlotIndex].ColorIndex);
+                OnLobbyStateChanged?.Invoke();
             }
+        }
+
+        public void CycleLocalColor(int direction)
+        {
+            int currentColor = (IsOnlineSessionActive && LocalSlotIndex >= 0 && LocalSlotIndex < OnlineLobbyState.MaxSlots)
+                ? LobbyState.Slots[LocalSlotIndex].ColorIndex
+                : _localPreferredColorIndex;
+            int step = direction >= 0 ? 1 : -1;
+            SetLocalColor(OnlineCarColorUtility.WrapIndex(currentColor + step));
+        }
+
+        public void SetLocalColor(int colorIndex)
+        {
+            int wrapped = OnlineCarColorUtility.WrapIndex(colorIndex);
+            _localPreferredColorIndex = wrapped;
+
+            if (!IsOnlineSessionActive || LocalSlotIndex < 0 || LocalSlotIndex >= OnlineLobbyState.MaxSlots) return;
+            LobbyState.Slots[LocalSlotIndex].ColorIndex = wrapped;
+            if (IsHost)
+            {
+                BroadcastLobbySnapshot();
+                OnLobbyStateChanged?.Invoke();
+            }
+            else if (IsClientOnly)
+            {
+                SendClientLobbyUpdate(LobbyState.Slots[LocalSlotIndex].Hat, LobbyState.Slots[LocalSlotIndex].Ready, wrapped);
+                OnLobbyStateChanged?.Invoke();
+            }
+        }
+
+        public void NotifyLocalLobbyCarColorChanged(int bayIndex, Transform carTransform)
+        {
+            if (carTransform == null) return;
+            int resolved = OnlineCarColorUtility.ResolveCarColorIndex(carTransform);
+            if (!IsOnlineSessionActive)
+            {
+                if (bayIndex == 0) _localPreferredColorIndex = resolved;
+                return;
+            }
+            if (bayIndex == LocalSlotIndex || bayIndex == 0)
+                SetLocalColor(resolved);
+        }
+
+        public void NotifyLocalLobbyHatChanged(int bayIndex, HatId hat)
+        {
+            if (!IsOnlineSessionActive)
+            {
+                if (bayIndex == 0) _localPreferredHat = hat;
+                return;
+            }
+            if (bayIndex == LocalSlotIndex || bayIndex == 0)
+                SetLocalHat(hat);
         }
 
         public void ToggleLocalReady()
         {
-            if (!IsOnlineSessionActive || LocalSlotIndex < 0) return;
+            if (!IsOnlineSessionActive || LocalSlotIndex < 0 || LocalSlotIndex >= OnlineLobbyState.MaxSlots) return;
             bool nextReady = !LobbyState.Slots[LocalSlotIndex].Ready;
+            LobbyState.Slots[LocalSlotIndex].Ready = nextReady;
             if (IsHost)
             {
-                LobbyState.Slots[LocalSlotIndex].Ready = nextReady;
                 BroadcastLobbySnapshot();
                 OnLobbyStateChanged?.Invoke();
             }
             else if (IsClientOnly)
             {
-                SendClientLobbyUpdate(LobbyState.Slots[LocalSlotIndex].Hat, nextReady);
+                SendClientLobbyUpdate(LobbyState.Slots[LocalSlotIndex].Hat, nextReady, LobbyState.Slots[LocalSlotIndex].ColorIndex);
+                OnLobbyStateChanged?.Invoke();
+            }
+        }
+
+        private void CaptureLocalLobbyCustomization()
+        {
+            _localPreferredHat = CosmeticProgressStore.Shared.GetEquippedHat(0);
+            GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+            if (pmObj != null && pmObj.activeInHierarchy)
+            {
+                PlayersManager pm = pmObj.GetComponent<PlayersManager>();
+                if (pm != null)
+                {
+                    Transform p0 = pm.GetPlayer(0);
+                    if (p0 != null)
+                        _localPreferredColorIndex = OnlineCarColorUtility.ResolveCarColorIndex(p0);
+                }
             }
         }
 
@@ -282,6 +368,7 @@ namespace MotorBrawl.Online
             LobbyState.HotPotatoRule = GameModeConfig.HotPotatoRule;
             LobbyState.BombDuration = GameModeConfig.HotPotatoBombDuration;
             LobbyState.CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore;
+            LobbyState.EnsureDistinctBotColors(OnlineCarColorUtility.Count);
 
             BroadcastLobbySnapshot();
             SendNamedMessageToAllClients(MsgStartMatch, LobbyState.Serialize(), NetworkDelivery.ReliableSequenced);
@@ -394,6 +481,7 @@ namespace MotorBrawl.Online
                         _networkManager.DisconnectClient(clientId);
                         return;
                     }
+                    LobbyState.EnsureDistinctBotColors(OnlineCarColorUtility.Count);
                     SetStatus($"Player joined slot P{assigned + 1} ({LobbyState.OccupiedCount}/4)");
                 }
                 BroadcastLobbySnapshot();
@@ -402,7 +490,7 @@ namespace MotorBrawl.Online
             else if (IsClientOnly && clientId == _networkManager.LocalClientId)
             {
                 SetStatus("Connected to Host! Syncing lobby...");
-                SendClientLobbyUpdate(CosmeticProgressStore.Shared.GetEquippedHat(0), true);
+                SendClientLobbyUpdate(_localPreferredHat, true, _localPreferredColorIndex);
             }
         }
 
@@ -426,11 +514,17 @@ namespace MotorBrawl.Online
             }
         }
 
-        private void SendClientLobbyUpdate(HatId hat, bool ready)
+        private void SendClientLobbyUpdate(HatId hat, bool ready, int colorIndex)
         {
             if (!IsClientOnly) return;
-            byte[] payload = { (byte)hat, (byte)(ready ? 1 : 0) };
-            SendNamedMessage(MsgLobbyUpdate, NetworkManager.ServerClientId, payload, NetworkDelivery.ReliableSequenced);
+            var pkt = new OnlineLobbyUpdatePacket
+            {
+                Hat = hat,
+                Ready = ready,
+                ColorIndex = (byte)OnlineCarColorUtility.WrapIndex(colorIndex),
+                HasColor = true
+            };
+            SendNamedMessage(MsgLobbyUpdate, NetworkManager.ServerClientId, pkt.Serialize(), NetworkDelivery.ReliableSequenced);
         }
 
         private void BroadcastLobbySnapshot()
@@ -482,8 +576,11 @@ namespace MotorBrawl.Online
             int slot = LobbyState.FindSlotByClientId(senderClientId);
             if (slot < 0) return;
 
-            LobbyState.Slots[slot].Hat = (HatId)data[0];
-            LobbyState.Slots[slot].Ready = data[1] != 0;
+            OnlineLobbyUpdatePacket pkt = OnlineLobbyUpdatePacket.Deserialize(data);
+            LobbyState.Slots[slot].Hat = pkt.Hat;
+            LobbyState.Slots[slot].Ready = pkt.Ready;
+            if (pkt.HasColor)
+                LobbyState.Slots[slot].ColorIndex = OnlineCarColorUtility.WrapIndex(pkt.ColorIndex);
             BroadcastLobbySnapshot();
             OnLobbyStateChanged?.Invoke();
         }
@@ -494,6 +591,26 @@ namespace MotorBrawl.Online
             byte[] data = ReadBytes(reader);
             LobbyState = OnlineLobbyState.Deserialize(data);
             LocalSlotIndex = LobbyState.FindSlotByClientId(_networkManager.LocalClientId);
+
+            if (IsClientOnly && LocalSlotIndex >= 0 && LocalSlotIndex < OnlineLobbyState.MaxSlots)
+            {
+                var mySlot = LobbyState.Slots[LocalSlotIndex];
+                if (!_clientInitialSyncSent)
+                {
+                    _clientInitialSyncSent = true;
+                    if (mySlot.Hat != _localPreferredHat || mySlot.ColorIndex != _localPreferredColorIndex)
+                    {
+                        mySlot.Hat = _localPreferredHat;
+                        mySlot.ColorIndex = _localPreferredColorIndex;
+                        SendClientLobbyUpdate(_localPreferredHat, mySlot.Ready, _localPreferredColorIndex);
+                    }
+                }
+                else
+                {
+                    _localPreferredHat = mySlot.Hat;
+                    _localPreferredColorIndex = mySlot.ColorIndex;
+                }
+            }
 
             GameModeConfig.CurrentMode = LobbyState.Mode;
             GameModeConfig.HotPotatoRule = LobbyState.HotPotatoRule;
@@ -624,6 +741,8 @@ namespace MotorBrawl.Online
                             if (v != null) v.iaEnabled = false;
                             if (ia != null) ia.parsecEnabled = false;
                         }
+
+                        OnlineCarColorUtility.ApplyColorToCar(p, slot.ColorIndex, applyToonIfEnabled: true);
 
                         var hat = p.GetComponent<MotorBrawl.Cosmetics.CarHatAttachment>()
                             ?? p.gameObject.AddComponent<MotorBrawl.Cosmetics.CarHatAttachment>();

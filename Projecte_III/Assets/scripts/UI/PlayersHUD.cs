@@ -26,6 +26,7 @@ public class PlayersHUD : MonoBehaviour
     Transform deadLine;
 
     Color mainColor;
+    bool _hasExplicitColor;
 
     int currentLifes;
 
@@ -47,7 +48,12 @@ public class PlayersHUD : MonoBehaviour
         player = pManager.GetPlayer(id).GetComponentInChildren<RandomModifierGet>();
         currentLifes = player.transform.GetComponent<PlayerVehicleScript>().lifes;
 
-        mainColor = UseGradientMaterials.GetColor(player.transform.GetChild(0).GetChild(0).GetComponent<MeshRenderer>().material.name);
+        if (!_hasExplicitColor)
+        {
+            MeshRenderer carMr = player.transform.GetChild(0).GetChild(0).GetComponent<MeshRenderer>();
+            if (carMr != null && carMr.sharedMaterial != null)
+                mainColor = UseGradientMaterials.GetColor(carMr.sharedMaterial.name);
+        }
 
         modifier.transform.parent.GetComponent<Image>().color = new Color(mainColor.r, mainColor.g, mainColor.b, 1.0f);
         //Destroy(GetComponent<UseGradientMaterials>());
@@ -117,6 +123,29 @@ public class PlayersHUD : MonoBehaviour
     public int GetLifes()
     {
         return currentLifes;
+    }
+
+    public void ApplyPlayerColor(Color newColor)
+    {
+        _hasExplicitColor = true;
+        mainColor = new Color(newColor.r, newColor.g, newColor.b, 1.0f);
+
+        if (modifier != null && modifier.transform.parent != null && currentLifes > 0)
+        {
+            Image modBg = modifier.transform.parent.GetComponent<Image>();
+            if (modBg != null) modBg.color = mainColor;
+        }
+
+        if (lifes != null)
+        {
+            for (int i = 0; i < lifes.Length; i++)
+            {
+                if (lifes[i] == null) continue;
+                lifes[i].color = i < currentLifes
+                    ? mainColor
+                    : new Color(0.2f, 0.2f, 0.2f, 0.7f);
+            }
+        }
     }
 
     public void UpdateLifes(int _currentLifes)
