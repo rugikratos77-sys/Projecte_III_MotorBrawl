@@ -117,10 +117,12 @@ namespace MotorBrawl.Cosmetics
 
             Shader shader = unlit
                 ? (Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"))
-                : (Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
+                : (Shader.Find("MotorBrawl/URP/CarToonOutline") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
             Material mat = new Material(shader);
             mat.color = color;
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            if (mat.HasProperty("_OutlinePixels")) mat.SetFloat("_OutlinePixels", 2.8f);
+            if (mat.HasProperty("_OutlineWidth")) mat.SetFloat("_OutlineWidth", 0.02f);
             if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.55f);
             go.GetComponent<Renderer>().material = mat;
             return go;

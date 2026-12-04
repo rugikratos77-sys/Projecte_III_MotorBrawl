@@ -47,7 +47,7 @@ namespace MotorBrawl.Visuals
             }
         }
 
-        public static Material GetOrCreateToonMaterial(Material source)
+        public static Material GetOrCreateToonMaterial(Material source, float outlinePixels = 4.2f, float innerInk = 0.28f)
         {
             if (source == null) return null;
             if (source.shader != null && source.shader.name == "MotorBrawl/URP/CarToonOutline")
@@ -66,12 +66,22 @@ namespace MotorBrawl.Visuals
             if (source.HasProperty("_BaseMap"))
             {
                 Texture tex = source.GetTexture("_BaseMap");
-                if (tex != null) toonMat.SetTexture("_BaseMap", tex);
+                if (tex != null)
+                {
+                    toonMat.SetTexture("_BaseMap", tex);
+                    toonMat.SetTextureScale("_BaseMap", source.GetTextureScale("_BaseMap"));
+                    toonMat.SetTextureOffset("_BaseMap", source.GetTextureOffset("_BaseMap"));
+                }
             }
             else if (source.HasProperty("_MainTex"))
             {
                 Texture tex = source.GetTexture("_MainTex");
-                if (tex != null) toonMat.SetTexture("_BaseMap", tex);
+                if (tex != null)
+                {
+                    toonMat.SetTexture("_BaseMap", tex);
+                    toonMat.SetTextureScale("_BaseMap", source.GetTextureScale("_MainTex"));
+                    toonMat.SetTextureOffset("_BaseMap", source.GetTextureOffset("_MainTex"));
+                }
             }
 
             Color baseCol = Color.white;
@@ -79,15 +89,27 @@ namespace MotorBrawl.Visuals
             else if (source.HasProperty("_Color")) baseCol = source.GetColor("_Color");
             toonMat.SetColor("_BaseColor", baseCol);
 
-            // Subtle warm rim + bold comic outline
-            toonMat.SetColor("_RimColor", new Color(1f, 0.96f, 0.88f, 1f));
-            toonMat.SetFloat("_RimIntensity", 0.55f);
-            toonMat.SetColor("_OutlineColor", new Color(0.05f, 0.05f, 0.08f, 1f));
-            toonMat.SetFloat("_OutlineWidth", 0.024f);
+            // Bright crisp hand-drawn cel style ("A DRAWING" look) with bold solid black ink outlines
+            toonMat.SetColor("_ShadeColor", new Color(0.68f, 0.72f, 0.86f, 1f));
+            toonMat.SetColor("_HighlightColor", new Color(1.10f, 1.09f, 1.04f, 1f));
+            toonMat.SetFloat("_ShadowThreshold", 0.50f);
+            toonMat.SetFloat("_ShadowFeather", 0.012f);
+            toonMat.SetFloat("_SaturationBoost", 1.28f);
+            toonMat.SetColor("_RimColor", new Color(1f, 0.99f, 0.94f, 1f));
+            toonMat.SetFloat("_RimIntensity", 0.38f);
+            toonMat.SetFloat("_InnerInkStrength", innerInk);
+            toonMat.SetColor("_OutlineColor", new Color(0.03f, 0.03f, 0.05f, 1f));
+            toonMat.SetFloat("_OutlineWidth", 0.032f);
+            toonMat.SetFloat("_OutlinePixels", outlinePixels);
 
             ToonCache[source] = toonMat;
             OriginalByToon[toonMat] = source;
             return toonMat;
+        }
+
+        public static bool TryGetOriginalMaterial(Material toonMat, out Material original)
+        {
+            return OriginalByToon.TryGetValue(toonMat, out original);
         }
     }
 }

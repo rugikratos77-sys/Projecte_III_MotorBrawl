@@ -80,6 +80,56 @@ namespace MotorBrawl.Tests.PlayMode
                     "Player car should use the custom CarToonOutline URP shader.");
                 Assert.IsFalse(string.IsNullOrEmpty(defaultMat.name), "Car material name must be preserved for HUD color lookup.");
 
+                string captureDir = Environment.GetEnvironmentVariable("MOTORBRAWL_CAPTURE_DIR");
+                if (!string.IsNullOrEmpty(captureDir) && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null)
+                {
+                    // Apply colorful car materials for realistic gameplay preview capture
+                    string[] sampleMats = { "Cars_Red", "Cars_Blue", "Cars_Yellow", "Cars_Green" };
+                    var veType = GetGameType("VehicleTriggerAndCollisionEvents");
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Material m = Resources.Load<Material>("Materials/CarMaterials/Flat/" + sampleMats[i]);
+                        Transform pi = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { i });
+                        if (m != null && pi != null)
+                        {
+                            var ve = pi.GetComponent(veType);
+                            veType.GetProperty("DefaultMaterial", AllFlags).SetValue(ve, m);
+                        }
+                    }
+                    yield return null;
+                    yield return null;
+                    CaptureCamera(System.IO.Path.Combine(captureDir, "cartoon_lobby.png"));
+                }
+
+                // Also verify ProceduralMapSceneTest stylizes world props & road tiles cleanly
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                yield return new WaitForSeconds(0.4f);
+
+                int toonWorldCount = 0;
+                int celRoadCount = 0;
+                foreach (var r in UnityEngine.Object.FindObjectsOfType<MeshRenderer>(false))
+                {
+                    if (r == null || r.sharedMaterial == null || r.sharedMaterial.shader == null) continue;
+                    string sn = r.sharedMaterial.shader.name;
+                    if (sn == "MotorBrawl/URP/CarToonOutline") toonWorldCount++;
+                    else if (sn == "MotorBrawl/URP/WorldToonCel") celRoadCount++;
+                }
+                Assert.Greater(toonWorldCount, 5, "Arena props/cars/buildings should be stylized with CarToonOutline.");
+                Assert.Greater(celRoadCount, 0, "Arena roads/ground should be stylized with WorldToonCel.");
+
+                if (!string.IsNullOrEmpty(captureDir) && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null)
+                {
+                    CaptureCamera(System.IO.Path.Combine(captureDir, "cartoon_arena.png"));
+                }
+
                 Assert.IsEmpty(unexpectedErrors, "Unexpected errors in VisualPolish test:\n" + string.Join("\n---\n", unexpectedErrors));
             }
             finally
@@ -87,6 +137,25 @@ namespace MotorBrawl.Tests.PlayMode
                 Application.logMessageReceived -= logHandler;
                 LogAssert.ignoreFailingMessages = false;
             }
+        }
+
+        private static void CaptureCamera(string path)
+        {
+            var cam = Camera.main;
+            if (cam == null) return;
+            var rt = new RenderTexture(1280, 720, 24);
+            var prev = cam.targetTexture;
+            cam.targetTexture = rt;
+            cam.Render();
+            RenderTexture.active = rt;
+            var tex = new Texture2D(1280, 720, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0);
+            tex.Apply();
+            cam.targetTexture = prev;
+            RenderTexture.active = null;
+            UnityEngine.Object.Destroy(rt);
+            System.IO.File.WriteAllBytes(path, tex.EncodeToPNG());
+            UnityEngine.Object.Destroy(tex);
         }
     }
 }

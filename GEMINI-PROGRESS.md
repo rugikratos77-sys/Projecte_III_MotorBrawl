@@ -287,3 +287,16 @@
   - **Smart item usage & fixed aiming**: fixed the old inverted `IAUp`/`IADown` aim bug and evaluates all 8 modifiers contextually (Shockwave only inside close range, Gravity Chaos when rivals are clustered, Boost only on clear road, Oil only when chased from behind, Plunger/Paint Gun aimed accurately at rivals).
   - **Smooth proportional steering & heading-aligned velocity clamping**: eliminates jerky oscillation and works uniformly on 0°/90°/180°/270° turns.
 - Added `SmartAiEditModeTests` (3 new EditMode tests) and `SmartCpuBots_FollowProceduralRoadForwardWithoutErrors` (PlayMode test).
+
+---
+
+## Visual Style Overhaul: Full-Scene Hand-Drawn Cartoon ("A DRAWING" Style)
+- **Upgraded `MotorBrawl/URP/CarToonOutline`** (`Assets/Resources/Shaders/MotorBrawl_CarToonOutline.shader`):
+  - High-key vibrant 2-tone cel shading with razor-sharp ink cutoff (`_ShadowFeather = 0.012`), bright saturated cool-tinted cartoon shadows (no crushed black shadows), subtle view fill so car fronts stay bright in the lobby, hard-edged cartoon specular glint, and grazing inner contour ink.
+  - Replaced tiny object-space extrusion with **screen-space clip-space pixel-consistent black ink outlines** (`_OutlinePixels = 4.2` on hero cars, `3.8` on wheels/hats, `2.8` on buildings/props) so ink outlines stay bold and crisp at every camera distance and object scale.
+- **Added `MotorBrawl/URP/WorldToonCel`** (`Assets/Resources/Shaders/MotorBrawl_WorldToonCel.shader`):
+  - Matching bright flat-painted cel shading without inverted-hull z-fighting for roads, sidewalks, grass, and ground planes, neutralizing `LowPolyMegapolis_MAIN 1`'s greenish tint so asphalt stays crisp comic slate-gray with bright white lane markings.
+- **Full-Scene & Dynamic Procedural Road Stylization** (`VisualPolishManager.cs`, `CarToonStylizer.cs`, `CarHatAttachment.cs`, `GenerateNewTile.cs`):
+  - Automatically stylizes cars, wheels, cosmetic hats, buildings, awnings, trees, fences, obstacles, and roads across every scene AND every dynamically spawned procedural road tile via `GenerateNewTile.OnTileSpawned` (using shared cached materials for high FPS and zero leaks).
+  - Switched URP post-processing to `TonemappingMode.Neutral` with vibrant cartoon saturation (`+24`), lifted exposure (`+0.16`), soft shadows (`shadowStrength = 0.40`), and bright trilight cartoon ambient fill (`F8` toggles cleanly between Cartoon and Original visuals).
+- Verified visually via Lobby + Arena GPU renders and updated EditMode (`22/22`) + PlayMode (`16/16`) suites.

@@ -20,6 +20,8 @@ public class GenerateNewTile : MonoBehaviour
 
     const int tilesMargin = 5;
 
+    public static event System.Action<GameObject> OnTileSpawned;
+
     GameObject newRoad;
     private readonly Queue<GameObject> spawnedTileQueue = new Queue<GameObject>();
     private bool initialized;
@@ -112,6 +114,7 @@ public class GenerateNewTile : MonoBehaviour
         newObject.transform.position = spawnAnchor.position;
         newObject.transform.rotation = Quaternion.RotateTowards(newObject.transform.rotation, spawnAnchor.rotation, 360f);
         newObject.gameObject.SetActive(true);
+        OnTileSpawned?.Invoke(instance);
 
         spawnedTileQueue.Enqueue(instance);
         lastTile = newObject;
