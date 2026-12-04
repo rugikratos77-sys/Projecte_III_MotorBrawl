@@ -447,3 +447,23 @@
   - EditMode tests: **29/29 passed**.
   - PlayMode tests: **25/25 passed** (added `RespawnPosition_IsRandomizedAcrossRoad_AndNotAlwaysCenter` and `CrownRush_ImmunePlayerCannotPickupOrStealCrown_UntilImmunityEnds`).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors).
+
+
+---
+
+## Drop Held Item on Death, Lobby-Aligned Online Multiplayer & Dual-Instance macOS Support
+- **Drop Held Item on Player Death Across All Modes** (`PlayersHUD.cs`, `VehicleTriggerAndCollisionEvents.cs`, `HotPotatoManager.cs`):
+  - Added `PlayersHUD.LoseHeldModifier()` to stop any active mid-roll coroutine, hide the HUD modifier icon, and call `player.ResetModifiers()`.
+  - Invoked on every fall / camera-exit death (regardless of `infiniteLifes`, covering Deathmatch, Hot Potato, and Crown Rush) as well as Hot Potato bomb detonations.
+- **Lobby-Only, Lobby-Aligned Online Multiplayer UI** (`OnlineMultiplayerBootstrap.cs`, `OnlineMenuUI.cs`, `SceneUIBeautifier.cs`):
+  - Removed `OnlineMenuUI` from `Menu` so the Main Menu stays clean; Online Multiplayer now lives exclusively inside the Players Lobby (`Current Building Scene`).
+  - Hid the non-functional legacy Parsec globe button on macOS so the emerald **`ONLINE PLAY (LAN / IP)`** pill aligns flush at the top-right (`y = -14`) matching the center `GameModePanel` & top-left Back Button (and switches to **`HOSTING ROOM (X/4)`** / **`ONLINE ROOM (X/4)`** when active).
+  - Redesigned the Connected Online Room panel into **4 side-by-side vertical player bay columns (`PLAYER 1..4`)** matching the Players Lobby aesthetic, mirroring connected Hats live onto the 3D Lobby cars and syncing Game Mode changes automatically from the Lobby top bar.
+- **2-Instance Same-Mac Online Multiplayer Hardening** (`LanDiscoveryService.cs`, `OnlineMultiplayerManager.cs`, `OnlineMatchSync.cs`):
+  - Enabled BSD/macOS **`SO_REUSEPORT`** (`0x0200`) on the LAN discovery UDP socket so two `MotorBrawl.app` instances running on the same Mac bind port `47777` simultaneously and auto-discover each other.
+  - Enabled `Application.runInBackground = true` so unfocused Host/Client windows keep simulating and networking smoothly when placed side-by-side.
+  - Reused the active Lobby `PlayersManager` directly on online match start, added Host fallback local driving controls (`WASD` / Arrows / Gamepad) when Host launches straight from the Online modal, added Gamepad input support on remote Clients, and synced `RoundFinished` to Clients cleanly.
+- **Verification Results**:
+  - EditMode tests: **29/29 passed**.
+  - PlayMode tests: **26/26 passed** (added `OnlineUI_AbsentOnMainMenu_PresentInLobby_AndOpensServerBrowser` and `PlayerDeath_LosesHeldModifierItem_EvenInInfiniteLivesModes`, plus visually inspected GPU renders of the uncluttered Main Menu, Lobby top-bar alignment, and 4-column Online Room Lobby).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors) and verified launching 2 simultaneous windowed instances for live LAN/Direct-IP multiplayer testing.

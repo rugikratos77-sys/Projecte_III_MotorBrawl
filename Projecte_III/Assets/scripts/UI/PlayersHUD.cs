@@ -430,6 +430,18 @@ public class PlayersHUD : MonoBehaviour
             modifier.gameObject.SetActive(false);
     }
 
+    /// <summary>
+    /// Drops any currently held (or mid-roll) modifier item when the player dies/falls,
+    /// across Deathmatch, Hot Potato, and Crown Rush alike.
+    /// </summary>
+    public void LoseHeldModifier()
+    {
+        StopAllCoroutines();
+        ClearModifiers();
+        if (player != null)
+            player.ResetModifiers();
+    }
+
     public void SetModifierImage(int _modIdx)
     {
         EnsureModifierSpritesInitialized();

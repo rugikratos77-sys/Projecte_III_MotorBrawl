@@ -78,6 +78,13 @@ namespace MotorBrawl.Online
             {
                 _listenClient = new UdpClient();
                 _listenClient.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                // On macOS / BSD sockets, SO_REUSEPORT (0x0200) is required so two MotorBrawl instances
+                // running on the same Mac can bind the LAN discovery UDP port simultaneously!
+                try
+                {
+                    _listenClient.Client.SetSocketOption(SocketOptionLevel.Socket, (SocketOptionName)0x0200, true);
+                }
+                catch { }
                 _listenClient.Client.Bind(new IPEndPoint(IPAddress.Any, DiscoveryPort));
                 _listenClient.Client.ReceiveTimeout = 500;
 

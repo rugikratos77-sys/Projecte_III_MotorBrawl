@@ -18,6 +18,8 @@ namespace MotorBrawl.Online
     {
         private GameObject _canvasObj;
         private GameObject _entryButtonObj;
+        private Image _entryButtonBg;
+        private TextMeshProUGUI _entryButtonText;
         private GameObject _modalRoot;
         private GameObject _browserPanel;
         private GameObject _lobbyPanel;
@@ -67,6 +69,7 @@ namespace MotorBrawl.Online
             net.OnLobbyStateChanged += RefreshView;
             net.OnStatusChanged += UpdateStatusText;
             net.Discovery.OnServerListUpdated += RebuildServerListRows;
+            GameModeConfig.OnConfigChanged += HandleGameModeChanged;
 
             BuildUI();
             RefreshView();
@@ -75,6 +78,7 @@ namespace MotorBrawl.Online
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            GameModeConfig.OnConfigChanged -= HandleGameModeChanged;
             if (OnlineMultiplayerManager.Instance != null)
             {
                 OnlineMultiplayerManager.Instance.OnLobbyStateChanged -= RefreshView;
@@ -86,6 +90,13 @@ namespace MotorBrawl.Online
                 }
             }
             if (_canvasObj != null) Destroy(_canvasObj);
+        }
+
+        private void HandleGameModeChanged()
+        {
+            if (OnlineMultiplayerManager.Instance != null && OnlineMultiplayerManager.Instance.IsHost)
+                OnlineMultiplayerManager.Instance.UpdateHostMatchSettings();
+            RefreshView();
         }
 
         private void Update()
@@ -201,20 +212,18 @@ namespace MotorBrawl.Online
             scaler.matchWidthOrHeight = 0.5f;
             _canvasObj.AddComponent<GraphicRaycaster>();
 
-            // Bottom-left on Main Menu; cleanly to the LEFT of the Parsec icon in Lobby (zero overlap!)
-            Vector2 entryAnchor = _isMainMenu ? new Vector2(0f, 0f) : new Vector2(1f, 1f);
-            Vector2 entryPos = _isMainMenu ? new Vector2(36f, 36f) : new Vector2(-218f, -20f);
-            Vector2 entrySize = _isMainMenu ? new Vector2(368f, 78f) : new Vector2(216f, 54f);
-
-            string label = _isMainMenu
-                ? "ONLINE PLAY\n<size=14><color=#E4FFF0>LAN Discovery & Direct IP</color></size>"
-                : "ONLINE (LAN / IP)";
+            // Cleanly aligned to the Lobby top bar (same top edge y = -14 as the center GameModePanel & top-left Back button!)
+            bool parsecVisible = !(Application.platform == RuntimePlatform.OSXPlayer
+                || Application.platform == RuntimePlatform.OSXEditor);
+            Vector2 entryAnchor = new Vector2(1f, 1f);
+            Vector2 entryPos = parsecVisible ? new Vector2(-156f, -14f) : new Vector2(-20f, -14f);
+            Vector2 entrySize = new Vector2(264f, 58f);
 
             Button entryBtn = CartoonUITheme.CreateComicButton(
                 "OnlineMultiplayerEntryBtn", _canvasObj.transform,
                 entryAnchor, entryAnchor, entryAnchor, entryPos, entrySize,
-                CartoonUITheme.Emerald, label, _isMainMenu ? 24f : 17f, Color.white,
-                OpenModal, out _, out _, pill: true, shadowY: -6f);
+                CartoonUITheme.Emerald, "ONLINE PLAY  (LAN / IP)", 17.5f, Color.white,
+                OpenModal, out _entryButtonBg, out _entryButtonText, pill: true, shadowY: -6f);
             _entryButtonObj = entryBtn.gameObject;
 
             BuildModal();
@@ -437,7 +446,7 @@ namespace MotorBrawl.Online
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(26f, -58f), new Vector2(-26f, -14f),
                 "ONLINE ROOM LOBBY", 26f, CartoonUITheme.SunGold, TextAlignmentOptions.MidlineLeft, true, true);
 
-            // 4 visual player slot cards
+            // 4 vertical player bay columns mirroring the Players Lobby layout (P1 | P2 | P3 | P4)
             GameObject slotsHost = new GameObject("LobbySlotCards");
             slotsHost.transform.SetParent(parent, false);
             RectTransform shRt = slotsHost.AddComponent<RectTransform>();
@@ -445,12 +454,12 @@ namespace MotorBrawl.Online
             shRt.anchorMax = Vector2.one;
             shRt.offsetMin = new Vector2(24f, 152f);
             shRt.offsetMax = new Vector2(-24f, -70f);
-            VerticalLayoutGroup vlg = slotsHost.AddComponent<VerticalLayoutGroup>();
-            vlg.spacing = 12f;
-            vlg.childControlHeight = true;
-            vlg.childControlWidth = true;
-            vlg.childForceExpandHeight = true;
-            vlg.childForceExpandWidth = true;
+            HorizontalLayoutGroup hlg = slotsHost.AddComponent<HorizontalLayoutGroup>();
+            hlg.spacing = 14f;
+            hlg.childControlHeight = true;
+            hlg.childControlWidth = true;
+            hlg.childForceExpandHeight = true;
+            hlg.childForceExpandWidth = true;
             _lobbySlotsContainer = slotsHost.transform;
 
             // Local Hat selector & Ready button
@@ -537,7 +546,7 @@ namespace MotorBrawl.Online
                 string statusLabel = srv.InProgress ? "In Match" : "Open";
                 CartoonUITheme.CreateComicText("Info", row.transform,
                     new Vector2(0f, 0f), new Vector2(0.76f, 1f), new Vector2(18f, 4f), new Vector2(-8f, -4f),
-                    $"<b>{srv.RoomName}</b>   ({srv.CurrentPlayers}/{srv.MaxPlayers})\n<size=14>{srv.HostAddress}:{srv.GamePort}  •  {modeLabel}  •  {statusLabel}</size>",
+                    $"<b>{srv.RoomName}</b>   ({srv.CurrentPlayers}/{srv.MaxPlayers})\n<size=14>{srv.HostAddress}:{srv.GamePort}  |  {modeLabel}  |  {statusLabel}</size>",
                     18f, CartoonUITheme.InkNavy, TextAlignmentOptions.MidlineLeft, true, false);
 
                 CartoonUITheme.CreateComicButton("JoinBtn", row.transform,
@@ -571,6 +580,24 @@ namespace MotorBrawl.Online
             if (net != null)
                 UpdateStatusText(net.StatusMessage);
 
+            if (_entryButtonText != null && _entryButtonBg != null)
+            {
+                if (connected && net != null)
+                {
+                    _entryButtonText.text = net.IsHost
+                        ? $"HOSTING ROOM ({net.LobbyState.OccupiedCount}/4)"
+                        : $"ONLINE ROOM ({net.LobbyState.OccupiedCount}/4)";
+                    _entryButtonBg.color = CartoonUITheme.SunGold;
+                    _entryButtonText.color = CartoonUITheme.InkNavy;
+                }
+                else
+                {
+                    _entryButtonText.text = "ONLINE PLAY  (LAN / IP)";
+                    _entryButtonBg.color = CartoonUITheme.Emerald;
+                    _entryButtonText.color = Color.white;
+                }
+            }
+
             if (connected && net != null)
             {
                 if (_lobbyTitleText != null)
@@ -580,12 +607,33 @@ namespace MotorBrawl.Online
                     _hostControlsGroup.SetActive(net.IsHost);
 
                 RebuildLobbySlotCards(net);
+                MirrorOnlineHatsToLobbyCars(net);
 
                 if (_lobbyHatText != null && net.LocalSlotIndex >= 0 && net.LocalSlotIndex < OnlineLobbyState.MaxSlots)
                 {
                     HatId myHat = net.LobbyState.Slots[net.LocalSlotIndex].Hat;
                     _lobbyHatText.text = "HAT: " + CosmeticProgressStore.GetDefinition(myHat).DisplayName.ToUpperInvariant();
                 }
+            }
+        }
+
+        private static void MirrorOnlineHatsToLobbyCars(OnlineMultiplayerManager net)
+        {
+            GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+            if (pmObj == null) return;
+            PlayersManager pm = pmObj.GetComponent<PlayersManager>();
+            if (pm == null || pm.players == null) return;
+
+            for (int i = 0; i < Mathf.Min(OnlineLobbyState.MaxSlots, pm.players.Length); i++)
+            {
+                Transform p = pm.GetPlayer(i);
+                if (p == null) continue;
+                var slot = net.LobbyState.Slots[i];
+                if (!slot.Occupied) continue;
+                var hat = p.GetComponent<MotorBrawl.Cosmetics.CarHatAttachment>()
+                    ?? p.gameObject.AddComponent<MotorBrawl.Cosmetics.CarHatAttachment>();
+                if (hat.CurrentHat != slot.Hat)
+                    hat.EquipHat(slot.Hat);
             }
         }
 
@@ -598,57 +646,78 @@ namespace MotorBrawl.Online
             for (int i = 0; i < OnlineLobbyState.MaxSlots; i++)
             {
                 var s = net.LobbyState.Slots[i];
+                Color bayColor = CartoonUITheme.GetPlayerAccentColor(i);
+                bool isLocal = s.Occupied && i == net.LocalSlotIndex;
+
                 GameObject card = new GameObject($"OnlineSlot_{i + 1}");
                 card.transform.SetParent(_lobbySlotsContainer, false);
                 Image cBg = card.AddComponent<Image>();
                 CartoonUITheme.StyleComicBox(cBg, s.Occupied ? CartoonUITheme.CreamCard : CartoonUITheme.NavyDeep,
-                    pill: true, shadowOffsetY: -4f, addInkBorder: true);
+                    pill: false, shadowOffsetY: -5f, addInkBorder: true,
+                    borderColor: isLocal ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy);
 
-                // Player medallion P1..P4
-                GameObject badge = new GameObject("PlayerMedallion");
-                badge.transform.SetParent(card.transform, false);
-                RectTransform bRt = badge.AddComponent<RectTransform>();
-                bRt.anchorMin = new Vector2(0f, 0.5f);
-                bRt.anchorMax = new Vector2(0f, 0.5f);
-                bRt.pivot = new Vector2(0f, 0.5f);
-                bRt.anchoredPosition = new Vector2(14f, 0f);
-                bRt.sizeDelta = new Vector2(50f, 50f);
-                Image bImg = badge.AddComponent<Image>();
-                CartoonUITheme.StyleComicCircle(bImg, CartoonUITheme.GetPlayerAccentColor(i), -2f, true);
-                CartoonUITheme.CreateComicText("PNum", badge.transform,
-                    Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
-                    $"P{i + 1}", 19f, Color.white, TextAlignmentOptions.Center, true, true);
+                // Colored top bay header matching Players Lobby column identity
+                GameObject topStrip = new GameObject("BayHeader");
+                topStrip.transform.SetParent(card.transform, false);
+                RectTransform tsRt = topStrip.AddComponent<RectTransform>();
+                tsRt.anchorMin = new Vector2(0f, 1f);
+                tsRt.anchorMax = new Vector2(1f, 1f);
+                tsRt.pivot = new Vector2(0.5f, 1f);
+                tsRt.anchoredPosition = new Vector2(0f, -10f);
+                tsRt.sizeDelta = new Vector2(-20f, 58f);
+                Image tsImg = topStrip.AddComponent<Image>();
+                CartoonUITheme.StyleComicBox(tsImg, s.Occupied ? bayColor : CartoonUITheme.NavyPanelMid,
+                    pill: true, shadowOffsetY: -3f, addInkBorder: true);
+                CartoonUITheme.CreateComicText("PNum", topStrip.transform,
+                    Vector2.zero, Vector2.one, new Vector2(8f, 0f), new Vector2(-8f, 0f),
+                    isLocal ? $"PLAYER {i + 1} (YOU)" : $"PLAYER {i + 1}", 19f, Color.white, TextAlignmentOptions.Center, true, true);
 
                 if (s.Occupied)
                 {
-                    string hatName = CosmeticProgressStore.GetDefinition(s.Hat).DisplayName;
-                    string youTag = i == net.LocalSlotIndex ? "  (YOU)" : "";
-                    CartoonUITheme.CreateComicText("SlotInfo", card.transform,
-                        new Vector2(0f, 0f), new Vector2(0.78f, 1f), new Vector2(78f, 0f), new Vector2(-10f, 0f),
-                        $"{s.PlayerName}{youTag}    <color=#253053>HAT: {hatName}</color>",
-                        20f, CartoonUITheme.InkNavy, TextAlignmentOptions.MidlineLeft, true, false);
+                    string hatName = CosmeticProgressStore.GetDefinition(s.Hat).DisplayName.ToUpperInvariant();
+                    CartoonUITheme.CreateComicText("PlayerLabel", card.transform,
+                        new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(14f, -124f), new Vector2(-14f, -84f),
+                        s.PlayerName.ToUpperInvariant(), 19f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
 
+                    // Hat pill inside vertical bay column
+                    GameObject hatBox = new GameObject("SlotHatBox");
+                    hatBox.transform.SetParent(card.transform, false);
+                    RectTransform hbRt = hatBox.AddComponent<RectTransform>();
+                    hbRt.anchorMin = new Vector2(0.5f, 0.5f);
+                    hbRt.anchorMax = new Vector2(0.5f, 0.5f);
+                    hbRt.pivot = new Vector2(0.5f, 0.5f);
+                    hbRt.anchoredPosition = new Vector2(0f, -14f);
+                    hbRt.sizeDelta = new Vector2(210f, 66f);
+                    Image hbImg = hatBox.AddComponent<Image>();
+                    CartoonUITheme.StyleComicBox(hbImg, CartoonUITheme.CreamWarm, pill: false, shadowOffsetY: -2f, addInkBorder: true);
+                    CartoonUITheme.CreateComicText("HatLabel", hatBox.transform,
+                        Vector2.zero, Vector2.one, new Vector2(8f, 4f), new Vector2(-8f, -4f),
+                        $"<size=12><color=#253053>EQUIPPED HAT</color></size>\n{hatName}",
+                        16f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
+
+                    // Bottom Ready pill
                     GameObject statusPill = new GameObject("ReadyPill");
                     statusPill.transform.SetParent(card.transform, false);
                     RectTransform spRt = statusPill.AddComponent<RectTransform>();
-                    spRt.anchorMin = new Vector2(1f, 0.5f);
-                    spRt.anchorMax = new Vector2(1f, 0.5f);
-                    spRt.pivot = new Vector2(1f, 0.5f);
-                    spRt.anchoredPosition = new Vector2(-16f, 0f);
-                    spRt.sizeDelta = new Vector2(138f, 38f);
+                    spRt.anchorMin = new Vector2(0.5f, 0f);
+                    spRt.anchorMax = new Vector2(0.5f, 0f);
+                    spRt.pivot = new Vector2(0.5f, 0f);
+                    spRt.anchoredPosition = new Vector2(0f, 18f);
+                    spRt.sizeDelta = new Vector2(194f, 44f);
                     Image spImg = statusPill.AddComponent<Image>();
                     CartoonUITheme.StyleComicBox(spImg, s.Ready ? CartoonUITheme.Emerald : CartoonUITheme.SunGold,
-                        pill: true, shadowOffsetY: -2f, addInkBorder: true);
+                        pill: true, shadowOffsetY: -3f, addInkBorder: true);
                     CartoonUITheme.CreateComicText("ReadyTxt", statusPill.transform,
                         Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
-                        s.Ready ? "READY!" : "WAITING", 16f,
+                        s.Ready ? "READY!" : "WAITING...", 17f,
                         s.Ready ? Color.white : CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, s.Ready);
                 }
                 else
                 {
                     CartoonUITheme.CreateComicText("SlotInfo", card.transform,
-                        new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(78f, 0f), new Vector2(-18f, 0f),
-                        "OPEN SLOT  (CPU Bot if unfilled)", 18f, CartoonUITheme.SoftSlate, TextAlignmentOptions.MidlineLeft, true, false);
+                        new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(16f, 24f), new Vector2(-16f, -80f),
+                        "OPEN BAY\n\n<size=15>Filled by Smart CPU\nif no player joins</size>",
+                        18f, CartoonUITheme.SoftSlate, TextAlignmentOptions.Center, true, false);
                 }
 
                 Transform cBorder = card.transform.Find("MB_ComicBorder");

@@ -277,9 +277,13 @@ namespace MotorBrawl.HotPotato
                 PlayersHUD pHud = _hudManager.GetPlayerHUD(holderId);
                 if (pHud != null)
                 {
+                    pHud.LoseHeldModifier();
                     pHud.UpdateLifes(remainingLives);
                 }
             }
+            RandomModifierGet heldMod = holder.GetComponent<RandomModifierGet>();
+            if (heldMod != null)
+                heldMod.ResetModifiers();
 
             if (eliminated)
             {

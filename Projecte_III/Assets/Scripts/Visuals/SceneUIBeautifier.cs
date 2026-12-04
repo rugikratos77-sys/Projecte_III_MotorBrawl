@@ -106,17 +106,29 @@ namespace MotorBrawl.Visuals
                 }
             }
 
-            // 2. Top-right Parsec button -> rounded cream pill cleanly beside Online pill
+            // 2. Top-right Parsec button -> hide non-functional Parsec globe on Apple Silicon macOS so our
+            //    Lobby-aligned Online Multiplayer pill owns the top-right slot cleanly; style nicely elsewhere.
+            bool hideBrokenParsec = Application.platform == RuntimePlatform.OSXPlayer
+                || Application.platform == RuntimePlatform.OSXEditor;
             foreach (Button b in Object.FindObjectsOfType<Button>(true))
             {
                 if (b == null) continue;
                 string n = b.gameObject.name.ToLowerInvariant();
-                if (n.Contains("parsec") && !n.Contains("start") && !n.Contains("stop"))
+                bool isLegacyParsecBtn = (n.Contains("parsec") && !n.Contains("start") && !n.Contains("stop"))
+                    || b.gameObject.name == "Online Button";
+                if (isLegacyParsecBtn)
                 {
-                    Image img = b.GetComponent<Image>();
-                    if (img != null)
-                        CartoonUITheme.StyleComicBox(img, CartoonUITheme.CreamCard, pill: true, shadowOffsetY: -5f, addInkBorder: true);
-                    CartoonUITheme.AttachButtonJuice(b.gameObject, 1.07f);
+                    if (hideBrokenParsec)
+                    {
+                        b.gameObject.SetActive(false);
+                    }
+                    else
+                    {
+                        Image img = b.GetComponent<Image>();
+                        if (img != null)
+                            CartoonUITheme.StyleComicBox(img, CartoonUITheme.CreamCard, pill: true, shadowOffsetY: -5f, addInkBorder: true);
+                        CartoonUITheme.AttachButtonJuice(b.gameObject, 1.07f);
+                    }
                 }
             }
 

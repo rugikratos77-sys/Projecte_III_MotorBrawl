@@ -17,7 +17,8 @@ namespace MotorBrawl.Online
 
         private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
-            if (scene.name == "Menu" || scene.name.Contains("Building Scene"))
+            // Online Multiplayer lives exclusively inside the Players Lobby (Current Building Scene), never on Main Menu
+            if (scene.name.Contains("Building Scene"))
             {
                 if (Object.FindObjectOfType<OnlineMenuUI>() == null)
                 {

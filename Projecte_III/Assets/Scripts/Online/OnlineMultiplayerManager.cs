@@ -72,6 +72,8 @@ namespace MotorBrawl.Online
             }
             Instance = this;
             DontDestroyOnLoad(gameObject);
+            // Keep both host and client windows ticking smoothly when testing 2 instances side-by-side!
+            Application.runInBackground = true;
 
             _serverId = Guid.NewGuid().ToString("N").Substring(0, 8);
             Discovery = gameObject.AddComponent<LanDiscoveryService>();
@@ -485,12 +487,19 @@ namespace MotorBrawl.Online
 
         private IEnumerator TransitionToOnlineArenaCoroutine()
         {
-            // Load Current Building Scene briefly to spawn the standard PlayersManager + 4 VehicleSets cleanly
-            SceneManager.LoadScene("Current Building Scene");
-            yield return null;
-            yield return null;
+            Time.timeScale = 1f;
 
+            // Reuse the active Lobby's PlayersManager directly when already in Current Building Scene
+            // (preserving chosen car colors & hats with zero stale DontDestroyOnLoad duplicates!)
             GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+            if (pmObj == null || !pmObj.activeInHierarchy)
+            {
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+                pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+            }
+
             if (pmObj != null)
             {
                 PlayersManager pm = pmObj.GetComponent<PlayersManager>();
@@ -504,6 +513,7 @@ namespace MotorBrawl.Online
                         var slot = LobbyState.Slots[i];
                         PlayerVehicleScript v = p.GetComponent<PlayerVehicleScript>();
                         IA ia = p.GetComponent<IA>();
+                        PlayerInputs pInputs = p.GetComponent<PlayerInputs>();
 
                         if (IsHost)
                         {
@@ -511,7 +521,10 @@ namespace MotorBrawl.Online
                             bool isRemoteHuman = i > 0 && slot.Occupied;
                             bool isBot = !slot.Occupied;
                             if (v != null) v.iaEnabled = isBot;
-                            if (ia != null) ia.parsecEnabled = isRemoteHuman;
+                            // If Host clicked Online -> Host -> Start Match without pressing Start on P1's bay,
+                            // let OnlineMatchSync drive P0 cleanly through parsecP!
+                            bool hostNeedsFallbackDrive = (i == 0) && (pInputs == null || !pInputs.Inited());
+                            if (ia != null) ia.parsecEnabled = isRemoteHuman || hostNeedsFallbackDrive;
                         }
                         else
                         {

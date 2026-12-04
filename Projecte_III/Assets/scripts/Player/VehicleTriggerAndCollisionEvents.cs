@@ -212,6 +212,13 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
 
             player.vehicleMaxSpeed = player.savedMaxSpeed;
             player.speedIncrementEnabled = true;
+
+            // Player loses any held (or mid-roll) item upon dying/falling off the track
+            RandomModifierGet heldModifier = player.GetComponent<RandomModifierGet>();
+            if (heldModifier != null)
+                heldModifier.ResetModifiers();
+            if (playerHud != null)
+                playerHud.LoseHeldModifier();
             //_______________________________________________
             if (!inmunity && !infiniteLifes) 
                 player.lifes--;

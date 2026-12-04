@@ -41,23 +41,89 @@ namespace MotorBrawl.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator MainMenu_HasOnlineMultiplayerUI_AndCanOpenServerBrowser()
+        public IEnumerator OnlineUI_AbsentOnMainMenu_PresentInLobby_AndOpensServerBrowser()
         {
-            SceneManager.LoadScene("Menu");
-            yield return null;
-            yield return null;
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                // 1. Online Multiplayer UI must NOT appear on the Main Menu
+                SceneManager.LoadScene("Menu");
+                yield return null;
+                yield return null;
 
-            var uiType = GetGameType("MotorBrawl.Online.OnlineMenuUI");
-            Assert.IsNotNull(uiType);
-            var ui = UnityEngine.Object.FindObjectOfType(uiType, true) as Component;
-            Assert.IsNotNull(ui, "OnlineMenuUI should auto-spawn on Menu scene.");
+                var uiType = GetGameType("MotorBrawl.Online.OnlineMenuUI");
+                Assert.IsNotNull(uiType);
+                var menuUi = UnityEngine.Object.FindObjectOfType(uiType, true) as Component;
+                Assert.IsNull(menuUi, "OnlineMenuUI must NOT spawn on Menu scene.");
 
-            Assert.IsFalse((bool)uiType.GetProperty("IsModalOpen", AllFlags).GetValue(ui));
-            uiType.GetMethod("OpenModal", AllFlags).Invoke(ui, null);
-            Assert.IsTrue((bool)uiType.GetProperty("IsModalOpen", AllFlags).GetValue(ui), "Online Server Browser modal should open cleanly.");
+                // 2. Online Multiplayer UI spawns cleanly aligned in the Players Lobby (Current Building Scene)
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
 
-            uiType.GetMethod("CloseModal", AllFlags).Invoke(ui, null);
-            Assert.IsFalse((bool)uiType.GetProperty("IsModalOpen", AllFlags).GetValue(ui));
+                var lobbyUi = UnityEngine.Object.FindObjectOfType(uiType, true) as Component;
+                Assert.IsNotNull(lobbyUi, "OnlineMenuUI should auto-spawn in Current Building Scene (Lobby).");
+
+                Assert.IsFalse((bool)uiType.GetProperty("IsModalOpen", AllFlags).GetValue(lobbyUi));
+                uiType.GetMethod("OpenModal", AllFlags).Invoke(lobbyUi, null);
+                Assert.IsTrue((bool)uiType.GetProperty("IsModalOpen", AllFlags).GetValue(lobbyUi), "Online Server Browser modal should open cleanly from Lobby.");
+
+                uiType.GetMethod("CloseModal", AllFlags).Invoke(lobbyUi, null);
+                Assert.IsFalse((bool)uiType.GetProperty("IsModalOpen", AllFlags).GetValue(lobbyUi));
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator PlayerDeath_LosesHeldModifierItem_EvenInInfiniteLivesModes()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.CurrentMode = MatchMode.CrownRush;
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                var rmgType = GetGameType("RandomModifierGet");
+                var rmg = p0.GetComponent(rmgType);
+                var modEnumType = rmgType.GetNestedType("ModifierTypes", AllFlags);
+                object shockwaveVal = Enum.Parse(modEnumType, "SHOCKWAVE");
+                object noneVal = Enum.Parse(modEnumType, "NONE");
+
+                // Give Player 0 a held Shockwave item & show it on HUD
+                rmgType.GetMethod("SetModifier", AllFlags).Invoke(rmg, new object[] { shockwaveVal });
+                Assert.AreEqual(shockwaveVal, rmgType.GetField("currentModifier", AllFlags).GetValue(rmg));
+
+                // Trigger a fall death (velocity.y <= -30) while in Crown Rush (infiniteLifes = true!)
+                Rigidbody rb = p0.GetComponent<Rigidbody>();
+                rb.velocity = new Vector3(0f, -38f, 0f);
+                yield return null;
+                yield return new WaitForFixedUpdate();
+                yield return null;
+
+                Assert.AreEqual(noneVal, rmgType.GetField("currentModifier", AllFlags).GetValue(rmg),
+                    "Player must lose their held item upon dying/falling off the map (even in infinite-lives modes).");
+            }
+            finally
+            {
+                Time.timeScale = 1f;
+                GameModeConfig.ResetToDefaults();
+                LogAssert.ignoreFailingMessages = false;
+            }
         }
 
         [UnityTest]

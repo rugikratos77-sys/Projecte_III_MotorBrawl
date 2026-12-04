@@ -291,18 +291,7 @@ namespace MotorBrawl.Tests.PlayMode
                 // Set Hot Potato for Lobby capture below
                 gmcType.GetProperty("CurrentMode", AllFlags)?.SetValue(null, Enum.Parse(matchModeType, "HotPotato"));
 
-                // Open Online Multiplayer modal
-                var onlineType = GetGameType("MotorBrawl.Online.OnlineMenuUI");
-                var onlineUi = UnityEngine.Object.FindObjectOfType(onlineType, true) as Component;
-                if (onlineUi != null)
-                {
-                    onlineType.GetMethod("OpenModal", AllFlags)?.Invoke(onlineUi, null);
-                    yield return null;
-                    CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_online_modal.png"));
-                    onlineType.GetMethod("CloseModal", AllFlags)?.Invoke(onlineUi, null);
-                }
-
-                // 2. Lobby (Current Building Scene) in Hot Potato mode + Hats Gallery modal
+                // 2. Lobby (Current Building Scene) in Hot Potato mode + Hats Gallery modal + Online Modal
                 SceneManager.LoadScene("Current Building Scene");
                 yield return null;
                 yield return null;
@@ -343,6 +332,27 @@ namespace MotorBrawl.Tests.PlayMode
                     yield return null;
                     CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_hats_modal.png"));
                     hatUiType.GetMethod("ToggleGalleryModal", AllFlags)?.Invoke(hatUi, null);
+                }
+
+                // Open Lobby-aligned Online Multiplayer modal (Browser + Connected 4-Column Room view!)
+                var onlineType = GetGameType("MotorBrawl.Online.OnlineMenuUI");
+                var onlineUi = UnityEngine.Object.FindObjectOfType(onlineType, true) as Component;
+                if (onlineUi != null)
+                {
+                    onlineType.GetMethod("OpenModal", AllFlags)?.Invoke(onlineUi, null);
+                    yield return null;
+                    CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_online_modal.png"));
+
+                    var netType = GetGameType("MotorBrawl.Online.OnlineMultiplayerManager");
+                    var netInst = netType?.GetMethod("EnsureInstance", AllFlags)?.Invoke(null, null);
+                    if (netInst != null)
+                    {
+                        netType.GetMethod("StartHost", AllFlags)?.Invoke(netInst, new object[] { "MotorBrawl LAN", (ushort)17788, (int?)47908 });
+                        yield return null;
+                        CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_online_room_lobby.png"));
+                        netType.GetMethod("Disconnect", AllFlags)?.Invoke(netInst, null);
+                    }
+                    onlineType.GetMethod("CloseModal", AllFlags)?.Invoke(onlineUi, null);
                 }
 
                 // 3. Arena in Hot Potato Mode (shows colorful cars + stylized PlayersHUD + Hot Potato Fuse Dashboard!)

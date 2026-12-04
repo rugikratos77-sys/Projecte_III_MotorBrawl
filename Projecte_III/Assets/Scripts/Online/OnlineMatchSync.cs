@@ -106,6 +106,7 @@ namespace MotorBrawl.Online
 
             if (_net.IsHost)
             {
+                FeedHostFallbackControlsIfNeeded();
                 if (_syncTimer >= SyncInterval)
                 {
                     _syncTimer = 0f;
@@ -176,21 +177,68 @@ namespace MotorBrawl.Online
             _net.BroadcastWorldSnapshot(snap);
         }
 
-        private void SendClientControls()
+        private void FeedHostFallbackControlsIfNeeded()
         {
-            if (_net.LocalSlotIndex < 0) return;
+            Transform p0 = _playersManager.GetPlayer(0);
+            if (p0 == null) return;
+            PlayerInputs inputs = p0.GetComponent<PlayerInputs>();
+            if (inputs == null || inputs.Inited()) return;
 
-            bool fwd = Input.GetKey(KeyCode.W);
-            bool back = Input.GetKey(KeyCode.S);
-            bool left = Input.GetKey(KeyCode.A);
-            bool right = Input.GetKey(KeyCode.D);
-            bool drift = Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.LeftShift);
+            IA ia = p0.GetComponent<IA>();
+            if (ia != null && !ia.parsecEnabled)
+                ia.parsecEnabled = true;
 
-            byte shootDir = 0;
+            ReadLocalControls(out bool fwd, out bool back, out bool left, out bool right, out _, out byte shootDir);
+            inputs.parsecP.forward = fwd;
+            inputs.parsecP.backward = back;
+            inputs.parsecP.left = left;
+            inputs.parsecP.right = right;
+            inputs.parsecP.upArrow = shootDir == 1;
+            inputs.parsecP.downArrow = shootDir == 2;
+            inputs.parsecP.leftArrow = shootDir == 3;
+            inputs.parsecP.rightArrow = shootDir == 4;
+        }
+
+        private static void ReadLocalControls(out bool fwd, out bool back, out bool left, out bool right, out bool drift, out byte shootDir)
+        {
+            fwd = Input.GetKey(KeyCode.W);
+            back = Input.GetKey(KeyCode.S);
+            left = Input.GetKey(KeyCode.A);
+            right = Input.GetKey(KeyCode.D);
+            drift = Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.LeftShift);
+
+            shootDir = 0;
             if (Input.GetKey(KeyCode.UpArrow)) shootDir = 1;
             else if (Input.GetKey(KeyCode.DownArrow)) shootDir = 2;
             else if (Input.GetKey(KeyCode.LeftArrow)) shootDir = 3;
             else if (Input.GetKey(KeyCode.RightArrow)) shootDir = 4;
+
+            var pad = UnityEngine.InputSystem.Gamepad.current;
+            if (pad != null)
+            {
+                Vector2 stick = pad.leftStick.ReadValue();
+                if (pad.rightTrigger.ReadValue() > 0.25f || pad.buttonSouth.isPressed || stick.y > 0.35f) fwd = true;
+                if (pad.leftTrigger.ReadValue() > 0.25f || stick.y < -0.35f) back = true;
+                if (stick.x < -0.25f || pad.dpad.left.isPressed) left = true;
+                if (stick.x > 0.25f || pad.dpad.right.isPressed) right = true;
+                if (pad.leftShoulder.isPressed || pad.rightShoulder.isPressed || pad.buttonEast.isPressed) drift = true;
+
+                if (shootDir == 0)
+                {
+                    Vector2 rStick = pad.rightStick.ReadValue();
+                    if (rStick.y > 0.45f || pad.buttonNorth.isPressed) shootDir = 1;
+                    else if (rStick.y < -0.45f) shootDir = 2;
+                    else if (rStick.x < -0.45f) shootDir = 3;
+                    else if (rStick.x > 0.45f) shootDir = 4;
+                }
+            }
+        }
+
+        private void SendClientControls()
+        {
+            if (_net.LocalSlotIndex < 0) return;
+
+            ReadLocalControls(out bool fwd, out bool back, out bool left, out bool right, out bool drift, out byte shootDir);
 
             var pkt = new OnlineInputPacket
             {
@@ -270,6 +318,11 @@ namespace MotorBrawl.Online
             else if (_clientBombVisual != null && _clientBombVisual.gameObject.activeSelf)
             {
                 _clientBombVisual.Detach();
+            }
+
+            if (snap.RoundFinished && _roundManager != null && !_roundManager.roundFinished)
+            {
+                _roundManager.FinishRoundWithWinner(Mathf.Clamp(snap.WinnerId, 0, OnlineLobbyState.MaxSlots - 1));
             }
         }
 
