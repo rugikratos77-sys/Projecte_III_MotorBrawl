@@ -69,25 +69,35 @@ public class PlayersHUD : MonoBehaviour
     {
         if (_currentLifes == currentLifes) return;
 
-        Color c = lifes[_currentLifes].color;
-        if(lifes[_currentLifes].color.a < 1.0f)
+        int clampedLifes = Mathf.Clamp(_currentLifes, 0, lifes != null ? lifes.Length : 0);
+        bool lostLife = clampedLifes < currentLifes;
+
+        if (lifes != null)
         {
-            lifes[_currentLifes].color = mainColor;
+            for (int i = 0; i < lifes.Length; i++)
+            {
+                if (lifes[i] == null) continue;
+                lifes[i].color = i < clampedLifes
+                    ? new Color(mainColor.r, mainColor.g, mainColor.b, 1.0f)
+                    : new Color(0.2f, 0.2f, 0.2f, 0.7f);
+            }
         }
-        else
+
+        if (lostLife && modifier != null)
         {
-            lifes[_currentLifes].color = new Color(0.2f, 0.2f, 0.2f, 0.7f);
             modifier.gameObject.SetActive(false);
-            player.ResetModifiers();
+            if (player != null) player.ResetModifiers();
         }
-        currentLifes = _currentLifes;
 
-        if(currentLifes <= 0.0f)
+        currentLifes = clampedLifes;
+
+        if (currentLifes <= 0)
         {
-            modifier.transform.parent.GetComponent<Image>().color = new Color(0.2f, 0.2f, 0.2f, 0.7f);
-            deadLine.gameObject.SetActive(true);
+            if (modifier != null && modifier.transform.parent != null)
+                modifier.transform.parent.GetComponent<Image>().color = new Color(0.2f, 0.2f, 0.2f, 0.7f);
+            if (deadLine != null)
+                deadLine.gameObject.SetActive(true);
         }
-
     }
 
     //Method that activates the roll couroutine

@@ -26,6 +26,11 @@ public class PlayerData : MonoBehaviour
             SceneManager.sceneLoaded += OnSceneLoaded;
         }
     }
+
+    private void OnDestroy()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+    }
     public void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         //if (gameSceneLoaded) return;

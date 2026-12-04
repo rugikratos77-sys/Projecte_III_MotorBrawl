@@ -189,7 +189,11 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             if (!inmunity && !infiniteLifes) 
                 player.lifes--;
 
-            playerHud.UpdateLifes(player.lifes);
+            if (MotorBrawl.HotPotato.HotPotatoManager.Instance != null)
+                MotorBrawl.HotPotato.HotPotatoManager.Instance.NotifyPlayerRespawnedFromFall(player.playerNum);
+
+            if (playerHud != null)
+                playerHud.UpdateLifes(player.lifes);
 
             if(player.lifes > 0)
                 AudioManager.Instance.Play_SFX("Respawn_SFX");
@@ -315,12 +319,25 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
 
     private void OnCollisionEnter(Collision collision)
     {
-        if(collision.transform.tag.Contains("Player") && player.dash)
+        PlayerVehicleScript otherPlayer = collision.transform.GetComponentInParent<PlayerVehicleScript>();
+        if (otherPlayer != null && otherPlayer != player)
         {
-            PlayerVehicleScript otherPlayer = collision.transform.GetComponent<PlayerVehicleScript>();
-            otherPlayer.dashCollided = true;
-            otherPlayer.vehicleRB.velocity = player.vehicleRB.velocity * 2.0f;
-            otherPlayer.GetComponent<VehicleTriggerAndCollisionEvents>().ResetDash(otherPlayer);
+            if (MotorBrawl.HotPotato.HotPotatoManager.Instance != null)
+            {
+                MotorBrawl.HotPotato.HotPotatoManager.Instance.NotifyPlayerCollision(player.playerNum, otherPlayer.playerNum);
+            }
+        }
+
+        if (collision.transform.tag.Contains("Player") && player.dash)
+        {
+            if (otherPlayer == null)
+                otherPlayer = collision.transform.GetComponent<PlayerVehicleScript>();
+            if (otherPlayer != null)
+            {
+                otherPlayer.dashCollided = true;
+                otherPlayer.vehicleRB.velocity = player.vehicleRB.velocity * 2.0f;
+                otherPlayer.GetComponent<VehicleTriggerAndCollisionEvents>().ResetDash(otherPlayer);
+            }
         }
     }
 

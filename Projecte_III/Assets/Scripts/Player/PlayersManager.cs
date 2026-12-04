@@ -21,6 +21,11 @@ public class PlayersManager : MonoBehaviour
         DontDestroyOnLoad(gameObject);
         SceneManager.sceneLoaded += OnSceneLoaded;
     }
+
+    void OnDestroy()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+    }
     public void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         if (sceneLoaded) return;

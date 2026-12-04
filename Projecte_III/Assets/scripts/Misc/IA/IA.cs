@@ -118,8 +118,48 @@ public class IA : MonoBehaviour
 
         Vector3 targetDir = Vector3.zero;
 
-        if (target != null)
+        var hotPotato = MotorBrawl.HotPotato.HotPotatoManager.Instance;
+        if (hotPotato != null && hotPotato.IsActive)
+        {
+            if (hotPotato.CurrentHolderId == playerNum)
+            {
+                // Chase nearest alive rival to pass the bomb
+                float bestDist = float.MaxValue;
+                Transform bestRival = null;
+                for (int i = 0; i < playersManager.numOfPlayers; i++)
+                {
+                    if (i == playerNum) continue;
+                    Transform rival = playersManager.GetPlayer(i);
+                    if (rival == null || !rival.parent.gameObject.activeSelf) continue;
+                    float d = Vector3.Distance(transform.position, rival.position);
+                    if (d < bestDist)
+                    {
+                        bestDist = d;
+                        bestRival = rival;
+                    }
+                }
+                if (bestRival != null)
+                    targetDir = bestRival.position - transform.position;
+            }
+            else
+            {
+                Transform holderTransform = hotPotato.GetBombHolderTransform();
+                if (holderTransform != null && Vector3.Distance(transform.position, holderTransform.position) < 12f)
+                {
+                    // Evade bomb holder while staying biased toward road target
+                    Vector3 away = (transform.position - holderTransform.position).normalized * 10f;
+                    targetDir = target != null ? (target.position - transform.position) * 0.5f + away : away;
+                }
+                else if (target != null)
+                {
+                    targetDir = target.position - transform.position;
+                }
+            }
+        }
+        else if (target != null)
+        {
             targetDir = target.position - transform.position;
+        }
 
         localDir = transform.InverseTransformDirection(targetDir);
 

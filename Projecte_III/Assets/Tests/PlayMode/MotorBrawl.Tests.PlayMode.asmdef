@@ -3,7 +3,8 @@
     "rootNamespace": "MotorBrawl.Tests.PlayMode",
     "references": [
         "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner"
+        "UnityEditor.TestRunner",
+        "MotorBrawl.Core"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

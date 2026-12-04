@@ -38,3 +38,33 @@
 - EditMode tests (`Assets/Tests/EditMode`): **2/2 passed** (`BuildSettings_HasExpectedEnabledScenes`, `RenderPipeline_IsUniversalRenderPipeline_AndAllMaterialsValid`).
 - PlayMode tests (`Assets/Tests/PlayMode`): **2/2 passed** (`MenuScene_LoadsWithCoreMenuComponents`, `DeathmatchRound_FullFlowAndExistingItemsWork`).
 - macOS Universal (`x86_64` + `arm64`) build: **Succeeded** (0 errors) at `~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`; verified app launches and runs cleanly.
+
+---
+
+## Feature 1: Hot Potato Game Mode
+
+### What Was Built
+- **`MotorBrawl.Core` (`Assets/scripts/Core/`)**:
+  - `GameModeConfig.cs`: persistent `PlayerPrefs`-backed match configuration (`MatchMode.Deathmatch` / `MatchMode.HotPotato`, `HotPotatoExplosionRule.EliminateHolder` / `HotPotatoExplosionRule.LoseLife`, bomb duration `10s / 15s / 20s`, pass cooldown `0.75s`).
+  - `HotPotatoEngine.cs`: deterministic rule engine handling random bomb assignment, symmetric car-collision bomb transfer with bounce-back cooldown, fall-respawn retention (infinite respawns without dropping the bomb), detonation under either rule, automatic next-bomb start, and last-player-standing winner detection.
+- **Hot Potato Runtime & UI (`Assets/scripts/HotPotato/`)**:
+  - `MainMenuModeSelectorUI.cs`: interactive Game Mode panel on `Menu` (mouse click or Left/Right on `Play` toggles `Deathmatch` <-> `Hot Potato`; when Hot Potato is selected, exposes `On Boom: Eliminate Holder / Lose 1 Life` and `Bomb Timer: 10s / 15s / 20s` buttons) plus a compact mode pill at top-center of `Current Building Scene`.
+  - `HotPotatoManager.cs`: auto-bootstrapped via `HotPotatoBootstrap.cs` when entering `ProceduralMapSceneTest` in Hot Potato mode; sets `infiniteLifes = true` on vehicles so falling off the map gives infinite respawns while keeping the bomb, drives top-center HUD banner + progress bar + urgent 3-second countdown beeps, handles bomb explosions (SFX + burst + upward launch + HUD life sync + elimination), and integrates cleanly with `RoundManager`.
+  - `HotPotatoBombVisual.cs`: stylized 3D bomb mounted above the holder's car (`vehicleChasis`) with pulsing body, glowing fuse spark, danger halo ring (cyan flash during pass cooldown), billboarded world-space countdown label, and explosion particle burst.
+- **Integrations**:
+  - `VehicleTriggerAndCollisionEvents.cs`: notifies `HotPotatoManager` on player-vs-player collisions (including during Gravity Chaos chain collisions) and on fall respawns.
+  - `PlayersHUD.cs`: updated `UpdateLifes` to safely update all heart icons across multi-life drops (e.g., 3 -> 0 in Eliminate Holder mode).
+  - `IA.cs`: AI bots holding the bomb actively chase the nearest rival; non-holders evade nearby bomb holders.
+  - `PlayerData.cs` / `PlayersManager.cs`: added `OnDestroy` unsubscription from `SceneManager.sceneLoaded`.
+
+### How to Test in Game
+1. Launch the game (`Menu` scene). In the bottom-right **GAME MODE** panel, click `< DEATHMATCH >` (or press Left/Right while Play is focused) to switch to `< HOT POTATO >`.
+2. Optionally toggle **On Boom: Eliminate Holder** / **Lose 1 Life (3 Lives)** and **Bomb Timer** (`10s / 15s / 20s`).
+3. Click **Play**, join/ready in `Current Building Scene` (remaining slots fill with CPU bots), and start the match.
+4. Confirm: a 3D bomb with countdown timer appears on a random car and in the top HUD banner; ramming another car passes the bomb (with a brief cyan cooldown aura preventing instant bounce-back); falling off the map respawns the car still holding the bomb without losing lives; when the timer reaches 0, the holder explodes (eliminated or -1 life per setting) and a new bomb starts until one winner remains.
+
+### Verification Results
+- Headless compile check: **0 compile errors**.
+- EditMode tests: **6/6 passed** (added 4 Hot Potato engine tests: passing + cooldown, fall retention, EliminateHolder flow, LoseLife flow).
+- PlayMode tests: **4/4 passed** (added `MainMenu_HasModeSelectorAndSwitchesToHotPotato` and `HotPotatoArena_PassCooldown_FallKeepsBomb_AndDetonationEliminates`).
+- macOS build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors).
