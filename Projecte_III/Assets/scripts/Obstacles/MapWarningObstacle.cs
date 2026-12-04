@@ -1,5 +1,4 @@
-using System.Collections;
-using System.Collections.Generic;
+using MotorBrawl.Visuals;
 using UnityEngine;
 
 public class MapWarningObstacle : MonoBehaviour
@@ -7,15 +6,43 @@ public class MapWarningObstacle : MonoBehaviour
     [SerializeField] internal GameObject warningPrefab;
     private Transform UIParent;
 
+    private void Awake()
+    {
+        UIParent = transform;
+    }
+
     private void Start()
     {
         UIParent = transform;
     }
 
-    public void InstantiateWarning(Vector3 UIPosition, float time) 
+    public void InstantiateWarning(Vector3 UIPosition, float time)
     {
-        GameObject prefabSpawned = Instantiate(warningPrefab, UIParent);
-        prefabSpawned.GetComponent<MapWarningInstance>().time = time;
-        prefabSpawned.transform.GetComponent<RectTransform>().localPosition = UIPosition;
+        InstantiateWarning(UIPosition, time, "HAZARD!", CartoonUITheme.HotCrimson);
+    }
+
+    public void InstantiateWarning(Vector3 UIPosition, float time, string label, Color accentColor)
+    {
+        if (warningPrefab == null) return;
+        Transform parent = UIParent != null ? UIParent : transform;
+
+        GameObject prefabSpawned = Instantiate(warningPrefab, parent);
+        MapWarningInstance inst = prefabSpawned.GetComponent<MapWarningInstance>();
+        if (inst != null)
+        {
+            inst.time = time;
+            inst.ConfigureVisuals(label, accentColor);
+        }
+
+        RectTransform rt = prefabSpawned.GetComponent<RectTransform>();
+        if (rt != null)
+        {
+            // Keep badge + bottom label pill safely inside the top viewport edge
+            Vector3 safePos = new Vector3(
+                Mathf.Clamp(UIPosition.x, -560f, 560f),
+                Mathf.Clamp(UIPosition.y, -420f, 435f),
+                UIPosition.z);
+            rt.localPosition = safePos;
+        }
     }
 }

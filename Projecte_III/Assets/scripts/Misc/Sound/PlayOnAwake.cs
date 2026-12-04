@@ -12,22 +12,28 @@ public class PlayOnAwake : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
+        if (string.IsNullOrWhiteSpace(audioName))
+            return;
+
+        AudioManager mgr = AudioManager.Instance;
+        if (mgr == null)
+            mgr = GetComponent<AudioManager>();
+        if (mgr == null)
+            return;
+
         switch (soundType)
         {
             case SoundType.OST:
-                AudioManager.Instance.Play_OST(audioName);
-
+                mgr.Play_OST(audioName);
                 break;
 
             case SoundType.SFX:
-                AudioManager.Instance.Play_SFX(audioName);
-
+                mgr.Play_SFX(audioName);
                 break;
 
             default:
                 break;
         }
-
     }
 
 

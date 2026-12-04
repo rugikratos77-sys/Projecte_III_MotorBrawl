@@ -19,7 +19,7 @@ public class SetVolume : MonoBehaviour
     {
         slider = GetComponent<Slider>();
 
-        float volume = PlayerPrefs.GetFloat(savedVolumeKey, slider.maxValue);
+        float volume = Mathf.Clamp(PlayerPrefs.GetFloat(savedVolumeKey, slider.maxValue), 0.0001f, slider.maxValue);
         audioMixer.SetFloat(mixerKey, Mathf.Log10(volume) * sliderSpeedMult);
         slider.value = volume;
         Debug.Log("init value " + volume);
@@ -39,7 +39,8 @@ public class SetVolume : MonoBehaviour
 
     void HandleSliderValueChanged(float _value)
     {
-        audioMixer.SetFloat(mixerKey, Mathf.Log10(_value) * sliderSpeedMult);
+        float safeValue = Mathf.Max(_value, 0.0001f);
+        audioMixer.SetFloat(mixerKey, Mathf.Log10(safeValue) * sliderSpeedMult);
         PlayerPrefs.SetFloat(savedVolumeKey, _value);
         Debug.Log("value " + _value.ToString("F1"));
     }

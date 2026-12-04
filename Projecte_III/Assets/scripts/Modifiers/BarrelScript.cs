@@ -23,12 +23,25 @@ public class BarrelScript : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
-        warningSystem = GameObject.Find("HUD").transform.Find("MapEventWarning").GetComponent<MapWarningObstacle>();
-        
-        if(type.Equals(BarrelType.MOBIL))
-            warningSystem.InstantiateWarning(new Vector3(Mathf.Clamp(transform.parent.parent.localPosition.x * 50, -400, 400), 480, 0), 1.5f);
-        else if(type.Equals(BarrelType.EXPLOSIVE))
-            warningSystem.InstantiateWarning(new Vector3(Mathf.Clamp(transform.localPosition.x * 50, -400, 400), 480, 0), 1.5f);
+        GameObject hudObj = GameObject.Find("HUD");
+        Transform warnT = hudObj != null ? hudObj.transform.Find("MapEventWarning") : null;
+        warningSystem = warnT != null ? warnT.GetComponent<MapWarningObstacle>() : null;
+
+        if (warningSystem != null)
+        {
+            if (type.Equals(BarrelType.MOBIL) && transform.parent != null && transform.parent.parent != null)
+                warningSystem.InstantiateWarning(
+                    new Vector3(Mathf.Clamp(transform.parent.parent.localPosition.x * 50, -400, 400), 430, 0),
+                    1.5f,
+                    "BARREL!",
+                    MotorBrawl.Visuals.CartoonUITheme.HotOrange);
+            else if (type.Equals(BarrelType.EXPLOSIVE))
+                warningSystem.InstantiateWarning(
+                    new Vector3(Mathf.Clamp(transform.localPosition.x * 50, -400, 400), 430, 0),
+                    1.5f,
+                    "BOMB!",
+                    MotorBrawl.Visuals.CartoonUITheme.HotCrimson);
+        }
 
         barrel = transform.GetChild(0).GetComponent<BarrelCollision>();
 

@@ -519,3 +519,19 @@
   - EditMode tests: **30/30 passed** (`NewItemsEditModeTests` verifies `DefaultPullRadius <= 12f` and zero pull outside range).
   - PlayMode tests: **29/29 passed** (`MemoryBudgetPlayModeTests` verified **0 leaked Materials** `186 -> 186` and **0.0 MB growth** across 120 arena frames; `NewItemsPlayModeTests` verified nearby-only pull/launch, far-rival immunity, and visible aura).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors); live standalone macOS RSS measured at **455.4 MB (t=3s) -> 464.8 MB (t=8s) -> 463.3 MB (t=13s)** with zero errors in `Player.log`, then exited cleanly (`0` running instances).
+
+
+---
+
+## Fix F-007 & F-008: Restore Lobby Music/SFX Across Scene Transitions & Redesign Map Obstacle Warning Signs
+- **F-007 (Lobby Music & SFX Silent After Transition)**:
+  - **Root Cause**: `AudioManager.Awake()` previously guarded `if (instance == null)` without clearing `instance` in `OnDestroy()`. During `SceneManager.LoadScene("Current Building Scene")` from `Menu`, the new scene's `AudioManager.Awake()` ran while `Menu`'s dying `AudioManager` was still alive (`instance != null`), skipping registration; `Menu`'s `AudioManager` was then destroyed, leaving `AudioManager.Instance` null for the entire Lobby (breaking `MenuMusic_OST` and all Lobby SFX).
+  - **Fix**: Updated `AudioManager.cs` so each newly loaded scene's `AudioManager` claims `Instance` cleanly (only deduplicating same-scene duplicates), added `OnDestroy()` cleanup, fallback `FindObjectOfType<AudioManager>()` in `Instance`, unmute/loop/listener guards, and null-safe `PlayOnAwake.cs`, `SetVolume.cs` (`Mathf.Max(value, 0.0001f)` preventing `-Infinity` dB), and `CheckIfRoomCreated.cs` (`Awake()` Parsec guard).
+- **F-008 (Prettier Map Obstacle Warning Signs)**:
+  - Replaced `Assets/Resources/Sprites/UIImages/HUD/warningSign.png` with a custom 512×512 anti-aliased cartoon-arcade hazard badge (InkNavy comic border, crimson-orange bevel rim, SunGold gradient face with glossy top highlight arc, bold tapered `!` with cream halo, and hard drop shadow).
+  - Upgraded `MapWarningInstance.cs`, `MapWarningObstacle.cs`, `BarrelScript.cs`, and `VoidObstacleScript.cs` with proper back-to-front uGUI layering (expanding radar pulse ring + radial glow halo behind the 512×512 badge + comic obstacle label pill `"BARREL!"` / `"BOMB!"` / `"HOLE!"`), juicy elastic spring pop-in/wobble/pop-out animation, and top-edge viewport clamping.
+- **Verification Results**:
+  - Headless compile check: **0 compile errors**.
+  - EditMode tests: **30/30 passed**.
+  - PlayMode tests: **31/31 passed** (added `LobbyAudio_PlaysMusicAndSfx_AfterSceneTransitions` and `MapWarningSign_SpawnsStylizedCartoonBadgeWithGlowRingAndLabelPill`).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors, 13.2s) and verified clean launch play-test with zero runtime exceptions.

@@ -475,5 +475,153 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator LobbyAudio_PlaysMusicAndSfx_AfterSceneTransitions()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                var audioType = GetGameType("AudioManager");
+                Assert.IsNotNull(audioType, "AudioManager type must exist.");
+
+                // 1. Start in Menu (claims AudioManager.Instance)
+                SceneManager.LoadScene("Menu");
+                yield return null;
+                yield return null;
+
+                var menuAudio = audioType.GetProperty("Instance", AllFlags).GetValue(null) as Component;
+                Assert.IsNotNull(menuAudio, "AudioManager.Instance must be valid in Menu.");
+
+                // 2. Transition Menu -> Current Building Scene (Game Lobby) - previously broke AudioManager.Instance!
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var lobbyAudio = audioType.GetProperty("Instance", AllFlags).GetValue(null) as Component;
+                Assert.IsNotNull(lobbyAudio, "AudioManager.Instance must NOT be null/destroyed after Menu -> Lobby transition.");
+                Assert.AreEqual("Current Building Scene", lobbyAudio.gameObject.scene.name,
+                    "AudioManager.Instance must belong to the active Lobby scene.");
+
+                AudioSource ostSrc = (AudioSource)audioType.GetField("OST_AudioSource", AllFlags).GetValue(lobbyAudio);
+                AudioSource sfxSrc = (AudioSource)audioType.GetField("SFX_AudioSource", AllFlags).GetValue(lobbyAudio);
+                Assert.IsNotNull(ostSrc, "Lobby OST_AudioSource must be bound.");
+                Assert.IsNotNull(sfxSrc, "Lobby SFX_AudioSource must be bound.");
+                Assert.IsNotNull(ostSrc.clip, "Lobby OST clip (MenuMusic_OST) must be loaded and assigned.");
+                Assert.IsTrue(ostSrc.enabled && !ostSrc.mute && ostSrc.loop, "Lobby OST_AudioSource must be enabled, unmuted, and looping.");
+                Assert.IsTrue(ostSrc.isPlaying, "Lobby OST music must actively be playing.");
+                Assert.IsTrue(sfxSrc.enabled && !sfxSrc.mute, "Lobby SFX_AudioSource must be enabled and unmuted.");
+
+                // Playing a Lobby SFX must succeed cleanly with zero exceptions
+                audioType.GetMethod("Play_SFX", new[] { typeof(string), typeof(float) })
+                    .Invoke(lobbyAudio, new object[] { "Click_SFX", -1.0f });
+
+                // 3. Transition Lobby -> Arena -> Lobby and verify Lobby music/SFX STILL play!
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                if (pm != null) pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+
+                var arenaAudio = audioType.GetProperty("Instance", AllFlags).GetValue(null) as Component;
+                Assert.IsNotNull(arenaAudio, "AudioManager.Instance must be valid in Arena.");
+                Assert.AreEqual("ProceduralMapSceneTest", arenaAudio.gameObject.scene.name,
+                    "AudioManager.Instance must belong to the active Arena scene.");
+                audioType.GetMethod("Play_OST", AllFlags).Invoke(arenaAudio, new object[] { "InGameMusic_OST" });
+                AudioSource arenaOst = (AudioSource)audioType.GetField("OST_AudioSource", AllFlags).GetValue(arenaAudio);
+                Assert.IsNotNull(arenaOst?.clip, "Arena OST clip (InGameMusic_OST) must load cleanly.");
+                Assert.IsTrue(arenaOst.isPlaying, "Arena OST music must play cleanly.");
+
+                // Return to Lobby
+                if (pm != null) UnityEngine.Object.Destroy(pm.gameObject);
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var lobbyAudio2 = audioType.GetProperty("Instance", AllFlags).GetValue(null) as Component;
+                Assert.IsNotNull(lobbyAudio2, "AudioManager.Instance must remain valid after Arena -> Lobby transition.");
+                AudioSource lobbyOst2 = (AudioSource)audioType.GetField("OST_AudioSource", AllFlags).GetValue(lobbyAudio2);
+                Assert.IsNotNull(lobbyOst2?.clip, "Lobby OST clip must reload after returning from Arena.");
+                Assert.IsTrue(lobbyOst2.isPlaying, "Lobby OST must be playing after returning from Arena.");
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator MapWarningSign_SpawnsStylizedCartoonBadgeWithGlowRingAndLabelPill()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                if (pm != null) pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+
+                GameObject hud = GameObject.Find("HUD");
+                Assert.IsNotNull(hud);
+                Transform mapWarnT = hud.transform.Find("MapEventWarning");
+                Assert.IsNotNull(mapWarnT, "HUD/MapEventWarning must exist.");
+
+                var warnObsType = GetGameType("MapWarningObstacle");
+                Component warnObs = mapWarnT.GetComponent(warnObsType);
+                Assert.IsNotNull(warnObs);
+
+                int beforeCount = mapWarnT.childCount;
+                warnObsType.GetMethod("InstantiateWarning", new[] { typeof(Vector3), typeof(float), typeof(string), typeof(Color) })
+                    .Invoke(warnObs, new object[] { new Vector3(0f, 480f, 0f), 1.5f, "BARREL!", new Color(1f, 0.34f, 0.16f, 1f) });
+                yield return null;
+                yield return null;
+
+                Assert.Greater(mapWarnT.childCount, beforeCount, "Warning sign instance should be spawned under MapEventWarning.");
+                Transform spawned = mapWarnT.GetChild(mapWarnT.childCount - 1);
+
+                RectTransform rt = spawned.GetComponent<RectTransform>();
+                Assert.LessOrEqual(rt.localPosition.y, 435.01f, "Warning sign Y should be clamped safely inside viewport.");
+
+                Transform ring = spawned.Find("WarningPulseRing");
+                Transform glow = spawned.Find("WarningGlowHalo");
+                Transform icon = spawned.Find("WarningTriangleIcon");
+                Transform pill = spawned.Find("WarningLabelPill");
+
+                Assert.IsNotNull(ring, "Stylized warning must include expanding pulse ring.");
+                Assert.IsNotNull(glow, "Stylized warning must include radial glow halo.");
+                Assert.IsNotNull(icon, "Stylized warning must include foreground cartoon triangle icon.");
+                Assert.IsNotNull(pill, "Stylized warning must include comic label pill.");
+
+                // Verify back-to-front sibling layering: Ring < Glow < TriangleIcon < LabelPill
+                Assert.Less(ring.GetSiblingIndex(), icon.GetSiblingIndex(), "Pulse ring must render behind triangle icon.");
+                Assert.Less(glow.GetSiblingIndex(), icon.GetSiblingIndex(), "Glow halo must render behind triangle icon.");
+                Assert.Greater(pill.GetSiblingIndex(), icon.GetSiblingIndex(), "Label pill must render cleanly on top.");
+
+                var iconImg = icon.GetComponent<UnityEngine.UI.Image>();
+                Assert.IsNotNull(iconImg?.sprite, "Redesigned warningSign.png sprite must be assigned.");
+                Assert.AreEqual(512, iconImg.sprite.texture.width, "Redesigned warningSign.png should be crisp 512x512.");
+
+                var anim = spawned.GetComponent<Animator>();
+                if (anim != null)
+                    Assert.IsFalse(anim.enabled, "Legacy stiff Animator should be disabled in favor of procedural spring animation.");
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }

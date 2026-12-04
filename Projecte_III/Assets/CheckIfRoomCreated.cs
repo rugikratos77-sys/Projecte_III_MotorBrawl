@@ -4,13 +4,14 @@ using UnityEngine;
 
 public class CheckIfRoomCreated : MonoBehaviour
 {
-    // Start is called before the first frame update
-    void Start()
+    void Awake()
     {
         ParsecStreamFull streamer = GetComponent<ParsecStreamFull>();
-        bool roomCreated = PlayerPrefs.GetString("RoomCreated", "false") == "true";
-        streamer.enabled = roomCreated;
+        if (streamer != null)
+        {
+            bool roomCreated = PlayerPrefs.GetString("RoomCreated", "false") == "true";
+            streamer.enabled = roomCreated;
+        }
         this.enabled = false;
     }
-
 }
