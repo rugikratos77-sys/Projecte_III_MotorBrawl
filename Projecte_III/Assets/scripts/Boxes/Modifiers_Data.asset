@@ -31,3 +31,9 @@ MonoBehaviour:
   - ModifierName: BOOST
     modificator: 01000000
     invertModificator: 1
+  - ModifierName: SHOCKWAVE
+    modificator: 02000000
+    invertModificator: 0
+  - ModifierName: GRAVITY_CHAOS
+    modificator: 02000000
+    invertModificator: 0

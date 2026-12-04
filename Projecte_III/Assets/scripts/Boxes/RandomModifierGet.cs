@@ -6,7 +6,7 @@ public class RandomModifierGet : MonoBehaviour
 {
     const float INIT_TIMER_MODIFIER = 5.0f;
 
-    public enum ModifierTypes { PLUNGER, SPATULA, OIL, PAINT_GUN, SALTO_BOMBA, BOOST, COUNT, NONE };
+    public enum ModifierTypes { PLUNGER, SPATULA, OIL, PAINT_GUN, SALTO_BOMBA, BOOST, SHOCKWAVE, GRAVITY_CHAOS, COUNT, NONE };
 
     public GameObject[] modifiers;
     GameObject showModifierInstance;
@@ -28,6 +28,10 @@ public class RandomModifierGet : MonoBehaviour
         player = GetComponent<PlayerVehicleScript>();
         inputs = GetComponent<PlayerInputs>();
         GetComponent<PlayerThrowPlunger>().SetPlungerModifier();
+        if (GetComponent<MotorBrawl.Modifiers.ShockwaveModifier>() == null)
+            gameObject.AddComponent<MotorBrawl.Modifiers.ShockwaveModifier>();
+        if (GetComponent<MotorBrawl.Modifiers.GravityChaosModifier>() == null)
+            gameObject.AddComponent<MotorBrawl.Modifiers.GravityChaosModifier>();
         ResetModifiers();
     }
 
@@ -115,6 +119,21 @@ public class RandomModifierGet : MonoBehaviour
 
                     timerModifier = INIT_TIMER_MODIFIER;
                     break;
+
+                case ModifierTypes.SHOCKWAVE:
+                    var shockwave = GetComponent<MotorBrawl.Modifiers.ShockwaveModifier>()
+                        ?? gameObject.AddComponent<MotorBrawl.Modifiers.ShockwaveModifier>();
+                    shockwave.Activate();
+                    timerModifier = INIT_TIMER_MODIFIER;
+                    break;
+
+                case ModifierTypes.GRAVITY_CHAOS:
+                    var gravityChaos = GetComponent<MotorBrawl.Modifiers.GravityChaosModifier>()
+                        ?? gameObject.AddComponent<MotorBrawl.Modifiers.GravityChaosModifier>();
+                    gravityChaos.Activate();
+                    timerModifier = INIT_TIMER_MODIFIER;
+                    break;
+
                 default:
                     break;
             }

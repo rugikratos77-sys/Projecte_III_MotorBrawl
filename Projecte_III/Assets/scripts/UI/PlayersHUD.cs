@@ -31,6 +31,11 @@ public class PlayersHUD : MonoBehaviour
 
     Transform camLimit;
 
+    void Awake()
+    {
+        EnsureModifierSpritesInitialized();
+    }
+
     // Start is called before the first frame update
     void Start()
     {
@@ -58,6 +63,55 @@ public class PlayersHUD : MonoBehaviour
         deadLine.gameObject.SetActive(false);
 
         camLimit = transform.parent.GetComponent<PlayersHUDManager>().GetCamLimit();
+        EnsureModifierSpritesInitialized();
+    }
+
+    private void EnsureModifierSpritesInitialized()
+    {
+        int expectedCount = (int)RandomModifierGet.ModifierTypes.COUNT;
+        if (possibleModifiers != null && possibleModifiers.Length >= expectedCount)
+        {
+            // Ensure no trailing null slots
+            bool anyNull = false;
+            for (int i = 0; i < expectedCount; i++)
+                if (possibleModifiers[i] == null) { anyNull = true; break; }
+            if (!anyNull) return;
+        }
+
+        Sprite[] expanded = new Sprite[expectedCount];
+        if (possibleModifiers != null)
+        {
+            for (int i = 0; i < Mathf.Min(possibleModifiers.Length, expectedCount); i++)
+                expanded[i] = possibleModifiers[i];
+        }
+
+        int shockIdx = (int)RandomModifierGet.ModifierTypes.SHOCKWAVE;
+        int gravIdx = (int)RandomModifierGet.ModifierTypes.GRAVITY_CHAOS;
+        if (shockIdx < expectedCount && expanded[shockIdx] == null)
+            expanded[shockIdx] = LoadOrCreateModifierSprite("Sprites/UIImages/Shockwave_Icon", new Color(0.2f, 0.9f, 1f, 1f));
+        if (gravIdx < expectedCount && expanded[gravIdx] == null)
+            expanded[gravIdx] = LoadOrCreateModifierSprite("Sprites/UIImages/GravityChaos_Icon", new Color(0.75f, 0.25f, 1f, 1f));
+
+        possibleModifiers = expanded;
+    }
+
+    private static Sprite LoadOrCreateModifierSprite(string resourcePath, Color fallbackColor)
+    {
+        Sprite loadedSprite = Resources.Load<Sprite>(resourcePath);
+        if (loadedSprite != null) return loadedSprite;
+
+        Texture2D tex = Resources.Load<Texture2D>(resourcePath);
+        if (tex != null)
+        {
+            return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f));
+        }
+
+        Texture2D fallback = new Texture2D(32, 32, TextureFormat.RGBA32, false);
+        Color[] pixels = new Color[32 * 32];
+        for (int i = 0; i < pixels.Length; i++) pixels[i] = fallbackColor;
+        fallback.SetPixels(pixels);
+        fallback.Apply();
+        return Sprite.Create(fallback, new Rect(0, 0, 32, 32), new Vector2(0.5f, 0.5f));
     }
 
     public int GetLifes()
@@ -156,6 +210,13 @@ public class PlayersHUD : MonoBehaviour
             Pair_Percentage_Modifier pair = new Pair_Percentage_Modifier();
             pair.modifier = (RandomModifierGet.ModifierTypes)i;
             pair.percentage = 0;
+
+            if (modifiersRollValues == null || modifiersRollValues.Modifiers == null || i >= modifiersRollValues.Modifiers.Length)
+            {
+                pair.percentage = 100;
+                percentages.Add(pair);
+                continue;
+            }
 
             ModifiersRollData.ModifierData modifierType = modifiersRollValues.Modifiers[(int)pair.modifier];
 
@@ -371,6 +432,7 @@ public class PlayersHUD : MonoBehaviour
 
     public void SetModifierImage(int _modIdx)
     {
+        EnsureModifierSpritesInitialized();
         ClearModifiers();
         modifier.gameObject.SetActive(true);
         modifier.sprite = possibleModifiers[_modIdx];

@@ -68,3 +68,32 @@
 - EditMode tests: **6/6 passed** (added 4 Hot Potato engine tests: passing + cooldown, fall retention, EliminateHolder flow, LoseLife flow).
 - PlayMode tests: **4/4 passed** (added `MainMenu_HasModeSelectorAndSwitchesToHotPotato` and `HotPotatoArena_PassCooldown_FallKeepsBomb_AndDetonationEliminates`).
 - macOS build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors).
+
+---
+
+## Feature 2: Two New Items (Shockwave & Gravity Chaos)
+
+### What Was Built
+- **Pure Physics & State Logic (`Assets/scripts/Core/`)**:
+  - `ShockwaveCalculator.cs`: distance-falloff radial velocity calculator (`ComputeFalloff`, `ComputePushVelocity`) ensuring closer rivals receive strictly stronger knockback while targets outside radius receive zero push.
+  - `GravityChaosEngine.cs`: 2-second singularity pull state machine (`Idle` -> `Pulling` -> `Exploded`), swirling inward pull velocity calculator (`ComputePullVelocity`), and randomized 3D launch velocity generator (`ComputeRandomLaunchVelocities`).
+- **Custom URP 14 Distortion Shaders (`Assets/Resources/Shaders/`)**:
+  - `MotorBrawl_ShockwaveDistortion.shader` (`MotorBrawl/URP/ShockwaveDistortion`): transparent URP shader sampling `_CameraOpaqueTexture` (`SampleSceneColor`) with an expanding radial shockwave ring, ripple refraction, and cyan electric Fresnel crest.
+  - `MotorBrawl_BlackHoleDistortion.shader` (`MotorBrawl/URP/BlackHoleDistortion`): transparent URP shader rendering a pitch-black event horizon, swirling gravitational lensing via `_CameraOpaqueTexture`, and a glowing violet-orange accretion photon ring.
+- **Modifier Behaviours & Box/HUD Integration**:
+  - `Assets/scripts/Modifiers/ShockwaveModifier.cs`: radial blast around the car pushing all nearby rivals (ignoring self) with brief knockback lock so `SpeedRegulation` doesn't cancel knockback, plus animated URP distortion dome and 64-particle electric ring burst.
+  - `Assets/scripts/Modifiers/GravityChaosModifier.cs`: spawns `GravityChaosSingularity` pulling **all active cars on the map (activator included)** toward one point for 2.0 seconds (allowing natural chain collisions and Hot Potato bomb swaps via `OnCollisionEnter`), with inward-sucked vortex particles, then detonates launching all cars in random directions.
+  - Plugged both `SHOCKWAVE` and `GRAVITY_CHAOS` into `RandomModifierGet.ModifierTypes`, `Modifiers_Data.asset`, and `PlayersHUD.cs` (auto-loading generated 256×256 HUD icons `Shockwave_Icon.png` and `GravityChaos_Icon.png` from `Assets/Resources/Sprites/UIImages/`).
+
+### How to Test in Game
+1. Start any match (Deathmatch or Hot Potato) and drive through pickup modifier boxes.
+2. Roll **Shockwave** (electric cyan ring icon) or **Gravity Chaos** (purple black-hole icon) — or trigger via Inspector ContextMenu (`SetShockwaveModifier` / `SetGravityChaosModifier`).
+3. Press any item-fire key/arrow to activate:
+   - **Shockwave**: watch the expanding refractive dome + energy burst push nearby cars outward (closer cars fly much harder).
+   - **Gravity Chaos**: watch the lensing black hole suck particles and every car (yours included) into the center for 2 seconds (clashing cars swap the bomb in Hot Potato), then explode launching everyone in random directions.
+
+### Verification Results
+- Headless compile & shader check: **0 compile errors**, **0 shader errors**.
+- EditMode tests: **8/8 passed** (added `Shockwave_ForceFallsOffMonotonicallyWithDistance`, `GravityChaos_PullsTowardCenterForTwoSeconds_ThenExplodesWithRandomLaunches`).
+- PlayMode tests: **7/7 passed** (added `ShockwaveModifier_PushesCloserRivalHarderThanFartherRival`, `GravityChaosModifier_PullsAllCarsThenExplodesAndLaunches`, `ArenaBoxSystem_IncludesShockwaveAndGravityChaosIconsAndActivation`).
+- macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors, 10.6s).

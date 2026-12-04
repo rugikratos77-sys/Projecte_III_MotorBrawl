@@ -31,6 +31,16 @@ public class PlayersHUDManager : MonoBehaviour
 
     public PlayersHUD GetPlayerHUD(int _idx)
     {
+        if (playerHud == null || playerHud.Length == 0)
+        {
+            playerHud = new PlayersHUD[transform.childCount];
+            for (int i = 0; i < playerHud.Length; i++)
+            {
+                playerHud[i] = transform.GetChild(i).GetComponent<PlayersHUD>();
+                if (playerHud[i] != null) playerHud[i].id = i;
+            }
+        }
+        if (_idx < 0 || _idx >= playerHud.Length) return null;
         return playerHud[_idx];
     }
 

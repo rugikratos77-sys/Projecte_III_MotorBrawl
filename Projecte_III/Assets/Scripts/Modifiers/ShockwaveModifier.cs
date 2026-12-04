@@ -1,0 +1,232 @@
+using System.Collections;
+using MotorBrawl.Core;
+using UnityEngine;
+
+namespace MotorBrawl.Modifiers
+{
+    /// <summary>
+    /// Shockwave modifier item: emits a radial blast around the car that pushes away
+    /// nearby rivals with distance falloff (closer = stronger push), paired with a
+    /// circular URP distortion shader dome and electric energy particles.
+    /// </summary>
+    public class ShockwaveModifier : MonoBehaviour
+    {
+        [Header("Shockwave Physics")]
+        [SerializeField] public float radius = ShockwaveCalculator.DefaultRadius;
+        [SerializeField] public float maxPushSpeed = ShockwaveCalculator.DefaultMaxPushSpeed;
+        [SerializeField] public float minPushSpeed = ShockwaveCalculator.DefaultMinPushSpeed;
+        [SerializeField] public float upwardBoost = ShockwaveCalculator.DefaultUpwardBoost;
+        [SerializeField] public float knockbackOverrideTime = 0.55f;
+
+        [Header("Shockwave Visuals")]
+        [SerializeField] public float visualDuration = 0.55f;
+
+        [ContextMenu("SetShockwaveModifier")]
+        public void SetShockwaveModifier()
+        {
+            RandomModifierGet.ModifierTypes modType = RandomModifierGet.ModifierTypes.SHOCKWAVE;
+            RandomModifierGet modGetter = GetComponent<RandomModifierGet>();
+            if (modGetter == null) return;
+            modGetter.ResetModifiers();
+            modGetter.SetModifier(modType);
+
+            try
+            {
+                int playerId = GetComponentInParent<PlayerData>().id;
+                GameObject.Find("HUD").GetComponentInChildren<PlayersHUDManager>().GetPlayerHUD(playerId).SetModifierImage((int)modType);
+            }
+            catch
+            {
+                Debug.LogWarning("[Shockwave] PlayersHUD not found.");
+            }
+        }
+
+        /// <summary>
+        /// Triggers the radial shockwave around this vehicle, pushing all nearby rivals away.
+        /// Returns the number of rivals pushed.
+        /// </summary>
+        public int Activate()
+        {
+            Vector3 origin = transform.position;
+            PlaySfxSafe("ExplodingBarrel_SFX", 1.38f);
+            SpawnShockwaveVisual(origin, radius, visualDuration);
+
+            int pushedCount = 0;
+
+            // Push registered PlayersManager rivals first
+            GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+            if (pmObj != null)
+            {
+                PlayersManager pm = pmObj.GetComponent<PlayersManager>();
+                if (pm != null && pm.players != null)
+                {
+                    int limit = Mathf.Min(pm.numOfPlayers, pm.players.Length);
+                    for (int i = 0; i < limit; i++)
+                    {
+                        Transform rival = pm.GetPlayer(i);
+                        if (rival == null || rival == transform) continue;
+                        if (rival.parent != null && !rival.parent.gameObject.activeSelf) continue;
+                        if (!rival.gameObject.activeInHierarchy) continue;
+
+                        if (ApplyShockwaveToTarget(origin, rival))
+                            pushedCount++;
+                    }
+                    return pushedCount;
+                }
+            }
+
+            // Fallback for standalone/PlayMode physics tests without PlayersManager: scan nearby Rigidbodies
+            Collider[] hits = Physics.OverlapSphere(origin, radius);
+            var processed = new System.Collections.Generic.HashSet<Rigidbody>();
+            foreach (Collider hit in hits)
+            {
+                Rigidbody rb = hit.attachedRigidbody;
+                if (rb == null || rb.transform == transform || processed.Contains(rb))
+                    continue;
+                processed.Add(rb);
+                if (ApplyShockwaveToTarget(origin, rb.transform))
+                    pushedCount++;
+            }
+
+            return pushedCount;
+        }
+
+        private bool ApplyShockwaveToTarget(Vector3 origin, Transform target)
+        {
+            Vector3 pushVelocity = ShockwaveCalculator.ComputePushVelocity(
+                origin,
+                target.position,
+                radius,
+                maxPushSpeed,
+                minPushSpeed,
+                upwardBoost);
+
+            if (pushVelocity.sqrMagnitude <= 0.0001f)
+                return false;
+
+            Rigidbody rb = target.GetComponent<Rigidbody>();
+            if (rb == null) return false;
+
+            PlayerVehicleScript rivalVehicle = target.GetComponent<PlayerVehicleScript>();
+            if (rivalVehicle != null)
+            {
+                rivalVehicle.dashCollided = true;
+                rivalVehicle.savedVelocity = pushVelocity;
+                StartCoroutine(ReleaseKnockbackLock(rivalVehicle, knockbackOverrideTime));
+            }
+
+            rb.velocity = pushVelocity;
+            return true;
+        }
+
+        private static IEnumerator ReleaseKnockbackLock(PlayerVehicleScript vehicle, float duration)
+        {
+            yield return new WaitForSeconds(duration);
+            if (vehicle != null)
+                vehicle.dashCollided = false;
+        }
+
+        private static void SpawnShockwaveVisual(Vector3 origin, float maxRadius, float duration)
+        {
+            GameObject fxRoot = new GameObject("ShockwaveFX");
+            fxRoot.transform.position = origin + Vector3.up * 0.6f;
+
+            // 1. Expanding distortion dome using custom URP ShockwaveDistortion shader
+            GameObject dome = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            dome.name = "ShockwaveDistortionDome";
+            DestroyImmediate(dome.GetComponent<Collider>());
+            dome.transform.SetParent(fxRoot.transform, false);
+            dome.transform.localScale = Vector3.one * 1.2f;
+
+            Shader distShader = Shader.Find("MotorBrawl/URP/ShockwaveDistortion")
+                ?? Shader.Find("Universal Render Pipeline/Unlit");
+            Material mat = new Material(distShader);
+            dome.GetComponent<Renderer>().material = mat;
+
+            ShockwaveVisualRunner runner = fxRoot.AddComponent<ShockwaveVisualRunner>();
+            runner.Initialize(dome.transform, mat, maxRadius * 1.65f, duration);
+
+            // 2. Energy ring particles blasting outward
+            GameObject psObj = new GameObject("ShockwaveParticles");
+            psObj.transform.SetParent(fxRoot.transform, false);
+            ParticleSystem ps = psObj.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            var main = ps.main;
+            main.playOnAwake = false;
+            main.duration = duration;
+            main.loop = false;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, 0.55f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(maxRadius * 1.1f, maxRadius * 2.1f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.35f, 0.85f);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.2f, 0.92f, 1f, 1f),
+                new Color(0.85f, 0.98f, 1f, 1f));
+
+            var emission = ps.emission;
+            emission.rateOverTime = 0f;
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 64) });
+
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Circle;
+            shape.radius = 0.8f;
+            shape.rotation = new Vector3(90f, 0f, 0f);
+
+            var psRenderer = psObj.GetComponent<ParticleSystemRenderer>();
+            Shader particleShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                ?? Shader.Find("Universal Render Pipeline/Unlit")
+                ?? Shader.Find("Sprites/Default");
+            if (particleShader != null)
+            {
+                Material pMat = new Material(particleShader);
+                Color pCol = new Color(0.35f, 0.95f, 1f, 1f);
+                pMat.color = pCol;
+                if (pMat.HasProperty("_BaseColor")) pMat.SetColor("_BaseColor", pCol);
+                psRenderer.material = pMat;
+            }
+
+            ps.Play();
+            Destroy(fxRoot, duration + 1.2f);
+        }
+
+        private static void PlaySfxSafe(string sfxName, float pitch = -1f)
+        {
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.Play_SFX(sfxName, pitch);
+        }
+    }
+
+    public class ShockwaveVisualRunner : MonoBehaviour
+    {
+        private Transform _dome;
+        private Material _material;
+        private float _targetScale;
+        private float _duration;
+        private float _elapsed;
+
+        public void Initialize(Transform dome, Material mat, float targetScale, float duration)
+        {
+            _dome = dome;
+            _material = mat;
+            _targetScale = targetScale;
+            _duration = Mathf.Max(0.1f, duration);
+            _elapsed = 0f;
+        }
+
+        private void Update()
+        {
+            if (_dome == null) return;
+            _elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(_elapsed / _duration);
+            float easeOut = 1f - Mathf.Pow(1f - t, 2.2f);
+
+            float currentScale = Mathf.Lerp(1.2f, _targetScale, easeOut);
+            _dome.localScale = new Vector3(currentScale, currentScale * 0.42f, currentScale);
+
+            if (_material != null && _material.HasProperty("_Progress"))
+            {
+                _material.SetFloat("_Progress", t);
+            }
+        }
+    }
+}

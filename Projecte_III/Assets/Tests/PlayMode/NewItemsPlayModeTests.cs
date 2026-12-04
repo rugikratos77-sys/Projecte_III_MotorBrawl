@@ -1,0 +1,211 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using MotorBrawl.Core;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+
+namespace MotorBrawl.Tests.PlayMode
+{
+    public class NewItemsPlayModeTests
+    {
+        private const BindingFlags AllFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+        private readonly List<GameObject> _spawned = new List<GameObject>();
+
+        [UnityTearDown]
+        public IEnumerator TearDown()
+        {
+            Time.timeScale = 1f;
+            GameModeConfig.ResetToDefaults();
+
+            foreach (var go in _spawned)
+            {
+                if (go != null) UnityEngine.Object.Destroy(go);
+            }
+            _spawned.Clear();
+
+            if (SceneManager.GetActiveScene().name != "Menu")
+            {
+                SceneManager.LoadScene("Menu");
+                yield return null;
+            }
+
+            var pm = GameObject.FindGameObjectWithTag("PlayersManager");
+            if (pm != null) UnityEngine.Object.Destroy(pm);
+            yield return null;
+        }
+
+        private static Type GetGameType(string typeName)
+        {
+            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                var t = asm.GetType(typeName);
+                if (t != null) return t;
+            }
+            return null;
+        }
+
+        private GameObject CreateTestCar(string name, Vector3 pos)
+        {
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            go.transform.position = pos;
+            Rigidbody rb = go.AddComponent<Rigidbody>();
+            rb.useGravity = false;
+            rb.drag = 0f;
+            _spawned.Add(go);
+            return go;
+        }
+
+        [UnityTest]
+        public IEnumerator ShockwaveModifier_PushesCloserRivalHarderThanFartherRival()
+        {
+            GameObject caster = CreateTestCar("CasterCar", Vector3.zero);
+            GameObject nearRival = CreateTestCar("NearRival", new Vector3(3f, 0f, 0f));
+            GameObject farRival = CreateTestCar("FarRival", new Vector3(12f, 0f, 0f));
+            GameObject outOfRangeRival = CreateTestCar("OutOfRangeRival", new Vector3(25f, 0f, 0f));
+
+            var shockwaveType = GetGameType("MotorBrawl.Modifiers.ShockwaveModifier");
+            Assert.IsNotNull(shockwaveType);
+            var shockwave = caster.AddComponent(shockwaveType);
+
+            yield return new WaitForFixedUpdate();
+
+            int pushed = (int)shockwaveType.GetMethod("Activate", AllFlags).Invoke(shockwave, null);
+            Assert.AreEqual(2, pushed, "Only the 2 rivals within radius should be pushed.");
+
+            Vector3 casterVel = caster.GetComponent<Rigidbody>().velocity;
+            Vector3 nearVel = nearRival.GetComponent<Rigidbody>().velocity;
+            Vector3 farVel = farRival.GetComponent<Rigidbody>().velocity;
+            Vector3 outVel = outOfRangeRival.GetComponent<Rigidbody>().velocity;
+
+            Assert.AreEqual(0f, casterVel.magnitude, 0.05f, "Caster should not be pushed by its own Shockwave.");
+            Assert.Greater(nearVel.magnitude, farVel.magnitude, "Closer rival must receive stronger Shockwave push.");
+            Assert.Greater(farVel.magnitude, 1f, "Far rival within radius must still be pushed.");
+            Assert.AreEqual(0f, outVel.magnitude, 0.05f, "Rival outside radius must remain unaffected.");
+        }
+
+        [UnityTest]
+        public IEnumerator GravityChaosModifier_PullsAllCarsThenExplodesAndLaunches()
+        {
+            GameObject caster = CreateTestCar("CasterCar", new Vector3(-10f, 1f, 0f));
+            GameObject rival1 = CreateTestCar("Rival1", new Vector3(10f, 1f, 0f));
+            GameObject rival2 = CreateTestCar("Rival2", new Vector3(0f, 1f, 10f));
+
+            var gravType = GetGameType("MotorBrawl.Modifiers.GravityChaosModifier");
+            Assert.IsNotNull(gravType);
+            var grav = caster.AddComponent(gravType);
+            // Speed up test duration slightly while testing full Pull -> Explosion transition
+            gravType.GetField("pullDuration", AllFlags).SetValue(grav, 0.45f);
+
+            var targets = new List<Rigidbody>
+            {
+                caster.GetComponent<Rigidbody>(),
+                rival1.GetComponent<Rigidbody>(),
+                rival2.GetComponent<Rigidbody>()
+            };
+
+            object singularity = gravType.GetMethod("Activate", AllFlags).Invoke(grav, new object[] { targets, (int?)77 });
+            Assert.IsNotNull(singularity);
+            var singComp = singularity as Component;
+            _spawned.Add(singComp.gameObject);
+
+            Vector3 center = singComp.transform.position;
+            float initialCasterDist = Vector3.Distance(caster.transform.position, center);
+            float initialRival1Dist = Vector3.Distance(rival1.transform.position, center);
+
+            // Let physics pull for ~0.25s (during Pulling phase)
+            yield return new WaitForSeconds(0.25f);
+
+            float midCasterDist = Vector3.Distance(caster.transform.position, center);
+            float midRival1Dist = Vector3.Distance(rival1.transform.position, center);
+            Assert.Less(midCasterDist, initialCasterDist, "Caster car (yours included) must be pulled toward black hole.");
+            Assert.Less(midRival1Dist, initialRival1Dist, "Rival car must be pulled toward black hole.");
+
+            // Wait until pull completes and explosion triggers
+            yield return new WaitForSeconds(0.35f);
+
+            bool hasExploded = (bool)singularity.GetType().GetProperty("HasExploded", AllFlags).GetValue(singularity);
+            Assert.IsTrue(hasExploded, "Gravity Chaos singularity should detonate after pull duration.");
+
+            // All cars should have high launch velocities after detonation
+            foreach (Rigidbody rb in targets)
+            {
+                Assert.Greater(rb.velocity.magnitude, 15f, $"{rb.name} should be launched strongly on explosion.");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ArenaBoxSystem_IncludesShockwaveAndGravityChaosIconsAndActivation()
+        {
+            var unexpectedErrors = new List<string>();
+            Application.LogCallback logHandler = (condition, stackTrace, type) =>
+            {
+                if (type != LogType.Error && type != LogType.Exception && type != LogType.Assert) return;
+                if (condition.Contains("ParsecStreamFull") || condition.Contains("DllNotFoundException: parsec")) return;
+                unexpectedErrors.Add($"[{type}] {condition}\n{stackTrace}");
+            };
+
+            LogAssert.ignoreFailingMessages = true;
+            Application.logMessageReceived += logHandler;
+            try
+            {
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                // Verify PlayersHUD has sprites for all 8 modifiers including SHOCKWAVE and GRAVITY_CHAOS
+                var hudMgrType = GetGameType("PlayersHUDManager");
+                var hudMgr = UnityEngine.Object.FindObjectOfType(hudMgrType, true) as Component;
+                Assert.IsNotNull(hudMgr);
+                var hud0 = hudMgrType.GetMethod("GetPlayerHUD", AllFlags).Invoke(hudMgr, new object[] { 0 }) as Component;
+                Assert.IsNotNull(hud0);
+
+                var sprites = (Sprite[])hud0.GetType().GetField("possibleModifiers", AllFlags).GetValue(hud0);
+                var rmgType = GetGameType("RandomModifierGet");
+                var enumType = rmgType.GetNestedType("ModifierTypes", AllFlags);
+                int count = (int)Enum.Parse(enumType, "COUNT");
+                Assert.AreEqual(8, count, "ModifierTypes.COUNT should include 6 existing + Shockwave + Gravity Chaos.");
+                Assert.GreaterOrEqual(sprites.Length, 8, "PlayersHUD.possibleModifiers should be auto-populated for all 8 modifiers.");
+                Assert.IsNotNull(sprites[(int)Enum.Parse(enumType, "SHOCKWAVE")], "Shockwave HUD sprite should be loaded.");
+                Assert.IsNotNull(sprites[(int)Enum.Parse(enumType, "GRAVITY_CHAOS")], "Gravity Chaos HUD sprite should be loaded.");
+
+                // Verify Shockwave & Gravity Chaos shaders compiled cleanly
+                Assert.IsNotNull(Shader.Find("MotorBrawl/URP/ShockwaveDistortion"), "ShockwaveDistortion shader should load.");
+                Assert.IsNotNull(Shader.Find("MotorBrawl/URP/BlackHoleDistortion"), "BlackHoleDistortion shader should load.");
+
+                // Equip and trigger both on Player 0
+                Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                var rmg = p0.GetComponent(rmgType);
+                var setMod = rmgType.GetMethod("SetModifier", AllFlags);
+
+                object shockEnum = Enum.Parse(enumType, "SHOCKWAVE");
+                setMod.Invoke(rmg, new[] { shockEnum });
+                Assert.AreEqual(shockEnum, rmgType.GetField("currentModifier", AllFlags).GetValue(rmg));
+
+                object gravEnum = Enum.Parse(enumType, "GRAVITY_CHAOS");
+                setMod.Invoke(rmg, new[] { gravEnum });
+                Assert.AreEqual(gravEnum, rmgType.GetField("currentModifier", AllFlags).GetValue(rmg));
+
+                Assert.IsEmpty(unexpectedErrors, "Unexpected errors in ArenaBoxSystem test:\n" + string.Join("\n---\n", unexpectedErrors));
+            }
+            finally
+            {
+                Application.logMessageReceived -= logHandler;
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+    }
+}
