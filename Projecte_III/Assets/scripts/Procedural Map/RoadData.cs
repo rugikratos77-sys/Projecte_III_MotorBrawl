@@ -23,20 +23,41 @@ public class RoadData : MonoBehaviour
     public int SpawnRate { get { return baseSpawnRate; } }
 
     private Vector3 originalSize;
+    private bool ratesNormalized;
+
+    void Awake()
+    {
+        EnsureRatesNormalized();
+    }
 
     // Start is called before the first frame update
     void Start()
     {
         originalSize = transform.localScale;
+        EnsureRatesNormalized();
+        //transform.localScale -= new Vector3(0.2f, 0, 0.2f);
+    }
+
+    private void EnsureRatesNormalized()
+    {
+        if (ratesNormalized) return;
+        ratesNormalized = true;
+
         float maxSpawnRate = spawnRates.straight + spawnRates.left + spawnRates.right;
-        if(maxSpawnRate != 100)
+        if (maxSpawnRate <= 0.001f)
         {
-            float spawnDiff = 100 / maxSpawnRate;
+            spawnRates.straight = 100f;
+            spawnRates.left = 0f;
+            spawnRates.right = 0f;
+            return;
+        }
+        if (!Mathf.Approximately(maxSpawnRate, 100f))
+        {
+            float spawnDiff = 100f / maxSpawnRate;
             spawnRates.straight *= spawnDiff;
             spawnRates.left *= spawnDiff;
             spawnRates.right *= spawnDiff;
         }
-        //transform.localScale -= new Vector3(0.2f, 0, 0.2f);
     }
 
     private void Update()
@@ -54,6 +75,7 @@ public class RoadData : MonoBehaviour
 
     public Type GetRoadType(float _percentage)
     {
+        EnsureRatesNormalized();
         if (_percentage < 0 || _percentage > 100) Debug.LogError("Percentage was out of range: " + _percentage);
 
         if (_percentage < spawnRates.straight)

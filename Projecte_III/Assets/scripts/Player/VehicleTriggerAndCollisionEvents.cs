@@ -103,7 +103,11 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
         if (centerRespawn == null) return;
 
         if (playersHUDManager == null)
-            playersHUDManager = GameObject.Find("HUD").transform.GetComponentInChildren<PlayersHUDManager>();
+        {
+            GameObject hudObj = GameObject.Find("HUD");
+            if (hudObj != null)
+                playersHUDManager = hudObj.transform.GetComponentInChildren<PlayersHUDManager>();
+        }
 
         if (timerRespawn > 0 && inmunity)
         {
@@ -131,9 +135,11 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
 
         if (player.vehicleReversed)
         {
-            if (playerHud == null)
+            if (playerHud == null && playersHUDManager != null && transform.parent != null)
             {
-                playerHud = playersHUDManager.GetPlayerHUD(transform.parent.GetComponent<PlayerData>().id);
+                PlayerData pd = transform.parent.GetComponent<PlayerData>();
+                if (pd != null)
+                    playerHud = playersHUDManager.GetPlayerHUD(pd.id);
             }
             //Vehicle recover zone
             player.timerReversed += Time.deltaTime;
@@ -151,29 +157,36 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
         else if(DeathScript.DeathByFalling(false, transform, player.vehicleRB, respawnPosition, respawnRotation, respawnVelocity, out outTransform, out outVehicleRB)
             || DeathScript.DeathByExitCamera(exitCamera, transform, player.vehicleRB, respawnPosition, respawnRotation, respawnVelocity, out outTransform, out outVehicleRB))
         {
-            if (playerHud == null)
+            if (playerHud == null && playersHUDManager != null && transform.parent != null)
             {
-                playerHud = playersHUDManager.GetPlayerHUD(transform.parent.GetComponent<PlayerData>().id);
+                PlayerData pd = transform.parent.GetComponent<PlayerData>();
+                if (pd != null)
+                    playerHud = playersHUDManager.GetPlayerHUD(pd.id);
             }
 
             //Erase decals
-            Debug.Log(player.playerNum);
             Transform chasis = player.transform.Find("vehicleChasis");
-            for(int i = 0; i < chasis.childCount; i++)
+            if (chasis != null)
             {
-                DecalDefaultScript child = chasis.GetChild(i).GetComponent<DecalDefaultScript>();
-                if (child != null)
-                    child.DestroyDecal();
-            }
-            Transform wheelsFather = player.transform.Find("Wheels Colliders");
-            for(int i = 0; i < wheelsFather.childCount; i++)
-            {
-                Transform currWheel = wheelsFather.GetChild(i);
-                for(int j = 0; j < currWheel.childCount; j++)
+                for(int i = 0; i < chasis.childCount; i++)
                 {
-                    DecalDefaultScript child = currWheel.GetChild(j).GetComponent<DecalDefaultScript>();
+                    DecalDefaultScript child = chasis.GetChild(i).GetComponent<DecalDefaultScript>();
                     if (child != null)
                         child.DestroyDecal();
+                }
+            }
+            Transform wheelsFather = player.transform.Find("Wheels Colliders");
+            if (wheelsFather != null)
+            {
+                for(int i = 0; i < wheelsFather.childCount; i++)
+                {
+                    Transform currWheel = wheelsFather.GetChild(i);
+                    for(int j = 0; j < currWheel.childCount; j++)
+                    {
+                        DecalDefaultScript child = currWheel.GetChild(j).GetComponent<DecalDefaultScript>();
+                        if (child != null)
+                            child.DestroyDecal();
+                    }
                 }
             }
             player.targetFloorTorque = player.targetCarTorque = player.reinitTorqueTimer = -1;
@@ -202,12 +215,13 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             if (playerHud != null)
                 playerHud.UpdateLifes(player.lifes);
 
-            if(player.lifes > 0)
+            if(player.lifes > 0 && AudioManager.Instance != null)
                 AudioManager.Instance.Play_SFX("Respawn_SFX");
 
             if (player.lifes <= 0)
             {
-                AudioManager.Instance.Play_SFX("PlayerEliminated_SFX");
+                if (AudioManager.Instance != null)
+                    AudioManager.Instance.Play_SFX("PlayerEliminated_SFX");
 
                 playersHUDManager.GetPlayerHUD(player.playerNum).transform.Find("CurrentModifier").GetComponent<Image>().color -= new Color(0, 0, 0, 0.3f);
 

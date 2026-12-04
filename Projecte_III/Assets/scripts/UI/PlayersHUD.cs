@@ -426,7 +426,7 @@ public class PlayersHUD : MonoBehaviour
 
     public void ClearModifiers()
     {
-        if(modifier.gameObject.activeSelf)
+        if (modifier != null && modifier.gameObject.activeSelf)
             modifier.gameObject.SetActive(false);
     }
 

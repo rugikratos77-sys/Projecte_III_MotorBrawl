@@ -21,19 +21,52 @@ public class CameraNavFollowScript : MonoBehaviour
     private PlayerVehicleScript firstPlayer;
 
     private float savedSpeed;
+    private float currentMoveSpeed;
+    private float baseHeightY;
 
     bool gameStarted = false;
+
+    public int RemainingCheckpoints => cameraCheckpoints.Count;
+    public float RemainingPathLength => GetRemainingPathLength();
+    public float CurrentSpeed => currentMoveSpeed;
+
+    void Awake()
+    {
+        navMeshAgent = GetComponent<NavMeshAgent>();
+        // Disable NavMeshAgent immediately so NavMesh tile seams / road void holes can never trap or stall the camera;
+        // we drive Target directly and smoothly along the ordered road centerline checkpoints instead.
+        if (navMeshAgent != null)
+        {
+            navMeshAgent.speed = 0;
+            navMeshAgent.enabled = false;
+        }
+    }
 
     // Start is called before the first frame update
     void Start()
     {
-        navMeshAgent = GetComponent<NavMeshAgent>();
+        if (navMeshAgent == null)
+            navMeshAgent = GetComponent<NavMeshAgent>();
+        if (navMeshAgent != null && navMeshAgent.enabled)
+        {
+            navMeshAgent.speed = 0;
+            navMeshAgent.enabled = false;
+        }
 
-        navMeshAgent.speed = 0;
-        savedSpeed = 7;
+        baseHeightY = transform.position.y;
+        savedSpeed = 7f;
+        currentMoveSpeed = 0f;
 
-        players = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>();
-        firstPlayer = players.GetPlayer(0).GetComponent<PlayerVehicleScript>();
+        if (roadManager == null)
+            roadManager = FindObjectOfType<GenerateNewTile>();
+
+        GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+        if (pmObj != null)
+        {
+            players = pmObj.GetComponent<PlayersManager>();
+            if (players != null && players.GetPlayer(0) != null)
+                firstPlayer = players.GetPlayer(0).GetComponent<PlayerVehicleScript>();
+        }
 
         StartCoroutine(StartDelayCoroutine());
     }
@@ -41,79 +74,108 @@ public class CameraNavFollowScript : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
-        if (firstPlayer != null && firstPlayer.timerStartRace < 0 && !gameStarted)
+        if (!gameStarted && firstPlayer != null && firstPlayer.timerStartRace < 0)
         {
-            EnsureAgentOnNavMesh();
-            if (navMeshAgent != null) navMeshAgent.speed = 7;
+            currentMoveSpeed = 7f;
             gameStarted = true;
-            UpdateDestination();
+            EnsureRoadAhead();
         }
 
         if (!gameStarted)
             return;
 
+        // Proactively spawn upcoming procedural road tiles whenever remaining road distance drops below look-ahead margin
+        EnsureRoadAhead();
+
         int nearestPlayer = GetNearestPlayerFromLimit();
 
-        if (savedSpeed < 10)
+        if (savedSpeed < 10f)
             savedSpeed += Time.deltaTime * 0.04f;
 
-        float currentSpeed = navMeshAgent != null ? navMeshAgent.speed : savedSpeed;
-        if (nearestPlayer != -1)
+        if (nearestPlayer != -1 && limit != null)
         {
             Transform _player = players.GetPlayer(nearestPlayer);
             Vector3 velocity = _player.GetComponent<PlayerVehicleScript>().vehicleRB.velocity;
             velocity = new Vector3(velocity.x, 0, velocity.z);
 
             if (_player.InverseTransformDirection(limit.position - _player.transform.position).z > 10)
-                currentSpeed = Mathf.Max(4f, velocity.magnitude - 0.2f);
+                currentMoveSpeed = Mathf.Max(5f, velocity.magnitude - 0.2f);
             else
-                currentSpeed = Mathf.Max(7f, velocity.magnitude + 2.5f);
+                currentMoveSpeed = Mathf.Max(7f, velocity.magnitude + 2.5f);
         }
-        else if (currentSpeed < savedSpeed)
-            currentSpeed += Time.deltaTime * 0.5f;
-        else if (currentSpeed > savedSpeed)
-            currentSpeed -= Time.deltaTime * 0.5f;
+        else if (currentMoveSpeed < savedSpeed)
+            currentMoveSpeed += Time.deltaTime * 1.5f;
+        else if (currentMoveSpeed > savedSpeed)
+            currentMoveSpeed -= Time.deltaTime * 1.5f;
 
-        if (navMeshAgent != null)
-            navMeshAgent.speed = currentSpeed;
+        currentMoveSpeed = Mathf.Clamp(currentMoveSpeed, 5f, 26f);
 
-        // If NavMeshAgent lost NavMesh (e.g. during tile update), smoothly drive directly along checkpoints and try re-binding
-        if (cameraCheckpoints.Count > 0)
+        // Move smoothly along road centerline checkpoints (handles multi-checkpoint steps per frame if needed)
+        float moveBudget = currentMoveSpeed * Time.deltaTime;
+        int safetySteps = 0;
+        while (moveBudget > 0.0001f && cameraCheckpoints.Count > 0 && safetySteps < 12)
         {
-            Vector3 targetPt = cameraCheckpoints[0];
-            bool agentReady = navMeshAgent != null && navMeshAgent.enabled && navMeshAgent.isOnNavMesh;
-            if (!agentReady)
+            safetySteps++;
+            Vector3 cp = cameraCheckpoints[0];
+            Vector3 targetPos = new Vector3(cp.x, baseHeightY, cp.z);
+            Vector3 toTarget = targetPos - transform.position;
+            toTarget.y = 0f;
+            float dist = toTarget.magnitude;
+
+            if (dist < 1.25f)
             {
-                EnsureAgentOnNavMesh();
-                agentReady = navMeshAgent != null && navMeshAgent.enabled && navMeshAgent.isOnNavMesh;
+                cameraCheckpoints.RemoveAt(0);
+                EnsureRoadAhead();
+                continue;
             }
 
-            if (!agentReady)
+            // Smoothly steer Target orientation along the road (look a bit ahead for buttery curve transitions)
+            Vector3 lookDir = toTarget / dist;
+            if (cameraCheckpoints.Count > 1)
             {
-                Vector3 flatTarget = new Vector3(targetPt.x, transform.position.y, targetPt.z);
-                Vector3 dir = flatTarget - transform.position;
-                if (dir.sqrMagnitude > 0.001f)
-                {
-                    Quaternion desiredRot = Quaternion.LookRotation(dir.normalized, Vector3.up);
-                    transform.rotation = Quaternion.Slerp(transform.rotation, desiredRot, Time.deltaTime * 6f);
-                }
-                transform.position = Vector3.MoveTowards(transform.position, flatTarget, Mathf.Max(5f, currentSpeed) * Time.deltaTime);
+                int lookIdx = Mathf.Min(3, cameraCheckpoints.Count - 1);
+                Vector3 nextCp = cameraCheckpoints[lookIdx];
+                Vector3 lookAhead = new Vector3(nextCp.x - transform.position.x, 0f, nextCp.z - transform.position.z);
+                if (lookAhead.sqrMagnitude > 0.25f)
+                    lookDir = Vector3.Lerp(lookDir, lookAhead.normalized, 0.35f).normalized;
             }
-            else if (!navMeshAgent.hasPath && !navMeshAgent.pathPending)
-            {
-                navMeshAgent.SetDestination(targetPt);
-            }
+            Quaternion desiredRot = Quaternion.LookRotation(lookDir, Vector3.up);
+            transform.rotation = Quaternion.Slerp(transform.rotation, desiredRot, Mathf.Clamp01(Time.deltaTime * 5.0f));
 
-            // Use horizontal XZ distance so slight NavMesh height differences never freeze the camera at a checkpoint
-            float flatDist = Vector2.Distance(
-                new Vector2(transform.position.x, transform.position.z),
-                new Vector2(targetPt.x, targetPt.z));
-            if (flatDist < 1.5f)
-            {
-                if (cameraCheckpoints.Count > 1)
-                    cameraCheckpoints.RemoveAt(0);
-                UpdateDestination();
-            }
+            float step = Mathf.Min(moveBudget, dist);
+            transform.position += (toTarget / dist) * step;
+            moveBudget -= step;
+        }
+    }
+
+    private float GetRemainingPathLength()
+    {
+        if (cameraCheckpoints.Count == 0) return 0f;
+        float total = Vector3.Distance(
+            new Vector3(transform.position.x, 0f, transform.position.z),
+            new Vector3(cameraCheckpoints[0].x, 0f, cameraCheckpoints[0].z));
+        for (int i = 0; i < cameraCheckpoints.Count - 1; i++)
+        {
+            Vector3 a = cameraCheckpoints[i];
+            Vector3 b = cameraCheckpoints[i + 1];
+            total += Vector3.Distance(new Vector3(a.x, 0f, a.z), new Vector3(b.x, 0f, b.z));
+        }
+        return total;
+    }
+
+    private void EnsureRoadAhead()
+    {
+        if (roadManager == null)
+            roadManager = FindObjectOfType<GenerateNewTile>();
+        if (roadManager == null) return;
+
+        // Keep at least ~110m (~3 tiles) of procedural road spawned ahead regardless of straight (2 CPs) vs turn (24-29 CPs)
+        int guard = 0;
+        while ((cameraCheckpoints.Count < 3 || GetRemainingPathLength() < 110f) && guard < 4)
+        {
+            guard++;
+            if (!roadManager.SpawnNextTileImmediate())
+                break;
         }
     }
 
@@ -121,7 +183,7 @@ public class CameraNavFollowScript : MonoBehaviour
     {
         int nearestPlayer = -1;
         float distance = 100;
-        if (players == null) return -1;
+        if (players == null || limit == null) return -1;
         for (int i = 0; i < players.numOfPlayers; i++)
         {
             Transform pTrans = players.GetPlayer(i);
@@ -142,30 +204,12 @@ public class CameraNavFollowScript : MonoBehaviour
 
     public void EnsureAgentOnNavMesh()
     {
-        if (navMeshAgent == null) navMeshAgent = GetComponent<NavMeshAgent>();
-        if (navMeshAgent == null) return;
-
-        if (!navMeshAgent.isOnNavMesh)
-        {
-            if (NavMesh.SamplePosition(transform.position, out NavMeshHit hit, 12f, NavMesh.AllAreas))
-            {
-                navMeshAgent.enabled = false;
-                transform.position = new Vector3(hit.position.x, hit.position.y, hit.position.z);
-                navMeshAgent.enabled = true;
-                if (navMeshAgent.isOnNavMesh)
-                    navMeshAgent.Warp(hit.position);
-            }
-        }
+        // Kept for API compatibility; Target now follows checkpoints directly without NavMeshAgent stalls.
     }
 
     public void UpdateDestination()
     {
-        if (cameraCheckpoints.Count == 0) return;
-        EnsureAgentOnNavMesh();
-        if (navMeshAgent != null && navMeshAgent.enabled && navMeshAgent.isOnNavMesh)
-        {
-            navMeshAgent.SetDestination(cameraCheckpoints[0]);
-        }
+        // Kept for API compatibility; Target continuously tracks cameraCheckpoints[0] in Update().
     }
 
     public void AddCheckPoints(ref List<Vector3> newCheckpoints)
@@ -185,17 +229,24 @@ public class CameraNavFollowScript : MonoBehaviour
     IEnumerator StartDelayCoroutine()
     {
         yield return new WaitForSeconds(startDelay);
+        if (!gameStarted && firstPlayer == null)
+        {
+            currentMoveSpeed = 7f;
+            gameStarted = true;
+            EnsureRoadAhead();
+        }
         UpdateDestination();
     }
 
     IEnumerator StopCarCoroutine()
     {
-        while (navMeshAgent.speed > 0.0f)
+        while (currentMoveSpeed > 0.0f)
         {
             yield return new WaitForEndOfFrame();
-            navMeshAgent.speed -= stopSpeed * Time.deltaTime;
+            currentMoveSpeed -= stopSpeed * Time.deltaTime;
         }
 
-        if (navMeshAgent.speed < 0.0f) navMeshAgent.speed = 0.0f;
+        if (currentMoveSpeed < 0.0f) currentMoveSpeed = 0.0f;
+        gameStarted = false;
     }
 }

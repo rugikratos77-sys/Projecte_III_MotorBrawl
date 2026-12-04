@@ -171,31 +171,65 @@ namespace MotorBrawl.Tests.PlayMode
                 var camNav = UnityEngine.Object.FindObjectOfType(camNavType, true) as Component;
                 Assert.IsNotNull(camNav, "CameraNavFollowScript must exist in ProceduralMapSceneTest.");
 
-                NavMeshAgent agent = camNav.GetComponent<NavMeshAgent>();
-                Assert.IsNotNull(agent, "CameraNavFollowScript should have a NavMeshAgent.");
-                Assert.IsTrue(agent.isOnNavMesh, "Camera NavMeshAgent must be placed on a valid rebuilt Unity 2022.3 NavMesh.");
+                // Dismiss the initial TutorialWindow overlay (which otherwise pauses Time.timeScale to 1e-6 until input)
+                var tutorialType = GetGameType("TutorialWindow");
+                if (tutorialType != null)
+                {
+                    var tutorial = UnityEngine.Object.FindObjectOfType(tutorialType, true) as Component;
+                    if (tutorial != null)
+                        tutorialType.GetMethod("DismissNow", AllFlags).Invoke(tutorial, null);
+                }
 
-                // Force-start race countdown so camera starts moving immediately
+                // Keep unmanned cars alive during the camera/road endurance check so RoundManager does not set Time.timeScale = 0
+                var vehicleEventsType = GetGameType("VehicleTriggerAndCollisionEvents");
+                for (int i = 0; i < 4; i++)
+                {
+                    Transform pi = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { i });
+                    if (pi != null)
+                    {
+                        var ve = pi.GetComponent(vehicleEventsType);
+                        if (ve != null)
+                            vehicleEventsType.GetField("infiniteLifes", AllFlags).SetValue(ve, true);
+                    }
+                }
+
+                // Force-start race countdown and boost time slightly to verify continuous multi-tile automatic road extension
                 Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
                 var v0 = p0.GetComponent(GetGameType("PlayerVehicleScript"));
                 v0.GetType().GetField("timerStartRace", AllFlags).SetValue(v0, -1f);
 
-                Vector3 startPos = camNav.transform.position;
+                int initialTiles = (int)genType.GetProperty("TilesSpawnedCount", AllFlags).GetValue(gen);
+                Assert.GreaterOrEqual(initialTiles, 2, "GenerateNewTile should pre-spawn 2 tiles ahead on start.");
 
-                // Spawn 5 consecutive procedural tiles (exercises CalculateNewTile, NewSpawn lookup, NavMesh UpdateNavMesh, and UpdateDestination)
-                var spawnMethod = genType.GetMethod("SpawnNextTile", AllFlags);
-                for (int i = 0; i < 5; i++)
+                Vector3 prevPos = camNav.transform.position;
+                float totalTravelled = 0f;
+                int stuckWindows = 0;
+
+                // Simulate continuous travel across multiple tiles automatically without manually calling SpawnNextTile
+                Time.timeScale = 4f;
+                float deadline = Time.realtimeSinceStartup + 15f;
+                for (int step = 0; step < 30; step++)
                 {
-                    spawnMethod.Invoke(gen, null);
-                    yield return null;
-                    yield return null;
+                    Assert.Less(Time.realtimeSinceStartup, deadline, $"Endurance step {step} timed out (Time.timeScale={Time.timeScale}).");
+                    yield return new WaitForSeconds(0.5f);
+                    Vector3 curPos = camNav.transform.position;
+                    float segDist = Vector3.Distance(prevPos, curPos);
+                    totalTravelled += segDist;
+                    if (segDist < 0.25f) stuckWindows++;
+                    Assert.Less(segDist, 30f, $"Camera teleported unexpectedly at step {step}: {segDist:F1}m.");
+                    prevPos = curPos;
+
+                    int remaining = (int)camNavType.GetProperty("RemainingCheckpoints", AllFlags).GetValue(camNav);
+                    float remainingLen = (float)camNavType.GetProperty("RemainingPathLength", AllFlags).GetValue(camNav);
+                    Assert.Greater(remaining, 0, $"Camera checkpoints ran empty at step {step}!");
+                    Assert.Greater(remainingLen, 40f, $"Remaining road look-ahead dropped too low ({remainingLen:F1}m) at step {step}!");
                 }
+                Time.timeScale = 1f;
 
-                // Let camera advance for 0.6s
-                yield return new WaitForSeconds(0.6f);
-
-                float movedDistance = Vector3.Distance(startPos, camNav.transform.position);
-                Assert.Greater(movedDistance, 1.0f, $"Camera objective should actively move along the road (moved {movedDistance:F2}m).");
+                int finalTiles = (int)genType.GetProperty("TilesSpawnedCount", AllFlags).GetValue(gen);
+                Assert.GreaterOrEqual(finalTiles, initialTiles + 3, $"Road should automatically spawn multiple new tiles as camera advances (start={initialTiles}, end={finalTiles}).");
+                Assert.Greater(totalTravelled, 80f, $"Camera should travel continuously across multiple road tiles (travelled {totalTravelled:F1}m).");
+                Assert.AreEqual(0, stuckWindows, "Camera must never stall on any window during continuous travel.");
 
                 Assert.IsEmpty(unexpectedErrors, "Unexpected errors in Camera/Road regression test:\n" + string.Join("\n---\n", unexpectedErrors));
             }

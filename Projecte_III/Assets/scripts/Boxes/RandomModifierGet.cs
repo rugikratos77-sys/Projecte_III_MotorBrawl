@@ -44,14 +44,22 @@ public class RandomModifierGet : MonoBehaviour
             showModifierInstance.transform.position = new Vector3(transform.position.x, transform.position.y + 1, transform.position.z);
         }
 
-        if (/*currentModifier != ModifierTypes.NONE && */(inputs.ShootForward || inputs.ShootBackwards || inputs.ShootLeft || inputs.ShootRight || IAItemTrigger) && canUseModifier && player.touchingGround) 
+        if (currentModifier != ModifierTypes.NONE && inputs != null && player != null && (inputs.ShootForward || inputs.ShootBackwards || inputs.ShootLeft || inputs.ShootRight || IAItemTrigger) && canUseModifier && player.touchingGround) 
         {
-            if(playerHud == null)
+            if (playerHud == null)
             {
-                playerHud = GameObject.Find("HUD").transform.GetComponentInChildren<PlayersHUDManager>().GetPlayerHUD(transform.parent.GetComponent<PlayerData>().id);
+                GameObject hudObj = GameObject.Find("HUD");
+                if (hudObj != null)
+                {
+                    PlayersHUDManager mgr = hudObj.transform.GetComponentInChildren<PlayersHUDManager>();
+                    PlayerData pd = transform.parent != null ? transform.parent.GetComponent<PlayerData>() : null;
+                    if (mgr != null && pd != null)
+                        playerHud = mgr.GetPlayerHUD(pd.id);
+                }
             }
 
-            playerHud.ClearModifiers();
+            if (playerHud != null)
+                playerHud.ClearModifiers();
 
             switch (currentModifier)
             {

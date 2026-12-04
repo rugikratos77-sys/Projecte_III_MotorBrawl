@@ -229,3 +229,29 @@
 - Added a tiny open-source Objective-C native macOS plugin (`Assets/scripts/Misc/Inputs/Native/MotorBrawlGCBridge.m`) compiled as a Universal (`arm64` + `x86_64`) dylib at `Assets/Plugins/macOS/libMotorBrawlGCBridge.dylib`.
 - Added `Assets/scripts/Misc/Inputs/MacOSGameControllerBridge.cs` which polls `GCController.controllers()` on `InputSystem.onBeforeUpdate` and injects live sticks, triggers, bumpers, D-pad, face buttons, and Start/Select into Unity Input System as full `Gamepad` devices (deduplicating against any native Unity gamepads).
 - Verified live inside `MotorBrawl.app`: `[MacOSGameControllerBridge] Bridged macOS GameController #0 ('Controller') as Unity Gamepad (deviceId=5)` + 18/18 EditMode and 13/13 PlayMode tests passing.
+
+---
+
+## Live Playtest Bugfix: Procedural Road / Camera Stop, TutorialWindow Gamepad Dismiss & Item NREs
+
+### Root Causes Found
+1. **NavMesh-dependent camera movement & missed road triggers**:
+   - `CameraNavFollowScript` relied on `NavMeshAgent` over Unity 2020-baked `NavMesh-StartRoad.asset` + `Void_*` road tiles containing road holes, and road generation depended on a `SpawnTileWithCollider` trigger that could miss or fail mid-turn, halting the camera and stopping road spawning.
+   - `CameraNavFollowScript` was the sole user of `NavMeshAgent` in the project.
+2. **TutorialWindow froze game on controller-only play**:
+   - `TutorialWindow.cs` ramped `Time.timeScale` down to `0.000001f` at match start and only checked legacy `Input.anyKey`, so pressing buttons on an Xbox controller (bridged via Unity's New Input System) could not dismiss the tutorial overlay.
+3. **Runtime NREs in `Player.log`**:
+   - `RandomModifierGet.FixedUpdate()` threw `NullReferenceException` when pressing item/face buttons while holding `ModifierTypes.NONE` or when HUD references were absent (`74x` in live playtest).
+   - `VehicleTriggerAndCollisionEvents.Update()` threw `NullReferenceException` if a car fell/exited camera while `HUD` was hidden (e.g. during round transition or tutorial).
+
+### Fixes Implemented
+- `CameraNavFollowScript.cs`: disabled `NavMeshAgent` in `Awake()`/`Start()`, drove `Target` smoothly along ordered road centerline checkpoints with look-ahead curve smoothing, and added distance-based proactive look-ahead spawning (`EnsureRoadAhead()` keeping `>= 110m` / ~3 tiles spawned ahead regardless of straight 2-checkpoint vs turn 24–29-checkpoint tiles).
+- `GenerateNewTile.cs`, `RoadData.cs`, `SpawnTileWithCollider.cs`: replaced fragile async coroutine/NavMesh rebuilds with synchronous `SpawnNextTileImmediate()`, removed unused `using UnityEditor;`, pre-spawned 2 tiles on start, normalized `RoadData.spawnRates` lazily in `Awake()`/`GetRoadType()`, safely retired old tiles only after camera is `>= 85m` past (`tilesMargin = 5`), and disabled legacy trigger double-spawning.
+- `TutorialWindow.cs`: added Input System gamepad/keyboard/mouse button checks (`Gamepad.all`) so any controller button dismisses the tutorial overlay and restores `Time.timeScale = 1`.
+- `RandomModifierGet.cs`, `PlayersHUD.cs`, `VehicleTriggerAndCollisionEvents.cs`: added defensive null guards for `NONE` modifiers, HUD lookup, decal cleanup, and audio playback.
+- `CameraAndControllerRegressionTests.cs`: upgraded `ProceduralRoadAndCamera_NavMeshRebuildsAndSpawnsFiveTilesWithoutStopping` to a 30-window continuous endurance check verifying automatic multi-tile road spawning, zero stalls, zero checkpoint teleports, and `> 40m` look-ahead every step.
+
+### Verification Results
+- EditMode tests: **18/18 passed** (0.09s).
+- PlayMode tests: **13/13 passed** (8.80s, 0 compile errors, 0 unexpected runtime exceptions).
+- macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors).

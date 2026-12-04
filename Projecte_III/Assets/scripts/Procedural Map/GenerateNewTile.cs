@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEditor;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine.AI;
@@ -19,13 +18,28 @@ public class GenerateNewTile : MonoBehaviour
     List<RoadData> leftRoads = new List<RoadData>();
     List<RoadData> rightRoads = new List<RoadData>();
 
-    const int tilesMargin = 3;
+    const int tilesMargin = 5;
 
     GameObject newRoad;
+    private readonly Queue<GameObject> spawnedTileQueue = new Queue<GameObject>();
+    private bool initialized;
+    public int TilesSpawnedCount { get; private set; }
 
     // Start is called before the first frame update
     void Start()
     {
+        EnsureInitialized();
+
+        // Pre-spawn 2 tiles ahead immediately so the road always extends visibly ahead of the cars
+        SpawnNextTileImmediate();
+        SpawnNextTileImmediate();
+    }
+
+    private void EnsureInitialized()
+    {
+        if (initialized) return;
+        initialized = true;
+
         navMesh = GetComponent<NavMeshSurface>();
 
         GameObject[] tilesGO = Resources.LoadAll<GameObject>("Prefabs/ProceduralMap");
@@ -52,33 +66,113 @@ public class GenerateNewTile : MonoBehaviour
             }
         }
 
-        // Rebuild runtime NavMeshData for Unity 2022.3 compatibility (replaces legacy 2020.3 baked asset)
-        RebuildNavMeshSafely();
-
         if (lastTile != null)
+        {
+            spawnedTileQueue.Enqueue(lastTile.gameObject);
             GetCheckpointPositions(ref lastTile);
-
-        if (cameraFollow != null)
-            cameraFollow.EnsureAgentOnNavMesh();
+        }
     }
 
     public void SpawnNextTile()
     {
-        StartCoroutine(CalculateNewTile());
+        SpawnNextTileImmediate();
     }
 
-    private void RebuildNavMeshSafely()
+    public bool SpawnNextTileImmediate()
     {
-        if (navMesh == null) return;
-        try
+        EnsureInitialized();
+        if (lastTile == null) return false;
+
+        float random = Random.Range(0f, 100f);
+        RoadData.Type roadType = lastTile.GetRoadType(random);
+
+        RoadData chosenPrefab = PickRoadPrefab(roadType);
+        if (chosenPrefab == null)
+            chosenPrefab = PickRoadPrefab(RoadData.Type.STRAIGHT);
+        if (chosenPrefab == null)
+            return false;
+
+        Transform spawnAnchor = FindNewSpawnRecursive(lastTile.transform);
+        if (spawnAnchor == null)
         {
-            // Remove legacy pre-baked asset reference if present and build a fresh runtime NavMeshData
-            navMesh.BuildNavMesh();
+            Debug.LogWarning("[GenerateNewTile] Missing NewSpawn transform on tile: " + lastTile.name);
+            return false;
         }
-        catch (System.Exception ex)
+
+        GameObject instance = Instantiate(chosenPrefab.gameObject, transform);
+        instance.SetActive(false);
+
+        RoadData newObject = instance.GetComponent<RoadData>();
+        if (newObject == null)
         {
-            Debug.LogWarning("[GenerateNewTile] NavMesh build warning: " + ex.Message);
+            Destroy(instance);
+            return false;
         }
+
+        newObject.transform.position = spawnAnchor.position;
+        newObject.transform.rotation = Quaternion.RotateTowards(newObject.transform.rotation, spawnAnchor.rotation, 360f);
+        newObject.gameObject.SetActive(true);
+
+        spawnedTileQueue.Enqueue(instance);
+        lastTile = newObject;
+        TilesSpawnedCount++;
+
+        GetCheckpointPositions(ref newObject);
+
+        // Safely retire old tiles far behind the camera while never destroying lastTile
+        while (spawnedTileQueue.Count > tilesMargin)
+        {
+            GameObject oldest = spawnedTileQueue.Peek();
+            if (oldest == null)
+            {
+                spawnedTileQueue.Dequeue();
+                continue;
+            }
+            if (oldest == lastTile.gameObject)
+                break;
+
+            // Only destroy oldest tile once the camera has moved well past it (safe margin for trailing cars)
+            if (cameraFollow != null && Vector3.Distance(cameraFollow.transform.position, oldest.transform.position) < 85f)
+                break;
+
+            spawnedTileQueue.Dequeue();
+            Destroy(oldest);
+        }
+
+        if (cameraFollow != null)
+        {
+            cameraFollow.UpdateDestination();
+        }
+
+        return true;
+    }
+
+    private RoadData PickRoadPrefab(RoadData.Type roadType)
+    {
+        List<RoadData> list = straightRoads;
+        float maxRate = maxSpawnRates.straight;
+        if (roadType == RoadData.Type.LEFT && leftRoads.Count > 0)
+        {
+            list = leftRoads;
+            maxRate = maxSpawnRates.left;
+        }
+        else if (roadType == RoadData.Type.RIGHT && rightRoads.Count > 0)
+        {
+            list = rightRoads;
+            maxRate = maxSpawnRates.right;
+        }
+
+        if (list == null || list.Count == 0) return null;
+
+        float random = Random.Range(0f, Mathf.Max(0.01f, maxRate));
+        float acc = 0f;
+        foreach (RoadData road in list)
+        {
+            if (random >= acc && random <= acc + road.SpawnRate)
+                return road;
+            acc += road.SpawnRate;
+        }
+        return list[list.Count - 1];
     }
 
     private static Transform FindNewSpawnRecursive(Transform root)
@@ -103,12 +197,18 @@ public class GenerateNewTile : MonoBehaviour
         List<Vector3> outList = new List<Vector3>();
 
         Transform checkPoints = tile.GetCheckpoints();
-        if (checkPoints != null)
+        if (checkPoints != null && checkPoints.childCount > 0)
         {
             for (int j = 0; j < checkPoints.childCount; j++)
             {
                 outList.Add(checkPoints.GetChild(j).position);
             }
+        }
+        else
+        {
+            // Fallback if any prefab has no Checkpoint children: use NewSpawn so the path never breaks
+            Transform ns = FindNewSpawnRecursive(tile.transform);
+            if (ns != null) outList.Add(ns.position);
         }
 
         if (outList.Count > 0)
@@ -117,95 +217,7 @@ public class GenerateNewTile : MonoBehaviour
 
     public IEnumerator CalculateNewTile()
     {
-        if (lastTile == null) yield break;
-
-        newRoad = null;
-
-        float random = Random.Range(0f, 100f);
-        RoadData.Type roadType = lastTile.GetRoadType(random);
-
-        if (roadType == RoadData.Type.STRAIGHT)
-            StartCoroutine(GetNewRoad(straightRoads, maxSpawnRates.straight));
-        else if (roadType == RoadData.Type.LEFT)
-            StartCoroutine(GetNewRoad(leftRoads, maxSpawnRates.left));
-        else if (roadType == RoadData.Type.RIGHT)
-            StartCoroutine(GetNewRoad(rightRoads, maxSpawnRates.right));
-
-        // Safety fallback if a road list was empty
-        if (newRoad == null && straightRoads.Count > 0)
-            StartCoroutine(OptimizedInstantiate(straightRoads[0].transform));
-
-        int waitFrames = 0;
-        while (newRoad == null && waitFrames < 10)
-        {
-            waitFrames++;
-            yield return null;
-        }
-        if (newRoad == null) yield break;
-
-        RoadData newObject = newRoad.GetComponent<RoadData>();
-        Transform child = FindNewSpawnRecursive(lastTile.transform);
-        if (newObject == null || child == null)
-        {
-            Debug.LogWarning("[GenerateNewTile] Missing RoadData or NewSpawn transform on tile.");
-            yield break;
-        }
-
-        newObject.transform.position = child.position;
-        newObject.transform.rotation = Quaternion.RotateTowards(newObject.transform.rotation, child.rotation, 360f);
-        newObject.gameObject.SetActive(true);
-
-        if (transform.childCount > tilesMargin)
-            Destroy(transform.GetChild(0).gameObject);
-
-        lastTile = newObject;
-
-        GetCheckpointPositions(ref newObject);
-
-        if (navMesh != null)
-        {
-            if (navMesh.navMeshData == null)
-                navMesh.BuildNavMesh();
-            else
-                navMesh.UpdateNavMesh(navMesh.navMeshData);
-        }
-
-        if (cameraFollow != null)
-        {
-            cameraFollow.EnsureAgentOnNavMesh();
-            cameraFollow.UpdateDestination();
-        }
-
-        yield return null;
-    }
-
-    IEnumerator GetNewRoad(List<RoadData> _roadList, float _maxSpawnRate)
-    {
-        if (_roadList == null || _roadList.Count == 0)
-            yield break;
-
-        float random = Random.Range(0f, Mathf.Max(0.01f, _maxSpawnRate));
-        float currRndAmount = 0f;
-        RoadData chosen = _roadList[_roadList.Count - 1];
-        foreach (RoadData road in _roadList)
-        {
-            if (random >= currRndAmount && random <= currRndAmount + road.SpawnRate)
-            {
-                chosen = road;
-                break;
-            }
-            currRndAmount += road.SpawnRate;
-        }
-
-        StartCoroutine(OptimizedInstantiate(chosen.transform));
-        yield return null;
-    }
-
-    IEnumerator OptimizedInstantiate(Transform parent)
-    {
-        GameObject _newRoad = Instantiate(parent.gameObject, transform);
-        _newRoad.SetActive(false);
-        newRoad = _newRoad;
+        SpawnNextTileImmediate();
         yield return null;
     }
 }

@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 public class TutorialWindow : MonoBehaviour
@@ -13,13 +14,14 @@ public class TutorialWindow : MonoBehaviour
     void Start()
     {
         GetComponent<Image>().enabled = true;
-        uiSet.SetActive(false);
+        if (uiSet != null)
+            uiSet.SetActive(false);
     }
 
     // Update is called once per frame
     void Update()
     {
-        if (Input.anyKey)
+        if (Input.anyKey || IsAnyNewInputDevicePressed())
             closed = true;
 
         if (Time.timeScale > 0.000001f)
@@ -33,11 +35,42 @@ public class TutorialWindow : MonoBehaviour
         }
         else if(closed)
         {
-            GetComponent<Image>().enabled = false;
-            transform.GetChild(0).gameObject.SetActive(true);
-            Time.timeScale = 1;
-            uiSet.SetActive(true);
-            Destroy(this);
+            DismissNow();
         }
+    }
+
+    public void DismissNow()
+    {
+        Image img = GetComponent<Image>();
+        if (img != null) img.enabled = false;
+        if (transform.childCount > 0)
+            transform.GetChild(0).gameObject.SetActive(true);
+        Time.timeScale = 1;
+        if (uiSet != null)
+            uiSet.SetActive(true);
+        Destroy(this);
+    }
+
+    private static bool IsAnyNewInputDevicePressed()
+    {
+        if (Keyboard.current != null && Keyboard.current.anyKey.isPressed)
+            return true;
+        if (Mouse.current != null && (Mouse.current.leftButton.isPressed || Mouse.current.rightButton.isPressed))
+            return true;
+
+        var gamepads = Gamepad.all;
+        for (int i = 0; i < gamepads.Count; i++)
+        {
+            var gp = gamepads[i];
+            if (gp == null) continue;
+            if (gp.buttonSouth.isPressed || gp.buttonEast.isPressed || gp.buttonWest.isPressed || gp.buttonNorth.isPressed ||
+                gp.startButton.isPressed || gp.selectButton.isPressed ||
+                gp.leftShoulder.isPressed || gp.rightShoulder.isPressed ||
+                gp.leftTrigger.ReadValue() > 0.35f || gp.rightTrigger.ReadValue() > 0.35f)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 }

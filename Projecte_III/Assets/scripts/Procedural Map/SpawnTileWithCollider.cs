@@ -19,13 +19,8 @@ public class SpawnTileWithCollider : MonoBehaviour
     {
         if (other.gameObject.tag.Contains("Objective"))
         {
-            GenerateNewTile generator = prefab != null && prefab.parent != null
-                ? prefab.parent.GetComponent<GenerateNewTile>()
-                : FindObjectOfType<GenerateNewTile>();
-            if (generator != null)
-            {
-                generator.SpawnNextTile();
-            }
+            // CameraNavFollowScript now proactively keeps upcoming checkpoints populated;
+            // disable this legacy trigger cleanly so tiles are never double-spawned.
             if (_coll != null)
                 _coll.enabled = false;
         }
