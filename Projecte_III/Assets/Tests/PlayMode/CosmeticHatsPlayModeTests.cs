@@ -5,6 +5,8 @@ using System.Reflection;
 using MotorBrawl.Core;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
@@ -184,6 +186,111 @@ namespace MotorBrawl.Tests.PlayMode
             Assert.AreEqual(slowVel, slowOut);
 
             yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator LobbyGamepad_UpDownSwitchesBetweenColorAndHat_AndLeftRightSwapsActiveRow()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            Gamepad pad = UnityEngine.InputSystem.InputSystem.AddDevice<Gamepad>();
+            try
+            {
+                for (int i = 0; i < 4; i++) PlayerPrefs.SetInt("PlayerInputData" + i, -1);
+                PlayerPrefs.Save();
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                // Press South (A) to join Player 0 with the virtual Xbox gamepad
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(pad, new GamepadState { buttons = 1u << (int)GamepadButton.South });
+                UnityEngine.InputSystem.InputSystem.Update();
+                yield return null;
+                yield return null;
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(pad, new GamepadState());
+                UnityEngine.InputSystem.InputSystem.Update();
+                yield return null;
+                yield return null;
+
+                var pickerType = GetGameType("MotorBrawl.Cosmetics.HatPickerLobbyUI");
+                var isHatFocused = pickerType.GetMethod("IsHatRowFocused", AllFlags);
+                Assert.IsFalse((bool)isHatFocused.Invoke(null, new object[] { 0 }), "Player 0 should start focused on Color row.");
+
+                var ccType = GetGameType("ChangeColor");
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                Component p0ChangeColor = null;
+                foreach (var cc in UnityEngine.Object.FindObjectsOfType(ccType, true) as Component[])
+                {
+                    if (cc.gameObject.activeInHierarchy && cc.gameObject.name == "Player1")
+                    {
+                        p0ChangeColor = cc;
+                        break;
+                    }
+                }
+                Assert.IsNotNull(p0ChangeColor);
+                Assert.IsTrue(((Behaviour)p0ChangeColor).enabled, "Player1 ChangeColor should be enabled after gamepad joins.");
+
+                // Press D-pad Down -> should move focus from Color row to Hat row!
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(pad, new GamepadState { buttons = 1u << (int)GamepadButton.DpadDown });
+                UnityEngine.InputSystem.InputSystem.Update();
+                yield return null;
+                yield return null;
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(pad, new GamepadState());
+                UnityEngine.InputSystem.InputSystem.Update();
+                yield return null;
+
+                Assert.IsTrue((bool)isHatFocused.Invoke(null, new object[] { 0 }),
+                    "Pressing D-Pad Down on Gamepad must switch Player 0 focus to Hat row.");
+
+                int colorBefore = (int)ccType.GetField("currentValue", AllFlags).GetValue(p0ChangeColor);
+                HatId hatBefore = CosmeticProgressStore.Shared.GetEquippedHat(0);
+
+                // Press D-pad Right while Hat row is focused -> Hat MUST change, Color MUST NOT change!
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(pad, new GamepadState { buttons = 1u << (int)GamepadButton.DpadRight });
+                UnityEngine.InputSystem.InputSystem.Update();
+                yield return null;
+                yield return null;
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(pad, new GamepadState());
+                UnityEngine.InputSystem.InputSystem.Update();
+                yield return null;
+
+                int colorAfterHatSwap = (int)ccType.GetField("currentValue", AllFlags).GetValue(p0ChangeColor);
+                HatId hatAfterSwap = CosmeticProgressStore.Shared.GetEquippedHat(0);
+                Assert.AreNotEqual(hatBefore, hatAfterSwap, "Pressing D-Pad Right on Hat row must swap Player 0's hat!");
+                Assert.AreEqual(colorBefore, colorAfterHatSwap, "Pressing D-Pad Right on Hat row must NOT change car color!");
+
+                // Press D-pad Up -> focus returns to Color row!
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(pad, new GamepadState { buttons = 1u << (int)GamepadButton.DpadUp });
+                UnityEngine.InputSystem.InputSystem.Update();
+                yield return null;
+                yield return null;
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(pad, new GamepadState());
+                UnityEngine.InputSystem.InputSystem.Update();
+                yield return null;
+
+                Assert.IsFalse((bool)isHatFocused.Invoke(null, new object[] { 0 }),
+                    "Pressing D-Pad Up on Gamepad must return Player 0 focus to Color row.");
+
+                // Press D-pad Right while Color row is focused -> Color MUST change, Hat MUST stay!
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(pad, new GamepadState { buttons = 1u << (int)GamepadButton.DpadRight });
+                UnityEngine.InputSystem.InputSystem.Update();
+                yield return null;
+                yield return null;
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(pad, new GamepadState());
+                UnityEngine.InputSystem.InputSystem.Update();
+                yield return null;
+
+                int colorAfterColorSwap = (int)ccType.GetField("currentValue", AllFlags).GetValue(p0ChangeColor);
+                HatId hatAfterColorSwap = CosmeticProgressStore.Shared.GetEquippedHat(0);
+                Assert.AreNotEqual(colorBefore, colorAfterColorSwap, "Pressing D-Pad Right on Color row must swap car color!");
+                Assert.AreEqual(hatAfterSwap, hatAfterColorSwap, "Pressing D-Pad Right on Color row must NOT swap hat!");
+            }
+            finally
+            {
+                if (pad != null) UnityEngine.InputSystem.InputSystem.RemoveDevice(pad);
+                LogAssert.ignoreFailingMessages = false;
+            }
         }
     }
 }

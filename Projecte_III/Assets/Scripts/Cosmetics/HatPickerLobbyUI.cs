@@ -47,8 +47,12 @@ namespace MotorBrawl.Cosmetics
         private readonly Image[] _hatTagBadges = new Image[4];
         private readonly TextMeshProUGUI[] _hatTagLabels = new TextMeshProUGUI[4];
         private readonly CarHatAttachment[] _carHats = new CarHatAttachment[4];
-        private readonly PlayerMenuInputsPressed[] _playerMenuInputs = new PlayerMenuInputsPressed[4];
+        private readonly PlayerInputs[] _playerInputs = new PlayerInputs[4];
         private readonly ChangeColor[] _colorPickers = new ChangeColor[4];
+        private readonly bool[] _prevUp = new bool[4];
+        private readonly bool[] _prevDown = new bool[4];
+        private readonly bool[] _prevLeft = new bool[4];
+        private readonly bool[] _prevRight = new bool[4];
         private readonly Vector3[] _colorBarBaseScale = new Vector3[4];
         private readonly bool[] _capturedColorScale = new bool[4];
 
@@ -66,7 +70,7 @@ namespace MotorBrawl.Cosmetics
             if (pmObj != null)
                 _playersManager = pmObj.GetComponent<PlayersManager>();
 
-            FindPlayerMenuInputs();
+            FindLobbyControls();
             AttachHatsToAllPlayers();
             BuildUI();
             RefreshUI();
@@ -81,31 +85,56 @@ namespace MotorBrawl.Cosmetics
 
         private void Update()
         {
-            // Per-player controller / keyboard navigation:
+            // Per-player controller / keyboard navigation read directly from live PlayerInputs:
             // Up/Down switches focus between Car Color row and Hat row; Left/Right cycles whichever row is focused!
             for (int i = 0; i < 4; i++)
             {
-                PlayerMenuInputsPressed inp = _playerMenuInputs[i];
+                PlayerInputs inp = _playerInputs[i];
+                if (inp == null && _playersManager != null)
+                {
+                    Transform p = _playersManager.GetPlayer(i);
+                    if (p != null) inp = _playerInputs[i] = p.GetComponent<PlayerInputs>();
+                }
+
                 bool joined = inp != null && inp.Inited() && (_colorPickers[i] == null || _colorPickers[i].enabled);
                 if (joined)
                 {
-                    if (inp.MenuDownPressed)
+                    bool up = inp.MenuUp;
+                    bool down = inp.MenuDown;
+                    bool left = inp.MenuLeft;
+                    bool right = inp.MenuRight;
+
+                    bool upPressed = up && !_prevUp[i];
+                    bool downPressed = down && !_prevDown[i];
+                    bool leftPressed = left && !_prevLeft[i];
+                    bool rightPressed = right && !_prevRight[i];
+
+                    _prevUp[i] = up;
+                    _prevDown[i] = down;
+                    _prevLeft[i] = left;
+                    _prevRight[i] = right;
+
+                    if (downPressed)
                     {
                         SetFocusedRow(i, FocusedRows[i] == LobbyFocusRow.Color ? LobbyFocusRow.Hat : LobbyFocusRow.Color);
                         PlayHoverSfx();
                     }
-                    else if (inp.MenuUpPressed)
+                    else if (upPressed)
                     {
                         SetFocusedRow(i, FocusedRows[i] == LobbyFocusRow.Hat ? LobbyFocusRow.Color : LobbyFocusRow.Hat);
                         PlayHoverSfx();
                     }
                     else if (FocusedRows[i] == LobbyFocusRow.Hat)
                     {
-                        if (inp.MenuRightPressed)
+                        if (rightPressed)
                             CycleHatForPlayer(i, 1);
-                        else if (inp.MenuLeftPressed)
+                        else if (leftPressed)
                             CycleHatForPlayer(i, -1);
                     }
+                }
+                else
+                {
+                    _prevUp[i] = _prevDown[i] = _prevLeft[i] = _prevRight[i] = false;
                 }
 
                 UpdateRowFocusVisuals(i, joined);
@@ -173,17 +202,26 @@ namespace MotorBrawl.Cosmetics
             }
         }
 
-        private void FindPlayerMenuInputs()
+        private void FindLobbyControls()
         {
-            PlayerMenuInputsPressed[] all = FindObjectsOfType<PlayerMenuInputsPressed>(true);
-            for (int i = 0; i < all.Length; i++)
+            // Bind strictly to active ChangeColor slots (ignoring inactive legacy Garage_Lists objects!)
+            ChangeColor[] pickers = FindObjectsOfType<ChangeColor>(true);
+            for (int i = 0; i < pickers.Length; i++)
             {
-                int id = all[i].playerId;
-                if (id >= 0 && id < 4)
+                ChangeColor cc = pickers[i];
+                if (cc == null || !cc.gameObject.activeInHierarchy) continue;
+                PlayerMenuInputsPressed pmi = cc.GetComponent<PlayerMenuInputsPressed>();
+                if (pmi != null && pmi.playerId >= 0 && pmi.playerId < 4)
+                    _colorPickers[pmi.playerId] = cc;
+            }
+
+            if (_playersManager != null && _playersManager.players != null)
+            {
+                for (int i = 0; i < Mathf.Min(4, _playersManager.players.Length); i++)
                 {
-                    _playerMenuInputs[id] = all[i];
-                    ChangeColor cc = all[i].GetComponent<ChangeColor>();
-                    if (cc != null) _colorPickers[id] = cc;
+                    Transform p = _playersManager.GetPlayer(i);
+                    if (p != null)
+                        _playerInputs[i] = p.GetComponent<PlayerInputs>();
                 }
             }
         }

@@ -366,5 +366,5 @@
   - Replaced with Euclidean horizontal magnitude clamping (`PlayerVehicleScript.ClampHorizontalVelocity`), unit horizontal forward acceleration, gentle cornering velocity alignment while on throttle, and isotropic air drag in `FallFunction()`.
 - **Verification Results**:
   - EditMode tests: **24/24 passed**.
-  - PlayMode tests: **18/18 passed** (added chassis-local hat roof-clearance check, Lobby focus-row switching check, and `VehicleSpeedRegulation_ProducesIdenticalMaxSpeedAtEveryHeadingAngle` across all 24 headings `0°..345°` + live GPU verification of all 4 hats in Lobby).
+  - PlayMode tests: **19/19 passed** (including chassis-local hat roof-clearance check, end-to-end virtual Gamepad `LobbyGamepad_UpDownSwitchesBetweenColorAndHat_AndLeftRightSwapsActiveRow` confirming active `Player1..4` binding instead of inactive legacy `Garage_Lists 1..4`, and `VehicleSpeedRegulation_ProducesIdenticalMaxSpeedAtEveryHeadingAngle` across all 24 headings `0°..345°`).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors).
