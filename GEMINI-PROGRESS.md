@@ -255,3 +255,10 @@
 - EditMode tests: **18/18 passed** (0.09s).
 - PlayMode tests: **13/13 passed** (8.80s, 0 compile errors, 0 unexpected runtime exceptions).
 - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors).
+
+---
+
+## Balance Adjustment: Gravity Chaos (Black Hole)
+- **Activator immunity**: `GravityChaosModifier` now excludes the activating car from pull, control lock, and explosion launch, spawning the singularity centered on rival cars (or ahead of the caster).
+- **Much shorter, balanced duration & forces**: `GravityChaosEngine.DefaultPullDuration` shortened from `2.0s` to `0.65s`, post-detonation lock reduced from `0.65s` to `0.20s`, pull speed tuned (`24 -> 18`), and launch speeds moderated (`24-38 -> 13-21` horizontal, `9-16 -> 4-7.5` upward) so it disrupts rivals crisply without wiping the whole pack off the moving road.
+- Updated EditMode & PlayMode tests (`NewItemsEditModeTests`, `NewItemsPlayModeTests`) to enforce brief duration and activator immunity.

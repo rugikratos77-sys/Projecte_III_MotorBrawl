@@ -28,29 +28,31 @@ namespace MotorBrawl.Tests.EditMode
         }
 
         [Test]
-        public void GravityChaos_PullsTowardCenterForTwoSeconds_ThenExplodesWithRandomLaunches()
+        public void GravityChaos_PullsBrieflyTowardCenter_ThenExplodesWithRandomLaunches()
         {
             var engine = new GravityChaosEngine();
             Vector3 center = new Vector3(0f, 2f, 0f);
-            engine.Begin(center, pullDuration: 2.0f, seed: 42);
+            Assert.LessOrEqual(GravityChaosEngine.DefaultPullDuration, 0.8f, "Gravity Chaos pull duration should be brief.");
+            engine.Begin(center, pullDuration: GravityChaosEngine.DefaultPullDuration, seed: 42);
 
             Assert.AreEqual(GravityChaosPhase.Pulling, engine.Phase);
 
-            // Pull velocity draws cars from every side inward toward the singularity
+            // Pull velocity draws rival cars inward toward the singularity
             Vector3 carPos = new Vector3(12f, 0f, 0f);
             Vector3 pullVel = engine.ComputePullVelocity(carPos);
             Assert.Less(pullVel.x, 0f, "Pull velocity should draw car toward singularity along -X.");
             Assert.Greater(pullVel.magnitude, 5f);
 
-            // Step 1.5s -> still pulling
-            Assert.IsFalse(engine.Step(1.5f));
+            // Step half duration -> still pulling
+            float half = GravityChaosEngine.DefaultPullDuration * 0.5f;
+            Assert.IsFalse(engine.Step(half));
             Assert.AreEqual(GravityChaosPhase.Pulling, engine.Phase);
 
-            // Step final 0.55s -> detonates exactly on crossing 2.0s
-            Assert.IsTrue(engine.Step(0.55f));
+            // Step remaining duration -> detonates cleanly
+            Assert.IsTrue(engine.Step(half + 0.05f));
             Assert.AreEqual(GravityChaosPhase.Exploded, engine.Phase);
 
-            // Launch velocities scatter 4 cars with strong horizontal + upward components
+            // Launch velocities scatter 4 cars with balanced horizontal + upward components
             Vector3[] launches = engine.ComputeRandomLaunchVelocities(4);
             Assert.AreEqual(4, launches.Length);
             for (int i = 0; i < launches.Length; i++)

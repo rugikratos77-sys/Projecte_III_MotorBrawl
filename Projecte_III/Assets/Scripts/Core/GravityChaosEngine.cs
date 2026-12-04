@@ -12,17 +12,17 @@ namespace MotorBrawl.Core
 
     /// <summary>
     /// Pure state machine and physics math for the Gravity Chaos black-hole item:
-    /// pulls every car on the map toward one singularity for 2 seconds, then
-    /// detonates and launches all cars in random directions.
+    /// briefly pulls rival cars toward a singularity, then detonates and launches
+    /// them in random directions (without affecting the activator).
     /// </summary>
     public class GravityChaosEngine
     {
-        public const float DefaultPullDuration = 2.0f;
-        public const float DefaultPullSpeed = 24f;
-        public const float DefaultMinLaunchSpeed = 24f;
-        public const float DefaultMaxLaunchSpeed = 38f;
-        public const float DefaultMinUpwardLaunch = 9f;
-        public const float DefaultMaxUpwardLaunch = 16f;
+        public const float DefaultPullDuration = 0.65f;
+        public const float DefaultPullSpeed = 18f;
+        public const float DefaultMinLaunchSpeed = 13f;
+        public const float DefaultMaxLaunchSpeed = 21f;
+        public const float DefaultMinUpwardLaunch = 4f;
+        public const float DefaultMaxUpwardLaunch = 7.5f;
 
         public GravityChaosPhase Phase { get; private set; } = GravityChaosPhase.Idle;
         public Vector3 SingularityCenter { get; private set; }

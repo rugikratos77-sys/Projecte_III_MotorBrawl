@@ -89,7 +89,7 @@ namespace MotorBrawl.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator GravityChaosModifier_PullsAllCarsThenExplodesAndLaunches()
+        public IEnumerator GravityChaosModifier_PullsRivalsOnly_ExcludesCaster_ThenExplodesAndLaunches()
         {
             GameObject caster = CreateTestCar("CasterCar", new Vector3(-10f, 1f, 0f));
             GameObject rival1 = CreateTestCar("Rival1", new Vector3(10f, 1f, 0f));
@@ -101,41 +101,43 @@ namespace MotorBrawl.Tests.PlayMode
             // Speed up test duration slightly while testing full Pull -> Explosion transition
             gravType.GetField("pullDuration", AllFlags).SetValue(grav, 0.45f);
 
-            var targets = new List<Rigidbody>
+            var allCars = new List<Rigidbody>
             {
                 caster.GetComponent<Rigidbody>(),
                 rival1.GetComponent<Rigidbody>(),
                 rival2.GetComponent<Rigidbody>()
             };
 
-            object singularity = gravType.GetMethod("Activate", AllFlags).Invoke(grav, new object[] { targets, (int?)77 });
+            object singularity = gravType.GetMethod("Activate", AllFlags).Invoke(grav, new object[] { allCars, (int?)77 });
             Assert.IsNotNull(singularity);
             var singComp = singularity as Component;
             _spawned.Add(singComp.gameObject);
 
             Vector3 center = singComp.transform.position;
-            float initialCasterDist = Vector3.Distance(caster.transform.position, center);
+            Vector3 initialCasterPos = caster.transform.position;
             float initialRival1Dist = Vector3.Distance(rival1.transform.position, center);
 
             // Let physics pull for ~0.25s (during Pulling phase)
             yield return new WaitForSeconds(0.25f);
 
-            float midCasterDist = Vector3.Distance(caster.transform.position, center);
             float midRival1Dist = Vector3.Distance(rival1.transform.position, center);
-            Assert.Less(midCasterDist, initialCasterDist, "Caster car (yours included) must be pulled toward black hole.");
+            Assert.AreEqual(0f, Vector3.Distance(caster.transform.position, initialCasterPos), 0.05f,
+                "Activator car must NOT be pulled by its own black hole.");
+            Assert.AreEqual(0f, caster.GetComponent<Rigidbody>().velocity.magnitude, 0.05f,
+                "Activator car velocity must remain unaffected during pull.");
             Assert.Less(midRival1Dist, initialRival1Dist, "Rival car must be pulled toward black hole.");
 
             // Wait until pull completes and explosion triggers
             yield return new WaitForSeconds(0.35f);
 
             bool hasExploded = (bool)singularity.GetType().GetProperty("HasExploded", AllFlags).GetValue(singularity);
-            Assert.IsTrue(hasExploded, "Gravity Chaos singularity should detonate after pull duration.");
+            Assert.IsTrue(hasExploded, "Gravity Chaos singularity should detonate after brief pull duration.");
 
-            // All cars should have high launch velocities after detonation
-            foreach (Rigidbody rb in targets)
-            {
-                Assert.Greater(rb.velocity.magnitude, 15f, $"{rb.name} should be launched strongly on explosion.");
-            }
+            // Activator remains unaffected after explosion; rivals are launched
+            Assert.AreEqual(0f, caster.GetComponent<Rigidbody>().velocity.magnitude, 0.05f,
+                "Activator car must NOT be launched by its own black hole.");
+            Assert.Greater(rival1.GetComponent<Rigidbody>().velocity.magnitude, 10f, "Rival1 should be launched on explosion.");
+            Assert.Greater(rival2.GetComponent<Rigidbody>().velocity.magnitude, 10f, "Rival2 should be launched on explosion.");
         }
 
         [UnityTest]

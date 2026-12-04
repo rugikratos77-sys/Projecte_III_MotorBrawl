@@ -6,10 +6,10 @@ using UnityEngine;
 namespace MotorBrawl.Modifiers
 {
     /// <summary>
-    /// Gravity Chaos modifier item: spawns a black hole with a space-distortion shader
-    /// and inward-sucked particles. Pulls EVERY car on the map (activator included) to one point
-    /// for 2 seconds, allowing chain collisions (and Hot Potato bomb swaps), then explodes
-    /// launching all cars in random directions.
+    /// Gravity Chaos modifier item: spawns a brief black hole with a space-distortion shader
+    /// and inward-sucked particles. Pulls rival cars (excluding the activator) to one point
+    /// briefly, allowing chain collisions (and Hot Potato bomb swaps), then explodes
+    /// launching rivals in random directions.
     /// </summary>
     public class GravityChaosModifier : MonoBehaviour
     {
@@ -42,12 +42,21 @@ namespace MotorBrawl.Modifiers
         }
 
         /// <summary>
-        /// Spawns the Gravity Chaos singularity and begins pulling all active cars.
+        /// Spawns the Gravity Chaos singularity and begins pulling rival cars (excluding the activator).
         /// Returns the spawned singularity controller.
         /// </summary>
         public GravityChaosSingularity Activate(List<Rigidbody> explicitTargets = null, int? seed = null)
         {
-            List<Rigidbody> targets = explicitTargets ?? CollectAllActiveVehicleRigidbodies();
+            Rigidbody selfRb = GetComponent<Rigidbody>();
+            List<Rigidbody> rawTargets = explicitTargets ?? CollectAllActiveRivalRigidbodies(selfRb);
+            List<Rigidbody> targets = new List<Rigidbody>(rawTargets.Count);
+            for (int i = 0; i < rawTargets.Count; i++)
+            {
+                Rigidbody rb = rawTargets[i];
+                if (rb == null || rb == selfRb || rb.transform == transform) continue;
+                targets.Add(rb);
+            }
+
             Vector3 singularityCenter = ComputeSingularityCenter(targets);
             int actualSeed = seed ?? UnityEngine.Random.Range(1, int.MaxValue);
 
@@ -81,7 +90,7 @@ namespace MotorBrawl.Modifiers
             return singularity;
         }
 
-        private List<Rigidbody> CollectAllActiveVehicleRigidbodies()
+        private List<Rigidbody> CollectAllActiveRivalRigidbodies(Rigidbody selfRb)
         {
             List<Rigidbody> list = new List<Rigidbody>();
 
@@ -95,20 +104,17 @@ namespace MotorBrawl.Modifiers
                     for (int i = 0; i < limit; i++)
                     {
                         Transform p = pm.GetPlayer(i);
-                        if (p == null) continue;
+                        if (p == null || p == transform) continue;
                         if (p.parent != null && !p.parent.gameObject.activeSelf) continue;
                         if (!p.gameObject.activeInHierarchy) continue;
 
                         Rigidbody rb = p.GetComponent<Rigidbody>();
-                        if (rb != null) list.Add(rb);
+                        if (rb != null && rb != selfRb) list.Add(rb);
                     }
                     return list;
                 }
             }
 
-            // Fallback when running isolated tests without PlayersManager
-            Rigidbody selfRb = GetComponent<Rigidbody>();
-            if (selfRb != null) list.Add(selfRb);
             return list;
         }
 
@@ -127,11 +133,11 @@ namespace MotorBrawl.Modifiers
                 if (valid > 0)
                 {
                     Vector3 centroid = sum / valid;
-                    return new Vector3(centroid.x, Mathf.Max(centroid.y + 1.8f, transform.position.y + 1.8f), centroid.z);
+                    return new Vector3(centroid.x, Mathf.Max(centroid.y + 1.6f, transform.position.y + 1.6f), centroid.z);
                 }
             }
 
-            return transform.position + transform.forward * 4f + Vector3.up * 2f;
+            return transform.position + transform.forward * 7f + Vector3.up * 1.6f;
         }
     }
 
@@ -224,10 +230,10 @@ namespace MotorBrawl.Modifiers
             if (Engine.Phase == GravityChaosPhase.Pulling)
             {
                 float progress = Engine.NormalizedPullProgress;
-                float pulse = 1f + 0.14f * Mathf.Sin(Time.time * Mathf.Lerp(8f, 24f, progress));
-                float scale = Mathf.Lerp(1.6f, 4.4f, progress) * pulse;
+                float pulse = 1f + 0.14f * Mathf.Sin(Time.time * Mathf.Lerp(10f, 28f, progress));
+                float scale = Mathf.Lerp(1.2f, 2.8f, progress) * pulse;
                 _blackHoleSphere.localScale = Vector3.one * scale;
-                _blackHoleSphere.Rotate(Vector3.up, Time.deltaTime * Mathf.Lerp(90f, 360f, progress), Space.World);
+                _blackHoleSphere.Rotate(Vector3.up, Time.deltaTime * Mathf.Lerp(120f, 420f, progress), Space.World);
 
                 if (_blackHoleMat != null && _blackHoleMat.HasProperty("_Pulse"))
                 {
@@ -271,13 +277,13 @@ namespace MotorBrawl.Modifiers
 
         private IEnumerator ReleaseLocksAndCleanup()
         {
-            yield return new WaitForSeconds(0.65f);
+            yield return new WaitForSeconds(0.2f);
             foreach (PlayerVehicleScript v in _lockedVehicles)
             {
                 if (v != null)
                     v.dashCollided = false;
             }
-            yield return new WaitForSeconds(1.2f);
+            yield return new WaitForSeconds(0.7f);
             Destroy(gameObject);
         }
 
@@ -313,21 +319,21 @@ namespace MotorBrawl.Modifiers
 
             var main = _suctionParticles.main;
             main.playOnAwake = false;
-            main.duration = 2.5f;
+            main.duration = 0.8f;
             main.loop = true;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.75f);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.3f, 0.55f);
             main.startSpeed = 0f;
-            main.startSize = new ParticleSystem.MinMaxCurve(0.28f, 0.65f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.24f, 0.55f);
             main.startColor = new ParticleSystem.MinMaxGradient(
                 new Color(0.75f, 0.25f, 1f, 1f),
                 new Color(1f, 0.55f, 0.18f, 1f));
 
             var emission = _suctionParticles.emission;
-            emission.rateOverTime = 95f;
+            emission.rateOverTime = 80f;
 
             var shape = _suctionParticles.shape;
             shape.shapeType = ParticleSystemShapeType.Sphere;
-            shape.radius = 12f;
+            shape.radius = 9f;
             shape.radiusThickness = 0.25f;
 
             var vel = _suctionParticles.velocityOverLifetime;
