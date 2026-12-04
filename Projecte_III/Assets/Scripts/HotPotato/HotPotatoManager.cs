@@ -262,6 +262,7 @@ namespace MotorBrawl.HotPotato
             if (eliminated)
             {
                 PlaySfxSafe("PlayerEliminated_SFX");
+                VehicleTriggerAndCollisionEvents.NotifyExternalElimination(holderId);
                 if (_bombVisual != null) _bombVisual.Detach();
                 if (holder.parent != null)
                 {

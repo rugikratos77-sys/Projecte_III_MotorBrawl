@@ -97,3 +97,30 @@
 - EditMode tests: **8/8 passed** (added `Shockwave_ForceFallsOffMonotonicallyWithDistance`, `GravityChaos_PullsTowardCenterForTwoSeconds_ThenExplodesWithRandomLaunches`).
 - PlayMode tests: **7/7 passed** (added `ShockwaveModifier_PushesCloserRivalHarderThanFartherRival`, `GravityChaosModifier_PullsAllCarsThenExplodesAndLaunches`, `ArenaBoxSystem_IncludesShockwaveAndGravityChaosIconsAndActivation`).
 - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors, 10.6s).
+
+---
+
+## Feature 3: Cosmetics — Unlockable Hats
+
+### What Was Built
+- **Core Catalog & Persistent JSON Save (`Assets/scripts/Core/CosmeticHats.cs`)**:
+  - 7 hat definitions (`No Hat`, `Traffic Cone` [default], `Top Hat` [1 match], `Viking Helmet` [3 eliminations], `Propeller Cap` [3 matches], `Royal Crown` [1 win], `Champion Halo` [3 wins]).
+  - `CosmeticProgressStore`: evaluates unlock thresholds, prevents equipping locked hats, persists stats and per-player equipped hats locally as JSON at `Application.persistentDataPath/motorbrawl_cosmetics.json` (with custom-path constructor for isolated tests).
+- **3D Primitive Hats & Car Mounting (`Assets/scripts/Cosmetics/CarHatAttachment.cs`)**:
+  - Builds all 6 procedural 3D hats from Unity primitives with zero colliders (Traffic Cone with reflective stripe, Top Hat with crimson ribbon, Viking Helmet with curved ivory horns, Propeller Cap with speed-reactive spinning blades, Royal Crown with jewel spires, levitating animated Champion Halo).
+  - Mounts cleanly to `vehicleChasis/CosmeticHatMount` (`y = 1.38`), sitting neatly below the Hot Potato bomb (`y = 2.25`).
+- **Lobby Hat Picker & Progression Tracking (`Assets/scripts/Cosmetics/`)**:
+  - `HatPickerLobbyUI.cs`: auto-bootstrapped in `Current Building Scene` with 4 quadrant `< P# Hat: Name >` selectors (live preview on each player's car), a bottom stats footer (`Matches | Wins | KOs | Hats`), and a **HATS & UNLOCKS** modal listing unlock criteria and live progress.
+  - `CosmeticProgressionTracker.cs`: hooks into `RoundManager.OnRoundFinished` and `VehicleTriggerAndCollisionEvents.OnPlayerEliminated` (including Hot Potato eliminations) to record stats, save unlocks, and pop a `"NEW HAT UNLOCKED: ..."` celebration toast.
+
+### How to Test in Game
+1. Enter `Current Building Scene` (player/color selection screen).
+2. Use the `<` / `>` hat buttons in any player quadrant to switch between `No Hat` and `Traffic Cone` and see it immediately appear on the car roof.
+3. Click **HATS & UNLOCKS** in the bottom bar to view all 7 hats and unlock thresholds.
+4. Play a match (win or get eliminations); watch the unlock toast appear and return to `Current Building Scene` (even after restarting the game) to equip newly unlocked hats (`Top Hat`, `Royal Crown`, `Viking Helmet`, etc.).
+
+### Verification Results
+- Headless compile check: **0 compile errors**.
+- EditMode tests: **10/10 passed** (added `HatUnlockThresholds_MatchesWinsAndEliminationsUnlockCorrectHats`, `CosmeticProgress_PersistsToJsonAndReloadsCleanly`).
+- PlayMode tests: **8/8 passed** (added `LobbyHatPicker_EquipsAndAttaches3DHatOntoCarAcrossArenaTransition`).
+- macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors, 4.95s).

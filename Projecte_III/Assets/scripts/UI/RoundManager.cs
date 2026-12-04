@@ -7,6 +7,8 @@ using static RandomModifierGet;
 
 public class RoundManager : MonoBehaviour
 {
+    public static event System.Action<int> OnRoundFinished;
+
     [SerializeField] internal GameObject WinnerUI;
     [SerializeField] TextMeshProUGUI WinnerText;
     [SerializeField] GameObject inGameMenu;
@@ -35,6 +37,7 @@ public class RoundManager : MonoBehaviour
             inGameMenu.SetActive(false);
             StartCoroutine(coroutine);
             roundFinished = true;
+            OnRoundFinished?.Invoke(playerWinner);
         }
         else if(_carsAlive == 2 && playersManager.numOfPlayers > 2)
         {

@@ -6,6 +6,13 @@ using UnityEngine.UI;
 
 public class VehicleTriggerAndCollisionEvents : MonoBehaviour
 {
+    public static event System.Action<int> OnPlayerEliminated;
+
+    public static void NotifyExternalElimination(int playerId)
+    {
+        OnPlayerEliminated?.Invoke(playerId);
+    }
+
     private PlayerVehicleScript player;
     [SerializeField] private Transform centerRespawn;
     public Vector3 respawnPosition, respawnRotation, respawnVelocity;
@@ -203,6 +210,8 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
                 AudioManager.Instance.Play_SFX("PlayerEliminated_SFX");
 
                 playersHUDManager.GetPlayerHUD(player.playerNum).transform.Find("CurrentModifier").GetComponent<Image>().color -= new Color(0, 0, 0, 0.3f);
+
+                OnPlayerEliminated?.Invoke(player.playerNum);
 
                 transform.parent.gameObject.SetActive(false);
             }
