@@ -124,3 +124,29 @@
 - EditMode tests: **10/10 passed** (added `HatUnlockThresholds_MatchesWinsAndEliminationsUnlockCorrectHats`, `CosmeticProgress_PersistsToJsonAndReloadsCleanly`).
 - PlayMode tests: **8/8 passed** (added `LobbyHatPicker_EquipsAndAttaches3DHatOntoCarAcrossArenaTransition`).
 - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors, 4.95s).
+
+---
+
+## Feature 4: Better Visuals with URP Shaders & Post-Processing
+
+### What Was Built
+- **Custom URP 14 Shaders (`Assets/Resources/Shaders/`)**:
+  - `MotorBrawl_CarToonOutline.shader` (`MotorBrawl/URP/CarToonOutline`): 3-step cel-shaded toon car shader with crisp cartoon specular patch, warm Fresnel rim light, lightweight inverted-hull ink outline (`SRPDefaultUnlit` pass), and URP ShadowCaster pass.
+  - `MotorBrawl_ItemBoxGlow.shader` (`MotorBrawl/URP/ItemBoxGlow`): holographic translucent pickup box shader with glowing Fresnel silhouette, crisp neon UV border frame, and scrolling energy scanlines.
+  - Plus `MotorBrawl_ShockwaveDistortion.shader` and `MotorBrawl_BlackHoleDistortion.shader` built in Feature 2 (all 4 verified with zero shader compile errors).
+- **Visual Polish Runtime (`Assets/scripts/Visuals/`)**:
+  - `CarToonStylizer.cs`: upgrades player vehicle materials to `MotorBrawl/URP/CarToonOutline` while preserving exact `Cars_*` material names (keeping `UseGradientMaterials` / `PlayersHUD` colors intact) and caching generated materials so zero allocations happen per frame.
+  - `VisualPolishManager.cs` & `VisualPolishBootstrap.cs`: enables URP post-processing on scene cameras and spawns a lightweight global URP `Volume` (fast-mode Bloom `threshold=0.95, intensity=0.42`, ACES Tonemapping, subtle ColorAdjustments contrast/saturation, subtle Vignette) tuned for smooth 4-player local performance. Press **`F8`** in-game to toggle enhanced visuals on/off.
+- **Performance Fix (`BoxModifierScript.cs`)**:
+  - Replaced `BoxModifierScript`'s per-frame `new Material(mesh.material)` allocation leak with a single cached `ItemBoxGlow` material instance destroyed cleanly in `OnDestroy()`.
+
+### How to Test in Game
+1. Launch `Menu`, enter `Current Building Scene`, and start a match in `ProceduralMapSceneTest`.
+2. Observe the comic-book ink outlines + 3-band cel shading + rim highlights on all 4 cars, the glowing holographic pickup boxes, ACES + subtle Bloom lighting, and the refractive Shockwave / Black Hole effects.
+3. Press **`F8`** at any time to toggle enhanced visuals (toon outlines + post-processing) off and on to compare.
+
+### Verification Results
+- Headless compile & shader check: **0 compile errors**, **0 shader errors** across all 4 custom URP shaders (`ShaderUtil.ShaderHasError == false`).
+- EditMode tests: **14/14 passed** (added 4 parameterized URP shader validation tests).
+- PlayMode tests: **9/9 passed** (added `VisualPolish_AppliesUrpPostProcessingAndToonOutlineToCarsPreservingMaterialNames`).
+- macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors, 12.4s).

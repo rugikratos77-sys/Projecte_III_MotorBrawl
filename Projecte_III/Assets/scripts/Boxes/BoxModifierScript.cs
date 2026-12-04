@@ -17,6 +17,7 @@ public class BoxModifierScript : MonoBehaviour
     [SerializeField] float rotSpeed = 20.0f;
 
     MeshRenderer mesh;
+    Material boxMaterial;
     float lerpTime = 1, currentTime = 0.0f;
     private Light cubeLight;
     private bool alphaUpOrDown;
@@ -26,22 +27,39 @@ public class BoxModifierScript : MonoBehaviour
     {
         mesh = GetComponent<MeshRenderer>();
         alphaUpOrDown = true;
-        hudManager = GameObject.Find("HUD").transform.GetComponentInChildren<PlayersHUDManager>();
+        GameObject hudObj = GameObject.Find("HUD");
+        if (hudObj != null)
+            hudManager = hudObj.transform.GetComponentInChildren<PlayersHUDManager>();
 
         currentColor = UseGradientMaterials.GetColor(ref currentColorID);
         currentColorID++;
         nextColor = UseGradientMaterials.GetColor(ref currentColorID);
 
-        currentColor.a = 0.2f;
-        nextColor.a = 0.2f;
+        currentColor.a = 0.45f;
+        nextColor.a = 0.45f;
 
-        Material mat = new Material(mesh.material);
-
-        mat.color = currentColor;
-        mesh.material = mat;
+        Shader glowShader = Shader.Find("MotorBrawl/URP/ItemBoxGlow");
+        boxMaterial = glowShader != null ? new Material(glowShader) : new Material(mesh.material);
+        ApplyBoxColor(currentColor);
+        mesh.material = boxMaterial;
         cubeLight = GetComponent<Light>();
 
         _rotAddition.y = (transform.eulerAngles * rotSpeed).y;
+    }
+
+    private void OnDestroy()
+    {
+        if (boxMaterial != null)
+            Destroy(boxMaterial);
+    }
+
+    private void ApplyBoxColor(Color color)
+    {
+        if (boxMaterial == null) return;
+        if (boxMaterial.HasProperty("_BaseColor"))
+            boxMaterial.SetColor("_BaseColor", color);
+        else
+            boxMaterial.color = color;
     }
 
     private void OnTriggerEnter(Collider other)
@@ -94,12 +112,9 @@ public class BoxModifierScript : MonoBehaviour
     {
         currentColor = Color.Lerp(currentColor, nextColor, colorSpeed * Time.deltaTime);
         currentTime += Time.deltaTime;
-        currentColor.a = 0.2f;
+        currentColor.a = 0.45f;
 
-        Material mat = new Material(mesh.material);
-
-        mat.color = currentColor;
-        mesh.material = mat;
+        ApplyBoxColor(currentColor);
 
         if (CompareColors(currentColor, nextColor)) SetNextColor();
     }
@@ -110,7 +125,7 @@ public class BoxModifierScript : MonoBehaviour
 
         currentColorID++;
         nextColor = UseGradientMaterials.GetColor(ref currentColorID);
-        nextColor.a = 0.2f;
+        nextColor.a = 0.45f;
     }
 
     bool CompareColors(Color _a, Color _b)
