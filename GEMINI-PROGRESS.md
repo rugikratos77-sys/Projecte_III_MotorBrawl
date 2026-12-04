@@ -272,3 +272,18 @@
 - **Duplicate controller on round finish fixed** (`InputSystem.cs`, `PlayerInputs.cs`):
   - Root cause: unjoined CPU slots polled `GetActiveControllerData()` mid-race against `ProceduralMapSceneTest`'s fresh `InputSystem` (empty `activatedControllers`), claiming Player 0's active gamepad and saving a duplicate `PlayerInputData1 = 5` in `PlayerPrefs`, which then auto-spawned Player 2 with the same controller when returning to the lobby after a round.
   - Fix: restrict local device claiming strictly to the lobby (`Current Building Scene`, non-AI slots), add cross-scene `IsDeviceAlreadyClaimed(deviceId)` checking both `activatedControllers` and persisted `PlayersManager` `PlayerInputs`, reject duplicate `GetControllerData()` lookups, and auto-clear stale duplicate `PlayerPrefs` entries. Verified by `FinishRound_RestartToLobby_DoesNotDuplicateSameControllerToSecondPlayer`.
+
+---
+
+## Balance & Smart CPU AI Upgrade: Nerfed Shockwave + Smarter Bots
+- **Shockwave ("expansive wave") nerfed** (`ShockwaveCalculator.cs`, `ShockwaveModifier.cs`):
+  - Radius reduced by >50%: `16m -> 7.5m` (close-range tactical blast instead of covering the entire road width).
+  - Push speeds and knockback duration moderated (`maxPush 34 -> 22`, `minPush 8 -> 5`, `upward 8 -> 4.5`, `knockbackOverrideTime 0.55s -> 0.35s`) and visual ring/particles matched to the tighter `7.5m` reach.
+- **Much Smarter CPU AI** (`SmartAiPlanner.cs`, `IA.cs`, `CameraNavFollowScript.GetLookAheadPoint`):
+  - **Curve anticipation**: CPUs follow upcoming procedural road checkpoints (`GetLookAheadPoint`) instead of staring solely at `Target`, smoothing throttle in sharp turns and spreading across lanes naturally.
+  - **Void-hole, edge, obstacle & hazard avoidance**: 5-angle multi-depth zero-GC physics probes detect `VoidObstacle` holes, missing road edges, solid walls/obstacles, and `Oil`/`Painting`/`Sand`/explosions, steering cleanly into safe open lanes.
+  - **Fixed legacy reverse bug & stuck recovery**: removed the old `localDir.z > 15 -> reverse` bug (CPUs now sprint full throttle when catching up to the camera!) and added automatic reverse+counter-steer unstuck recovery if pinned against an obstacle.
+  - **Opportunistic pickups & mode-aware combat**: hunts nearby safe Item Boxes (`BoxModifierScript`) and `Boost Pad`s, pressures/rams nearby rivals in Deathmatch, and velocity-leads chases or picks lateral escape lanes in Hot Potato.
+  - **Smart item usage & fixed aiming**: fixed the old inverted `IAUp`/`IADown` aim bug and evaluates all 8 modifiers contextually (Shockwave only inside close range, Gravity Chaos when rivals are clustered, Boost only on clear road, Oil only when chased from behind, Plunger/Paint Gun aimed accurately at rivals).
+  - **Smooth proportional steering & heading-aligned velocity clamping**: eliminates jerky oscillation and works uniformly on 0°/90°/180°/270° turns.
+- Added `SmartAiEditModeTests` (3 new EditMode tests) and `SmartCpuBots_FollowProceduralRoadForwardWithoutErrors` (PlayMode test).

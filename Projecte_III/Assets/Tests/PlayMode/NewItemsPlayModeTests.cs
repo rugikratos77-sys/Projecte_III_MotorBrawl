@@ -64,9 +64,9 @@ namespace MotorBrawl.Tests.PlayMode
         public IEnumerator ShockwaveModifier_PushesCloserRivalHarderThanFartherRival()
         {
             GameObject caster = CreateTestCar("CasterCar", Vector3.zero);
-            GameObject nearRival = CreateTestCar("NearRival", new Vector3(3f, 0f, 0f));
-            GameObject farRival = CreateTestCar("FarRival", new Vector3(12f, 0f, 0f));
-            GameObject outOfRangeRival = CreateTestCar("OutOfRangeRival", new Vector3(25f, 0f, 0f));
+            GameObject nearRival = CreateTestCar("NearRival", new Vector3(2.0f, 0f, 0f));
+            GameObject farRival = CreateTestCar("FarRival", new Vector3(6.0f, 0f, 0f));
+            GameObject outOfRangeRival = CreateTestCar("OutOfRangeRival", new Vector3(10.0f, 0f, 0f));
 
             var shockwaveType = GetGameType("MotorBrawl.Modifiers.ShockwaveModifier");
             Assert.IsNotNull(shockwaveType);
@@ -75,7 +75,7 @@ namespace MotorBrawl.Tests.PlayMode
             yield return new WaitForFixedUpdate();
 
             int pushed = (int)shockwaveType.GetMethod("Activate", AllFlags).Invoke(shockwave, null);
-            Assert.AreEqual(2, pushed, "Only the 2 rivals within radius should be pushed.");
+            Assert.AreEqual(2, pushed, "Only the 2 rivals within nerfed 7.5m radius should be pushed.");
 
             Vector3 casterVel = caster.GetComponent<Rigidbody>().velocity;
             Vector3 nearVel = nearRival.GetComponent<Rigidbody>().velocity;
@@ -85,7 +85,7 @@ namespace MotorBrawl.Tests.PlayMode
             Assert.AreEqual(0f, casterVel.magnitude, 0.05f, "Caster should not be pushed by its own Shockwave.");
             Assert.Greater(nearVel.magnitude, farVel.magnitude, "Closer rival must receive stronger Shockwave push.");
             Assert.Greater(farVel.magnitude, 1f, "Far rival within radius must still be pushed.");
-            Assert.AreEqual(0f, outVel.magnitude, 0.05f, "Rival outside radius must remain unaffected.");
+            Assert.AreEqual(0f, outVel.magnitude, 0.05f, "Rival at 10m (outside nerfed 7.5m radius) must remain unaffected.");
         }
 
         [UnityTest]

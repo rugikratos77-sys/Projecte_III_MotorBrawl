@@ -376,5 +376,79 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator SmartCpuBots_FollowProceduralRoadForwardWithoutErrors()
+        {
+            var unexpectedErrors = new List<string>();
+            Application.LogCallback logHandler = (condition, stackTrace, type) =>
+            {
+                if (type != LogType.Error && type != LogType.Exception && type != LogType.Assert) return;
+                if (condition.Contains("ParsecStreamFull") || condition.Contains("DllNotFoundException: parsec")) return;
+                unexpectedErrors.Add($"[{type}] {condition}\n{stackTrace}");
+            };
+
+            LogAssert.ignoreFailingMessages = true;
+            Application.logMessageReceived += logHandler;
+            try
+            {
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                var vehicleType = GetGameType("PlayerVehicleScript");
+                for (int i = 0; i < 4; i++)
+                {
+                    Transform pi = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { i });
+                    var vs = pi.GetComponent(vehicleType);
+                    vehicleType.GetField("iaEnabled", AllFlags).SetValue(vs, true);
+                }
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+
+                // Force race start immediately on all 4 CPU bots
+                Vector3[] startPositions = new Vector3[4];
+                for (int i = 0; i < 4; i++)
+                {
+                    Transform pi = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { i });
+                    var vs = pi.GetComponent(vehicleType);
+                    vehicleType.GetField("timerStartRace", AllFlags).SetValue(vs, -1f);
+                    startPositions[i] = pi.position;
+                }
+
+                // Simulate 4.5s of live CPU racing at 2x speed
+                Time.timeScale = 2f;
+                yield return new WaitForSeconds(4.5f);
+                Time.timeScale = 1f;
+
+                int botsAdvancedForward = 0;
+                for (int i = 0; i < 4; i++)
+                {
+                    Transform pi = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { i });
+                    float distFromStart = Vector3.Distance(startPositions[i], pi.position);
+                    if (distFromStart > 12f && pi.position.z > startPositions[i].z + 8f)
+                        botsAdvancedForward++;
+                }
+
+                Assert.GreaterOrEqual(botsAdvancedForward, 3, $"At least 3/4 smart CPU bots should drive cleanly forward down the road (got {botsAdvancedForward}/4).");
+                Assert.IsEmpty(unexpectedErrors, "Unexpected errors in SmartCpuBots test:\n" + string.Join("\n---\n", unexpectedErrors));
+            }
+            finally
+            {
+                Time.timeScale = 1f;
+                Application.logMessageReceived -= logHandler;
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }

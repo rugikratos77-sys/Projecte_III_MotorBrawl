@@ -30,6 +30,36 @@ public class CameraNavFollowScript : MonoBehaviour
     public float RemainingPathLength => GetRemainingPathLength();
     public float CurrentSpeed => currentMoveSpeed;
 
+    /// <summary>
+    /// Returns a world-space point on the upcoming road centerline approximately
+    /// <paramref name="aheadDistance"/> meters ahead of the camera Target, allowing CPU cars
+    /// to anticipate curves and stay centered on turning tiles.
+    /// </summary>
+    public Vector3 GetLookAheadPoint(float aheadDistance)
+    {
+        if (cameraCheckpoints == null || cameraCheckpoints.Count == 0)
+            return transform.position + transform.forward * Mathf.Max(0f, aheadDistance);
+
+        Vector3 prev = transform.position;
+        float remaining = Mathf.Max(0f, aheadDistance);
+
+        for (int i = 0; i < cameraCheckpoints.Count; i++)
+        {
+            Vector3 next = new Vector3(cameraCheckpoints[i].x, baseHeightY, cameraCheckpoints[i].z);
+            float seg = Vector3.Distance(
+                new Vector3(prev.x, 0f, prev.z),
+                new Vector3(next.x, 0f, next.z));
+
+            if (seg >= remaining && seg > 0.001f)
+                return Vector3.Lerp(prev, next, remaining / seg);
+
+            remaining -= seg;
+            prev = next;
+        }
+
+        return prev;
+    }
+
     void Awake()
     {
         navMeshAgent = GetComponent<NavMeshAgent>();

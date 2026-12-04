@@ -10,17 +10,18 @@ namespace MotorBrawl.Tests.EditMode
         public void Shockwave_ForceFallsOffMonotonicallyWithDistance()
         {
             Vector3 origin = Vector3.zero;
-            float radius = 16f;
+            float radius = ShockwaveCalculator.DefaultRadius;
+            Assert.LessOrEqual(radius, 8.5f, "Shockwave radius should be tightly balanced (nerfed from 16m).");
 
-            Vector3 nearVel = ShockwaveCalculator.ComputePushVelocity(origin, new Vector3(2f, 0f, 0f), radius);
-            Vector3 midVel = ShockwaveCalculator.ComputePushVelocity(origin, new Vector3(8f, 0f, 0f), radius);
-            Vector3 farVel = ShockwaveCalculator.ComputePushVelocity(origin, new Vector3(14f, 0f, 0f), radius);
-            Vector3 outVel = ShockwaveCalculator.ComputePushVelocity(origin, new Vector3(16.5f, 0f, 0f), radius);
+            Vector3 nearVel = ShockwaveCalculator.ComputePushVelocity(origin, new Vector3(1.5f, 0f, 0f), radius);
+            Vector3 midVel = ShockwaveCalculator.ComputePushVelocity(origin, new Vector3(4.0f, 0f, 0f), radius);
+            Vector3 farVel = ShockwaveCalculator.ComputePushVelocity(origin, new Vector3(6.5f, 0f, 0f), radius);
+            Vector3 outVel = ShockwaveCalculator.ComputePushVelocity(origin, new Vector3(8.5f, 0f, 0f), radius);
 
             Assert.Greater(nearVel.magnitude, midVel.magnitude, "Near rival must be pushed harder than mid rival.");
             Assert.Greater(midVel.magnitude, farVel.magnitude, "Mid rival must be pushed harder than far rival.");
             Assert.Greater(farVel.magnitude, 0f, "Rival inside radius must receive non-zero push.");
-            Assert.AreEqual(Vector3.zero, outVel, "Rival outside radius must not be pushed.");
+            Assert.AreEqual(Vector3.zero, outVel, "Rival outside nerfed radius must not be pushed.");
 
             // Direction points radially away from origin
             Assert.Greater(nearVel.x, 0f);

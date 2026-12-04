@@ -16,10 +16,10 @@ namespace MotorBrawl.Modifiers
         [SerializeField] public float maxPushSpeed = ShockwaveCalculator.DefaultMaxPushSpeed;
         [SerializeField] public float minPushSpeed = ShockwaveCalculator.DefaultMinPushSpeed;
         [SerializeField] public float upwardBoost = ShockwaveCalculator.DefaultUpwardBoost;
-        [SerializeField] public float knockbackOverrideTime = 0.55f;
+        [SerializeField] public float knockbackOverrideTime = 0.35f;
 
         [Header("Shockwave Visuals")]
-        [SerializeField] public float visualDuration = 0.55f;
+        [SerializeField] public float visualDuration = 0.42f;
 
         [ContextMenu("SetShockwaveModifier")]
         public void SetShockwaveModifier()
@@ -156,7 +156,7 @@ namespace MotorBrawl.Modifiers
             dome.GetComponent<Renderer>().material = mat;
 
             ShockwaveVisualRunner runner = fxRoot.AddComponent<ShockwaveVisualRunner>();
-            runner.Initialize(dome.transform, mat, maxRadius * 1.65f, duration);
+            runner.Initialize(dome.transform, mat, maxRadius * 1.6f, duration);
 
             // 2. Energy ring particles blasting outward
             GameObject psObj = new GameObject("ShockwaveParticles");
@@ -168,9 +168,9 @@ namespace MotorBrawl.Modifiers
             main.playOnAwake = false;
             main.duration = duration;
             main.loop = false;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, 0.55f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(maxRadius * 1.1f, maxRadius * 2.1f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.35f, 0.85f);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.22f, 0.42f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(maxRadius * 1.0f, maxRadius * 1.65f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.28f, 0.65f);
             main.startColor = new ParticleSystem.MinMaxGradient(
                 new Color(0.2f, 0.92f, 1f, 1f),
                 new Color(0.85f, 0.98f, 1f, 1f));

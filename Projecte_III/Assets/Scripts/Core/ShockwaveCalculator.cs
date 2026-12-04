@@ -8,10 +8,10 @@ namespace MotorBrawl.Core
     /// </summary>
     public static class ShockwaveCalculator
     {
-        public const float DefaultRadius = 16f;
-        public const float DefaultMaxPushSpeed = 34f;
-        public const float DefaultMinPushSpeed = 8f;
-        public const float DefaultUpwardBoost = 8f;
+        public const float DefaultRadius = 7.5f;
+        public const float DefaultMaxPushSpeed = 22f;
+        public const float DefaultMinPushSpeed = 5f;
+        public const float DefaultUpwardBoost = 4.5f;
 
         /// <summary>
         /// Computes normalized falloff in [0, 1]: 1 at distance 0, 0 at distance >= radius.
