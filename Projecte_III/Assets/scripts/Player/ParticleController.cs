@@ -23,6 +23,16 @@ public class ParticleController : MonoBehaviour
         WaterParticleSys = this.transform.Find("WaterParticles").GetComponentInChildren<ParticleSystem>();
     }
 
+    void OnDestroy()
+    {
+        if (controls != null)
+        {
+            controls.Disable();
+            controls.Dispose();
+            controls = null;
+        }
+    }
+
     // Update is called once per frame
     void Update()
     {

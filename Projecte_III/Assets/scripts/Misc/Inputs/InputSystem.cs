@@ -52,13 +52,35 @@ public class InputSystem : MonoBehaviour
 
     List<ControlData> activatedControllers = new List<ControlData>();
 
+    void Awake()
+    {
+        if (controls == null)
+        {
+            controls = new QuadControls();
+        }
+        controls.Enable();
+    }
+
+    void OnDestroy()
+    {
+        if (controls != null)
+        {
+            controls.Disable();
+            controls.Dispose();
+            controls = null;
+        }
+    }
+
     // Start is called before the first frame update
     void Start()
     {
         //DontDestroyOnLoad(gameObject);
 
-        controls = new QuadControls();
-        controls.Enable();
+        if (controls == null)
+        {
+            controls = new QuadControls();
+            controls.Enable();
+        }
     }
 
     private void LateUpdate()

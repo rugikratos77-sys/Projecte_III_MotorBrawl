@@ -41,7 +41,7 @@ public class SettingsMenuScript : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
-        if (inputs == null && usePlayerManaging)
+        if (inputs == null)
             return;
 
         lastIdx = idx;

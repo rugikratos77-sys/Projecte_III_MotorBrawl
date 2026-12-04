@@ -13,22 +13,38 @@ public class GlobalMenuInputs : MonoBehaviour
 
     [HideInInspector]
     public InputSystem.KeyData
-        UpData, DownData, RightData, LeftData,
-        AcceptData, DeclineData, StartBttnData, EscapeBttnData;
+        UpData = new InputSystem.KeyData(-1, InputSystem.DeviceTypes.DEFAULT, false),
+        DownData = new InputSystem.KeyData(-1, InputSystem.DeviceTypes.DEFAULT, false),
+        RightData = new InputSystem.KeyData(-1, InputSystem.DeviceTypes.DEFAULT, false),
+        LeftData = new InputSystem.KeyData(-1, InputSystem.DeviceTypes.DEFAULT, false),
+        AcceptData = new InputSystem.KeyData(-1, InputSystem.DeviceTypes.DEFAULT, false),
+        DeclineData = new InputSystem.KeyData(-1, InputSystem.DeviceTypes.DEFAULT, false),
+        StartBttnData = new InputSystem.KeyData(-1, InputSystem.DeviceTypes.DEFAULT, false),
+        EscapeBttnData = new InputSystem.KeyData(-1, InputSystem.DeviceTypes.DEFAULT, false);
 
-    Dictionary<InputSystem.KeyCodes, bool> keysPressed = new Dictionary<InputSystem.KeyCodes, bool>();
+    Dictionary<InputSystem.KeyCodes, bool> keysPressed = new Dictionary<InputSystem.KeyCodes, bool>
+    {
+        { InputSystem.KeyCodes.MENU_UP, false },
+        { InputSystem.KeyCodes.MENU_DOWN, false },
+        { InputSystem.KeyCodes.MENU_RIGHT, false },
+        { InputSystem.KeyCodes.MENU_LEFT, false },
+        { InputSystem.KeyCodes.MENU_ACCEPT, false },
+        { InputSystem.KeyCodes.MENU_DECLINE, false },
+        { InputSystem.KeyCodes.START, false },
+        { InputSystem.KeyCodes.ESCAPE, false }
+    };
 
 
     public InputSystem.ControlData[] ControlData { get { return controlData; } }
 
-    public bool Up { get { return UpData.pressed; } }
-    public bool Down { get { return DownData.pressed; } }
-    public bool Right { get { return RightData.pressed; } }
-    public bool Left { get { return LeftData.pressed; } }
-    public bool Accept { get { return AcceptData.pressed; } }
-    public bool Decline { get { return DeclineData.pressed; } }
-    public bool StartBttn { get { return StartBttnData.pressed; } }
-    public bool EscapeBttn { get { return EscapeBttnData.pressed; } }
+    public bool Up { get { return UpData != null && UpData.pressed; } }
+    public bool Down { get { return DownData != null && DownData.pressed; } }
+    public bool Right { get { return RightData != null && RightData.pressed; } }
+    public bool Left { get { return LeftData != null && LeftData.pressed; } }
+    public bool Accept { get { return AcceptData != null && AcceptData.pressed; } }
+    public bool Decline { get { return DeclineData != null && DeclineData.pressed; } }
+    public bool StartBttn { get { return StartBttnData != null && StartBttnData.pressed; } }
+    public bool EscapeBttn { get { return EscapeBttnData != null && EscapeBttnData.pressed; } }
     public bool UpPressed { get { return Up && !keysPressed[InputSystem.KeyCodes.MENU_UP]; } }
     public bool DownPressed { get { return Down && !keysPressed[InputSystem.KeyCodes.MENU_DOWN]; } }
     public bool RightPressed { get { return Right && !keysPressed[InputSystem.KeyCodes.MENU_RIGHT]; } }
@@ -50,21 +66,23 @@ public class GlobalMenuInputs : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
-        inputSystem = GameObject.FindGameObjectWithTag("InputSystem").GetComponent<InputSystem>();
+        GameObject inputObj = GameObject.FindGameObjectWithTag("InputSystem");
+        if (inputObj != null)
+            inputSystem = inputObj.GetComponent<InputSystem>();
         controlData[0] = null;
-
-        keysPressed.Add(InputSystem.KeyCodes.MENU_UP, false);
-        keysPressed.Add(InputSystem.KeyCodes.MENU_DOWN, false);
-        keysPressed.Add(InputSystem.KeyCodes.MENU_RIGHT, false);
-        keysPressed.Add(InputSystem.KeyCodes.MENU_LEFT, false);
-        keysPressed.Add(InputSystem.KeyCodes.MENU_ACCEPT, false);
-        keysPressed.Add(InputSystem.KeyCodes.MENU_DECLINE, false);
-        keysPressed.Add(InputSystem.KeyCodes.START, false);
-        keysPressed.Add(InputSystem.KeyCodes.ESCAPE, false);
     }
 
     private void Update()
     {
+        if (inputSystem == null)
+        {
+            GameObject inputObj = GameObject.FindGameObjectWithTag("InputSystem");
+            if (inputObj != null)
+                inputSystem = inputObj.GetComponent<InputSystem>();
+            if (inputSystem == null)
+                return;
+        }
+
         if (!Inited())
         {
             controlData = inputSystem.GetAllControllersData();
@@ -178,7 +196,7 @@ public class GlobalMenuInputs : MonoBehaviour
 
     public bool Inited()
     {
-        return controlData != null && controlData[0] != null;
+        return controlData != null && controlData.Length > 0 && controlData[0] != null;
     }
 
 

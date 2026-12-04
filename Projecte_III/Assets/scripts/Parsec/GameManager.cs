@@ -21,17 +21,48 @@ public class GameManager : MonoBehaviour
     InactiveScreensManager inactiveScreens;
     bool roomCreated = false;
     bool adminAssigned = false;
+    bool parsecNativeAvailable = true;
     public Parsec.ParsecGuest currGuest;
 
     public bool RoomCreated { get { return roomCreated; } }
+    public bool ParsecNativeAvailable { get { return parsecNativeAvailable; } }
+
+    public static bool CheckParsecNativeAvailable()
+    {
+        try
+        {
+            Parsec.Version();
+            return true;
+        }
+        catch (System.DllNotFoundException)
+        {
+            return false;
+        }
+        catch (System.EntryPointNotFoundException)
+        {
+            return false;
+        }
+        catch (System.BadImageFormatException)
+        {
+            return false;
+        }
+    }
 
     void Awake()
     {
         playersManager = GameObject.Find("PlayersManager").GetComponent<PlayersManager>();
         inactiveScreens = GameObject.Find("UI").transform.Find("InactiveScreens").GetComponent<InactiveScreensManager>();
-        //PlayerManager[] parsecPlayers = FindObjectsOfType<PlayerManager>();
-        //for (int i = 0; i < parsecPlayers.Length; i++)
-        //    parsecPlayers[i].inactiveScreensManager = inactiveScreens;
+
+        parsecNativeAvailable = CheckParsecNativeAvailable();
+        if (!parsecNativeAvailable)
+        {
+            Debug.LogWarning("[Parsec] Native Parsec library is unavailable on this architecture (e.g. Apple Silicon ARM64). Parsec hosting is disabled; local and standalone online play remain available.");
+            if (streamer != null)
+                streamer.enabled = false;
+            roomCreated = false;
+            inactiveScreens.parsecInited = false;
+            return;
+        }
 
         bool tmpStreamerEnabled = streamer.enabled;
         streamer.enabled = true;
@@ -108,6 +139,12 @@ public class GameManager : MonoBehaviour
 
     public void GetAccessCode()
     {
+        if (!parsecNativeAvailable)
+        {
+            if (StatusField != null)
+                StatusField.text = "Parsec unavailable on Apple Silicon";
+            return;
+        }
         streamer.enabled = true;
         //Replace the Game ID with your own.
         ParsecUnity.API.SessionData sessionData = streamer.RequestCodeAndPoll();
@@ -150,6 +187,12 @@ public class GameManager : MonoBehaviour
 
     public void StartParsec()
     {
+        if (!parsecNativeAvailable)
+        {
+            if (StatusField != null)
+                StatusField.text = "Parsec unavailable on Apple Silicon";
+            return;
+        }
         if (!roomCreated)
         {
             streamer.enabled = true;

@@ -49,6 +49,16 @@ public class CameraScript : MonoBehaviour
         this.transform.rotation = rotOffsetQuat;
     }
 
+    private void OnDestroy()
+    {
+        if (controls != null)
+        {
+            controls.Disable();
+            controls.Dispose();
+            controls = null;
+        }
+    }
+
     // Update is called once per frame
     void Update()
     {
