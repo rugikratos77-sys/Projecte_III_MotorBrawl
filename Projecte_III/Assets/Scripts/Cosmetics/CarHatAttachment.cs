@@ -149,6 +149,30 @@ namespace MotorBrawl.Cosmetics
             }
         }
 
+        private static readonly System.Collections.Generic.Dictionary<ulong, Material> SharedHatMaterials =
+            new System.Collections.Generic.Dictionary<ulong, Material>();
+
+        private static Material GetOrCreateHatMaterial(Color color, bool unlit)
+        {
+            Color32 c = (Color32)color;
+            ulong key = ((ulong)c.r) | ((ulong)c.g << 8) | ((ulong)c.b << 16) | ((ulong)c.a << 24) | (unlit ? (1UL << 32) : 0UL);
+            if (SharedHatMaterials.TryGetValue(key, out Material cached) && cached != null)
+                return cached;
+
+            Shader shader = unlit
+                ? (Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"))
+                : (Shader.Find("MotorBrawl/URP/CarToonOutline") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
+            Material mat = new Material(shader);
+            mat.color = color;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            if (mat.HasProperty("_OutlinePixels")) mat.SetFloat("_OutlinePixels", 2.4f);
+            if (mat.HasProperty("_OutlineWidth")) mat.SetFloat("_OutlineWidth", 0.018f);
+            if (mat.HasProperty("_OutlineColor")) mat.SetColor("_OutlineColor", new Color(0.07f, 0.06f, 0.12f, 1f));
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.55f);
+            SharedHatMaterials[key] = mat;
+            return mat;
+        }
+
         private static GameObject CreatePart(PrimitiveType type, Transform parent, string name, Vector3 pos, Vector3 scale, Color color, Quaternion? rot = null, bool unlit = false)
         {
             GameObject go = GameObject.CreatePrimitive(type);
@@ -161,17 +185,7 @@ namespace MotorBrawl.Cosmetics
             go.transform.localRotation = rot ?? Quaternion.identity;
             go.transform.localScale = scale;
 
-            Shader shader = unlit
-                ? (Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"))
-                : (Shader.Find("MotorBrawl/URP/CarToonOutline") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
-            Material mat = new Material(shader);
-            mat.color = color;
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
-            if (mat.HasProperty("_OutlinePixels")) mat.SetFloat("_OutlinePixels", 2.4f);
-            if (mat.HasProperty("_OutlineWidth")) mat.SetFloat("_OutlineWidth", 0.018f);
-            if (mat.HasProperty("_OutlineColor")) mat.SetColor("_OutlineColor", new Color(0.07f, 0.06f, 0.12f, 1f));
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.55f);
-            go.GetComponent<Renderer>().material = mat;
+            go.GetComponent<Renderer>().sharedMaterial = GetOrCreateHatMaterial(color, unlit);
             return go;
         }
 

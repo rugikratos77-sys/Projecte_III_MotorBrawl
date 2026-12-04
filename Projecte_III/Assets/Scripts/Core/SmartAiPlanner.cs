@@ -163,8 +163,8 @@ namespace MotorBrawl.Core
                     return none;
 
                 case ModGravityChaos:
-                    // Doesn't affect caster: fire when rivals are clustered/nearby and caster is on safe road
-                    if (clearRoadAhead && (rivalsWithinGravity >= 2 || (rivalsWithinGravity >= 1 && nearestRivalDist < 14f)))
+                    // Short-range black hole (doesn't affect caster): fire when at least one rival is inside the short pull aura
+                    if (clearRoadAhead && (rivalsWithinGravity >= 2 || (rivalsWithinGravity >= 1 && nearestRivalDist <= GravityChaosEngine.DefaultPullRadius * 0.95f)))
                         return new AiItemDecision { ShouldTrigger = true, Up = true };
                     return none;
 

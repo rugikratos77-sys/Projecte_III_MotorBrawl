@@ -6,15 +6,16 @@ using UnityEngine;
 namespace MotorBrawl.Modifiers
 {
     /// <summary>
-    /// Gravity Chaos modifier item: spawns a brief black hole with a space-distortion shader
-    /// and inward-sucked particles. Pulls rival cars (excluding the activator) to one point
-    /// briefly, allowing chain collisions (and Hot Potato bomb swaps), then explodes
-    /// launching rivals in random directions.
+    /// Gravity Chaos modifier item: spawns a short-range black hole with a space-distortion shader,
+    /// a visible glowing range aura, and inward-sucked particles. Pulls only nearby rival cars
+    /// inside its short absorption radius (excluding the activator), then explodes and launches
+    /// caught rivals in random directions.
     /// </summary>
     public class GravityChaosModifier : MonoBehaviour
     {
         [Header("Gravity Chaos Settings")]
         [SerializeField] public float pullDuration = GravityChaosEngine.DefaultPullDuration;
+        [SerializeField] public float pullRadius = GravityChaosEngine.DefaultPullRadius;
         [SerializeField] public float pullSpeed = GravityChaosEngine.DefaultPullSpeed;
         [SerializeField] public float minLaunchSpeed = GravityChaosEngine.DefaultMinLaunchSpeed;
         [SerializeField] public float maxLaunchSpeed = GravityChaosEngine.DefaultMaxLaunchSpeed;
@@ -42,30 +43,24 @@ namespace MotorBrawl.Modifiers
         }
 
         /// <summary>
-        /// Spawns the Gravity Chaos singularity and begins pulling rival cars (excluding the activator).
+        /// Spawns the short-range Gravity Chaos singularity at the activator's position and begins
+        /// absorbing nearby rival cars inside pullRadius (excluding the activator).
         /// Returns the spawned singularity controller.
         /// </summary>
         public GravityChaosSingularity Activate(List<Rigidbody> explicitTargets = null, int? seed = null)
         {
             Rigidbody selfRb = GetComponent<Rigidbody>();
+            PlayerVehicleScript selfVehicle = GetComponent<PlayerVehicleScript>();
             List<Rigidbody> rawTargets = explicitTargets ?? CollectAllActiveRivalRigidbodies(selfRb);
-            List<Rigidbody> targets = new List<Rigidbody>(rawTargets.Count);
+            List<Rigidbody> candidateTargets = new List<Rigidbody>(rawTargets.Count);
             for (int i = 0; i < rawTargets.Count; i++)
             {
                 Rigidbody rb = rawTargets[i];
                 if (rb == null || rb == selfRb || rb.transform == transform) continue;
-                targets.Add(rb);
-
-                if (MotorBrawl.CrownRush.CrownRushManager.Instance != null)
-                {
-                    PlayerVehicleScript selfVehicle = GetComponent<PlayerVehicleScript>();
-                    PlayerVehicleScript rivalVehicle = rb.GetComponent<PlayerVehicleScript>();
-                    if (selfVehicle != null && rivalVehicle != null)
-                        MotorBrawl.CrownRush.CrownRushManager.Instance.NotifyPlayerAttacked(selfVehicle.playerNum, rivalVehicle.playerNum);
-                }
+                candidateTargets.Add(rb);
             }
 
-            Vector3 singularityCenter = ComputeSingularityCenter(targets);
+            Vector3 singularityCenter = ComputeSingularityCenter(candidateTargets);
             int actualSeed = seed ?? UnityEngine.Random.Range(1, int.MaxValue);
 
             if (MotorBrawl.Online.OnlineMultiplayerManager.Instance != null && MotorBrawl.Online.OnlineMultiplayerManager.Instance.IsHost)
@@ -86,14 +81,16 @@ namespace MotorBrawl.Modifiers
             GravityChaosSingularity singularity = host.AddComponent<GravityChaosSingularity>();
             singularity.Begin(
                 singularityCenter,
-                targets,
+                candidateTargets,
                 pullDuration,
                 pullSpeed,
                 minLaunchSpeed,
                 maxLaunchSpeed,
                 minUpwardLaunch,
                 maxUpwardLaunch,
-                actualSeed);
+                actualSeed,
+                pullRadius,
+                selfVehicle != null ? selfVehicle.playerNum : -1);
 
             return singularity;
         }
@@ -138,60 +135,95 @@ namespace MotorBrawl.Modifiers
     {
         public GravityChaosEngine Engine { get; private set; }
         public bool HasExploded => Engine != null && Engine.Phase == GravityChaosPhase.Exploded;
+        public float PullRadius => _pullRadius;
+        public int CaughtTargetCount => _caughtTargets.Count;
 
-        private readonly List<Rigidbody> _targets = new List<Rigidbody>();
+        private readonly List<Rigidbody> _candidates = new List<Rigidbody>();
+        private readonly List<Rigidbody> _caughtTargets = new List<Rigidbody>();
+        private readonly HashSet<Rigidbody> _caughtSet = new HashSet<Rigidbody>();
         private readonly List<PlayerVehicleScript> _lockedVehicles = new List<PlayerVehicleScript>();
 
+        private float _pullRadius = GravityChaosEngine.DefaultPullRadius;
         private float _pullSpeed;
         private float _minLaunchSpeed;
         private float _maxLaunchSpeed;
         private float _minUpwardLaunch;
         private float _maxUpwardLaunch;
+        private int _casterPlayerNum = -1;
 
         private Transform _blackHoleSphere;
+        private Transform _auraFillDisk;
+        private Transform _auraDome;
+        private LineRenderer _auraRimLine;
         private Material _blackHoleMat;
+        private Material _auraFillMat;
+        private Material _auraRimMat;
+        private Material _auraDomeMat;
         private ParticleSystem _suctionParticles;
+
+        private static Material _sharedSuctionParticleMat;
+        private static Material _sharedBurstParticleMat;
 
         public void Begin(
             Vector3 center,
-            List<Rigidbody> targets,
+            List<Rigidbody> candidates,
             float pullDuration,
             float pullSpeed,
             float minLaunchSpeed,
             float maxLaunchSpeed,
             float minUpwardLaunch,
             float maxUpwardLaunch,
-            int? seed = null)
+            int? seed = null,
+            float pullRadius = GravityChaosEngine.DefaultPullRadius,
+            int casterPlayerNum = -1)
         {
             transform.position = center;
+            _pullRadius = pullRadius > 0f ? pullRadius : GravityChaosEngine.DefaultPullRadius;
             _pullSpeed = pullSpeed;
             _minLaunchSpeed = minLaunchSpeed;
             _maxLaunchSpeed = maxLaunchSpeed;
             _minUpwardLaunch = minUpwardLaunch;
             _maxUpwardLaunch = maxUpwardLaunch;
+            _casterPlayerNum = casterPlayerNum;
 
-            _targets.Clear();
+            _candidates.Clear();
+            _caughtTargets.Clear();
+            _caughtSet.Clear();
             _lockedVehicles.Clear();
-            if (targets != null)
+
+            Engine = new GravityChaosEngine();
+            Engine.Begin(center, pullDuration, seed, _pullRadius);
+
+            if (candidates != null)
             {
-                foreach (Rigidbody rb in targets)
+                for (int i = 0; i < candidates.Count; i++)
                 {
+                    Rigidbody rb = candidates[i];
                     if (rb == null) continue;
-                    _targets.Add(rb);
-                    PlayerVehicleScript v = rb.GetComponent<PlayerVehicleScript>();
-                    if (v != null)
-                    {
-                        v.dashCollided = true;
-                        _lockedVehicles.Add(v);
-                    }
+                    _candidates.Add(rb);
+                    if (Engine.IsWithinPullRange(rb.position))
+                        CaptureTarget(rb);
                 }
             }
 
-            Engine = new GravityChaosEngine();
-            Engine.Begin(center, pullDuration, seed);
-
             BuildBlackHoleVisuals();
             PlaySfxSafe("CountdownNumbers_SFX", 0.7f);
+        }
+
+        private void CaptureTarget(Rigidbody rb)
+        {
+            if (rb == null || !_caughtSet.Add(rb)) return;
+            _caughtTargets.Add(rb);
+
+            PlayerVehicleScript v = rb.GetComponent<PlayerVehicleScript>();
+            if (v != null)
+            {
+                v.dashCollided = true;
+                _lockedVehicles.Add(v);
+
+                if (_casterPlayerNum >= 0 && MotorBrawl.CrownRush.CrownRushManager.Instance != null)
+                    MotorBrawl.CrownRush.CrownRushManager.Instance.NotifyPlayerAttacked(_casterPlayerNum, v.playerNum);
+            }
         }
 
         private void FixedUpdate()
@@ -199,14 +231,23 @@ namespace MotorBrawl.Modifiers
             if (Engine == null || Engine.Phase != GravityChaosPhase.Pulling)
                 return;
 
-            // Pull every car (activator included) toward the singularity center
-            for (int i = 0; i < _targets.Count; i++)
+            // Dynamically absorb ONLY rivals inside the visible short-range aura!
+            for (int i = 0; i < _candidates.Count; i++)
             {
-                Rigidbody rb = _targets[i];
+                Rigidbody rb = _candidates[i];
                 if (rb == null || !rb.gameObject.activeInHierarchy) continue;
 
-                Vector3 desiredVel = Engine.ComputePullVelocity(rb.position, _pullSpeed);
-                rb.velocity = Vector3.Lerp(rb.velocity, desiredVel, Mathf.Clamp01(Time.fixedDeltaTime * 7.5f));
+                if (Engine.IsWithinPullRange(rb.position))
+                {
+                    CaptureTarget(rb);
+                }
+
+                if (_caughtSet.Contains(rb))
+                {
+                    Vector3 desiredVel = Engine.ComputePullVelocity(rb.position, _pullSpeed);
+                    if (desiredVel.sqrMagnitude > 0.0001f)
+                        rb.velocity = Vector3.Lerp(rb.velocity, desiredVel, Mathf.Clamp01(Time.fixedDeltaTime * 7.5f));
+                }
             }
 
             bool detonated = Engine.Step(Time.fixedDeltaTime);
@@ -229,8 +270,29 @@ namespace MotorBrawl.Modifiers
                 _blackHoleSphere.Rotate(Vector3.up, Time.deltaTime * Mathf.Lerp(120f, 420f, progress), Space.World);
 
                 if (_blackHoleMat != null && _blackHoleMat.HasProperty("_Pulse"))
-                {
                     _blackHoleMat.SetFloat("_Pulse", Mathf.Lerp(0.9f, 2.2f, progress));
+
+                float auraPulse = 0.5f + 0.5f * Mathf.Sin(Time.time * Mathf.Lerp(9f, 22f, progress));
+                if (_auraFillMat != null)
+                {
+                    Color fillCol = new Color(0.58f, 0.18f, 0.96f, Mathf.Lerp(0.18f, 0.34f, auraPulse));
+                    _auraFillMat.color = fillCol;
+                    if (_auraFillMat.HasProperty("_BaseColor")) _auraFillMat.SetColor("_BaseColor", fillCol);
+                }
+                if (_auraRimMat != null)
+                {
+                    Color rimCol = Color.Lerp(
+                        new Color(0.82f, 0.30f, 1.00f, 0.95f),
+                        new Color(1.00f, 0.58f, 0.22f, 1.00f),
+                        progress * 0.65f + auraPulse * 0.35f);
+                    _auraRimMat.color = rimCol;
+                    if (_auraRimMat.HasProperty("_BaseColor")) _auraRimMat.SetColor("_BaseColor", rimCol);
+                }
+                if (_auraDomeMat != null)
+                {
+                    Color domeCol = new Color(0.66f, 0.22f, 1.00f, Mathf.Lerp(0.06f, 0.13f, auraPulse));
+                    _auraDomeMat.color = domeCol;
+                    if (_auraDomeMat.HasProperty("_BaseColor")) _auraDomeMat.SetColor("_BaseColor", domeCol);
                 }
             }
         }
@@ -239,16 +301,17 @@ namespace MotorBrawl.Modifiers
         {
             PlaySfxSafe("ExplodingBarrel_SFX", 0.85f);
 
+            // Only launch rivals that were actually absorbed inside the short-range aura
             Vector3[] launches = Engine.ComputeRandomLaunchVelocities(
-                _targets.Count,
+                _caughtTargets.Count,
                 _minLaunchSpeed,
                 _maxLaunchSpeed,
                 _minUpwardLaunch,
                 _maxUpwardLaunch);
 
-            for (int i = 0; i < _targets.Count; i++)
+            for (int i = 0; i < _caughtTargets.Count; i++)
             {
-                Rigidbody rb = _targets[i];
+                Rigidbody rb = _caughtTargets[i];
                 if (rb == null || !rb.gameObject.activeInHierarchy) continue;
 
                 rb.velocity = launches[i];
@@ -263,6 +326,12 @@ namespace MotorBrawl.Modifiers
                 _suctionParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
             if (_blackHoleSphere != null)
                 _blackHoleSphere.gameObject.SetActive(false);
+            if (_auraFillDisk != null)
+                _auraFillDisk.gameObject.SetActive(false);
+            if (_auraDome != null)
+                _auraDome.gameObject.SetActive(false);
+            if (_auraRimLine != null)
+                _auraRimLine.gameObject.SetActive(false);
 
             SpawnChaosExplosionBurst(transform.position);
             StartCoroutine(ReleaseLocksAndCleanup());
@@ -282,6 +351,11 @@ namespace MotorBrawl.Modifiers
 
         private void OnDestroy()
         {
+            if (_blackHoleMat != null) { Destroy(_blackHoleMat); _blackHoleMat = null; }
+            if (_auraFillMat != null) { Destroy(_auraFillMat); _auraFillMat = null; }
+            if (_auraRimMat != null) { Destroy(_auraRimMat); _auraRimMat = null; }
+            if (_auraDomeMat != null) { Destroy(_auraDomeMat); _auraDomeMat = null; }
+
             // Safety release if destroyed early (e.g., scene unload)
             foreach (PlayerVehicleScript v in _lockedVehicles)
             {
@@ -290,8 +364,28 @@ namespace MotorBrawl.Modifiers
             }
         }
 
+        private static void ConfigureTransparentUnlit(Material mat, Color color, int renderQueueOffset = 0)
+        {
+            if (mat.HasProperty("_Surface"))
+            {
+                mat.SetFloat("_Surface", 1f);
+                mat.SetFloat("_Blend", 0f);
+                mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                mat.SetInt("_ZWrite", 0);
+                mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + renderQueueOffset;
+                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            }
+            mat.color = color;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+        }
+
         private void BuildBlackHoleVisuals()
         {
+            Shader unlitShader = Shader.Find("Universal Render Pipeline/Unlit")
+                ?? Shader.Find("Sprites/Default")
+                ?? Shader.Find("Standard");
+
             GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             sphere.name = "BlackHoleCore";
             DestroyImmediate(sphere.GetComponent<Collider>());
@@ -299,12 +393,70 @@ namespace MotorBrawl.Modifiers
             sphere.transform.localScale = Vector3.one * 2.2f;
             _blackHoleSphere = sphere.transform;
 
-            Shader bhShader = Shader.Find("MotorBrawl/URP/BlackHoleDistortion")
-                ?? Shader.Find("Universal Render Pipeline/Unlit");
+            Shader bhShader = Shader.Find("MotorBrawl/URP/BlackHoleDistortion") ?? unlitShader;
             _blackHoleMat = new Material(bhShader);
-            sphere.GetComponent<Renderer>().material = _blackHoleMat;
+            sphere.GetComponent<Renderer>().sharedMaterial = _blackHoleMat;
 
-            // Particles sucked radially inward toward the black hole center
+            // 1. Visible translucent ground aura disk showing exact absorption range
+            GameObject auraFill = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            auraFill.name = "BlackHoleAuraFill";
+            DestroyImmediate(auraFill.GetComponent<Collider>());
+            auraFill.transform.SetParent(transform, false);
+            auraFill.transform.localPosition = new Vector3(0f, -1.25f, 0f);
+            auraFill.transform.localScale = new Vector3(_pullRadius * 2f, 0.04f, _pullRadius * 2f);
+            _auraFillDisk = auraFill.transform;
+            if (unlitShader != null)
+            {
+                _auraFillMat = new Material(unlitShader);
+                ConfigureTransparentUnlit(_auraFillMat, new Color(0.58f, 0.18f, 0.96f, 0.24f), 0);
+                Renderer fillR = auraFill.GetComponent<Renderer>();
+                fillR.sharedMaterial = _auraFillMat;
+                fillR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+
+            // 2. Crisp glowing circular range perimeter ring at exact _pullRadius
+            GameObject rimObj = new GameObject("BlackHoleAuraRim");
+            rimObj.transform.SetParent(transform, false);
+            rimObj.transform.localPosition = new Vector3(0f, -1.12f, 0f);
+            _auraRimLine = rimObj.AddComponent<LineRenderer>();
+            _auraRimLine.useWorldSpace = false;
+            _auraRimLine.loop = true;
+            _auraRimLine.startWidth = 0.45f;
+            _auraRimLine.endWidth = 0.45f;
+            _auraRimLine.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _auraRimLine.receiveShadows = false;
+            const int ringSegments = 48;
+            _auraRimLine.positionCount = ringSegments;
+            for (int i = 0; i < ringSegments; i++)
+            {
+                float rad = (i / (float)ringSegments) * Mathf.PI * 2f;
+                _auraRimLine.SetPosition(i, new Vector3(Mathf.Cos(rad) * _pullRadius, 0f, Mathf.Sin(rad) * _pullRadius));
+            }
+            if (unlitShader != null)
+            {
+                _auraRimMat = new Material(unlitShader);
+                ConfigureTransparentUnlit(_auraRimMat, new Color(0.86f, 0.34f, 1.00f, 0.95f), 2);
+                _auraRimLine.sharedMaterial = _auraRimMat;
+            }
+
+            // 3. Subtle 3D translucent forcefield sphere matching _pullRadius
+            GameObject dome = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            dome.name = "BlackHoleAuraDome";
+            DestroyImmediate(dome.GetComponent<Collider>());
+            dome.transform.SetParent(transform, false);
+            dome.transform.localPosition = Vector3.zero;
+            dome.transform.localScale = Vector3.one * (_pullRadius * 2f);
+            _auraDome = dome.transform;
+            if (unlitShader != null)
+            {
+                _auraDomeMat = new Material(unlitShader);
+                ConfigureTransparentUnlit(_auraDomeMat, new Color(0.66f, 0.22f, 1.00f, 0.09f), 1);
+                Renderer domeR = dome.GetComponent<Renderer>();
+                domeR.sharedMaterial = _auraDomeMat;
+                domeR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+
+            // 4. Particles sucked radially inward from the aura rim toward the black hole center
             GameObject suctionObj = new GameObject("BlackHoleSuctionParticles");
             suctionObj.transform.SetParent(transform, false);
             _suctionParticles = suctionObj.AddComponent<ParticleSystem>();
@@ -314,7 +466,7 @@ namespace MotorBrawl.Modifiers
             main.playOnAwake = false;
             main.duration = 0.8f;
             main.loop = true;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.3f, 0.55f);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, 0.50f);
             main.startSpeed = 0f;
             main.startSize = new ParticleSystem.MinMaxCurve(0.24f, 0.55f);
             main.startColor = new ParticleSystem.MinMaxGradient(
@@ -326,8 +478,8 @@ namespace MotorBrawl.Modifiers
 
             var shape = _suctionParticles.shape;
             shape.shapeType = ParticleSystemShapeType.Sphere;
-            shape.radius = 9f;
-            shape.radiusThickness = 0.25f;
+            shape.radius = Mathf.Max(2f, _pullRadius * 0.92f);
+            shape.radiusThickness = 0.2f;
 
             var vel = _suctionParticles.velocityOverLifetime;
             vel.enabled = true;
@@ -335,17 +487,21 @@ namespace MotorBrawl.Modifiers
             vel.orbitalY = new ParticleSystem.MinMaxCurve(4.5f);
 
             var renderer = suctionObj.GetComponent<ParticleSystemRenderer>();
-            Shader pShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                ?? Shader.Find("Universal Render Pipeline/Unlit")
-                ?? Shader.Find("Sprites/Default");
-            if (pShader != null)
+            if (_sharedSuctionParticleMat == null)
             {
-                Material pMat = new Material(pShader);
-                Color pCol = new Color(0.85f, 0.35f, 1f, 1f);
-                pMat.color = pCol;
-                if (pMat.HasProperty("_BaseColor")) pMat.SetColor("_BaseColor", pCol);
-                renderer.material = pMat;
+                Shader pShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                    ?? Shader.Find("Universal Render Pipeline/Unlit")
+                    ?? Shader.Find("Sprites/Default");
+                if (pShader != null)
+                {
+                    _sharedSuctionParticleMat = new Material(pShader);
+                    Color pCol = new Color(0.85f, 0.35f, 1f, 1f);
+                    _sharedSuctionParticleMat.color = pCol;
+                    if (_sharedSuctionParticleMat.HasProperty("_BaseColor")) _sharedSuctionParticleMat.SetColor("_BaseColor", pCol);
+                }
             }
+            if (_sharedSuctionParticleMat != null)
+                renderer.sharedMaterial = _sharedSuctionParticleMat;
 
             _suctionParticles.Play();
         }
@@ -377,17 +533,21 @@ namespace MotorBrawl.Modifiers
             shape.radius = 0.8f;
 
             var renderer = burstObj.GetComponent<ParticleSystemRenderer>();
-            Shader pShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                ?? Shader.Find("Universal Render Pipeline/Unlit")
-                ?? Shader.Find("Sprites/Default");
-            if (pShader != null)
+            if (_sharedBurstParticleMat == null)
             {
-                Material pMat = new Material(pShader);
-                Color pCol = new Color(0.95f, 0.45f, 1f, 1f);
-                pMat.color = pCol;
-                if (pMat.HasProperty("_BaseColor")) pMat.SetColor("_BaseColor", pCol);
-                renderer.material = pMat;
+                Shader pShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                    ?? Shader.Find("Universal Render Pipeline/Unlit")
+                    ?? Shader.Find("Sprites/Default");
+                if (pShader != null)
+                {
+                    _sharedBurstParticleMat = new Material(pShader);
+                    Color pCol = new Color(0.95f, 0.45f, 1f, 1f);
+                    _sharedBurstParticleMat.color = pCol;
+                    if (_sharedBurstParticleMat.HasProperty("_BaseColor")) _sharedBurstParticleMat.SetColor("_BaseColor", pCol);
+                }
             }
+            if (_sharedBurstParticleMat != null)
+                renderer.sharedMaterial = _sharedBurstParticleMat;
 
             ps.Play();
             Destroy(burstObj, 2.2f);

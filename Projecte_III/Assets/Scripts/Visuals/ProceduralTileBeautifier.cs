@@ -787,17 +787,24 @@ namespace MotorBrawl.Visuals
             shape.scale = new Vector3(26f, 5f, 26f);
 
             var psRenderer = moteObj.GetComponent<ParticleSystemRenderer>();
-            Shader pShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                ?? Shader.Find("Universal Render Pipeline/Unlit")
-                ?? Shader.Find("Sprites/Default");
-            if (pShader != null)
+            const string moteMatKey = "AmbientSunMotesParticle";
+            if (!SharedPalette.TryGetValue(moteMatKey, out Material pMat) || pMat == null)
             {
-                Material pMat = new Material(pShader);
-                Color col = new Color(1f, 0.96f, 0.78f, 0.65f);
-                pMat.color = col;
-                if (pMat.HasProperty("_BaseColor")) pMat.SetColor("_BaseColor", col);
-                psRenderer.material = pMat;
+                Shader pShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                    ?? Shader.Find("Universal Render Pipeline/Unlit")
+                    ?? Shader.Find("Sprites/Default");
+                if (pShader != null)
+                {
+                    pMat = new Material(pShader);
+                    pMat.name = "MB_Deco_" + moteMatKey;
+                    Color col = new Color(1f, 0.96f, 0.78f, 0.65f);
+                    pMat.color = col;
+                    if (pMat.HasProperty("_BaseColor")) pMat.SetColor("_BaseColor", col);
+                    SharedPalette[moteMatKey] = pMat;
+                }
             }
+            if (pMat != null)
+                psRenderer.sharedMaterial = pMat;
 
             ps.Play();
         }

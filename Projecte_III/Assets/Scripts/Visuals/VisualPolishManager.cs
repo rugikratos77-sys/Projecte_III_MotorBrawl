@@ -229,6 +229,22 @@ namespace MotorBrawl.Visuals
 
         public void StylizeHierarchy(Transform root)
         {
+            // Prune destroyed procedural tile renderers so tracking lists stay strictly bounded over long sessions
+            if (root != null && _trackedWorldRenderers.Count > 128)
+            {
+                for (int i = _trackedWorldRenderers.Count - 1; i >= 0; i--)
+                {
+                    if (_trackedWorldRenderers[i] == null)
+                        _trackedWorldRenderers.RemoveAt(i);
+                }
+                if (_trackedRendererIds.Count > 512)
+                {
+                    _trackedRendererIds.Clear();
+                    for (int i = 0; i < _trackedWorldRenderers.Count; i++)
+                        _trackedRendererIds.Add(_trackedWorldRenderers[i].GetInstanceID());
+                }
+            }
+
             Renderer[] renderers = root != null
                 ? root.GetComponentsInChildren<Renderer>(true)
                 : FindObjectsOfType<Renderer>(true);

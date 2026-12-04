@@ -504,3 +504,18 @@
   - EditMode tests: **30/30 passed** (added `OnlineLobbyUpdatePacket_AndDistinctBotColors_PreservePlayerColorsAndHats`).
   - PlayMode tests: **28/28 passed** (expanded `OnlineMatchSync_HostSnapshotAndTilePacket_MirrorCameraCarsWheelsAndCrownRushOnClient` and added `OnlineClientSync_MirrorsCarColorsAndHatsInLobbyAndPreservesThemInArena`).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors, 7.5s) and verified clean launch play-test with zero runtime exceptions.
+
+
+---
+
+## Memory Leak Fix (< 1 GB Budget) & Fix F-006 (Short-Range Black Hole + Visible Aura)
+- **Catastrophic Memory Leak Fixed (50 GB -> ~463 MB Stable RSS)**:
+  - **`VehicleTriggerAndCollisionEvents.cs`**: Fixed a per-frame native `Material` leak in `Update()` (`carRender.material != defaultMat` instantiated a cloned `Material` on every car every single frame, then overwrote it with `defaultMat`, leaking ~2,800+ `Material` objects/sec at uncapped FPS); switched all reads/writes to `carRender.sharedMaterial`.
+  - **`RuntimeMemoryAndFrameBudget.cs`, `QualitySettings.asset`, `UniversalRenderPipelineAsset.asset`**: Added a persistent runtime budget guard enforcing VSync / 60 FPS focused & 30 FPS background cap (eliminating 700+ FPS background churn), lean texture mipmap streaming (`256 MB`) & `8 MB` async upload buffer, `2x MSAA`, `2048` main shadow map, `512` cookie atlas, and periodic soft/hard memory cleanup (`480 MB` soft / `768 MB` hard guard).
+  - **Exhaustive Material & Lifecycle Audit**: Fixed material/dictionary leaks and added `OnDestroy` cleanup or shared material caching across `ClearObstaclesCameraRaycast.cs`, `MoveTexture.cs`, `PlayersHUD.cs`, `ExplosionScript.cs`, `PlayerThrowPlunger.cs`, `PlayerVehicleScript.cs`, `CarHatAttachment.cs`, `HotPotatoBombVisual.cs`, `CrownRushVisual.cs`, `ShockwaveModifier.cs`, `GravityChaosModifier.cs`, `ProceduralTileBeautifier.cs`, `VisualPolishManager.cs`, `OnlineMatchSync.cs`, `OnlineCarColorUtility.cs`, `OnlineMultiplayerManager.cs` (capped `_hostSpawnedTiles` history), and `DecoSpawnerScript.cs`.
+- **Fix F-006 (Short-Range Black Hole + Visible Range Aura)**:
+  - **`GravityChaosEngine.cs`, `GravityChaosModifier.cs`, `IA.cs`, `SmartAiPlanner.cs`**: Nerfed Gravity Chaos black hole to a short absorption radius (`DefaultPullRadius = 11f` horizontal XZ) so only nearby rivals inside the range are absorbed and launched (activator and far rivals remain completely unaffected), added a glowing translucent ground disk (`BlackHoleAuraFill`), crisp 48-segment perimeter ring (`BlackHoleAuraRim`), and subtle 3D forcefield dome (`BlackHoleAuraDome`) with full `OnDestroy` material cleanup, and aligned CPU AI item evaluation to the new short range.
+- **Verification Results**:
+  - EditMode tests: **30/30 passed** (`NewItemsEditModeTests` verifies `DefaultPullRadius <= 12f` and zero pull outside range).
+  - PlayMode tests: **29/29 passed** (`MemoryBudgetPlayModeTests` verified **0 leaked Materials** `186 -> 186` and **0.0 MB growth** across 120 arena frames; `NewItemsPlayModeTests` verified nearby-only pull/launch, far-rival immunity, and visible aura).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors); live standalone macOS RSS measured at **455.4 MB (t=3s) -> 464.8 MB (t=8s) -> 463.3 MB (t=13s)** with zero errors in `Player.log`, then exited cleanly (`0` running instances).

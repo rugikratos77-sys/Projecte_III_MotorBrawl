@@ -29,20 +29,27 @@ namespace MotorBrawl.Tests.EditMode
         }
 
         [Test]
-        public void GravityChaos_PullsBrieflyTowardCenter_ThenExplodesWithRandomLaunches()
+        public void GravityChaos_PullsNearbyRivalsOnly_ThenExplodesWithRandomLaunches()
         {
             var engine = new GravityChaosEngine();
             Vector3 center = new Vector3(0f, 2f, 0f);
             Assert.LessOrEqual(GravityChaosEngine.DefaultPullDuration, 0.8f, "Gravity Chaos pull duration should be brief.");
+            Assert.LessOrEqual(GravityChaosEngine.DefaultPullRadius, 12f, "Gravity Chaos pull radius should be short-range (F-006).");
             engine.Begin(center, pullDuration: GravityChaosEngine.DefaultPullDuration, seed: 42);
 
             Assert.AreEqual(GravityChaosPhase.Pulling, engine.Phase);
 
-            // Pull velocity draws rival cars inward toward the singularity
-            Vector3 carPos = new Vector3(12f, 0f, 0f);
-            Vector3 pullVel = engine.ComputePullVelocity(carPos);
-            Assert.Less(pullVel.x, 0f, "Pull velocity should draw car toward singularity along -X.");
+            // Nearby car inside short pull radius IS pulled inward
+            Vector3 nearCarPos = new Vector3(6f, 0f, 0f);
+            Assert.IsTrue(engine.IsWithinPullRange(nearCarPos), "Car at 6m should be inside short pull radius.");
+            Vector3 pullVel = engine.ComputePullVelocity(nearCarPos);
+            Assert.Less(pullVel.x, 0f, "Pull velocity should draw nearby car toward singularity along -X.");
             Assert.Greater(pullVel.magnitude, 5f);
+
+            // Far car outside short pull radius is completely unaffected
+            Vector3 farCarPos = new Vector3(GravityChaosEngine.DefaultPullRadius + 4f, 0f, 0f);
+            Assert.IsFalse(engine.IsWithinPullRange(farCarPos), "Car outside pull radius must not be in range.");
+            Assert.AreEqual(Vector3.zero, engine.ComputePullVelocity(farCarPos), "Car outside pull radius must receive zero pull velocity.");
 
             // Step half duration -> still pulling
             float half = GravityChaosEngine.DefaultPullDuration * 0.5f;

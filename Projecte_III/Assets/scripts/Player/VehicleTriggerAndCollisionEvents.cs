@@ -65,7 +65,8 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
     private void Start()
     {
         carRender = transform.GetChild(0).GetChild(0).GetComponent<MeshRenderer>();
-        carRender.material = defaultMat;
+        if (carRender != null && defaultMat != null)
+            carRender.sharedMaterial = defaultMat;
         if (Physics.GetIgnoreLayerCollision(3, 9))
             Physics.IgnoreLayerCollision(3, 9);
         //Init();
@@ -96,9 +97,10 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
 
     private void Update()
     {
-
-        if (!ghostTextureEnabled && carRender.material != defaultMat)
-            carRender.material = defaultMat;
+        // IMPORTANT: Always use sharedMaterial here! Reading carRender.material clones a new Material
+        // every single frame and leaks thousands of native Material objects per second.
+        if (!ghostTextureEnabled && carRender != null && defaultMat != null && carRender.sharedMaterial != defaultMat)
+            carRender.sharedMaterial = defaultMat;
 
         if (centerRespawn == null) return;
 
@@ -115,14 +117,15 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
 
             timerRespawn -= Time.deltaTime;
 
-            if (ghostTextureEnabled)
-                carRender.material = ghostMat;
+            if (ghostTextureEnabled && carRender != null && ghostMat != null)
+                carRender.sharedMaterial = ghostMat;
 
             ghostTextureEnabled = !ghostTextureEnabled;
         }
         else if(inmunity && stopGhost)
         {
-            carRender.material = defaultMat;
+            if (carRender != null && defaultMat != null)
+                carRender.sharedMaterial = defaultMat;
 
             SetLayerRecursively(transform, 3);
 
@@ -254,7 +257,8 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
                 {
                     SetLayerRecursively(transform, 9);
 
-                    carRender.material = ghostMat;
+                    if (carRender != null && ghostMat != null)
+                        carRender.sharedMaterial = ghostMat;
                     ghostTextureEnabled = true;
 
                     timerRespawn = 3;

@@ -52,6 +52,8 @@ namespace MotorBrawl.Online
         public event Action<OnlineItemEventPacket> OnItemEventReceived;
         public event Action<OnlineTileSpawnPacket> OnTileSpawnedReceived;
 
+        private const int MaxStoredHostTileHistory = 32;
+        private int _nextHostTileSequence;
         private readonly System.Collections.Generic.List<OnlineTileSpawnPacket> _hostSpawnedTiles = new System.Collections.Generic.List<OnlineTileSpawnPacket>();
         private readonly System.Collections.Generic.List<OnlineTileSpawnPacket> _pendingClientTiles = new System.Collections.Generic.List<OnlineTileSpawnPacket>();
 
@@ -103,6 +105,7 @@ namespace MotorBrawl.Online
             {
                 MatchInProgress = false;
                 _hostSpawnedTiles.Clear();
+            _nextHostTileSequence = 0;
                 _pendingClientTiles.Clear();
             }
             else if (scene.name == "Menu" && IsOnlineSessionActive)
@@ -226,6 +229,7 @@ namespace MotorBrawl.Online
             MatchInProgress = false;
             LocalSlotIndex = 0;
             _hostSpawnedTiles.Clear();
+            _nextHostTileSequence = 0;
             _pendingClientTiles.Clear();
             LobbyState = new OnlineLobbyState();
             SetStatus("Local Play");
@@ -363,6 +367,7 @@ namespace MotorBrawl.Online
 
             MatchInProgress = true;
             _hostSpawnedTiles.Clear();
+            _nextHostTileSequence = 0;
             _pendingClientTiles.Clear();
             LobbyState.Mode = GameModeConfig.CurrentMode;
             LobbyState.HotPotatoRule = GameModeConfig.HotPotatoRule;
@@ -380,13 +385,15 @@ namespace MotorBrawl.Online
             if (!IsHost) return;
             var pkt = new OnlineTileSpawnPacket
             {
-                SequenceIndex = _hostSpawnedTiles.Count,
+                SequenceIndex = _nextHostTileSequence++,
                 PrefabName = prefabName,
                 Position = pos,
                 Rotation = rot,
                 ObstacleSeed = obstacleSeed
             };
             _hostSpawnedTiles.Add(pkt);
+            if (_hostSpawnedTiles.Count > MaxStoredHostTileHistory)
+                _hostSpawnedTiles.RemoveAt(0);
             SendNamedMessageToAllClients(MsgTileSpawned, pkt.Serialize(), NetworkDelivery.ReliableSequenced);
         }
 

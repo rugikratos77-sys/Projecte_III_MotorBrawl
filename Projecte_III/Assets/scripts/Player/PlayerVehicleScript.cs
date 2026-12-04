@@ -126,10 +126,15 @@ public class PlayerVehicleScript : MonoBehaviour
         //inputs.SetGameMode(gameMode);
 
         defaultColorMat = Color.white;
-        particleMat.color = defaultColorMat;
-        Material mat = new Material(particleMat);
-        smokeBoostParticles.material = mat;
-        particleMat = mat;
+        if (particleMat != null)
+        {
+            Material mat = new Material(particleMat);
+            mat.color = defaultColorMat;
+            if (smokeBoostParticles != null)
+                smokeBoostParticles.sharedMaterial = mat;
+            particleMat = mat;
+            _runtimeOwnedParticleMat = mat;
+        }
 
         vehicleAcceleration = 0.5f;
 
@@ -490,6 +495,17 @@ public class PlayerVehicleScript : MonoBehaviour
         refreshMaxSpeed = true;
         bounceScript.Deactivate();
     }
+    private Material _runtimeOwnedParticleMat;
+
+    private void OnDestroy()
+    {
+        if (_runtimeOwnedParticleMat != null)
+        {
+            Destroy(_runtimeOwnedParticleMat);
+            _runtimeOwnedParticleMat = null;
+        }
+    }
+
     IEnumerator ActivateIAStartTurbo()
     {
         yield return new WaitForSeconds(UnityEngine.Random.Range(2f, 4f));

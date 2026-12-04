@@ -18,8 +18,11 @@ namespace MotorBrawl.HotPotato
         private Renderer _auraRenderer;
         private TextMeshPro _timerLabel;
         private Material _bodyMat;
+        private Material _collarMat;
+        private Material _fuseMat;
         private Material _sparkMat;
         private Material _auraMat;
+        private static Material _sharedBurstParticleMat;
 
         private float _pulsePhase;
         private float _passFlashTimer;
@@ -58,7 +61,7 @@ namespace MotorBrawl.HotPotato
             _bodyMat.color = BodyBaseColor;
             if (_bodyMat.HasProperty("_BaseColor")) _bodyMat.SetColor("_BaseColor", BodyBaseColor);
             if (_bodyMat.HasProperty("_Smoothness")) _bodyMat.SetFloat("_Smoothness", 0.65f);
-            _bodyRenderer.material = _bodyMat;
+            _bodyRenderer.sharedMaterial = _bodyMat;
 
             // Fuse collar
             GameObject collar = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -67,11 +70,11 @@ namespace MotorBrawl.HotPotato
             collar.transform.SetParent(_bodySphere, false);
             collar.transform.localPosition = new Vector3(0f, 0.48f, 0f);
             collar.transform.localScale = new Vector3(0.35f, 0.16f, 0.35f);
-            Material collarMat = new Material(litShader);
+            _collarMat = new Material(litShader);
             Color metalColor = new Color(0.55f, 0.55f, 0.62f, 1f);
-            collarMat.color = metalColor;
-            if (collarMat.HasProperty("_BaseColor")) collarMat.SetColor("_BaseColor", metalColor);
-            collar.GetComponent<Renderer>().material = collarMat;
+            _collarMat.color = metalColor;
+            if (_collarMat.HasProperty("_BaseColor")) _collarMat.SetColor("_BaseColor", metalColor);
+            collar.GetComponent<Renderer>().sharedMaterial = _collarMat;
 
             // Fuse stem
             GameObject fuse = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -81,11 +84,11 @@ namespace MotorBrawl.HotPotato
             fuse.transform.localPosition = new Vector3(0.1f, 0.78f, 0f);
             fuse.transform.localRotation = Quaternion.Euler(0f, 0f, -22f);
             fuse.transform.localScale = new Vector3(0.11f, 0.28f, 0.11f);
-            Material fuseMat = new Material(litShader);
+            _fuseMat = new Material(litShader);
             Color ropeColor = new Color(0.8f, 0.68f, 0.45f, 1f);
-            fuseMat.color = ropeColor;
-            if (fuseMat.HasProperty("_BaseColor")) fuseMat.SetColor("_BaseColor", ropeColor);
-            fuse.GetComponent<Renderer>().material = fuseMat;
+            _fuseMat.color = ropeColor;
+            if (_fuseMat.HasProperty("_BaseColor")) _fuseMat.SetColor("_BaseColor", ropeColor);
+            fuse.GetComponent<Renderer>().sharedMaterial = _fuseMat;
 
             // Glowing spark tip
             GameObject spark = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -98,7 +101,7 @@ namespace MotorBrawl.HotPotato
             _sparkMat = new Material(unlitShader);
             _sparkMat.color = SparkSafeColor;
             if (_sparkMat.HasProperty("_BaseColor")) _sparkMat.SetColor("_BaseColor", SparkSafeColor);
-            _sparkRenderer.material = _sparkMat;
+            _sparkRenderer.sharedMaterial = _sparkMat;
 
             // Danger halo ring around car
             GameObject aura = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -111,7 +114,7 @@ namespace MotorBrawl.HotPotato
             _auraRenderer = aura.GetComponent<Renderer>();
             _auraMat = new Material(unlitShader);
             SetTransparentMaterial(_auraMat, new Color(1f, 0.35f, 0.05f, 0.35f));
-            _auraRenderer.material = _auraMat;
+            _auraRenderer.sharedMaterial = _auraMat;
 
             // World-space timer text above bomb
             GameObject textObj = new GameObject("BombTimerWorldText");
@@ -254,19 +257,33 @@ namespace MotorBrawl.HotPotato
             shape.radius = 0.6f;
 
             var renderer = fxObj.GetComponent<ParticleSystemRenderer>();
-            Shader particleShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                ?? Shader.Find("Universal Render Pipeline/Unlit")
-                ?? Shader.Find("Sprites/Default");
-            if (particleShader != null)
+            if (_sharedBurstParticleMat == null)
             {
-                Material pMat = new Material(particleShader);
-                pMat.color = new Color(1f, 0.45f, 0.1f, 1f);
-                if (pMat.HasProperty("_BaseColor")) pMat.SetColor("_BaseColor", new Color(1f, 0.45f, 0.1f, 1f));
-                renderer.material = pMat;
+                Shader particleShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                    ?? Shader.Find("Universal Render Pipeline/Unlit")
+                    ?? Shader.Find("Sprites/Default");
+                if (particleShader != null)
+                {
+                    _sharedBurstParticleMat = new Material(particleShader);
+                    Color pCol = new Color(1f, 0.45f, 0.1f, 1f);
+                    _sharedBurstParticleMat.color = pCol;
+                    if (_sharedBurstParticleMat.HasProperty("_BaseColor")) _sharedBurstParticleMat.SetColor("_BaseColor", pCol);
+                }
             }
+            if (_sharedBurstParticleMat != null)
+                renderer.sharedMaterial = _sharedBurstParticleMat;
 
             ps.Play();
             Destroy(fxObj, 2.5f);
+        }
+
+        private void OnDestroy()
+        {
+            if (_bodyMat != null) Destroy(_bodyMat);
+            if (_collarMat != null) Destroy(_collarMat);
+            if (_fuseMat != null) Destroy(_fuseMat);
+            if (_sparkMat != null) Destroy(_sparkMat);
+            if (_auraMat != null) Destroy(_auraMat);
         }
     }
 }

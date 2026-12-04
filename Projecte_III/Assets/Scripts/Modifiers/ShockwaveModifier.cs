@@ -145,6 +145,8 @@ namespace MotorBrawl.Modifiers
                 vehicle.dashCollided = false;
         }
 
+        private static Material _sharedShockwaveParticleMat;
+
         private static void SpawnShockwaveVisual(Vector3 origin, float maxRadius, float duration)
         {
             GameObject fxRoot = new GameObject("ShockwaveFX");
@@ -160,7 +162,7 @@ namespace MotorBrawl.Modifiers
             Shader distShader = Shader.Find("MotorBrawl/URP/ShockwaveDistortion")
                 ?? Shader.Find("Universal Render Pipeline/Unlit");
             Material mat = new Material(distShader);
-            dome.GetComponent<Renderer>().material = mat;
+            dome.GetComponent<Renderer>().sharedMaterial = mat;
 
             ShockwaveVisualRunner runner = fxRoot.AddComponent<ShockwaveVisualRunner>();
             runner.Initialize(dome.transform, mat, maxRadius * 1.6f, duration);
@@ -192,17 +194,21 @@ namespace MotorBrawl.Modifiers
             shape.rotation = new Vector3(90f, 0f, 0f);
 
             var psRenderer = psObj.GetComponent<ParticleSystemRenderer>();
-            Shader particleShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                ?? Shader.Find("Universal Render Pipeline/Unlit")
-                ?? Shader.Find("Sprites/Default");
-            if (particleShader != null)
+            if (_sharedShockwaveParticleMat == null)
             {
-                Material pMat = new Material(particleShader);
-                Color pCol = new Color(0.35f, 0.95f, 1f, 1f);
-                pMat.color = pCol;
-                if (pMat.HasProperty("_BaseColor")) pMat.SetColor("_BaseColor", pCol);
-                psRenderer.material = pMat;
+                Shader particleShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                    ?? Shader.Find("Universal Render Pipeline/Unlit")
+                    ?? Shader.Find("Sprites/Default");
+                if (particleShader != null)
+                {
+                    _sharedShockwaveParticleMat = new Material(particleShader);
+                    Color pCol = new Color(0.35f, 0.95f, 1f, 1f);
+                    _sharedShockwaveParticleMat.color = pCol;
+                    if (_sharedShockwaveParticleMat.HasProperty("_BaseColor")) _sharedShockwaveParticleMat.SetColor("_BaseColor", pCol);
+                }
             }
+            if (_sharedShockwaveParticleMat != null)
+                psRenderer.sharedMaterial = _sharedShockwaveParticleMat;
 
             ps.Play();
             Destroy(fxRoot, duration + 1.2f);
@@ -245,6 +251,15 @@ namespace MotorBrawl.Modifiers
             if (_material != null && _material.HasProperty("_Progress"))
             {
                 _material.SetFloat("_Progress", t);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_material != null)
+            {
+                Destroy(_material);
+                _material = null;
             }
         }
     }

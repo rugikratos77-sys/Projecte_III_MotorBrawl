@@ -14,16 +14,24 @@ public class ClearObstaclesCameraRaycast : MonoBehaviour
     Transform player;
     Camera camera;
 
-    //Transform player, camera;
     public enum ObstacleState { DEFAULT, APPEARING, DISAPPEARING }
     class ObstacleData
     {
-        public MeshRenderer renderer; public Material[] savedMaterials; public ObstacleState state = ObstacleState.DISAPPEARING;
-        public ObstacleData(MeshRenderer _renderer, Material[] _savedMaterials) { renderer = _renderer; savedMaterials = _savedMaterials; }
+        public MeshRenderer renderer;
+        public Material[] savedMaterials;
+        public Material[] runtimeFadeMaterials;
+        public ObstacleState state = ObstacleState.DISAPPEARING;
+        public ObstacleData(MeshRenderer _renderer, Material[] _savedMaterials)
+        {
+            renderer = _renderer;
+            savedMaterials = _savedMaterials;
+        }
     }
-    Dictionary<Transform, ObstacleData[]> obstaclesDataDict = new Dictionary<Transform, ObstacleData[]>();
 
-    // Start is called before the first frame update
+    readonly Dictionary<Transform, ObstacleData[]> obstaclesDataDict = new Dictionary<Transform, ObstacleData[]>();
+    readonly List<Transform> deadKeysBuffer = new List<Transform>();
+    readonly List<Transform> reappearKeysBuffer = new List<Transform>();
+
     void Start()
     {
         int playerId = GetComponent<CameraScript>().playerId;
@@ -31,65 +39,108 @@ public class ClearObstaclesCameraRaycast : MonoBehaviour
         camera = GetComponentInChildren<Camera>();
     }
 
-    // Update is called once per frame
+    void OnDestroy()
+    {
+        foreach (var kvp in obstaclesDataDict)
+            CleanupRuntimeFadeMaterials(kvp.Value);
+        obstaclesDataDict.Clear();
+    }
+
+    static void CleanupRuntimeFadeMaterials(ObstacleData[] data)
+    {
+        if (data == null) return;
+        for (int i = 0; i < data.Length; i++)
+        {
+            if (data[i] == null || data[i].runtimeFadeMaterials == null) continue;
+            for (int m = 0; m < data[i].runtimeFadeMaterials.Length; m++)
+            {
+                if (data[i].runtimeFadeMaterials[m] != null)
+                    Destroy(data[i].runtimeFadeMaterials[m]);
+            }
+            data[i].runtimeFadeMaterials = null;
+        }
+    }
+
     void Update()
     {
+        if (player == null || camera == null) return;
+
         Vector3 currMargin = player.forward * forwardMargin;
         currMargin.y += downMargin;
         Vector3 cameraPos = camera.transform.position + currMargin;
         Vector3 playerPos = player.position + currMargin;
 
-        Debug.DrawLine(cameraPos, playerPos, Color.red);
         RaycastHit[] hits = Physics.SphereCastAll(new Ray(playerPos, cameraPos - playerPos), clearingRadius, Vector3.Distance(cameraPos, playerPos));
         UpdateHitsDictionary(hits);
     }
 
-    
     void UpdateHitsDictionary(RaycastHit[] _hits)
     {
-        // Erase Unnecesari Data
         if (obstaclesDataDict.Count > 0)
         {
-            foreach (Transform key in obstaclesDataDict.Keys)
+            deadKeysBuffer.Clear();
+            reappearKeysBuffer.Clear();
+
+            foreach (var kvp in obstaclesDataDict)
             {
+                Transform key = kvp.Key;
+                ObstacleData[] data = kvp.Value;
+                if (key == null || data == null || data.Length == 0 || data[0] == null || data[0].renderer == null)
+                {
+                    deadKeysBuffer.Add(key);
+                    continue;
+                }
+
                 bool found = false;
                 for (int i = 0; i < _hits.Length && !found; i++)
                 {
-                    if (IsObstacle(_hits[i].transform.tag) && key == _hits[i].transform)
+                    if (_hits[i].transform != null && IsObstacle(_hits[i].transform.tag) && key == _hits[i].transform)
                         found = true;
                 }
 
-
-                if (!found && obstaclesDataDict[key][0].state == ObstacleState.DEFAULT)
+                if (!found && data[0].state == ObstacleState.DEFAULT)
                 {
-                    obstaclesDataDict[key][0].state = ObstacleState.APPEARING;
-                    StartCoroutine(ReappearObstacle(obstaclesDataDict[key], key));
+                    data[0].state = ObstacleState.APPEARING;
+                    reappearKeysBuffer.Add(key);
                 }
+            }
 
+            for (int i = 0; i < deadKeysBuffer.Count; i++)
+            {
+                Transform dead = deadKeysBuffer[i];
+                if (obstaclesDataDict.TryGetValue(dead, out ObstacleData[] data))
+                {
+                    CleanupRuntimeFadeMaterials(data);
+                    obstaclesDataDict.Remove(dead);
+                }
+            }
+
+            for (int i = 0; i < reappearKeysBuffer.Count; i++)
+            {
+                Transform key = reappearKeysBuffer[i];
+                if (obstaclesDataDict.TryGetValue(key, out ObstacleData[] data))
+                    StartCoroutine(ReappearObstacle(data, key));
             }
         }
 
-        // Looks For new Data
         for (int i = 0; i < _hits.Length; i++)
         {
             Transform currHit = _hits[i].transform;
-            if (IsObstacle(currHit.tag))
+            if (currHit == null || !IsObstacle(currHit.tag)) continue;
+
+            if (!obstaclesDataDict.ContainsKey(currHit))
             {
-                if (!obstaclesDataDict.ContainsKey(currHit))
+                ObstacleData[] obstaclesData = GetObstaclesdata(currHit);
+                if (obstaclesData != null)
                 {
-                    ObstacleData[] obstaclesData = GetObstaclesdata(currHit);
-                    //ObstacleData newObstacleData = new ObstacleData(renderer, renderer.materials);
-                    if (obstaclesData != null)
-                    {
-                        obstaclesDataDict.Add(currHit, obstaclesData);
-                        StartCoroutine(ClearObstacle(obstaclesData, currHit));
-                    }
+                    obstaclesDataDict.Add(currHit, obstaclesData);
+                    StartCoroutine(ClearObstacle(obstaclesData, currHit));
                 }
-                else if (obstaclesDataDict[currHit][0].state == ObstacleState.APPEARING)
-                {
-                    obstaclesDataDict[currHit][0].state = ObstacleState.DISAPPEARING;
-                    StartCoroutine(ClearObstacle(obstaclesDataDict[currHit], currHit));
-                }
+            }
+            else if (obstaclesDataDict[currHit][0].state == ObstacleState.APPEARING)
+            {
+                obstaclesDataDict[currHit][0].state = ObstacleState.DISAPPEARING;
+                StartCoroutine(ClearObstacle(obstaclesDataDict[currHit], currHit));
             }
         }
     }
@@ -109,102 +160,129 @@ public class ClearObstaclesCameraRaycast : MonoBehaviour
                 renderer = _obstacle.GetComponent<MeshRenderer>();
                 if (renderer != null)
                 {
-                    obstaclesData = new ObstacleData[renderer.materials.Length];
-                    obstaclesData[0] = new ObstacleData(renderer, renderer.materials);
+                    // Always read sharedMaterials so we never clone materials just by inspecting!
+                    obstaclesData = new ObstacleData[1];
+                    obstaclesData[0] = new ObstacleData(renderer, renderer.sharedMaterials);
                 }
                 break;
 
             case "Raft":
                 renderer = _obstacle.GetComponentInChildren<MeshRenderer>();
-                if (renderer != null)
+                if (renderer != null && _obstacle.childCount > 0)
                 {
-                    obstaclesData = new ObstacleData[renderer.materials.Length];
+                    List<ObstacleData> list = new List<ObstacleData>(_obstacle.childCount);
                     for (int i = 0; i < _obstacle.childCount; i++)
                     {
                         MeshRenderer raftRenderer = _obstacle.GetChild(i).GetComponent<MeshRenderer>();
-                        obstaclesData[i] = new ObstacleData(raftRenderer, raftRenderer.materials);
+                        if (raftRenderer != null)
+                            list.Add(new ObstacleData(raftRenderer, raftRenderer.sharedMaterials));
                     }
+                    if (list.Count > 0)
+                        obstaclesData = list.ToArray();
                 }
-                break;
-
-            default:
-                Debug.LogWarning("Tag not found");
                 break;
         }
         return obstaclesData;
     }
 
-
     IEnumerator ReappearObstacle(ObstacleData[] _obsData, Transform _key)
     {
-        yield return new WaitForEndOfFrame();
+        yield return null;
+        if (_key == null || _obsData == null || _obsData.Length == 0 || _obsData[0] == null)
+        {
+            CleanupRuntimeFadeMaterials(_obsData);
+            obstaclesDataDict.Remove(_key);
+            yield break;
+        }
+
         Material[] targetMaterials = _obsData[0].savedMaterials;
         Color[] targetColors = new Color[targetMaterials.Length];
-        for(int i = 0; i < targetColors.Length; i++)
-            targetColors[i] = targetMaterials[i].color;
+        for (int i = 0; i < targetColors.Length; i++)
+            targetColors[i] = targetMaterials[i] != null ? targetMaterials[i].color : Color.white;
 
         float timer = 0.0f;
         while (timer < lerpTime)
         {
-            yield return new WaitForEndOfFrame();
-            if (obstaclesDataDict[_key][0].state != ObstacleState.APPEARING)
+            yield return null;
+            if (_key == null || !obstaclesDataDict.ContainsKey(_key) || _obsData[0].state != ObstacleState.APPEARING)
                 yield break;
+
             timer += Time.deltaTime;
+            float t = Mathf.Clamp01(timer / Mathf.Max(0.01f, lerpTime));
             for (int j = 0; j < _obsData.Length; j++)
             {
-                for (int i = 0; i < _obsData[j].renderer.materials.Length; i++)
-                    _obsData[j].renderer.materials[i].color = Color.Lerp(_obsData[j].renderer.materials[i].color, targetColors[i], timer / lerpTime);
+                if (_obsData[j] == null || _obsData[j].renderer == null || _obsData[j].runtimeFadeMaterials == null) continue;
+                Material[] fadeMats = _obsData[j].runtimeFadeMaterials;
+                for (int i = 0; i < fadeMats.Length && i < targetColors.Length; i++)
+                {
+                    if (fadeMats[i] != null)
+                        fadeMats[i].color = Color.Lerp(fadeMats[i].color, targetColors[i], t);
+                }
             }
         }
-        yield return new WaitForEndOfFrame();
+
         for (int i = 0; i < _obsData.Length; i++)
-            _obsData[i].renderer.materials = targetMaterials;
+        {
+            if (_obsData[i] != null && _obsData[i].renderer != null && _obsData[i].savedMaterials != null)
+                _obsData[i].renderer.sharedMaterials = _obsData[i].savedMaterials;
+        }
+
+        CleanupRuntimeFadeMaterials(_obsData);
         obstaclesDataDict.Remove(_key);
     }
+
     IEnumerator ClearObstacle(ObstacleData[] _obsData, Transform _key)
     {
-        yield return new WaitForEndOfFrame();
-        if (_key.CompareTag("Tree"))
-        {
-            _obsData[0].renderer.material = new Material(auxPolyBrushMat);
-        }
-        else if (_key.CompareTag("Raft"))
-        {
-            Material[] auxMaterials = new Material[auxRaftMaterials.Length];
-            for (int i = 0; i < auxMaterials.Length; i++)
-            {
-                auxMaterials[i] = new Material(auxRaftMaterials[i]);
-                _obsData[i].renderer.materials = auxMaterials;
-            }
+        yield return null;
+        if (_key == null || _obsData == null || _obsData.Length == 0 || _obsData[0] == null)
+            yield break;
 
-            for (int i = 0; i < _obsData[0].renderer.materials.Length; i++)
-                _obsData[i].renderer.materials = auxMaterials;
-        }
+        CleanupRuntimeFadeMaterials(_obsData);
 
-        Color[] targetColors = new Color[_obsData[0].renderer.materials.Length];
-        for (int j = 0; j < _obsData.Length; j++)
+        if (_key.CompareTag("Tree") && auxPolyBrushMat != null)
         {
-            for (int i = 0; i < targetColors.Length; i++)
+            if (_obsData[0].renderer == null) yield break;
+            Material[] fade = new Material[] { new Material(auxPolyBrushMat) };
+            _obsData[0].runtimeFadeMaterials = fade;
+            _obsData[0].renderer.sharedMaterials = fade;
+        }
+        else if (_key.CompareTag("Raft") && auxRaftMaterials != null && auxRaftMaterials.Length > 0)
+        {
+            for (int j = 0; j < _obsData.Length; j++)
             {
-                targetColors[i] = _obsData[j].renderer.materials[i].color;
-                targetColors[i].a = 0.3f;
+                if (_obsData[j] == null || _obsData[j].renderer == null) continue;
+                Material[] auxMaterials = new Material[auxRaftMaterials.Length];
+                for (int i = 0; i < auxMaterials.Length; i++)
+                    auxMaterials[i] = new Material(auxRaftMaterials[i]);
+                _obsData[j].runtimeFadeMaterials = auxMaterials;
+                _obsData[j].renderer.sharedMaterials = auxMaterials;
             }
         }
-
 
         float timer = 0.0f;
         while (timer < lerpTime)
         {
-            yield return new WaitForEndOfFrame();
+            yield return null;
+            if (_key == null || !obstaclesDataDict.ContainsKey(_key) || _obsData[0].state != ObstacleState.DISAPPEARING)
+                yield break;
+
             timer += Time.deltaTime;
+            float t = Mathf.Clamp01(timer / Mathf.Max(0.01f, lerpTime));
             for (int j = 0; j < _obsData.Length; j++)
             {
-                for (int i = 0; i < _obsData[j].renderer.materials.Length; i++)
-                    _obsData[j].renderer.materials[i].color = Color.Lerp(_obsData[j].renderer.materials[i].color, targetColors[i], timer / lerpTime);
+                if (_obsData[j] == null || _obsData[j].renderer == null || _obsData[j].runtimeFadeMaterials == null) continue;
+                Material[] fadeMats = _obsData[j].runtimeFadeMaterials;
+                for (int i = 0; i < fadeMats.Length; i++)
+                {
+                    if (fadeMats[i] == null) continue;
+                    Color targetCol = fadeMats[i].color;
+                    targetCol.a = 0.3f;
+                    fadeMats[i].color = Color.Lerp(fadeMats[i].color, targetCol, t);
+                }
             }
         }
-        obstaclesDataDict[_key][0].state = ObstacleState.DEFAULT;
+
+        if (_key != null && obstaclesDataDict.ContainsKey(_key) && _obsData[0] != null)
+            _obsData[0].state = ObstacleState.DEFAULT;
     }
-
-
 }

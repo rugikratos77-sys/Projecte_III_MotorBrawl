@@ -199,7 +199,7 @@ public class IA : MonoBehaviour
 
                 if (dist <= ShockwaveCalculator.DefaultRadius * 0.88f)
                     rivalsWithinShockwave++;
-                if (dist <= 16.5f)
+                if (dist <= GravityChaosEngine.DefaultPullRadius * 0.90f)
                     rivalsWithinGravity++;
 
                 // Opportunistic Deathmatch ramming target: rival ahead/beside us and not behind the camera danger line

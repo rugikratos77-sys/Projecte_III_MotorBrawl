@@ -17,6 +17,8 @@ namespace MotorBrawl.CrownRush
         private Transform _groundRing;
         private Material _ringMat;
         private Material _beaconMat;
+        private readonly System.Collections.Generic.List<Material> _ownedMaterials = new System.Collections.Generic.List<Material>();
+        private static Material _sharedCrownBurstMat;
         private TextMeshPro _worldLabel;
 
         private bool _isAttached;
@@ -55,6 +57,11 @@ namespace MotorBrawl.CrownRush
             Material velvetMat = CreateLitMaterial(litShader, new Color(0.48f, 0.10f, 0.72f, 1f), 0.35f);
             Material rubyMat = CreateLitMaterial(litShader, RubyGem, 0.85f);
             Material sapphireMat = CreateLitMaterial(litShader, SapphireGem, 0.85f);
+            _ownedMaterials.Add(goldMat);
+            _ownedMaterials.Add(rimMat);
+            _ownedMaterials.Add(velvetMat);
+            _ownedMaterials.Add(rubyMat);
+            _ownedMaterials.Add(sapphireMat);
 
             // Crown base band
             CreatePart(PrimitiveType.Cylinder, "CrownBand", _crownRig,
@@ -102,7 +109,7 @@ namespace MotorBrawl.CrownRush
             _beaconPillar = beacon.transform;
             _beaconMat = new Material(unlitShader);
             SetTransparentMaterial(_beaconMat, new Color(1.00f, 0.84f, 0.18f, 0.24f));
-            beacon.GetComponent<Renderer>().material = _beaconMat;
+            beacon.GetComponent<Renderer>().sharedMaterial = _beaconMat;
 
             // Ground aura / pickup ring
             GameObject ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -114,7 +121,7 @@ namespace MotorBrawl.CrownRush
             _groundRing = ring.transform;
             _ringMat = new Material(unlitShader);
             SetTransparentMaterial(_ringMat, new Color(1.00f, 0.82f, 0.15f, 0.44f));
-            ring.GetComponent<Renderer>().material = _ringMat;
+            ring.GetComponent<Renderer>().sharedMaterial = _ringMat;
 
             // Billboard label above the Crown ("CROWN!" / "2X CROWN!")
             GameObject txtObj = new GameObject("CrownWorldLabel");
@@ -145,7 +152,7 @@ namespace MotorBrawl.CrownRush
             obj.transform.localPosition = localPos;
             obj.transform.localRotation = Quaternion.Euler(euler);
             obj.transform.localScale = scale;
-            obj.GetComponent<Renderer>().material = mat;
+            obj.GetComponent<Renderer>().sharedMaterial = mat;
             return obj;
         }
 
@@ -327,19 +334,34 @@ namespace MotorBrawl.CrownRush
             shape.radius = 0.5f;
 
             var renderer = fxObj.GetComponent<ParticleSystemRenderer>();
-            Shader particleShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                ?? Shader.Find("Universal Render Pipeline/Unlit")
-                ?? Shader.Find("Sprites/Default");
-            if (particleShader != null)
+            if (_sharedCrownBurstMat == null)
             {
-                Material pMat = new Material(particleShader);
-                pMat.color = primaryColor;
-                if (pMat.HasProperty("_BaseColor")) pMat.SetColor("_BaseColor", primaryColor);
-                renderer.material = pMat;
+                Shader particleShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                    ?? Shader.Find("Universal Render Pipeline/Unlit")
+                    ?? Shader.Find("Sprites/Default");
+                if (particleShader != null)
+                {
+                    _sharedCrownBurstMat = new Material(particleShader);
+                    _sharedCrownBurstMat.color = Color.white;
+                    if (_sharedCrownBurstMat.HasProperty("_BaseColor")) _sharedCrownBurstMat.SetColor("_BaseColor", Color.white);
+                }
             }
+            if (_sharedCrownBurstMat != null)
+                renderer.sharedMaterial = _sharedCrownBurstMat;
 
             ps.Play();
             Destroy(fxObj, 2.0f);
+        }
+
+        private void OnDestroy()
+        {
+            if (_ringMat != null) Destroy(_ringMat);
+            if (_beaconMat != null) Destroy(_beaconMat);
+            for (int i = 0; i < _ownedMaterials.Count; i++)
+            {
+                if (_ownedMaterials[i] != null) Destroy(_ownedMaterials[i]);
+            }
+            _ownedMaterials.Clear();
         }
     }
 }

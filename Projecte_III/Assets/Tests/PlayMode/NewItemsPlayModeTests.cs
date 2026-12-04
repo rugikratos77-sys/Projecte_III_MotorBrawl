@@ -89,11 +89,11 @@ namespace MotorBrawl.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator GravityChaosModifier_PullsRivalsOnly_ExcludesCaster_ThenExplodesAndLaunches()
+        public IEnumerator GravityChaosModifier_PullsNearbyRivalsOnly_WithVisibleAura_ExcludesCasterAndFarRivals()
         {
-            GameObject caster = CreateTestCar("CasterCar", new Vector3(-10f, 1f, 0f));
-            GameObject rival1 = CreateTestCar("Rival1", new Vector3(10f, 1f, 0f));
-            GameObject rival2 = CreateTestCar("Rival2", new Vector3(0f, 1f, 10f));
+            GameObject caster = CreateTestCar("CasterCar", new Vector3(0f, 1f, 0f));
+            GameObject nearRival = CreateTestCar("NearRival", new Vector3(6f, 1f, 0f));
+            GameObject farRival = CreateTestCar("FarRival", new Vector3(20f, 1f, 0f));
 
             var gravType = GetGameType("MotorBrawl.Modifiers.GravityChaosModifier");
             Assert.IsNotNull(gravType);
@@ -104,8 +104,8 @@ namespace MotorBrawl.Tests.PlayMode
             var allCars = new List<Rigidbody>
             {
                 caster.GetComponent<Rigidbody>(),
-                rival1.GetComponent<Rigidbody>(),
-                rival2.GetComponent<Rigidbody>()
+                nearRival.GetComponent<Rigidbody>(),
+                farRival.GetComponent<Rigidbody>()
             };
 
             object singularity = gravType.GetMethod("Activate", AllFlags).Invoke(grav, new object[] { allCars, (int?)77 });
@@ -115,19 +115,34 @@ namespace MotorBrawl.Tests.PlayMode
 
             Vector3 center = singComp.transform.position;
             Vector3 initialCasterPos = caster.transform.position;
+            Vector3 initialFarPos = farRival.transform.position;
             Assert.AreEqual(initialCasterPos.x, center.x, 0.05f, "Black hole X must spawn at the triggering player's position.");
             Assert.AreEqual(initialCasterPos.z, center.z, 0.05f, "Black hole Z must spawn at the triggering player's position.");
-            float initialRival1Dist = Vector3.Distance(rival1.transform.position, center);
+
+            // Verify visible range aura visuals exist and are active
+            Transform auraFill = singComp.transform.Find("BlackHoleAuraFill");
+            Transform auraRim = singComp.transform.Find("BlackHoleAuraRim");
+            Transform auraDome = singComp.transform.Find("BlackHoleAuraDome");
+            Assert.IsNotNull(auraFill, "Black hole must render a visible ground aura disk.");
+            Assert.IsNotNull(auraRim, "Black hole must render a visible glowing perimeter aura ring.");
+            Assert.IsNotNull(auraDome, "Black hole must render a visible translucent aura dome.");
+            Assert.IsTrue(auraRim.gameObject.activeInHierarchy && auraRim.GetComponent<LineRenderer>() != null);
+
+            float initialNearDist = Vector3.Distance(nearRival.transform.position, center);
 
             // Let physics pull for ~0.25s (during Pulling phase)
             yield return new WaitForSeconds(0.25f);
 
-            float midRival1Dist = Vector3.Distance(rival1.transform.position, center);
+            float midNearDist = Vector3.Distance(nearRival.transform.position, center);
             Assert.AreEqual(0f, Vector3.Distance(caster.transform.position, initialCasterPos), 0.05f,
                 "Activator car must NOT be pulled by its own black hole.");
             Assert.AreEqual(0f, caster.GetComponent<Rigidbody>().velocity.magnitude, 0.05f,
                 "Activator car velocity must remain unaffected during pull.");
-            Assert.Less(midRival1Dist, initialRival1Dist, "Rival car must be pulled toward black hole.");
+            Assert.Less(midNearDist, initialNearDist, "Nearby rival inside short aura must be pulled toward black hole.");
+            Assert.AreEqual(0f, Vector3.Distance(farRival.transform.position, initialFarPos), 0.05f,
+                "Far rival outside short aura range must NOT be pulled.");
+            Assert.AreEqual(0f, farRival.GetComponent<Rigidbody>().velocity.magnitude, 0.05f,
+                "Far rival velocity must remain unaffected during pull.");
 
             // Wait until pull completes and explosion triggers
             yield return new WaitForSeconds(0.35f);
@@ -135,11 +150,12 @@ namespace MotorBrawl.Tests.PlayMode
             bool hasExploded = (bool)singularity.GetType().GetProperty("HasExploded", AllFlags).GetValue(singularity);
             Assert.IsTrue(hasExploded, "Gravity Chaos singularity should detonate after brief pull duration.");
 
-            // Activator remains unaffected after explosion; rivals are launched
+            // Activator and out-of-range far rival remain unaffected; caught nearby rival is launched
             Assert.AreEqual(0f, caster.GetComponent<Rigidbody>().velocity.magnitude, 0.05f,
                 "Activator car must NOT be launched by its own black hole.");
-            Assert.Greater(rival1.GetComponent<Rigidbody>().velocity.magnitude, 10f, "Rival1 should be launched on explosion.");
-            Assert.Greater(rival2.GetComponent<Rigidbody>().velocity.magnitude, 10f, "Rival2 should be launched on explosion.");
+            Assert.AreEqual(0f, farRival.GetComponent<Rigidbody>().velocity.magnitude, 0.05f,
+                "Far rival outside range must NOT be launched on explosion.");
+            Assert.Greater(nearRival.GetComponent<Rigidbody>().velocity.magnitude, 10f, "Nearby rival should be launched on explosion.");
         }
 
         [UnityTest]

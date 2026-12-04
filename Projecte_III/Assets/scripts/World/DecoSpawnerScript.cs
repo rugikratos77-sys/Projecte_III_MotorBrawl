@@ -37,6 +37,7 @@ public class DecoSpawnerScript : MonoBehaviour
                 ObjectInstantiated = Instantiate(objectsArray[randomNumber], transform.position, transform.rotation);
             ObjectInstantiated.transform.localScale = new Vector3(ObjectScale, ObjectScale, ObjectScale);
             ObjectInstantiated.AddComponent<ObjectDisplacementScript>();
+            Destroy(ObjectInstantiated, 15f);
 
             timePassedSinceSpawn = 0;
         }

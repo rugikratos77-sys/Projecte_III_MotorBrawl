@@ -31,6 +31,7 @@ namespace MotorBrawl.Online
 
         private Material _ghostMaterial;
         private readonly byte[] _appliedColorIdx = { 255, 255, 255, 255 };
+        private readonly sbyte[] _appliedBlinkState = { -1, -1, -1, -1 };
         private readonly byte[] _appliedModType = { 255, 255, 255, 255 };
         private readonly float[] _wheelSpinAngles = new float[4];
 
@@ -502,10 +503,19 @@ namespace MotorBrawl.Online
             if (carTransform == null) return;
             int wrapped = OnlineCarColorUtility.WrapIndex(colorIndex);
             bool blinkGhost = immune && _ghostMaterial != null && ((Mathf.FloorToInt(Time.unscaledTime * 14f) & 1) == 0);
+            sbyte blinkFlag = blinkGhost ? (sbyte)1 : (sbyte)0;
 
-            bool colorChanged = slotIdx >= 0 && slotIdx < _appliedColorIdx.Length && _appliedColorIdx[slotIdx] != (byte)wrapped;
-            if (colorChanged)
+            bool validSlot = slotIdx >= 0 && slotIdx < _appliedColorIdx.Length;
+            bool colorChanged = !validSlot || _appliedColorIdx[slotIdx] != (byte)wrapped;
+            bool blinkChanged = !validSlot || _appliedBlinkState[slotIdx] != blinkFlag;
+            if (!colorChanged && !blinkChanged)
+                return;
+
+            if (validSlot)
+            {
                 _appliedColorIdx[slotIdx] = (byte)wrapped;
+                _appliedBlinkState[slotIdx] = blinkFlag;
+            }
 
             OnlineCarColorUtility.ApplyColorToCar(
                 carTransform,

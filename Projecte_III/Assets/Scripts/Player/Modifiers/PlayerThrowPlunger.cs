@@ -10,6 +10,7 @@ public class PlayerThrowPlunger : MonoBehaviour
     private float plungerDisappearCooldown;
     private float timerPoint;
     private bool createMaterial;
+    private Material _runtimeLineMat;
     private bool plunger;
     private GameObject plungerInstance;
     [SerializeField] private GameObject plungerPrefab;
@@ -96,9 +97,10 @@ public class PlayerThrowPlunger : MonoBehaviour
         if (plungerEnabled && !plunger /*&& desatascadorCooldown <= 0*/ && plungerInstance == null)
         {
             plungerEnabled = false;
-            if (!createMaterial)
+            if (!createMaterial && line != null && line.sharedMaterial != null)
             {
-                line.material = new Material(line.material);
+                _runtimeLineMat = new Material(line.sharedMaterial);
+                line.sharedMaterial = _runtimeLineMat;
                 createMaterial = true;
             }
 
@@ -152,6 +154,15 @@ public class PlayerThrowPlunger : MonoBehaviour
         }
     }
 
+
+    private void OnDestroy()
+    {
+        if (_runtimeLineMat != null)
+        {
+            Destroy(_runtimeLineMat);
+            _runtimeLineMat = null;
+        }
+    }
 
     [ContextMenu("SetPlungerModifier")]
     public void SetPlungerModifier()

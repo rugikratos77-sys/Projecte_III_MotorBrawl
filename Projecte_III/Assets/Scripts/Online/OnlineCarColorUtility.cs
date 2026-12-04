@@ -13,6 +13,8 @@ namespace MotorBrawl.Online
     {
         private static Material[] _flatMaterials;
         private static Material[] _gradientMaterials;
+        private static UseGradientMaterials _cachedGradientComp;
+        private static int _cachedGradientFrame = -1;
 
         private static readonly string[] FallbackNames =
         {
@@ -55,8 +57,17 @@ namespace MotorBrawl.Online
 
         private static bool ShouldUseGradientPalette()
         {
-            UseGradientMaterials ugm = UnityEngine.Object.FindObjectOfType<UseGradientMaterials>();
-            return ugm != null && ugm.gradient;
+            if (_cachedGradientComp != null)
+                return _cachedGradientComp.gradient;
+
+            // Avoid calling FindObjectOfType 120+ times/sec during online snapshot syncing
+            int frame = Time.frameCount;
+            if (_cachedGradientFrame != frame)
+            {
+                _cachedGradientFrame = frame;
+                _cachedGradientComp = UnityEngine.Object.FindObjectOfType<UseGradientMaterials>();
+            }
+            return _cachedGradientComp != null && _cachedGradientComp.gradient;
         }
 
         private static Material[] GetActivePalette()
