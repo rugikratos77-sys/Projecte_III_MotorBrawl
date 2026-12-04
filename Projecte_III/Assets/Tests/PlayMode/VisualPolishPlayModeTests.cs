@@ -300,11 +300,14 @@ namespace MotorBrawl.Tests.PlayMode
                 var fadeLobby = GameObject.Find("FadeBlackImage");
                 if (fadeLobby != null) fadeLobby.SetActive(false);
 
-                // Apply vibrant colors to lobby cars so preview reflects live gameplay
+                // Apply vibrant colors and 4 distinct 3D hats so we visually verify roof mount height on all 4 cars!
                 var pmType = GetGameType("PlayersManager");
                 var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
                 string[] sampleMats = { "Cars_Red", "Cars_Blue", "Cars_Yellow", "Cars_Green" };
+                string[] sampleHats = { "PropellerCap", "RoyalCrown", "VikingHelmet", "TopHat" };
                 var veType = GetGameType("VehicleTriggerAndCollisionEvents");
+                var hatAttachType = GetGameType("MotorBrawl.Cosmetics.CarHatAttachment");
+                var hatIdType = GetGameType("MotorBrawl.Core.HatId");
                 for (int i = 0; i < 4; i++)
                 {
                     Material m = Resources.Load<Material>("Materials/CarMaterials/Flat/" + sampleMats[i]);
@@ -313,6 +316,9 @@ namespace MotorBrawl.Tests.PlayMode
                     {
                         var ve = pi.GetComponent(veType);
                         veType.GetProperty("DefaultMaterial", AllFlags).SetValue(ve, m);
+                        var hatComp = pi.GetComponent(hatAttachType);
+                        if (hatComp != null && hatIdType != null)
+                            hatAttachType.GetMethod("EquipHat", AllFlags)?.Invoke(hatComp, new object[] { Enum.Parse(hatIdType, sampleHats[i]) });
                     }
                 }
                 yield return null;

@@ -26,24 +26,70 @@ namespace MotorBrawl.Cosmetics
 
         public void EnsureMountPoint()
         {
-            if (_mountPoint != null) return;
             Transform chasis = transform.Find("vehicleChasis");
             Transform parent = chasis != null ? chasis : transform;
+
+            Vector3 roofPos = ComputeRoofMountLocalPosition(parent);
+
+            if (_mountPoint != null)
+            {
+                _mountPoint.localPosition = roofPos;
+                return;
+            }
 
             Transform existing = parent.Find("CosmeticHatMount");
             if (existing != null)
             {
                 _mountPoint = existing;
+                _mountPoint.localPosition = roofPos;
+                _mountPoint.localRotation = Quaternion.identity;
+                _mountPoint.localScale = Vector3.one * 1.12f;
                 return;
             }
 
             GameObject mountObj = new GameObject("CosmeticHatMount");
             mountObj.transform.SetParent(parent, false);
-            // Mounted neatly on top of the quad roof, safely below Hot Potato bomb (y=2.25)
-            mountObj.transform.localPosition = new Vector3(0f, 1.38f, -0.05f);
+            mountObj.transform.localPosition = roofPos;
             mountObj.transform.localRotation = Quaternion.identity;
-            mountObj.transform.localScale = Vector3.one;
+            mountObj.transform.localScale = Vector3.one * 1.12f;
             _mountPoint = mountObj.transform;
+        }
+
+        /// <summary>
+        /// Measures the actual geometric top of the car body mesh in vehicleChasis local space
+        /// so every hat rests cleanly ON TOP of the cabin roof instead of sinking inside the car.
+        /// </summary>
+        private static Vector3 ComputeRoofMountLocalPosition(Transform chasis)
+        {
+            float roofY = 1.92f;
+            float roofZ = -0.22f;
+
+            if (chasis != null && chasis.childCount > 0)
+            {
+                MeshFilter bodyMf = chasis.GetChild(0).GetComponent<MeshFilter>();
+                if (bodyMf != null && bodyMf.sharedMesh != null)
+                {
+                    Bounds lb = bodyMf.sharedMesh.bounds;
+                    Transform bt = bodyMf.transform;
+                    float maxY = float.MinValue;
+                    Vector3 c = lb.center;
+                    Vector3 e = lb.extents;
+
+                    for (int sx = -1; sx <= 1; sx += 2)
+                    for (int sy = -1; sy <= 1; sy += 2)
+                    for (int sz = -1; sz <= 1; sz += 2)
+                    {
+                        Vector3 worldCorner = bt.TransformPoint(c + new Vector3(sx * e.x, sy * e.y, sz * e.z));
+                        Vector3 localInChasis = chasis.InverseTransformPoint(worldCorner);
+                        if (localInChasis.y > maxY) maxY = localInChasis.y;
+                    }
+
+                    if (maxY > 0.6f && maxY < 4.5f)
+                        roofY = maxY + 0.03f;
+                }
+            }
+
+            return new Vector3(0f, roofY, roofZ);
         }
 
         public void EquipHat(HatId hatId)
@@ -155,14 +201,15 @@ namespace MotorBrawl.Cosmetics
             Color bronze = new Color(0.82f, 0.58f, 0.20f, 1f);
             Color ivory = new Color(0.96f, 0.92f, 0.80f, 1f);
 
-            CreatePart(PrimitiveType.Sphere, root, "Dome", new Vector3(0f, 0.22f, 0f), new Vector3(0.76f, 0.58f, 0.76f), steel);
-            CreatePart(PrimitiveType.Cylinder, root, "Rim", new Vector3(0f, 0.08f, 0f), new Vector3(0.82f, 0.06f, 0.82f), bronze);
+            // All parts sit strictly >= y=0 so the helmet rests flush on top of the car roof
+            CreatePart(PrimitiveType.Sphere, root, "Dome", new Vector3(0f, 0.30f, 0f), new Vector3(0.78f, 0.58f, 0.78f), steel);
+            CreatePart(PrimitiveType.Cylinder, root, "Rim", new Vector3(0f, 0.07f, 0f), new Vector3(0.84f, 0.07f, 0.84f), bronze);
 
             // Left & right horns (angled base + upturned tip)
-            CreatePart(PrimitiveType.Cylinder, root, "HornL1", new Vector3(-0.46f, 0.26f, 0f), new Vector3(0.14f, 0.22f, 0.14f), ivory, Quaternion.Euler(0f, 0f, 65f));
-            CreatePart(PrimitiveType.Cylinder, root, "HornL2", new Vector3(-0.68f, 0.46f, 0f), new Vector3(0.09f, 0.18f, 0.09f), ivory, Quaternion.Euler(0f, 0f, 20f));
-            CreatePart(PrimitiveType.Cylinder, root, "HornR1", new Vector3(0.46f, 0.26f, 0f), new Vector3(0.14f, 0.22f, 0.14f), ivory, Quaternion.Euler(0f, 0f, -65f));
-            CreatePart(PrimitiveType.Cylinder, root, "HornR2", new Vector3(0.68f, 0.46f, 0f), new Vector3(0.09f, 0.18f, 0.09f), ivory, Quaternion.Euler(0f, 0f, -20f));
+            CreatePart(PrimitiveType.Cylinder, root, "HornL1", new Vector3(-0.48f, 0.34f, 0f), new Vector3(0.14f, 0.22f, 0.14f), ivory, Quaternion.Euler(0f, 0f, 65f));
+            CreatePart(PrimitiveType.Cylinder, root, "HornL2", new Vector3(-0.70f, 0.54f, 0f), new Vector3(0.09f, 0.18f, 0.09f), ivory, Quaternion.Euler(0f, 0f, 20f));
+            CreatePart(PrimitiveType.Cylinder, root, "HornR1", new Vector3(0.48f, 0.34f, 0f), new Vector3(0.14f, 0.22f, 0.14f), ivory, Quaternion.Euler(0f, 0f, -65f));
+            CreatePart(PrimitiveType.Cylinder, root, "HornR2", new Vector3(0.70f, 0.54f, 0f), new Vector3(0.09f, 0.18f, 0.09f), ivory, Quaternion.Euler(0f, 0f, -20f));
         }
 
         private void BuildPropellerCap(Transform root)
@@ -171,16 +218,17 @@ namespace MotorBrawl.Cosmetics
             Color red = new Color(0.95f, 0.20f, 0.18f, 1f);
             Color yellow = new Color(1f, 0.82f, 0.12f, 1f);
 
-            CreatePart(PrimitiveType.Sphere, root, "CapDome", new Vector3(0f, 0.16f, 0f), new Vector3(0.74f, 0.50f, 0.74f), blue);
-            CreatePart(PrimitiveType.Cube, root, "CapVisor", new Vector3(0f, 0.06f, 0.42f), new Vector3(0.56f, 0.05f, 0.36f), red);
-            CreatePart(PrimitiveType.Cylinder, root, "PropStem", new Vector3(0f, 0.46f, 0f), new Vector3(0.08f, 0.10f, 0.08f), yellow);
+            // Dome & visor raised cleanly above y=0 so the entire cap sits prominently on top of the roof
+            CreatePart(PrimitiveType.Sphere, root, "CapDome", new Vector3(0f, 0.26f, 0f), new Vector3(0.78f, 0.52f, 0.78f), blue);
+            CreatePart(PrimitiveType.Cube, root, "CapVisor", new Vector3(0f, 0.09f, 0.44f), new Vector3(0.58f, 0.06f, 0.38f), red);
+            CreatePart(PrimitiveType.Cylinder, root, "PropStem", new Vector3(0f, 0.56f, 0f), new Vector3(0.08f, 0.10f, 0.08f), yellow);
 
             GameObject spinner = new GameObject("PropellerSpinner");
             spinner.transform.SetParent(root, false);
-            spinner.transform.localPosition = new Vector3(0f, 0.56f, 0f);
-            CreatePart(PrimitiveType.Cube, spinner.transform, "BladeA", Vector3.zero, new Vector3(0.72f, 0.03f, 0.12f), yellow);
-            CreatePart(PrimitiveType.Cube, spinner.transform, "BladeB", Vector3.zero, new Vector3(0.12f, 0.03f, 0.72f), red);
-            CreatePart(PrimitiveType.Sphere, spinner.transform, "Hub", new Vector3(0f, 0.03f, 0f), Vector3.one * 0.14f, Color.white);
+            spinner.transform.localPosition = new Vector3(0f, 0.66f, 0f);
+            CreatePart(PrimitiveType.Cube, spinner.transform, "BladeA", Vector3.zero, new Vector3(0.76f, 0.035f, 0.13f), yellow);
+            CreatePart(PrimitiveType.Cube, spinner.transform, "BladeB", Vector3.zero, new Vector3(0.13f, 0.035f, 0.76f), red);
+            CreatePart(PrimitiveType.Sphere, spinner.transform, "Hub", new Vector3(0f, 0.03f, 0f), Vector3.one * 0.15f, Color.white);
             _propellerSpinner = spinner.transform;
         }
 

@@ -149,20 +149,20 @@ namespace MotorBrawl.Visuals
                         if (relY < 0.01f) relY = 1f;
                         Vector3 invScale = new Vector3(1f / relX, 1f / relY, 1f);
 
-                        // Position cleanly in the upper bay (above the car roof & hat, below top header!)
-                        Vector2 badgeAnchor = new Vector2(0.5f, 0.80f);
+                        // Position cleanly high above tall hats and below the top header bar
+                        Vector2 badgeAnchor = new Vector2(0.5f, 0.842f);
                         RectTransform pRt = promptTxt.rectTransform;
                         pRt.anchorMin = badgeAnchor;
                         pRt.anchorMax = badgeAnchor;
                         pRt.pivot = new Vector2(0.5f, 0.5f);
                         pRt.anchoredPosition = Vector2.zero;
                         pRt.localScale = invScale;
-                        pRt.sizeDelta = new Vector2(336f, 66f);
+                        pRt.sizeDelta = new Vector2(336f, 52f);
 
-                        promptTxt.text = "PRESS START OR CLICK\n<size=13><color=#FFF8E8>TO JOIN (CPU IF EMPTY)</color></size>";
+                        promptTxt.text = "PRESS START OR CLICK\n<size=12><color=#FFF8E8>TO JOIN (CPU IF EMPTY)</color></size>";
                         promptTxt.alignment = TextAlignmentOptions.Center;
                         promptTxt.enableAutoSizing = false;
-                        CartoonUITheme.StyleComicText(promptTxt, 17f, CartoonUITheme.SunGold, bold: true, addShadow: true);
+                        CartoonUITheme.StyleComicText(promptTxt, 16f, CartoonUITheme.SunGold, bold: true, addShadow: true);
 
                         Transform existingPill = parentT.Find("MB_JoinPromptPill");
                         if (existingPill == null)
@@ -175,7 +175,7 @@ namespace MotorBrawl.Visuals
                             pillRt.pivot = new Vector2(0.5f, 0.5f);
                             pillRt.anchoredPosition = Vector2.zero;
                             pillRt.localScale = invScale;
-                            pillRt.sizeDelta = new Vector2(354f, 70f);
+                            pillRt.sizeDelta = new Vector2(350f, 56f);
                             Image pillImg = pillObj.AddComponent<Image>();
                             pillImg.raycastTarget = false;
                             CartoonUITheme.StyleComicBox(pillImg, CartoonUITheme.NavyPanel, pill: true, shadowOffsetY: -6f, addInkBorder: true);

@@ -15,12 +15,42 @@ namespace MotorBrawl.Cosmetics
     /// </summary>
     public class HatPickerLobbyUI : MonoBehaviour
     {
+        public enum LobbyFocusRow
+        {
+            Color = 0,
+            Hat = 1
+        }
+
+        private static readonly LobbyFocusRow[] FocusedRows = new LobbyFocusRow[4];
+
+        public static LobbyFocusRow GetFocusedRow(int playerIndex)
+        {
+            if (playerIndex < 0 || playerIndex >= FocusedRows.Length) return LobbyFocusRow.Color;
+            return FocusedRows[playerIndex];
+        }
+
+        public static bool IsHatRowFocused(int playerIndex)
+        {
+            return GetFocusedRow(playerIndex) == LobbyFocusRow.Hat;
+        }
+
+        public static void SetFocusedRow(int playerIndex, LobbyFocusRow row)
+        {
+            if (playerIndex < 0 || playerIndex >= FocusedRows.Length) return;
+            FocusedRows[playerIndex] = row;
+        }
+
         private PlayersManager _playersManager;
         private GameObject _canvasObj;
+        private readonly RectTransform[] _hatBars = new RectTransform[4];
         private readonly TextMeshProUGUI[] _hatLabels = new TextMeshProUGUI[4];
         private readonly Image[] _hatTagBadges = new Image[4];
+        private readonly TextMeshProUGUI[] _hatTagLabels = new TextMeshProUGUI[4];
         private readonly CarHatAttachment[] _carHats = new CarHatAttachment[4];
         private readonly PlayerMenuInputsPressed[] _playerMenuInputs = new PlayerMenuInputsPressed[4];
+        private readonly ChangeColor[] _colorPickers = new ChangeColor[4];
+        private readonly Vector3[] _colorBarBaseScale = new Vector3[4];
+        private readonly bool[] _capturedColorScale = new bool[4];
 
         private TextMeshProUGUI _statsFooterText;
         private GameObject _galleryModal;
@@ -29,6 +59,9 @@ namespace MotorBrawl.Cosmetics
         private void Start()
         {
             CartoonUITheme.RefreshFontCache();
+            for (int i = 0; i < FocusedRows.Length; i++)
+                FocusedRows[i] = LobbyFocusRow.Color;
+
             GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
             if (pmObj != null)
                 _playersManager = pmObj.GetComponent<PlayersManager>();
@@ -48,20 +81,95 @@ namespace MotorBrawl.Cosmetics
 
         private void Update()
         {
-            // Allow joined players in the lobby to cycle their hat directly with Up/Down on gamepad or keyboard!
+            // Per-player controller / keyboard navigation:
+            // Up/Down switches focus between Car Color row and Hat row; Left/Right cycles whichever row is focused!
             for (int i = 0; i < 4; i++)
             {
                 PlayerMenuInputsPressed inp = _playerMenuInputs[i];
-                if (inp == null || !inp.Inited()) continue;
-                if (inp.MenuUpPressed)
-                    CycleHatForPlayer(i, 1);
-                else if (inp.MenuDownPressed)
-                    CycleHatForPlayer(i, -1);
+                bool joined = inp != null && inp.Inited() && (_colorPickers[i] == null || _colorPickers[i].enabled);
+                if (joined)
+                {
+                    if (inp.MenuDownPressed)
+                    {
+                        SetFocusedRow(i, FocusedRows[i] == LobbyFocusRow.Color ? LobbyFocusRow.Hat : LobbyFocusRow.Color);
+                        PlayHoverSfx();
+                    }
+                    else if (inp.MenuUpPressed)
+                    {
+                        SetFocusedRow(i, FocusedRows[i] == LobbyFocusRow.Hat ? LobbyFocusRow.Color : LobbyFocusRow.Hat);
+                        PlayHoverSfx();
+                    }
+                    else if (FocusedRows[i] == LobbyFocusRow.Hat)
+                    {
+                        if (inp.MenuRightPressed)
+                            CycleHatForPlayer(i, 1);
+                        else if (inp.MenuLeftPressed)
+                            CycleHatForPlayer(i, -1);
+                    }
+                }
+
+                UpdateRowFocusVisuals(i, joined);
             }
 
             if (_galleryModal != null && _galleryModal.activeSelf && Input.GetKeyDown(KeyCode.Escape))
             {
                 ToggleGalleryModal();
+            }
+        }
+
+        private static void PlayHoverSfx()
+        {
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.Play_SFX("Hover_SFX");
+        }
+
+        private void UpdateRowFocusVisuals(int idx, bool joined)
+        {
+            bool hatFocused = joined && FocusedRows[idx] == LobbyFocusRow.Hat;
+            bool colorFocused = joined && FocusedRows[idx] == LobbyFocusRow.Color;
+            float dt = 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime);
+
+            if (_hatBars[idx] != null)
+            {
+                float targetScale = hatFocused ? 1.07f : (joined ? 0.96f : 1.0f);
+                _hatBars[idx].localScale = Vector3.Lerp(_hatBars[idx].localScale, Vector3.one * targetScale, dt);
+
+                Transform hBorder = _hatBars[idx].Find("MB_ComicBorder");
+                if (hBorder != null)
+                {
+                    Image bImg = hBorder.GetComponent<Image>();
+                    if (bImg != null)
+                        bImg.color = hatFocused ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                }
+            }
+
+            if (_hatTagBadges[idx] != null && _hatTagLabels[idx] != null)
+            {
+                _hatTagBadges[idx].color = hatFocused ? CartoonUITheme.SunGold : CartoonUITheme.NavyPanel;
+                _hatTagLabels[idx].color = hatFocused ? CartoonUITheme.InkNavy : CartoonUITheme.SunGold;
+                _hatTagLabels[idx].text = hatFocused ? "HAT  < >" : "HAT (UP/DN)";
+            }
+
+            ChangeColor cc = _colorPickers[idx];
+            if (cc != null && cc.transform.childCount > 0)
+            {
+                Transform colorBarT = cc.transform.GetChild(0);
+                if (!_capturedColorScale[idx])
+                {
+                    _capturedColorScale[idx] = true;
+                    _colorBarBaseScale[idx] = colorBarT.localScale.sqrMagnitude > 0.001f ? colorBarT.localScale : Vector3.one;
+                }
+
+                float cMul = colorFocused ? 1.06f : (joined ? 0.96f : 1.0f);
+                colorBarT.localScale = Vector3.Lerp(colorBarT.localScale, _colorBarBaseScale[idx] * cMul, dt);
+
+                Transform cBorder = colorBarT.Find("MB_ComicBorder");
+                if (cBorder != null)
+                {
+                    Image cbImg = cBorder.GetComponent<Image>();
+                    if (cbImg != null)
+                        cbImg.color = colorFocused ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                }
             }
         }
 
@@ -72,7 +180,11 @@ namespace MotorBrawl.Cosmetics
             {
                 int id = all[i].playerId;
                 if (id >= 0 && id < 4)
+                {
                     _playerMenuInputs[id] = all[i];
+                    ChangeColor cc = all[i].GetComponent<ChangeColor>();
+                    if (cc != null) _colorPickers[id] = cc;
+                }
             }
         }
 
@@ -91,6 +203,7 @@ namespace MotorBrawl.Cosmetics
 
         public void CycleHatForPlayer(int playerIndex, int direction)
         {
+            SetFocusedRow(playerIndex, LobbyFocusRow.Hat);
             HatId nextHat = CosmeticProgressStore.Shared.CycleEquippedHat(playerIndex, direction);
             if (playerIndex >= 0 && playerIndex < _carHats.Length && _carHats[playerIndex] != null)
             {
@@ -140,11 +253,12 @@ namespace MotorBrawl.Cosmetics
                 barRt.pivot = new Vector2(0.5f, 0.5f);
                 barRt.anchoredPosition = Vector2.zero;
                 barRt.sizeDelta = new Vector2(396f, 60f);
+                _hatBars[i] = barRt;
 
                 Image barBg = bar.AddComponent<Image>();
                 CartoonUITheme.StyleComicBox(barBg, CartoonUITheme.CreamCard, pill: true, shadowOffsetY: -6f, addInkBorder: true);
 
-                // Small floating "HAT  ▲/▼" pill tag perched cleanly on top edge
+                // Small floating "HAT (UP/DN)" pill tag perched cleanly on top edge
                 GameObject tagObj = new GameObject("HatMiniTag");
                 tagObj.transform.SetParent(bar.transform, false);
                 RectTransform tagRt = tagObj.AddComponent<RectTransform>();
@@ -152,14 +266,14 @@ namespace MotorBrawl.Cosmetics
                 tagRt.anchorMax = new Vector2(0.5f, 1f);
                 tagRt.pivot = new Vector2(0.5f, 0.5f);
                 tagRt.anchoredPosition = new Vector2(0f, 2f);
-                tagRt.sizeDelta = new Vector2(124f, 24f);
+                tagRt.sizeDelta = new Vector2(138f, 25f);
                 Image tagBg = tagObj.AddComponent<Image>();
                 CartoonUITheme.StyleComicBox(tagBg, CartoonUITheme.NavyPanel, pill: true, shadowOffsetY: -2f, addInkBorder: true);
                 _hatTagBadges[i] = tagBg;
 
-                CartoonUITheme.CreateComicText("TagLabel", tagObj.transform,
+                _hatTagLabels[i] = CartoonUITheme.CreateComicText("TagLabel", tagObj.transform,
                     Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
-                    "HAT  (UP/DN)", 12f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, bold: true, addShadow: false);
+                    "HAT (UP/DN)", 12f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, bold: true, addShadow: false);
 
                 // Juicy gold comic left/right arrows matching the lobby aesthetic
                 CartoonUITheme.CreateComicButton(

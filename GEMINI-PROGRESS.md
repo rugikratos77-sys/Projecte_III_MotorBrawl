@@ -353,3 +353,18 @@
   - EditMode tests: **24/24 passed**.
   - PlayMode tests: **17/17 passed** (including live GPU UI capture verification across all 7 screens: Main Menu Deathmatch, Main Menu Hot Potato, Online Modal, Lobby, Hats Gallery Modal, Arena Hot Potato HUD, and Victory Screen).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors).
+
+---
+
+## Live Playtest Polish: Lobby Color/Hat Controller Switching, Roof-Mounted Hats & Isotropic Vehicle Speed
+- **Lobby Controller Up/Down Row Switching** (`ChangeColor.cs`, `HatPickerLobbyUI.cs`):
+  - Per-player `LobbyFocusRow` (`Color` vs `Hat`): pressing **Up/Down** on gamepad or keyboard moves focus between each player's `< PLAYER X >` Car Color bar and Hat bar (with golden border highlight, scale pop, and `HAT < >` active badge), while **Left/Right** cycles whichever row is currently focused (and mouse clicks remain direct on both rows).
+- **3D Cosmetic Hats Mounted Cleanly Above Car Roof** (`CarHatAttachment.cs`, `HotPotatoBombVisual.cs`, `SceneUIBeautifier.cs`):
+  - Replaced hardcoded `localPosition.y = 1.38f` with dynamic chassis-mesh local-bounds roof measurement (`ComputeRoofMountLocalPosition`), raised all hat part bases strictly above `y = 0`, raised the Hot Potato bomb mount to `y = 3.05f` (keeping the ground aura ring at wheel level) so it floats cleanly above tall hats, and nudged unjoined lobby prompt badges higher (`y = 0.842`) to stay clear of tall hats.
+- **Direction-Invariant Vehicle Velocity** (`PlayerVehicleScript.cs`):
+  - Fixed the legacy world-axis `SpeedRegulation()` bug (`velocity.x > vehicleMaxSpeed || velocity.z > vehicleMaxSpeed`) that made diagonal driving up to 41% faster than straight driving and snapped velocity/zeroed Y on axis crossings.
+  - Replaced with Euclidean horizontal magnitude clamping (`PlayerVehicleScript.ClampHorizontalVelocity`), unit horizontal forward acceleration, gentle cornering velocity alignment while on throttle, and isotropic air drag in `FallFunction()`.
+- **Verification Results**:
+  - EditMode tests: **24/24 passed**.
+  - PlayMode tests: **18/18 passed** (added chassis-local hat roof-clearance check, Lobby focus-row switching check, and `VehicleSpeedRegulation_ProducesIdenticalMaxSpeedAtEveryHeadingAngle` across all 24 headings `0°..345°` + live GPU verification of all 4 hats in Lobby).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors).

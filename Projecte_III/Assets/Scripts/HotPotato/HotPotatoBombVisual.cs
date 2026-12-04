@@ -105,7 +105,7 @@ namespace MotorBrawl.HotPotato
             aura.name = "DangerAura";
             DestroyImmediate(aura.GetComponent<Collider>());
             aura.transform.SetParent(_bombRoot, false);
-            aura.transform.localPosition = new Vector3(0f, -1.6f, 0f);
+            aura.transform.localPosition = new Vector3(0f, -2.4f, 0f);
             aura.transform.localScale = new Vector3(2.8f, 0.04f, 2.8f);
             _auraRing = aura.transform;
             _auraRenderer = aura.GetComponent<Renderer>();
@@ -153,7 +153,8 @@ namespace MotorBrawl.HotPotato
             Transform chasis = vehicleTransform.Find("vehicleChasis");
             Transform parentTarget = chasis != null ? chasis : vehicleTransform;
             transform.SetParent(parentTarget, false);
-            transform.localPosition = new Vector3(0f, 2.25f, 0f);
+            // Float cleanly above the car roof + any equipped cosmetic hat
+            transform.localPosition = new Vector3(0f, 3.05f, -0.15f);
             transform.localRotation = Quaternion.identity;
             gameObject.SetActive(true);
             _passFlashTimer = 0.45f;

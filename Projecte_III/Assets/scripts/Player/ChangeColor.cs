@@ -78,6 +78,10 @@ public class ChangeColor : MonoBehaviour
 
     private void Update()
     {
+        if (playerInputs == null) return;
+        // When this player moved controller focus to the Hat row (via Up/Down), Left/Right switches hats instead of car color
+        if (MotorBrawl.Cosmetics.HatPickerLobbyUI.IsHatRowFocused(playerInputs.playerId))
+            return;
 
         if (playerInputs.MenuRightPressed)
         {
@@ -121,6 +125,9 @@ public class ChangeColor : MonoBehaviour
 
     public void IncreaseColorId()
     {
+        if (playerInputs != null)
+            MotorBrawl.Cosmetics.HatPickerLobbyUI.SetFocusedRow(playerInputs.playerId, MotorBrawl.Cosmetics.HatPickerLobbyUI.LobbyFocusRow.Color);
+
         randomSFX = Random.Range(1, 5);
         AudioManager.Instance.Play_SFX("ChangeCarColor" + randomSFX +"_SFX");
 
@@ -150,6 +157,9 @@ public class ChangeColor : MonoBehaviour
 
     public void DecreaseColorId()
     {
+        if (playerInputs != null)
+            MotorBrawl.Cosmetics.HatPickerLobbyUI.SetFocusedRow(playerInputs.playerId, MotorBrawl.Cosmetics.HatPickerLobbyUI.LobbyFocusRow.Color);
+
         randomSFX = Random.Range(1, 5);
         AudioManager.Instance.Play_SFX("ChangeCarColor" + randomSFX +"_SFX");
 

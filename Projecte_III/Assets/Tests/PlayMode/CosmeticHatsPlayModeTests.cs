@@ -100,6 +100,34 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.Greater(mount.childCount, 0, "Hat 3D visual should be instantiated under mount.");
                 Assert.AreEqual(0, mount.GetComponentsInChildren<Collider>().Length, "Cosmetic hats must have zero colliders.");
 
+                // Verify the hat sits cleanly ON TOP of the car roof mesh in chassis local space (never sunken inside!)
+                Transform chasis = p0.Find("vehicleChasis");
+                MeshFilter bodyMf = chasis.GetChild(0).GetComponent<MeshFilter>();
+                Assert.IsNotNull(bodyMf);
+                Bounds lb = bodyMf.sharedMesh.bounds;
+                float roofLocalMaxY = float.MinValue;
+                for (int sx = -1; sx <= 1; sx += 2)
+                for (int sy = -1; sy <= 1; sy += 2)
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    Vector3 w = bodyMf.transform.TransformPoint(lb.center + new Vector3(sx * lb.extents.x, sy * lb.extents.y, sz * lb.extents.z));
+                    float ly = chasis.InverseTransformPoint(w).y;
+                    if (ly > roofLocalMaxY) roofLocalMaxY = ly;
+                }
+                Assert.GreaterOrEqual(mount.localPosition.y, roofLocalMaxY,
+                    $"CosmeticHatMount local Y ({mount.localPosition.y:F2}) must be at or above car roof local top ({roofLocalMaxY:F2}).");
+
+                // Verify Lobby Color <-> Hat row focus switching API
+                var focusEnumType = pickerType.GetNestedType("LobbyFocusRow", AllFlags);
+                Assert.IsNotNull(focusEnumType);
+                var setFocus = pickerType.GetMethod("SetFocusedRow", AllFlags);
+                var isHatFocused = pickerType.GetMethod("IsHatRowFocused", AllFlags);
+                setFocus.Invoke(null, new object[] { 0, Enum.Parse(focusEnumType, "Color") });
+                Assert.IsFalse((bool)isHatFocused.Invoke(null, new object[] { 0 }));
+                setFocus.Invoke(null, new object[] { 0, Enum.Parse(focusEnumType, "Hat") });
+                Assert.IsTrue((bool)isHatFocused.Invoke(null, new object[] { 0 }));
+                setFocus.Invoke(null, new object[] { 0, Enum.Parse(focusEnumType, "Color") });
+
                 // Transition to arena scene and verify hat stays mounted and progression tracker unlocks on match win
                 SceneManager.LoadScene("ProceduralMapSceneTest");
                 yield return null;
@@ -123,6 +151,39 @@ namespace MotorBrawl.Tests.PlayMode
                 Application.logMessageReceived -= logHandler;
                 LogAssert.ignoreFailingMessages = false;
             }
+        }
+
+        [UnityTest]
+        public IEnumerator VehicleSpeedRegulation_ProducesIdenticalMaxSpeedAtEveryHeadingAngle()
+        {
+            var vehicleType = GetGameType("PlayerVehicleScript");
+            Assert.IsNotNull(vehicleType);
+            var clampMethod = vehicleType.GetMethod("ClampHorizontalVelocity", AllFlags);
+            Assert.IsNotNull(clampMethod, "PlayerVehicleScript.ClampHorizontalVelocity should exist.");
+
+            const float maxSpeed = 12f;
+            const float verticalVel = -3.5f;
+
+            for (int deg = 0; deg < 360; deg += 15)
+            {
+                float rad = deg * Mathf.Deg2Rad;
+                // Excess speed (25 m/s) in heading direction 'deg'
+                Vector3 rawVel = new Vector3(Mathf.Sin(rad) * 25f, verticalVel, Mathf.Cos(rad) * 25f);
+                Vector3 clamped = (Vector3)clampMethod.Invoke(null, new object[] { rawVel, maxSpeed });
+
+                float horizSpeed = new Vector2(clamped.x, clamped.z).magnitude;
+                Assert.AreEqual(maxSpeed, horizSpeed, 0.001f,
+                    $"Heading {deg} deg should clamp to exact maxSpeed={maxSpeed}, got {horizSpeed:F4}");
+                Assert.AreEqual(verticalVel, clamped.y, 0.0001f,
+                    $"Heading {deg} deg must preserve vertical velocity Y.");
+            }
+
+            // Below max speed should stay completely untouched
+            Vector3 slowVel = new Vector3(4f, 2f, 5f);
+            Vector3 slowOut = (Vector3)clampMethod.Invoke(null, new object[] { slowVel, maxSpeed });
+            Assert.AreEqual(slowVel, slowOut);
+
+            yield return null;
         }
     }
 }

@@ -292,17 +292,32 @@ public class PlayerVehicleScript : MonoBehaviour
 
         if (touchingGround)
         {
+            // Unit horizontal heading vector guarantees identical acceleration in every 360-degree direction
+            Vector3 forwardHoriz = new Vector3(transform.forward.x, 0f, transform.forward.z);
+            if (forwardHoriz.sqrMagnitude > 0.0001f) forwardHoriz.Normalize();
+            else forwardHoriz = Vector3.forward;
+
             //Main Movement Keys______________________________________________________________________________________________________________________
             //Forward
-            if(inputs.Forward && !inputs.Backward)
+            if (inputs.Forward && !inputs.Backward)
             {
                 if (vehicleRB.velocity.y <= vehicleMaxSpeed / 2)
-                    vehicleRB.velocity += transform.TransformDirection(new Vector3(0, 0, vehicleAcceleration));
+                    vehicleRB.velocity += forwardHoriz * vehicleAcceleration;
 
                 if (!inputs.Right && inputs.Left)
                     vehicleRB.AddTorque(new Vector3(0, -vehicleTorque * inputs.LeftFloat, 0));
                 else if (inputs.Right && !inputs.Left)
                     vehicleRB.AddTorque(new Vector3(0, vehicleTorque * inputs.RightFloat, 0));
+
+                // Gently redirect lateral slide along current car heading so turning maintains consistent speed
+                Vector3 v = vehicleRB.velocity;
+                Vector3 flatV = new Vector3(v.x, 0f, v.z);
+                if (flatV.sqrMagnitude > 0.5f)
+                {
+                    float spd = flatV.magnitude;
+                    Vector3 aligned = Vector3.Lerp(flatV, forwardHoriz * spd, Mathf.Clamp01(Time.fixedDeltaTime * 2.8f));
+                    vehicleRB.velocity = new Vector3(aligned.x, v.y, aligned.z);
+                }
             }
             //Left Or Right
             if (!inputs.Forward && !inputs.Backward)
@@ -316,12 +331,12 @@ public class PlayerVehicleScript : MonoBehaviour
             }
 
             //Backwards
-            if(inputs.Backward && !inputs.Forward && !disableReverse)
+            if (inputs.Backward && !inputs.Forward && !disableReverse)
             {
                 if (vehicleRB.velocity.y > -minDriftSpeed / 2 && vehicleRB.velocity.y <= vehicleMaxSpeed / 2)
-                    vehicleRB.velocity += transform.TransformDirection(new Vector3(0, 0, -vehicleAcceleration));
+                    vehicleRB.velocity -= forwardHoriz * vehicleAcceleration;
                 else if (vehicleRB.velocity.y <= vehicleMaxSpeed / 2)
-                    vehicleRB.velocity += transform.TransformDirection(new Vector3(0, 0, -vehicleAcceleration / 10));
+                    vehicleRB.velocity -= forwardHoriz * (vehicleAcceleration / 10f);
 
                 if (inputs.Left && !inputs.Right)
                     vehicleRB.AddTorque(new Vector3(0, vehicleTorque * inputs.LeftFloat, 0));
@@ -360,20 +375,36 @@ public class PlayerVehicleScript : MonoBehaviour
 
     internal void FallFunction()
     {
-        if (savedVelocity.x > 0)
-            savedVelocity -= new Vector3(0.1f + Mathf.Clamp(vehicleRB.velocity.y, 0, 0.2f), 0, 0);
-        else if (savedVelocity.x < 0)
-            savedVelocity += new Vector3(0.1f + Mathf.Clamp(vehicleRB.velocity.y, 0, 0.2f), 0, 0);
-        if (savedVelocity.z > 0)
-            savedVelocity -= new Vector3(0, 0, 0.1f + Mathf.Clamp(vehicleRB.velocity.y, 0, 0.2f));
-        else if (savedVelocity.z < 0)
-            savedVelocity += new Vector3(0, 0, 0.1f + Mathf.Clamp(vehicleRB.velocity.y, 0, 0.2f));
+        // Isotropic horizontal air drag so falling behaves identically regardless of heading angle
+        float airDrag = 0.1f + Mathf.Clamp(vehicleRB.velocity.y, 0f, 0.2f);
+        Vector3 horiz = new Vector3(savedVelocity.x, 0f, savedVelocity.z);
+        horiz = Vector3.MoveTowards(horiz, Vector3.zero, airDrag);
+        savedVelocity = new Vector3(horiz.x, savedVelocity.y, horiz.z);
 
         if (vehicleRB.velocity.y >= 0)
             vehicleRB.velocity = new Vector3(savedVelocity.x, vehicleRB.velocity.y, savedVelocity.z);
         else
             vehicleRB.velocity = new Vector3(savedVelocity.x, vehicleRB.velocity.y - 0.5f, savedVelocity.z);
     }
+
+    /// <summary>
+    /// Direction-invariant Euclidean horizontal speed clamp: ensures top speed is identical
+    /// whether driving straight (0/90/180/270 deg) or turned at any diagonal angle, while preserving vertical velocity.
+    /// </summary>
+    public static Vector3 ClampHorizontalVelocity(Vector3 velocity, float maxSpeed)
+    {
+        if (maxSpeed <= 0f)
+            return new Vector3(0f, velocity.y, 0f);
+
+        Vector3 horiz = new Vector3(velocity.x, 0f, velocity.z);
+        float sqrMag = horiz.sqrMagnitude;
+        if (sqrMag > maxSpeed * maxSpeed)
+        {
+            horiz *= maxSpeed / Mathf.Sqrt(sqrMag);
+        }
+        return new Vector3(horiz.x, velocity.y, horiz.z);
+    }
+
     void SpeedRegulation(bool disableReverse)
     {
         if (!inputs.Left && !inputs.Right)
@@ -388,30 +419,8 @@ public class PlayerVehicleScript : MonoBehaviour
             vehicleRB.angularVelocity = new Vector3(vehicleRB.angularVelocity.x, -vehicleMaxTorque, vehicleRB.angularVelocity.z);
         }
 
-        if (vehicleRB.velocity.z > vehicleMaxSpeed || vehicleRB.velocity.x > vehicleMaxSpeed)
-        {
-            if (vehicleRB.velocity.x > vehicleMaxSpeed && vehicleRB.velocity.z < vehicleMaxSpeed)
-            {
-                vehicleRB.velocity = transform.TransformDirection(new Vector3(0, 0, vehicleMaxSpeed));
-                if (inputs.Backward && vehicleRB.velocity.x < 0)
-                    vehicleRB.velocity = transform.TransformDirection(new Vector3(0, 0, -vehicleMaxSpeed));
-            }
-            if (vehicleRB.velocity.z > vehicleMaxSpeed)
-                vehicleRB.velocity = transform.TransformDirection(new Vector3(0, 0, vehicleMaxSpeed));
-            if (inputs.Backward && vehicleRB.velocity.z < 0)
-                vehicleRB.velocity = transform.TransformDirection(new Vector3(0, 0, -vehicleMaxSpeed));
-        }
-        else if (vehicleRB.velocity.z < -vehicleMaxSpeed || vehicleRB.velocity.x < -vehicleMaxSpeed)
-        {
-            if (!inputs.Backward)
-                vehicleRB.velocity = transform.TransformDirection(new Vector3(0, 0, vehicleMaxSpeed));
-            else if(!disableReverse)
-            {
-                vehicleRB.velocity = transform.TransformDirection(new Vector3(0, 0, -vehicleMaxSpeed));
-                if (vehicleRB.velocity.z < 0)
-                    vehicleRB.velocity = transform.TransformDirection(new Vector3(0, 0, -vehicleMaxSpeed));
-            }
-        }
+        // Direction-invariant horizontal magnitude clamp (replaces old per-axis X/Z clamp that made diagonals 41% faster)
+        vehicleRB.velocity = ClampHorizontalVelocity(vehicleRB.velocity, vehicleMaxSpeed);
     }
 
 
