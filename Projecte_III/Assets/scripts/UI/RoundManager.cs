@@ -62,7 +62,8 @@ public class RoundManager : MonoBehaviour
 
     public void StopTimescale()
     {
-        StopCoroutine(coroutine);
+        if (coroutine != null)
+            StopCoroutine(coroutine);
         Time.timeScale = 1;
     }
 

@@ -20,7 +20,17 @@ public class MenuFunctions : MonoBehaviour
     //[SerializeField] Transform tunelTransform;
 
     bool enableButtons = false;
+    bool _launchingLobby = false;
+    int _lastActionFrame = -1;
 
+    public bool IsReadyForInput => enableButtons && !_launchingLobby;
+
+    private bool ConsumeSingleFrameAction()
+    {
+        if (_lastActionFrame == Time.frameCount) return false;
+        _lastActionFrame = Time.frameCount;
+        return true;
+    }
 
     private void Update()
     {
@@ -33,49 +43,72 @@ public class MenuFunctions : MonoBehaviour
 
     public void HoverSound()
     {
-        AudioManager.Instance.Play_SFX("Hover_SFX");
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("Hover_SFX");
     }
 
     public void OpenSettings()
     {
-        if (!enableButtons) return;
+        if (!IsReadyForInput || !ConsumeSingleFrameAction()) return;
 
-        AudioManager.Instance.Play_SFX("Click_SFX");
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("Click_SFX");
         settingsMenu.gameObject.SetActive(true);
         MainMenuManageInputs mainMenuInputs = GetComponent<MainMenuManageInputs>();
-        mainMenuInputs.menuState = MainMenuManageInputs.MenuState.SETTINGS;
-        mainMenuInputs.mainIdx = (int)MainMenuManageInputs.MenuState.SETTINGS;
+        if (mainMenuInputs != null)
+        {
+            mainMenuInputs.menuState = MainMenuManageInputs.MenuState.SETTINGS;
+            mainMenuInputs.mainIdx = (int)MainMenuManageInputs.MenuState.SETTINGS;
+        }
         settingsMenu.Init(GetComponent<GlobalMenuInputs>(), null);
     }
 
     public void CloseSettings()
     {
-        AudioManager.Instance.Play_SFX("Click_SFX");
+        if (!ConsumeSingleFrameAction()) return;
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("Click_SFX", 0.6f);
         settingsMenu.gameObject.SetActive(false);
         MainMenuManageInputs mainMenuInputs = GetComponent<MainMenuManageInputs>();
-        mainMenuInputs.menuState = MainMenuManageInputs.MenuState.MAIN;
-        mainMenuInputs.mainButtons[(int)MainMenuManageInputs.MenuState.SETTINGS].Select();
+        if (mainMenuInputs != null)
+        {
+            mainMenuInputs.menuState = MainMenuManageInputs.MenuState.MAIN;
+            if (mainMenuInputs.mainButtons != null && (int)MainMenuManageInputs.MenuState.SETTINGS < mainMenuInputs.mainButtons.Length)
+                mainMenuInputs.mainButtons[(int)MainMenuManageInputs.MenuState.SETTINGS].Select();
+        }
     }
 
     public void ActiveCredits(bool active)
     {
-        if (!enableButtons) return;
+        if (active && !IsReadyForInput) return;
+        if (!ConsumeSingleFrameAction()) return;
 
-        AudioManager.Instance.Play_SFX("Click_SFX");
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("Click_SFX", active ? -1f : 0.6f);
         creditsMenu.SetActive(active);
-        if (!active)
+        MainMenuManageInputs mainMenuInputs = GetComponent<MainMenuManageInputs>();
+        if (mainMenuInputs != null)
         {
-            MainMenuManageInputs mainMenuInputs = GetComponent<MainMenuManageInputs>();
-            mainMenuInputs.menuState = MainMenuManageInputs.MenuState.MAIN;
-            mainMenuInputs.mainButtons[(int)MainMenuManageInputs.MenuState.CREDITS].Select();
+            if (active)
+            {
+                mainMenuInputs.menuState = MainMenuManageInputs.MenuState.CREDITS;
+                mainMenuInputs.mainIdx = (int)MainMenuManageInputs.MenuState.CREDITS;
+            }
+            else
+            {
+                mainMenuInputs.menuState = MainMenuManageInputs.MenuState.MAIN;
+                if (mainMenuInputs.mainButtons != null && (int)MainMenuManageInputs.MenuState.CREDITS < mainMenuInputs.mainButtons.Length)
+                    mainMenuInputs.mainButtons[(int)MainMenuManageInputs.MenuState.CREDITS].Select();
+            }
         }
     }
 
     public void Play()
     {
-        if (!enableButtons) return;
+        if (!IsReadyForInput || !ConsumeSingleFrameAction()) return;
 
-        AudioManager.Instance.Play_SFX("Click_SFX");
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("Click_SFX");
 
         var modeUi = MotorBrawl.HotPotato.MainMenuModeSelectorUI.Instance;
         if (modeUi != null && modeUi.IsMainMenuModal)
@@ -92,6 +125,9 @@ public class MenuFunctions : MonoBehaviour
 
     public void LaunchSelectedModeToLobby()
     {
+        if (_launchingLobby) return;
+        _launchingLobby = true;
+
         if (transform.parent != null)
         {
             Animator anim = transform.parent.GetComponent<Animator>();

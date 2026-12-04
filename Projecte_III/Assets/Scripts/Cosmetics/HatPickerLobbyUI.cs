@@ -15,6 +15,10 @@ namespace MotorBrawl.Cosmetics
     /// </summary>
     public class HatPickerLobbyUI : MonoBehaviour
     {
+        public static HatPickerLobbyUI Instance { get; private set; }
+        public static bool IsAnyGalleryOpen => Instance != null && Instance._galleryModal != null && Instance._galleryModal.activeSelf;
+        public static int LastGalleryClosedFrame { get; private set; } = -1;
+
         public enum LobbyFocusRow
         {
             Color = 0,
@@ -60,18 +64,18 @@ namespace MotorBrawl.Cosmetics
         private GameObject _galleryModal;
         private Transform _galleryGridContainer;
 
+        private void Awake()
+        {
+            Instance = this;
+        }
+
         private void Start()
         {
             CartoonUITheme.RefreshFontCache();
             for (int i = 0; i < FocusedRows.Length; i++)
                 FocusedRows[i] = LobbyFocusRow.Color;
 
-            GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
-            if (pmObj != null)
-                _playersManager = pmObj.GetComponent<PlayersManager>();
-
-            FindLobbyControls();
-            AttachHatsToAllPlayers();
+            EnsureLobbyBindings();
             BuildUI();
             RefreshUI();
             CosmeticProgressStore.Shared.OnProgressChanged += RefreshUI;
@@ -79,12 +83,31 @@ namespace MotorBrawl.Cosmetics
 
         private void OnDestroy()
         {
+            if (Instance == this) Instance = null;
             CosmeticProgressStore.Shared.OnProgressChanged -= RefreshUI;
             if (_canvasObj != null) Destroy(_canvasObj);
         }
 
         private void Update()
         {
+            // Self-heal bindings if a previous DontDestroyOnLoad PlayersManager was destroyed right after scene reload
+            EnsureLobbyBindings();
+
+            if (_galleryModal != null && _galleryModal.activeSelf)
+            {
+                bool closeGallery = Input.GetKeyDown(KeyCode.Escape)
+                    || (UnityEngine.InputSystem.Gamepad.current != null && UnityEngine.InputSystem.Gamepad.current.buttonEast.wasPressedThisFrame);
+                if (closeGallery)
+                {
+                    LastGalleryClosedFrame = Time.frameCount;
+                    ToggleGalleryModal();
+                }
+                return;
+            }
+
+            if (MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen)
+                return;
+
             // Per-player controller / keyboard navigation read directly from live PlayerInputs:
             // Up/Down switches focus between Car Color row and Hat row; Left/Right cycles whichever row is focused!
             for (int i = 0; i < 4; i++)
@@ -138,11 +161,6 @@ namespace MotorBrawl.Cosmetics
                 }
 
                 UpdateRowFocusVisuals(i, joined);
-            }
-
-            if (_galleryModal != null && _galleryModal.activeSelf && Input.GetKeyDown(KeyCode.Escape))
-            {
-                ToggleGalleryModal();
             }
         }
 
@@ -202,6 +220,45 @@ namespace MotorBrawl.Cosmetics
             }
         }
 
+        private void EnsureLobbyBindings()
+        {
+            bool needsRebind = _playersManager == null || !_playersManager.gameObject.activeInHierarchy;
+            if (!needsRebind)
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    if (_carHats[i] == null || _playerInputs[i] == null || _colorPickers[i] == null)
+                    {
+                        needsRebind = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!needsRebind) return;
+
+            // Prefer the active PlayersManager belonging to the active Lobby scene (never a dying DontDestroyOnLoad copy)
+            PlayersManager[] allManagers = FindObjectsOfType<PlayersManager>(false);
+            PlayersManager bestPm = null;
+            for (int i = 0; i < allManagers.Length; i++)
+            {
+                if (allManagers[i] == null || !allManagers[i].gameObject.activeInHierarchy) continue;
+                bestPm = allManagers[i];
+                if (allManagers[i].gameObject.scene == gameObject.scene)
+                    break;
+            }
+            if (bestPm == null)
+            {
+                GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+                if (pmObj != null && pmObj.activeInHierarchy)
+                    bestPm = pmObj.GetComponent<PlayersManager>();
+            }
+
+            _playersManager = bestPm;
+            FindLobbyControls();
+            AttachHatsToAllPlayers();
+        }
+
         private void FindLobbyControls()
         {
             // Bind strictly to active ChangeColor slots (ignoring inactive legacy Garage_Lists objects!)
@@ -235,12 +292,15 @@ namespace MotorBrawl.Cosmetics
                 if (p == null) continue;
                 CarHatAttachment hat = p.GetComponent<CarHatAttachment>() ?? p.gameObject.AddComponent<CarHatAttachment>();
                 _carHats[i] = hat;
-                hat.EquipHat(CosmeticProgressStore.Shared.GetEquippedHat(i));
+                HatId equipped = CosmeticProgressStore.Shared.GetEquippedHat(i);
+                if (hat.CurrentHat != equipped)
+                    hat.EquipHat(equipped);
             }
         }
 
         public void CycleHatForPlayer(int playerIndex, int direction)
         {
+            EnsureLobbyBindings();
             SetFocusedRow(playerIndex, LobbyFocusRow.Hat);
             HatId nextHat = CosmeticProgressStore.Shared.CycleEquippedHat(playerIndex, direction);
             if (playerIndex >= 0 && playerIndex < _carHats.Length && _carHats[playerIndex] != null)
@@ -255,8 +315,10 @@ namespace MotorBrawl.Cosmetics
         public void ToggleGalleryModal()
         {
             if (_galleryModal == null) return;
-            _galleryModal.SetActive(!_galleryModal.activeSelf);
-            if (_galleryModal.activeSelf)
+            bool nextActive = !_galleryModal.activeSelf;
+            if (!nextActive) LastGalleryClosedFrame = Time.frameCount;
+            _galleryModal.SetActive(nextActive);
+            if (nextActive)
                 RebuildGalleryCards();
             if (AudioManager.Instance != null)
                 AudioManager.Instance.Play_SFX("Click_SFX");

@@ -29,11 +29,23 @@ public class DoneButtonScript : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
-        if(playersManager == null)
+        if (playersManager == null || playerInputs == null)
         {
-            playersManager = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>();
-            playerInputs = playersManager.GetPlayer(playerId).GetComponent<PlayerInputs>();
+            GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+            if (pmObj != null)
+            {
+                playersManager = pmObj.GetComponent<PlayersManager>();
+                if (playersManager != null && playersManager.players != null && playerId < playersManager.players.Length)
+                {
+                    Transform p = playersManager.GetPlayer(playerId);
+                    if (p != null) playerInputs = p.GetComponent<PlayerInputs>();
+                }
+            }
+            if (playersManager == null || playerInputs == null) return;
         }
+
+        if (MotorBrawl.Cosmetics.HatPickerLobbyUI.IsAnyGalleryOpen || MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen)
+            return;
 
         if (isActive && playersManager.gameMode == PlayersManager.GameModes.MULTI_LOCAL)
         {
@@ -54,13 +66,9 @@ public class DoneButtonScript : MonoBehaviour
 
     public void SetReadyByClick()
     {
-        if (isActive)
+        if (isActive && !MotorBrawl.Cosmetics.HatPickerLobbyUI.IsAnyGalleryOpen && !MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen)
         {
-            if (playersManager.gameMode == PlayersManager.GameModes.MONO 
-                || playerInputs.ControlData[0].deviceType == InputSystem.DeviceTypes.KEYBOARD)
-            {
-                SetReady();
-            }
+            SetReady();
         }
     }
     public void SetReady()

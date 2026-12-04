@@ -1,7 +1,4 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.UI;
 
 public class SettingsMenuScript : MonoBehaviour
 {
@@ -10,38 +7,62 @@ public class SettingsMenuScript : MonoBehaviour
     [SerializeField] bool usePlayerManaging = true;
 
     GlobalMenuInputs inputs = null;
-    SettingsOptionClass[] options;    //Nota: Utilitzar herencia per interactuar més facilment amb els diferents cosos dels settings
+    SettingsOptionClass[] options;
     int idx = 0;
     int lastIdx = 0;
     InputSystem.KeyData playerManaging = null;
-    //bool invokeCalledByScript = false;
+    int _openedFrame = -1;
+
+    private void Awake()
+    {
+        EnsureOptions();
+    }
 
     private void Start()
     {
-        options = new SettingsOptionClass[(int)SettingsOption.COUNT];
-        options[(int)SettingsOption.GLOBAL_VOLUME] = transform.Find("Global Volume Slider").GetComponent<SettingsOptionClass>();
-        options[(int)SettingsOption.OST_VOLUME] = transform.Find("OST Volume Slider").GetComponent<SettingsOptionClass>();
-        options[(int)SettingsOption.SFX_VOLUME] = transform.Find("SFX Volume Slider").GetComponent<SettingsOptionClass>();
-        options[(int)SettingsOption.WINDOWED] = transform.Find("Windowed").GetComponent<SettingsOptionClass>();
-        options[(int)SettingsOption.RESOLUTION] = transform.Find("Resolution").GetComponent<SettingsOptionClass>();
+        EnsureOptions();
+    }
 
+    private void EnsureOptions()
+    {
+        if (options != null && options.Length == (int)SettingsOption.COUNT && options[0] != null)
+            return;
+
+        options = new SettingsOptionClass[(int)SettingsOption.COUNT];
+        Transform t;
+        if ((t = transform.Find("Global Volume Slider")) != null) options[(int)SettingsOption.GLOBAL_VOLUME] = t.GetComponent<SettingsOptionClass>();
+        if ((t = transform.Find("OST Volume Slider")) != null) options[(int)SettingsOption.OST_VOLUME] = t.GetComponent<SettingsOptionClass>();
+        if ((t = transform.Find("SFX Volume Slider")) != null) options[(int)SettingsOption.SFX_VOLUME] = t.GetComponent<SettingsOptionClass>();
+        if ((t = transform.Find("Windowed")) != null) options[(int)SettingsOption.WINDOWED] = t.GetComponent<SettingsOptionClass>();
+        if ((t = transform.Find("Resolution")) != null) options[(int)SettingsOption.RESOLUTION] = t.GetComponent<SettingsOptionClass>();
     }
 
     public void Init(GlobalMenuInputs _inputs, InputSystem.KeyData _playerManaging)
     {
+        EnsureOptions();
         inputs = _inputs;
         playerManaging = _playerManaging;
-        foreach (SettingsOptionClass option in options)
-            option.SetPlayerManaging(_playerManaging);
+        _openedFrame = Time.frameCount;
 
+        if (options != null)
+        {
+            foreach (SettingsOptionClass option in options)
+            {
+                if (option != null)
+                    option.SetPlayerManaging(_playerManaging);
+            }
+        }
+
+        lastIdx = idx;
         idx = 0;
         SetOptionSelectedFeedback(lastIdx, idx);
     }
 
-    // Update is called once per frame
     void Update()
     {
-        if (inputs == null)
+        if (inputs == null || options == null || options.Length == 0)
+            return;
+        if (Time.frameCount <= _openedFrame)
             return;
 
         lastIdx = idx;
@@ -50,34 +71,29 @@ public class SettingsMenuScript : MonoBehaviour
             idx--;
             if (idx < 0) idx = options.Length - 1;
             SetOptionSelectedFeedback(lastIdx, idx);
-            AudioManager.Instance.Play_SFX("Hover_SFX");
+            if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("Hover_SFX");
         }
         else if (inputs.DownPressed && IsManagingDeviceInput(inputs.DownData.deviceId))
         {
             idx++;
             if (idx >= options.Length) idx = 0;
             SetOptionSelectedFeedback(lastIdx, idx);
-            AudioManager.Instance.Play_SFX("Hover_SFX");
+            if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("Hover_SFX");
         }
         else if (inputs.AcceptPressed && IsManagingDeviceInput(inputs.AcceptData.deviceId))
         {
-            //invokeCalledByScript = true;
-            options[idx].Interact_Accept(true);
-            //invokeCalledByScript = false;
+            if (options[idx] != null) options[idx].Interact_Accept(true);
         }
         else if (inputs.RightPressed && IsManagingDeviceInput(inputs.RightData.deviceId))
         {
-            //invokeCalledByScript = true;
-            options[idx].Interact_Right(true);
-            //invokeCalledByScript = false;
+            if (options[idx] != null) options[idx].Interact_Right(true);
         }
         else if (inputs.LeftPressed && IsManagingDeviceInput(inputs.LeftData.deviceId))
         {
-            //invokeCalledByScript = true;
-            options[idx].Interact_Left(true);
-            //invokeCalledByScript = false;
+            if (options[idx] != null) options[idx].Interact_Left(true);
         }
-        else if (inputs.DeclinePressed && IsManagingDeviceInput(inputs.DeclineData.deviceId))
+        else if ((inputs.DeclinePressed && IsManagingDeviceInput(inputs.DeclineData.deviceId))
+            || (inputs.EscapeBttnPressed && IsManagingDeviceInput(inputs.EscapeBttnData.deviceId)))
         {
             InGameMenu ingameMenu = inputs.GetComponent<InGameMenu>();
             if (ingameMenu != null)
@@ -90,22 +106,16 @@ public class SettingsMenuScript : MonoBehaviour
 
     bool IsManagingDeviceInput(int _inputDeviceOrigin)
     {
-        if (!usePlayerManaging) return true;
+        if (!usePlayerManaging || playerManaging == null) return true;
         return _inputDeviceOrigin == playerManaging.deviceId;
     }
 
-    void SetOptionSelectedFeedback(int lastIdx, int currIdx)
+    void SetOptionSelectedFeedback(int prevIdx, int currIdx)
     {
-        options[lastIdx].Deselect();
-        options[currIdx].Select();
+        if (options == null) return;
+        if (prevIdx >= 0 && prevIdx < options.Length && options[prevIdx] != null)
+            options[prevIdx].Deselect();
+        if (currIdx >= 0 && currIdx < options.Length && options[currIdx] != null)
+            options[currIdx].Select();
     }
-    void ResetOptionSelectedFeedback()
-    {
-        for (int i = 0; i < options.Length; i++)
-        {
-            options[i].Deselect();
-        }
-    }
-
-
 }

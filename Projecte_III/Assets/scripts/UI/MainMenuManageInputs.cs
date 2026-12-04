@@ -1,12 +1,9 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
 public class MainMenuManageInputs : MonoBehaviour
 {
     public enum MenuState { MAIN, SETTINGS, CREDITS, GAMEMODE, COUNT };
-    enum UIElementType { DEFAULT, BUTTON, SLIDER };
 
     [SerializeField] Transform mainFather;
     [SerializeField] Transform creditsFather;
@@ -15,45 +12,58 @@ public class MainMenuManageInputs : MonoBehaviour
     internal Button[] mainButtons;
     Transform[] settingOptions;
     internal int mainIdx = 0;
-    
-    internal MenuState menuState = MenuState.MAIN;
-    UIElementType uiElementType = UIElementType.DEFAULT;
-    GlobalMenuInputs inputs;
 
-    // Start is called before the first frame update
+    internal MenuState menuState = MenuState.MAIN;
+    GlobalMenuInputs inputs;
+    MenuFunctions menuFunctions;
+
     void Start()
     {
         inputs = GetComponent<GlobalMenuInputs>();
+        menuFunctions = GetComponent<MenuFunctions>();
 
-        mainButtons = new Button[mainFather.childCount];
-        for (int i = 0; i < mainButtons.Length; i++)
-            mainButtons[i] = mainFather.GetChild(i).GetComponent<Button>();
+        if (mainFather != null)
+        {
+            mainButtons = new Button[mainFather.childCount];
+            for (int i = 0; i < mainButtons.Length; i++)
+                mainButtons[i] = mainFather.GetChild(i).GetComponent<Button>();
+        }
 
-        settingOptions = new Transform[settingsScript.transform.childCount];
-        for (int i = 0; i < settingOptions.Length; i++)
-            settingOptions[i] = settingsScript.transform.GetChild(i);
+        if (settingsScript != null)
+        {
+            settingOptions = new Transform[settingsScript.transform.childCount];
+            for (int i = 0; i < settingOptions.Length; i++)
+                settingOptions[i] = settingsScript.transform.GetChild(i);
+        }
 
-        mainButtons[mainIdx].Select();
+        if (mainButtons != null && mainButtons.Length > 0 && mainButtons[mainIdx] != null)
+            mainButtons[mainIdx].Select();
     }
 
-    // Update is called once per frame
     void Update()
     {
+        if (inputs == null) return;
+
+        // Yield navigation cleanly while Online Multiplayer modal is open
+        if (MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen)
+            return;
+
         switch (menuState)
         {
             case MenuState.MAIN:
                 UpdateMainMenu();
-
                 break;
 
             case MenuState.SETTINGS:
                 UpdateSettingsMenu();
-
                 break;
 
             case MenuState.CREDITS:
                 UpdateCreditsMenu();
+                break;
 
+            case MenuState.GAMEMODE:
+                // Handled exclusively by MainMenuModeSelectorUI
                 break;
 
             default:
@@ -61,75 +71,70 @@ public class MainMenuManageInputs : MonoBehaviour
         }
     }
 
-
     void UpdateMainMenu()
     {
+        if (mainButtons == null || mainButtons.Length == 0) return;
+        if (menuFunctions != null && !menuFunctions.IsReadyForInput) return;
+        if (MotorBrawl.HotPotato.MainMenuModeSelectorUI.Instance != null
+            && MotorBrawl.HotPotato.MainMenuModeSelectorUI.Instance.IsModeMenuOpen)
+            return;
+
         if (inputs.UpPressed)
         {
             mainIdx--;
             if (mainIdx < 0) mainIdx = mainButtons.Length - 1;
-            AudioManager.Instance.Play_SFX("Hover_SFX");
-            mainButtons[mainIdx].Select();
+            if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("Hover_SFX");
+            if (mainButtons[mainIdx] != null) mainButtons[mainIdx].Select();
         }
-        if (inputs.DownPressed)
+        else if (inputs.DownPressed)
         {
             mainIdx++;
             if (mainIdx >= mainButtons.Length) mainIdx = 0;
-            AudioManager.Instance.Play_SFX("Hover_SFX");
-            mainButtons[mainIdx].Select();
+            if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("Hover_SFX");
+            if (mainButtons[mainIdx] != null) mainButtons[mainIdx].Select();
         }
-        if (inputs.AcceptPressed)
+        else if (inputs.AcceptPressed)
         {
-            if (mainIdx == (int)MenuState.SETTINGS)
-            {
-                menuState = MenuState.SETTINGS;
-                settingsScript.Init(inputs, null);
-            }
-            else if (mainIdx == (int)MenuState.CREDITS)
-                menuState = MenuState.CREDITS;
-            //AudioManager.Instance.Play_SFX("Hover_SFX");
-            mainButtons[mainIdx].onClick.Invoke();
+            if (mainButtons[mainIdx] != null)
+                mainButtons[mainIdx].onClick.Invoke();
         }
     }
 
     void UpdateSettingsMenu()
     {
-        //if (inputs.UpPressed)
-        //{
-        //    mainIdx--;
-        //    if (mainIdx < 0) mainIdx = settingOptions.Length - 1;
-        //    settingOptions[mainIdx].Select();
-        //}
-        //if (inputs.DownPressed)
-        //{
-        //    mainIdx++;
-        //    if (mainIdx >= settingOptions.Length) mainIdx = 0;
-        //    settingOptions[mainIdx].Select();
-        //}
-        //if (inputs.AcceptPressed)
-        //{
-        //    if (mainIdx == SETTINGS_IDX)
-        //        menuState = MenuState.SETTINGS;
-        //    settingOptions[mainIdx].onClick.Invoke();
-        //}
         if (inputs.DeclinePressed || inputs.EscapeBttnPressed)
         {
-            settingsScript.gameObject.SetActive(false);
-            AudioManager.Instance.Play_SFX("Click_SFX", 0.6f);
-            menuState = MenuState.MAIN;
-            mainButtons[mainIdx].Select();
+            if (menuFunctions != null)
+            {
+                menuFunctions.CloseSettings();
+            }
+            else
+            {
+                if (settingsScript != null) settingsScript.gameObject.SetActive(false);
+                if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("Click_SFX", 0.6f);
+                menuState = MenuState.MAIN;
+                if (mainButtons != null && mainIdx < mainButtons.Length && mainButtons[mainIdx] != null)
+                    mainButtons[mainIdx].Select();
+            }
         }
     }
-    
+
     void UpdateCreditsMenu()
     {
         if (inputs.DeclinePressed || inputs.EscapeBttnPressed)
         {
-            creditsFather.gameObject.SetActive(false);
-            AudioManager.Instance.Play_SFX("Click_SFX", 0.6f);
-            menuState = MenuState.MAIN;
-            mainButtons[mainIdx].Select();
+            if (menuFunctions != null)
+            {
+                menuFunctions.ActiveCredits(false);
+            }
+            else
+            {
+                if (creditsFather != null) creditsFather.gameObject.SetActive(false);
+                if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("Click_SFX", 0.6f);
+                menuState = MenuState.MAIN;
+                if (mainButtons != null && mainIdx < mainButtons.Length && mainButtons[mainIdx] != null)
+                    mainButtons[mainIdx].Select();
+            }
         }
     }
-
 }

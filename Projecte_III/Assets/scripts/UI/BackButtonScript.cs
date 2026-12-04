@@ -1,8 +1,14 @@
-using System.Collections;
-using System.Collections.Generic;
+using System;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
+/// <summary>
+/// Lobby Return-to-Menu controller.
+/// Clicking the Back button immediately returns to the Main Menu (no awkward 2-second hold required).
+/// Also supports pressing Escape or Gamepad B/Circle (when no Lobby modal is open) to return cleanly.
+/// </summary>
 public class BackButtonScript : MonoBehaviour
 {
     [SerializeField] float waitTime = 2;
@@ -10,63 +16,123 @@ public class BackButtonScript : MonoBehaviour
     [SerializeField] Image bg;
     [SerializeField] bool backToMenu;
 
-    float timer = 0.0f;
-    Image bttnImage;
-    //int peoplePressing = 0;
+    private bool _returning;
+    private float _sceneEnteredTime;
+    private Image _bttnImage;
 
-    // Start is called before the first frame update
     void Start()
     {
-        bttnImage = bttn.GetComponent<Image>();
+        _sceneEnteredTime = Time.unscaledTime;
+        if (bttn == null)
+            bttn = GetComponentInChildren<PressedButton>(true);
+
+        if (bttn != null)
+        {
+            _bttnImage = bttn.GetComponent<Image>();
+            bttn.onClick.AddListener(TriggerReturnToMenu);
+        }
+
+        if (bg != null)
+            bg.fillAmount = 0f;
     }
 
-    // Update is called once per frame
+    private void OnDestroy()
+    {
+        if (bttn != null)
+            bttn.onClick.RemoveListener(TriggerReturnToMenu);
+    }
+
     void Update()
     {
-        int inputsAmount = 0;
-        inputsAmount += PressedByInputs();
-        if (bttn.Pressed) inputsAmount++;
-        if (inputsAmount <= 0)
+        if (_returning || !backToMenu)
+            return;
+
+        // Don't react during the brief grace period after entering the lobby
+        if (Time.unscaledTime - _sceneEnteredTime < 0.35f)
+            return;
+
+        // If a lobby overlay modal (Hats Gallery or Online Server Browser) is open — or was just closed on this exact frame —
+        // let Esc / B close that modal instead of bouncing out of the lobby!
+        if (MotorBrawl.Cosmetics.HatPickerLobbyUI.IsAnyGalleryOpen
+            || MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen
+            || MotorBrawl.Cosmetics.HatPickerLobbyUI.LastGalleryClosedFrame >= Time.frameCount - 1
+            || MotorBrawl.Online.OnlineMenuUI.LastModalClosedFrame >= Time.frameCount - 1)
         {
-            bg.fillAmount = timer = 0;
-            bttnImage.color = Color.white;
             return;
         }
 
-        bttnImage.color = new Color(0.8f, 0.8f, 0.8f, 1);
-        timer += Time.deltaTime * inputsAmount;
-        Debug.Log("Timer: " + timer);
-        bg.fillAmount = timer / waitTime;
-        if (timer > waitTime)
+        // Single clean Escape or Gamepad B / Circle press returns to Main Menu
+        bool escPressed = Input.GetKeyDown(KeyCode.Escape);
+        bool gamepadBackPressed = false;
+        var gamepads = Gamepad.all;
+        for (int i = 0; i < gamepads.Count; i++)
         {
-            bttnImage.color = Color.green;
-            if(backToMenu)
-                GoBack();
-            this.enabled = false;
+            if (gamepads[i] != null && gamepads[i].buttonEast.wasPressedThisFrame)
+            {
+                gamepadBackPressed = true;
+                break;
+            }
         }
+
+        if (escPressed || gamepadBackPressed)
+        {
+            TriggerReturnToMenu();
+        }
+    }
+
+    public void TriggerReturnToMenu()
+    {
+        if (_returning || !backToMenu)
+            return;
+
+        _returning = true;
+        if (_bttnImage != null)
+            _bttnImage.color = new Color(0.25f, 0.85f, 0.45f, 1f);
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("Click_SFX", 0.7f);
+
+        GoBack();
     }
 
     void GoBack()
     {
-        Debug.Log("Succesfully entered");
-        GameObject gameManager = GameObject.FindGameObjectWithTag("GameManager");
-        if (gameManager != null) gameManager.GetComponent<GameManager>().StopParsec();
-        PlayerManager[] players = GameObject.FindObjectsOfType<PlayerManager>();
-        for (int i = 0; i < players.Length; i++)
-            Destroy(players[i].gameObject);
+        Time.timeScale = 1.0f;
 
-        GameObject.FindGameObjectWithTag("SceneManager").GetComponent<LoadSceneManager>().ChangeScene("Menu");
-    }
-
-    int PressedByInputs()
-    {
-        int inputsAmount = 0;
-        for (int i = 0; i < InputSystem.controls.Quad.Exit.controls.Count; i++)
+        try
         {
-            if (InputSystem.controls.Quad.Exit.controls[i].EvaluateMagnitude() > 0.3f)
-                inputsAmount++;
+            GameObject gameManager = GameObject.FindGameObjectWithTag("GameManager");
+            if (gameManager != null)
+            {
+                GameManager gm = gameManager.GetComponent<GameManager>();
+                if (gm != null) gm.StopParsec();
+            }
         }
-        return inputsAmount;
-    }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"[BackButtonScript] Ignored Parsec stop error: {ex.Message}");
+        }
 
+        PlayerManager[] players = FindObjectsOfType<PlayerManager>();
+        for (int i = 0; i < players.Length; i++)
+        {
+            if (players[i] != null) Destroy(players[i].gameObject);
+        }
+
+        if (MotorBrawl.Online.OnlineMultiplayerManager.Instance != null
+            && MotorBrawl.Online.OnlineMultiplayerManager.Instance.IsOnlineSessionActive)
+        {
+            MotorBrawl.Online.OnlineMultiplayerManager.Instance.Disconnect();
+        }
+
+        GameObject sceneMgrObj = GameObject.FindGameObjectWithTag("SceneManager");
+        LoadSceneManager lsm = sceneMgrObj != null ? sceneMgrObj.GetComponent<LoadSceneManager>() : null;
+        if (lsm != null)
+        {
+            lsm.ChangeScene("Menu");
+        }
+        else
+        {
+            SceneManager.LoadScene("Menu");
+        }
+    }
 }

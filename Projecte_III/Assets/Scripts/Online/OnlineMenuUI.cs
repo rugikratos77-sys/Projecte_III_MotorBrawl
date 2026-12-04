@@ -45,7 +45,16 @@ namespace MotorBrawl.Online
         private MainMenuManageInputs _mainMenuInputs;
         private bool _isMainMenu;
 
+        public static OnlineMenuUI Instance { get; private set; }
+        public static bool IsAnyModalOpen => Instance != null && Instance.IsModalOpen;
+        public static int LastModalClosedFrame { get; private set; } = -1;
+
         public bool IsModalOpen => _modalRoot != null && _modalRoot.activeSelf;
+
+        private void Awake()
+        {
+            Instance = this;
+        }
 
         private void Start()
         {
@@ -65,6 +74,7 @@ namespace MotorBrawl.Online
 
         private void OnDestroy()
         {
+            if (Instance == this) Instance = null;
             if (OnlineMultiplayerManager.Instance != null)
             {
                 OnlineMultiplayerManager.Instance.OnLobbyStateChanged -= RefreshView;
@@ -87,9 +97,14 @@ namespace MotorBrawl.Online
                     _entryButtonObj.SetActive(show);
             }
 
-            if (IsModalOpen && Input.GetKeyDown(KeyCode.Escape))
+            if (IsModalOpen)
             {
-                CloseModal();
+                bool close = Input.GetKeyDown(KeyCode.Escape)
+                    || (UnityEngine.InputSystem.Gamepad.current != null && UnityEngine.InputSystem.Gamepad.current.buttonEast.wasPressedThisFrame);
+                if (close)
+                {
+                    CloseModal();
+                }
             }
         }
 
@@ -106,6 +121,7 @@ namespace MotorBrawl.Online
         public void CloseModal()
         {
             if (_modalRoot == null) return;
+            LastModalClosedFrame = Time.frameCount;
             _modalRoot.SetActive(false);
             if (OnlineMultiplayerManager.Instance != null && OnlineMultiplayerManager.Instance.Discovery != null)
                 OnlineMultiplayerManager.Instance.Discovery.StopListening();

@@ -43,61 +43,62 @@ public class LoadSceneManager : MonoBehaviour
 
     public void ChangeScene(string _newScene)
     {
+        if (changeScene) return;
+        changeScene = true;
         Time.timeScale = 1.0f;
+        StopAllCoroutines();
         StartCoroutine(ChangeSceneCoroutine(_newScene));
-
-        //PlayersManager playersManager = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>();
-        //if (currentSceneName.Contains("Menu"))
-        //{
-        //    //for (int i = 0; i < playersManager.numOfPlayers; i++)
-        //        //playersManager.GetPlayer(i).GetComponent<PlayerStatsManager>().SetStats();
-        //}
-
-        //changeScene = true;
-        //newScene = _newScene;
     }
 
     IEnumerator ChangeSceneCoroutine(string _newScene)
     {
-        blackImage.gameObject.SetActive(true);
-
-        float timer = 0, maxTime = fadeTime;
-        while(timer < maxTime)
+        if (blackImage != null)
         {
-            yield return new WaitForEndOfFrame();
-            timer += Time.deltaTime;
-            blackImage.color = Color.Lerp(Color.clear, Color.black, timer / maxTime);
+            blackImage.gameObject.SetActive(true);
+
+            float timer = 0, maxTime = fadeTime;
+            while (timer < maxTime)
+            {
+                yield return null;
+                timer += Time.unscaledDeltaTime;
+                blackImage.color = Color.Lerp(Color.clear, Color.black, timer / maxTime);
+            }
+            blackImage.color = Color.black;
         }
-        blackImage.color = Color.black;
 
         if (_newScene != "ProceduralMapSceneTest")
         {
-            GameObject playersManager = GameObject.FindGameObjectWithTag("PlayersManager");
-            if (playersManager != null)
+            GameObject[] oldManagers = GameObject.FindGameObjectsWithTag("PlayersManager");
+            for (int m = 0; m < oldManagers.Length; m++)
             {
-                //if (_newScene.Contains("Building Scene"))
-                //{
-                //    for (int i = 0; i < playersManager.transform.childCount; i++)
-                //        SceneManager.sceneLoaded -= playersManager.transform.GetChild(i).GetComponent<PlayerData>().OnSceneLoaded;
-                //}
-                //if(_newScene.Contains("Building Scene"))
-                //    playersManager.GetComponent<PlayersManager>().RefreshNumOfPlayers();
-                for (int i = 0; i < playersManager.transform.childCount; i++)
-                    SceneManager.sceneLoaded -= playersManager.transform.GetChild(i).GetComponent<PlayerData>().OnSceneLoaded;
-                SceneManager.sceneLoaded -= playersManager.GetComponent<PlayersManager>().OnSceneLoaded;
-                Destroy(playersManager);
+                GameObject pmObj = oldManagers[m];
+                if (pmObj == null) continue;
+                // Synchronously untag & deactivate before Destroy so the newly loaded Lobby scene
+                // NEVER resolves a dying DontDestroyOnLoad PlayersManager via FindGameObjectWithTag!
+                pmObj.tag = "Untagged";
+                for (int i = 0; i < pmObj.transform.childCount; i++)
+                {
+                    PlayerData pd = pmObj.transform.GetChild(i).GetComponent<PlayerData>();
+                    if (pd != null) SceneManager.sceneLoaded -= pd.OnSceneLoaded;
+                }
+                PlayersManager pmComp = pmObj.GetComponent<PlayersManager>();
+                if (pmComp != null) SceneManager.sceneLoaded -= pmComp.OnSceneLoaded;
+                pmObj.SetActive(false);
+                Destroy(pmObj);
             }
         }
+        Time.timeScale = 1.0f;
         SceneManager.LoadScene(_newScene);
     }
     IEnumerator StartSceneCoroutine()
     {
+        if (blackImage == null) yield break;
         float timer = 0, maxTime = fadeTime;
         blackImage.color = Color.black;
         while (timer < maxTime)
         {
-            yield return new WaitForEndOfFrame();
-            timer += Time.deltaTime;
+            yield return null;
+            timer += Time.unscaledDeltaTime;
             blackImage.color = Color.Lerp(Color.black, Color.clear, timer / maxTime);
         }
         blackImage.color = Color.clear;

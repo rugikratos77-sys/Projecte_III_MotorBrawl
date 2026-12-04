@@ -54,10 +54,19 @@ public class PlayerMenuInputsPressed : MonoBehaviour
 
     private void Update()
     {
-        if(playerInputs == null)
+        if (playerInputs == null)
         {
-            PlayersManager playersManager = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>();
-            playerInputs = playersManager.GetPlayer(playerId).GetComponent<PlayerInputs>();
+            GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+            if (pmObj != null)
+            {
+                PlayersManager playersManager = pmObj.GetComponent<PlayersManager>();
+                if (playersManager != null && playersManager.players != null && playerId >= 0 && playerId < playersManager.players.Length)
+                {
+                    Transform p = playersManager.GetPlayer(playerId);
+                    if (p != null) playerInputs = p.GetComponent<PlayerInputs>();
+                }
+            }
+            if (playerInputs == null) return;
         }
 
         if (playerInputs.Inited())

@@ -1,6 +1,6 @@
-using System.Collections;
-using System.Collections.Generic;
+using System;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 public class FinishRoundMenu : MonoBehaviour
@@ -14,8 +14,15 @@ public class FinishRoundMenu : MonoBehaviour
     GlobalMenuInputs inputs;
 
     int idx = 0;
+    float _enabledUnscaledTime;
+    bool _transitioning;
 
-    // Start is called before the first frame update
+    private void OnEnable()
+    {
+        _enabledUnscaledTime = Time.unscaledTime;
+        _transitioning = false;
+    }
+
     void Start()
     {
         inputs = GetComponent<GlobalMenuInputs>();
@@ -28,25 +35,26 @@ public class FinishRoundMenu : MonoBehaviour
         SetButtonColor(0, idx);
     }
 
-    // Update is called once per frame
     void Update()
     {
+        if (_transitioning || inputs == null || buttons == null) return;
+
         int lastIdx = idx;
         if (inputs.UpPressed)
         {
             idx--;
             if (idx < 0) idx = buttons.Length - 1;
             SetButtonColor(lastIdx, idx);
-            AudioManager.Instance.Play_SFX("Hover_SFX");
+            if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("Hover_SFX");
         }
         else if (inputs.DownPressed)
         {
             idx++;
             if (idx >= buttons.Length) idx = 0;
             SetButtonColor(lastIdx, idx);
-            AudioManager.Instance.Play_SFX("Hover_SFX");
+            if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("Hover_SFX");
         }
-        else if (inputs.AcceptPressed)
+        else if (inputs.AcceptPressed && (Time.unscaledTime - _enabledUnscaledTime >= 0.45f))
         {
             buttons[idx].onClick.Invoke();
         }
@@ -57,42 +65,66 @@ public class FinishRoundMenu : MonoBehaviour
         buttons[lastIdx].GetComponent<Image>().color = baseColor;
         buttons[currIdx].GetComponent<Image>().color = hoverColor;
     }
+
     void ResetButtonColors()
     {
         for (int i = 0; i < buttons.Length; i++)
-        {
             buttons[i].GetComponent<Image>().color = baseColor;
-        }
     }
-
 
     public void HoverSound()
     {
-        AudioManager.Instance.Play_SFX("Hover_SFX");
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("Hover_SFX");
     }
 
     public void ExitButton()
     {
-        AudioManager.Instance.Play_SFX("Click_SFX");
+        if (_transitioning) return;
+        _transitioning = true;
+
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("Click_SFX");
+
+        if (roundManager != null) roundManager.StopTimescale();
         Time.timeScale = 1.0f;
 
-        ParsecStreamFull streamer = Camera.main.GetComponent<ParsecStreamFull>();
-        if (streamer != null)
+        try
         {
-            streamer.StopParsec();
-            PlayerManager[] players = GameObject.FindObjectsOfType<PlayerManager>();
-            for (int i = 0; i < players.Length; i++)
-                Destroy(players[i].gameObject);
+            ParsecStreamFull streamer = Camera.main != null ? Camera.main.GetComponent<ParsecStreamFull>() : null;
+            if (streamer != null)
+            {
+                streamer.StopParsec();
+                PlayerManager[] players = FindObjectsOfType<PlayerManager>();
+                for (int i = 0; i < players.Length; i++)
+                    Destroy(players[i].gameObject);
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"[FinishRoundMenu] Ignored Parsec stop error: {ex.Message}");
         }
 
-        GameObject.FindGameObjectWithTag("SceneManager").GetComponent<LoadSceneManager>().ChangeScene("Menu");
+        GameObject sceneMgr = GameObject.FindGameObjectWithTag("SceneManager");
+        LoadSceneManager lsm = sceneMgr != null ? sceneMgr.GetComponent<LoadSceneManager>() : null;
+        if (lsm != null) lsm.ChangeScene("Menu");
+        else SceneManager.LoadScene("Menu");
     }
+
     public void ResetGame()
     {
-        AudioManager.Instance.Play_SFX("Click_SFX");
+        if (_transitioning) return;
+        _transitioning = true;
+
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("Click_SFX");
+
+        if (roundManager != null) roundManager.StopTimescale();
         Time.timeScale = 1.0f;
-        GameObject.FindGameObjectWithTag("SceneManager").GetComponent<LoadSceneManager>().ChangeScene("Current Building Scene");
 
+        GameObject sceneMgr = GameObject.FindGameObjectWithTag("SceneManager");
+        LoadSceneManager lsm = sceneMgr != null ? sceneMgr.GetComponent<LoadSceneManager>() : null;
+        if (lsm != null) lsm.ChangeScene("Current Building Scene");
+        else SceneManager.LoadScene("Current Building Scene");
     }
-
 }

@@ -1,9 +1,7 @@
+using System;
 using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.SceneManagement;
-using System;
 
 public class InGameMenu : MonoBehaviour
 {
@@ -17,37 +15,35 @@ public class InGameMenu : MonoBehaviour
     Button[] buttons;
     int idx = 0;
     bool gameStarted = false;
-    //int playerManaging = -1;
     InputSystem.KeyData playerManaging = null;
     internal bool invokeCalledByScript = false;
+    int _openedFrame = -1;
+    bool _transitioning = false;
 
-
-    // Start is called before the first frame update
     void Start()
     {
         inputs = GetComponent<GlobalMenuInputs>();
-        playersManager = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>();
+        GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+        if (pmObj != null) playersManager = pmObj.GetComponent<PlayersManager>();
 
         buttons = new Button[(int)InGameButton.COUNT];
         buttons[(int)InGameButton.CONTINUE] = menuSet.transform.Find("Continue Button").GetComponent<Button>();
         buttons[(int)InGameButton.REPLAY] = menuSet.transform.Find("Replay Button").GetComponent<Button>();
         buttons[(int)InGameButton.SETTINGS] = menuSet.transform.Find("Settings Button").GetComponent<Button>();
         buttons[(int)InGameButton.EXIT] = menuSet.transform.Find("Exit Button").GetComponent<Button>();
-        //ResetButtonColors();
-        //SetButtonColor(0, 0);
 
         menuSet.SetActive(false);
-        //menuSettings.SetActive(false);
     }
 
-    // Update is called once per frame
     void Update()
     {
+        if (_transitioning || inputs == null) return;
         if (CheckIsInSubMenu())
             return;
         if (!CheckMenuIsOpen())
             return;
-
+        if (Time.frameCount <= _openedFrame)
+            return;
 
         int lastIdx = idx;
         if (inputs.UpPressed && IsManagingDeviceInput(inputs.UpData.deviceId))
@@ -55,14 +51,14 @@ public class InGameMenu : MonoBehaviour
             idx--;
             if (idx < 0) idx = buttons.Length - 1;
             SetButtonColor(lastIdx, idx);
-            AudioManager.Instance.Play_SFX("Hover_SFX");
+            if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("Hover_SFX");
         }
         else if (inputs.DownPressed && IsManagingDeviceInput(inputs.DownData.deviceId))
         {
             idx++;
             if (idx >= buttons.Length) idx = 0;
             SetButtonColor(lastIdx, idx);
-            AudioManager.Instance.Play_SFX("Hover_SFX");
+            if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("Hover_SFX");
         }
         else if (inputs.AcceptPressed && IsManagingDeviceInput(inputs.AcceptData.deviceId))
         {
@@ -72,12 +68,9 @@ public class InGameMenu : MonoBehaviour
         }
         else if (inputs.DeclinePressed && IsManagingDeviceInput(inputs.DeclineData.deviceId))
         {
-            //if (idx == (int)InGameButton.SETTINGS && menuSettings.activeSelf)
-            //{
-            //    invokeCalledByScript = true;
-            //    CloseSettings();
-            //    //EnableModifiers(true);
-            //}
+            invokeCalledByScript = true;
+            PlayButton();
+            invokeCalledByScript = false;
         }
     }
 
@@ -94,7 +87,7 @@ public class InGameMenu : MonoBehaviour
             else if (inputs.EscapeBttnPressed)
                 playerManaging = inputs.EscapeBttnData;
 
-            if (idx == (int)InGameButton.SETTINGS && menuSettings.activeSelf)
+            if (menuSettings != null && menuSettings.activeSelf)
             {
                 invokeCalledByScript = true;
                 CloseSettings();
@@ -104,6 +97,7 @@ public class InGameMenu : MonoBehaviour
                 menuSet.SetActive(!menuSet.activeSelf);
                 if (menuSet.activeSelf)
                 {
+                    _openedFrame = Time.frameCount;
                     idx = 0;
                     ResetButtonColors();
                     SetButtonColor(0, idx);
@@ -124,113 +118,143 @@ public class InGameMenu : MonoBehaviour
 
     bool CheckIsInSubMenu()
     {
-        return menuSettings.activeSelf;
+        return menuSettings != null && menuSettings.activeSelf;
     }
 
     void EnableModifiers(bool _enabled)
     {
+        if (playersManager == null) return;
         if (!_enabled)
         {
             for (int i = 0; i < playersManager.numOfPlayers; i++)
-                playersManager.GetPlayer(i).GetComponent<RandomModifierGet>().enabled = false;
+            {
+                Transform p = playersManager.GetPlayer(i);
+                if (p != null)
+                {
+                    RandomModifierGet rmg = p.GetComponent<RandomModifierGet>();
+                    if (rmg != null) rmg.enabled = false;
+                }
+            }
         }
         else
+        {
             StartCoroutine(EnableModifiersCoroutine());
-    }
-    IEnumerator EnableModifiersCoroutine()
-    {
-        yield return new WaitForSeconds(0.3f);
-        for (int i = 0; i < playersManager.numOfPlayers; i++)
-            playersManager.GetPlayer(i).GetComponent<RandomModifierGet>().enabled = true;
+        }
     }
 
+    IEnumerator EnableModifiersCoroutine()
+    {
+        yield return new WaitForSecondsRealtime(0.3f);
+        if (playersManager == null) yield break;
+        for (int i = 0; i < playersManager.numOfPlayers; i++)
+        {
+            Transform p = playersManager.GetPlayer(i);
+            if (p != null)
+            {
+                RandomModifierGet rmg = p.GetComponent<RandomModifierGet>();
+                if (rmg != null) rmg.enabled = true;
+            }
+        }
+    }
 
     void SetButtonColor(int lastIdx, int currIdx)
     {
+        if (buttons == null) return;
         buttons[lastIdx].GetComponent<Image>().color = baseColor;
         buttons[currIdx].GetComponent<Image>().color = hoverColor;
     }
+
     void ResetButtonColors()
     {
+        if (buttons == null) return;
         for (int i = 0; i < buttons.Length; i++)
-        {
             buttons[i].GetComponent<Image>().color = baseColor;
-        }
     }
-
 
     bool CheckStarted()
     {
-        if (!gameStarted)
+        if (gameStarted) return true;
+        if (playersManager == null) return false;
+        Transform p0 = playersManager.GetPlayer(0);
+        if (p0 != null)
         {
-            if (playersManager.GetPlayer(0).GetComponent<PlayerVehicleScript>().raceStarted) gameStarted = true;
-            return false;
+            PlayerVehicleScript v0 = p0.GetComponent<PlayerVehicleScript>();
+            if (v0 != null && v0.raceStarted)
+            {
+                gameStarted = true;
+                return true;
+            }
         }
-        else
-            return true;
+        return false;
     }
 
     bool IsManagingDeviceInput(int _inputDeviceOrigin)
     {
+        if (playerManaging == null) return true;
         return _inputDeviceOrigin == playerManaging.deviceId;
     }
 
-
     public void HoverSound()
     {
-        AudioManager.Instance.Play_SFX("Hover_SFX");
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("Hover_SFX");
     }
 
     public void PlayButton()
     {
-        if (!((!invokeCalledByScript && playerManaging.deviceType == InputSystem.DeviceTypes.KEYBOARD) || invokeCalledByScript))
-            return;
-
+        if (_transitioning) return;
         menuSet.SetActive(false);
         EnableModifiers(true);
         idx = 0;
         Time.timeScale = 1.0f;
         playerManaging = null;
-        AudioManager.Instance.Play_SFX("Click_SFX");
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("Click_SFX");
     }
+
     public void ReplayButton()
     {
-        if (!((!invokeCalledByScript && playerManaging.deviceType == InputSystem.DeviceTypes.KEYBOARD) || invokeCalledByScript))
-            return;
-
-        AudioManager.Instance.Play_SFX("Click_SFX");
+        if (_transitioning) return;
+        _transitioning = true;
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("Click_SFX");
         EnableModifiers(true);
         Time.timeScale = 1.0f;
-        //Destroy(GameObject.FindGameObjectWithTag("PlayersManager"));
         GameObject.FindGameObjectWithTag("SceneManager").GetComponent<LoadSceneManager>().ChangeScene("Current Building Scene");
-        //SceneManager.LoadScene("ProceduralMapSceneTest");
-        //GameObject.FindGameObjectWithTag("SceneManager").GetComponent<LoadSceneManager>().ChangeScene("ProceduralMapSceneTest");
     }
+
     public void SettingsButton()
     {
-        if (!((!invokeCalledByScript && playerManaging.deviceType == InputSystem.DeviceTypes.KEYBOARD) || invokeCalledByScript))
-            return;
-
+        if (_transitioning) return;
         menuSettings.SetActive(true);
         menuSettings.GetComponent<SettingsMenuScript>().Init(inputs, playerManaging);
         idx = (int)InGameButton.SETTINGS;
-        AudioManager.Instance.Play_SFX("Click_SFX");
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("Click_SFX");
     }
+
     public void ExitButton()
     {
-        if (!((!invokeCalledByScript && playerManaging.deviceType == InputSystem.DeviceTypes.KEYBOARD) || invokeCalledByScript))
-            return;
-
-        AudioManager.Instance.Play_SFX("Click_SFX");
+        if (_transitioning) return;
+        _transitioning = true;
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("Click_SFX");
         Time.timeScale = 1.0f;
 
-        ParsecStreamFull streamer = Camera.main.GetComponent<ParsecStreamFull>();
-        if (streamer != null)
+        try
         {
-            streamer.StopParsec();
-            PlayerManager[] players = GameObject.FindObjectsOfType<PlayerManager>();
-            for (int i = 0; i < players.Length; i++)
-                Destroy(players[i].gameObject);
+            ParsecStreamFull streamer = Camera.main != null ? Camera.main.GetComponent<ParsecStreamFull>() : null;
+            if (streamer != null)
+            {
+                streamer.StopParsec();
+                PlayerManager[] players = FindObjectsOfType<PlayerManager>();
+                for (int i = 0; i < players.Length; i++)
+                    Destroy(players[i].gameObject);
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"[InGameMenu] Ignored Parsec stop error: {ex.Message}");
         }
 
         GameObject.FindGameObjectWithTag("SceneManager").GetComponent<LoadSceneManager>().ChangeScene("Menu");
@@ -238,30 +262,12 @@ public class InGameMenu : MonoBehaviour
 
     public void CloseSettings()
     {
-        if (!((!invokeCalledByScript && playerManaging.deviceType == InputSystem.DeviceTypes.KEYBOARD) || invokeCalledByScript))
-            return;
-
-        AudioManager.Instance.Play_SFX("Click_SFX", 0.6f);
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("Click_SFX", 0.6f);
         ResetButtonColors();
         SetButtonColor(0, idx);
-        menuSettings.SetActive(false);
+        if (menuSettings != null) menuSettings.SetActive(false);
         invokeCalledByScript = false;
+        _openedFrame = Time.frameCount;
     }
-
-
-    //bool OpenMenuInput()
-    //{
-    //    return Input.GetKeyDown(KeyCode.Escape) 
-    //        || Input.GetKeyDown(KeyCode.Joystick1Button7) || Input.GetKeyDown(KeyCode.Joystick2Button7) 
-    //        || Input.GetKeyDown(KeyCode.Joystick3Button7) || Input.GetKeyDown(KeyCode.Joystick4Button7);
-    //}
-    //bool DownMenuInput()
-    //{
-    //    //if(co)
-    //    return Input.GetKeyDown(KeyCode.S) || Input.GetKeyDown(KeyCode.DownArrow) || Input.GetAxis("Vertical") < -0.4f;
-    //}
-    //bool UpMenuInput()
-    //{
-    //    return Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.UpArrow) || Input.GetAxis("Vertical") > 0.4f;
-    //}
 }

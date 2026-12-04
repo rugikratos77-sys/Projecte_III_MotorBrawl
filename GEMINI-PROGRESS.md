@@ -412,3 +412,23 @@
   - EditMode tests: **29/29 passed** (updated Crown Rush target score presets, `150s` duration, and Final 30s sprint tests).
   - PlayMode tests: **21/21 passed** (verified pressing `Play` opens the Game Mode Menu, cycles modes/options, and closes cleanly + visually inspected GPU renders of the clean Main Menu, 3-card Select Game Mode Menu, and updated `250 PTS / 2:30` Crown Rush Arena HUD).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors).
+
+
+---
+
+## Post-Match Lobby Hat Fix & Full Menu Navigation Overhaul
+- **Fixed Hat Selection After Returning to Lobby From a Finished Match** (`LoadSceneManager.cs`, `HatPickerLobbyUI.cs`, `InactiveScreensManager.cs`):
+  - Root cause: `LoadSceneManager.ChangeSceneCoroutine` called deferred `Destroy(playersManager)` right before synchronous `SceneManager.LoadScene("Current Building Scene")`, so `HatPickerLobbyUI.Start()` bound `_playersManager`, `_playerInputs`, and `_carHats` to the dying old `DontDestroyOnLoad` `PlayersManager` (leaving them `null` on the next frame!).
+  - Fixed at both root and consumer: `LoadSceneManager` now synchronously untags (`tag = "Untagged"`) and deactivates (`SetActive(false)`) all old `PlayersManager` instances before `Destroy()` + `LoadScene()`, and `HatPickerLobbyUI` self-heals bindings (`EnsureLobbyBindings()`) to prefer the active Lobby scene's `PlayersManager` and re-attach `CarHatAttachment` + `PlayerInputs` whenever needed.
+  - Also fixed a 4-player lobby `IndexOutOfRangeException` in `InactiveScreensManager.SetNewCar()` when `playersInited` reaches `4`.
+- **Fixed Lobby Return-to-Menu Button & All Menu Navigation Bugs**:
+  - **Lobby Back Button** (`BackButtonScript.cs`): clicking the top-left Back button now returns to `Menu` on a single click (no hidden 2-second hold required!); also supports pressing `Esc` or Gamepad `B / Circle` (with a `0.35s` scene-entry grace period and modal awareness so `Esc / B` closes Hats Gallery or Online Server Browser first without leaving the Lobby), cleanly disconnecting Online/Parsec sessions.
+  - **Scene Transitions** (`LoadSceneManager.cs`, `FinishRoundMenu.cs`, `RoundManager.cs`, `InitCutscene.cs`): guarded against duplicate `ChangeScene` calls, stopped competing fade coroutines, switched fades to `Time.unscaledDeltaTime` + `yield return null` (preventing permanent black-screen freeze when transitioning from paused/slow-mo Victory), called `roundManager.StopTimescale()` before reloading, added a `0.45s` anti-accidental-skip grace window on the Victory screen, and skipped replaying the 9-second `InitCutscene` when returning to Main Menu so buttons are immediately responsive.
+  - **Main Menu, Settings, Credits & Pause Menu** (`MainMenuManageInputs.cs`, `MenuFunctions.cs`, `SettingsMenuScript.cs`, `InGameMenu.cs`, `OnlineMenuUI.cs`, `DoneButtonScript.cs`, `ChangeColor.cs`, `PlayerMenuInputsPressed.cs`):
+    - Fixed first-open `NullReferenceException` in `SettingsMenuScript.Init()` (`EnsureOptions()` in `Awake()` + `Init()`), added `Escape` close support and null-safe `playerManaging`.
+    - Synced `MenuFunctions.ActiveCredits()` with `MainMenuManageInputs.menuState = CREDITS`, added same-frame double-submit debounce, and blocked Main Menu / Lobby inputs from bleeding behind open Online or Hats Gallery modals.
+    - Fixed `InGameMenu` Pause screen so mouse clicks work even when Pause was opened with a controller, added Gamepad `B / Decline` to resume Pause, and wrapped Parsec/Audio calls safely.
+- **Verification Results**:
+  - EditMode tests: **29/29 passed**.
+  - PlayMode tests: **23/23 passed** (added `PostMatch_ReturnToLobby_AllowsChoosingHatsByControllerAndMouse` and `LobbyBackButton_ReturnsToMenu_AndAllMainMenuSubmenusNavigateCleanly`).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors).
