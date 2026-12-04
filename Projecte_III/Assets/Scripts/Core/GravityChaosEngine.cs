@@ -18,7 +18,7 @@ namespace MotorBrawl.Core
     public class GravityChaosEngine
     {
         public const float DefaultPullDuration = 0.65f;
-        public const float DefaultPullRadius = 11f;
+        public const float DefaultPullRadius = 5.0f;
         public const float DefaultPullSpeed = 18f;
         public const float DefaultMinLaunchSpeed = 13f;
         public const float DefaultMaxLaunchSpeed = 21f;
