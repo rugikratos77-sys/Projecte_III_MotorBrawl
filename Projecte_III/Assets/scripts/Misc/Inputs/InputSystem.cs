@@ -76,6 +76,18 @@ public class InputSystem : MonoBehaviour
     {
         activeInstances++;
         EnsureControls();
+        LogConnectedDevices();
+    }
+
+    public static void LogConnectedDevices()
+    {
+        var devs = UnityEngine.InputSystem.InputSystem.devices;
+        Debug.Log($"[MotorBrawlInput] Connected devices ({devs.Count}):");
+        for (int i = 0; i < devs.Count; i++)
+        {
+            var d = devs[i];
+            Debug.Log($"[MotorBrawlInput]  #{i} id={d.deviceId} type={d.GetType().Name} layout={d.layout} isGamepad={d is UnityEngine.InputSystem.Gamepad} name='{d.name}' display='{d.displayName}' desc={d.description.ToJson()}");
+        }
     }
 
     void OnDestroy()

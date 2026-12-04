@@ -119,6 +119,17 @@ public static class BuildScript
         Debug.Log("[AuditProject] === AUDIT COMPLETE ===");
     }
 
+    public static void DumpInputDevices()
+    {
+        UnityEngine.InputSystem.InputSystem.Update();
+        var devices = UnityEngine.InputSystem.InputSystem.devices;
+        Debug.Log($"[DumpInputDevices] Total devices: {devices.Count}");
+        foreach (var d in devices)
+        {
+            Debug.Log($"[DumpInputDevices] id={d.deviceId} type={d.GetType().Name} layout={d.layout} isGamepad={d is UnityEngine.InputSystem.Gamepad} name='{d.name}' display='{d.displayName}' desc={d.description.ToJson()}");
+        }
+    }
+
     private static string GetPath(Transform t)
     {
         string path = t.name;

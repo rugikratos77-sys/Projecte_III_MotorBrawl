@@ -217,3 +217,15 @@
 - EditMode tests: **18/18 passed**.
 - PlayMode tests: **13/13 passed** (added `Controllers_SurviveSceneTransitions_AndGamepadJoinsAndDrives` and `ProceduralRoadAndCamera_NavMeshRebuildsAndSpawnsFiveTilesWithoutStopping`).
 - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors, 6.8s).
+
+---
+
+## macOS Xbox Series X|S USB Controller Fix (`GameController.framework` Bridge)
+
+### Root Cause
+- On modern macOS, Apple's DriverKit driver (`com.apple.gamecontroller.driver.XboxGamepad`) claims USB-C Xbox Series X|S controllers (`0x045E / 0x0B12`, product `"Controller"`) and exposes them through `GameController.framework` (`GCController`) rather than standard HID layouts recognized by Unity 2022.3's `IOHIDManager` backend (which reported 0 gamepads).
+
+### Fix
+- Added a tiny open-source Objective-C native macOS plugin (`Assets/scripts/Misc/Inputs/Native/MotorBrawlGCBridge.m`) compiled as a Universal (`arm64` + `x86_64`) dylib at `Assets/Plugins/macOS/libMotorBrawlGCBridge.dylib`.
+- Added `Assets/scripts/Misc/Inputs/MacOSGameControllerBridge.cs` which polls `GCController.controllers()` on `InputSystem.onBeforeUpdate` and injects live sticks, triggers, bumpers, D-pad, face buttons, and Start/Select into Unity Input System as full `Gamepad` devices (deduplicating against any native Unity gamepads).
+- Verified live inside `MotorBrawl.app`: `[MacOSGameControllerBridge] Bridged macOS GameController #0 ('Controller') as Unity Gamepad (deviceId=5)` + 18/18 EditMode and 13/13 PlayMode tests passing.
