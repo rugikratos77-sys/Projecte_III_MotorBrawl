@@ -46,6 +46,7 @@ public class AudioManager : MonoBehaviour
         {
             SFX_AudioSource.enabled = true;
             SFX_AudioSource.mute = false;
+            SFX_AudioSource.spatialBlend = 0f;
             SFX_AudioSource.volume = SFX_Volume;
         }
         if (OST_AudioSource != null)
@@ -53,8 +54,31 @@ public class AudioManager : MonoBehaviour
             OST_AudioSource.enabled = true;
             OST_AudioSource.mute = false;
             OST_AudioSource.loop = true;
+            OST_AudioSource.spatialBlend = 0f;
             OST_AudioSource.volume = OST_Volume;
         }
+
+        ApplySavedMixerVolumes();
+    }
+
+    private void ApplySavedMixerVolumes()
+    {
+        AudioMixer mixer = null;
+        if (OST_AudioSource != null && OST_AudioSource.outputAudioMixerGroup != null)
+            mixer = OST_AudioSource.outputAudioMixerGroup.audioMixer;
+        else if (SFX_AudioSource != null && SFX_AudioSource.outputAudioMixerGroup != null)
+            mixer = SFX_AudioSource.outputAudioMixerGroup.audioMixer;
+        if (mixer == null) return;
+
+        ApplyMixerParam(mixer, "_mainVolume", PlayerPrefs.GetFloat("GlobalVolume", 1.0f));
+        ApplyMixerParam(mixer, "_ostVolume", PlayerPrefs.GetFloat("OSTVolume", 1.0f));
+        ApplyMixerParam(mixer, "_sfxVolume", PlayerPrefs.GetFloat("SFXVolume", 1.0f));
+    }
+
+    private static void ApplyMixerParam(AudioMixer mixer, string paramName, float linearValue)
+    {
+        float safe = Mathf.Clamp(linearValue, 0.0001f, 1.0f);
+        mixer.SetFloat(paramName, Mathf.Log10(safe) * 30f);
     }
 
     private void OnDestroy()
@@ -79,8 +103,14 @@ public class AudioManager : MonoBehaviour
 
     private void Start()
     {
-        //Play_OST("InGameMusic");
-        //Play_OST("MenuMusic");
+        ApplySavedMixerVolumes();
+
+        // Guarantee Car Selector / Game Lobby always starts MenuMusic_OST cleanly
+        string sceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+        if (sceneName.Contains("Building Scene") && (OST_AudioSource == null || !OST_AudioSource.isPlaying || OST_AudioSource.clip == null))
+        {
+            Play_OST("MenuMusic_OST");
+        }
     }
 
     public void Play_SFX(string _audioName, float _customPitch = -1.0f)

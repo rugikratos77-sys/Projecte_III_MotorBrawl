@@ -535,3 +535,20 @@
   - EditMode tests: **30/30 passed**.
   - PlayMode tests: **31/31 passed** (added `LobbyAudio_PlaysMusicAndSfx_AfterSceneTransitions` and `MapWarningSign_SpawnsStylizedCartoonBadgeWithGlowRingAndLabelPill`).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors, 13.2s) and verified clean launch play-test with zero runtime exceptions.
+
+
+---
+
+## F-009 (Road Mode vs Circular Derby Arena Across All Modes) & F-010 (Car Selector Audio Fix)
+- **F-009 (Road Mode vs Circular Derby Arena)**:
+  - **`GameModeConfig.cs` & `OnlineProtocol.cs`**: Added `ArenaMapType` (`Road`, `DerbyArena`) persisted in `PlayerPrefs`, synced in `OnlineLobbyState`, and selectable independently across Deathmatch, Hot Potato, and Crown Rush.
+  - **UI Selectors (`MainMenuModeSelectorUI.cs`, `OnlineMenuUI.cs`, `OnlineMultiplayerManager.cs`)**: Added `ROAD MODE` / `DERBY ARENA` toggle buttons in the Main Menu Mode Selection modal (also `Tab` / Gamepad `LB`/`RB`), Players Lobby top bar, and Online Room Host controls.
+  - **Circular Derby Arena (`DerbyArenaEngine.cs`, `DerbyArenaManager.cs`, `HotPotatoBootstrap.cs`, `GenerateNewTile.cs`)**: Floating 52m-diameter circular sky-stadium deck (`DerbyArenaDeck` tagged `"Road"` with `MeshCollider`), 512×512 procedural crimson/gold hazard danger rim + center bullring medallion, 8 decorative outer stadium beacons, elevated full-arena stadium camera, radial 4-car spawn ring facing center, periodic pickup modifier boxes (`ObjectRoll.prefab`), and rotating arena obstacles (Explosive Barrels, Rolling Barrels, Slippery Puddles, and Cartoon Spring Bumper Pillars) with redesigned F-008 warning signs.
+  - **Gameplay & AI Integration (`VehicleTriggerAndCollisionEvents.cs`, `IA.cs`, `CrownRushManager.cs`)**: Added punchy ring-out collision shove impulse, instant cliff fall-off detection (`y <= -6.5f`) + safe interior circular respawns, Crown Rush center-medallion loose crown spawn, Hot Potato support, and edge-safe Derby AI steering (`DerbyArenaEngine.ComputeDerbyAiGoal`).
+- **F-010 (Car Selector / Lobby Audio & OST Fix on Windows/x86_64 & macOS)**:
+  - Fixed `Parsec/GameManager.Awake()` so on Windows/x86_64 (`parsecNativeAvailable == true`) it respects `PlayerPrefs("RoomCreated")` instead of leaving `ParsecStreamFull` (`OnAudioFilterRead`) enabled on `Main Camera`; updated `CheckIfRoomCreated.Awake()` to disable `Main Camera`'s unused clip-less `AudioSource` when not streaming Parsec; forced 2D `spatialBlend = 0`, synced `MainAudioMixer` volumes from `PlayerPrefs` in `AudioManager.Awake()`, and added a Lobby `MenuMusic_OST` fallback in `AudioManager.Start()`.
+- **Verification Results**:
+  - Headless compile check: **0 compile errors**.
+  - EditMode tests: **32/32 passed** (added `DerbyArenaEditModeTests` and aligned `NewItemsEditModeTests` with `5.0f` Black Hole radius).
+  - PlayMode tests: **34/34 passed** (added 3 `DerbyArenaPlayModeTests` tests, aligned `NewItemsPlayModeTests`, and expanded `LobbyAudio_PlaysMusicAndSfx_AfterSceneTransitions`).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors, 7.5s) and verified clean launch play-test with zero runtime exceptions.

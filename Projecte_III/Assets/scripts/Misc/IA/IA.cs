@@ -224,9 +224,66 @@ public class IA : MonoBehaviour
         bool huntingCrownHolder = false;
         bool defendingCrown = false;
 
-        bool urgentCatchUp = signedAheadOfCamera < -5.5f;
+        bool urgentCatchUp = !MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive && signedAheadOfCamera < -5.5f;
 
-        if (urgentCatchUp)
+        if (MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive)
+        {
+            var derby = MotorBrawl.Derby.DerbyArenaManager.Instance;
+            Vector3? primaryObj = null;
+            bool evadeThreat = false;
+            Vector3? threatOrRival = nearestRival != null ? (Vector3?)nearestRival.position : null;
+
+            if (isBombHolder && nearestRival != null)
+            {
+                primaryObj = nearestRival.position;
+            }
+            else if (inHotPotato && !isBombHolder)
+            {
+                Transform holderT = hotPotato.GetBombHolderTransform();
+                if (holderT != null && Vector3.Distance(transform.position, holderT.position) < 15f)
+                {
+                    evadingBombHolder = true;
+                    evadeThreat = true;
+                    threatOrRival = holderT.position;
+                }
+            }
+            else if (inCrownRush)
+            {
+                if (crownRush.IsCrownLoose)
+                {
+                    primaryObj = crownRush.GetCrownWorldPosition();
+                }
+                else if (isCrownHolder)
+                {
+                    defendingCrown = true;
+                    evadeThreat = nearestRival != null && nearestRivalDist < 14f;
+                }
+                else
+                {
+                    Transform holderT = crownRush.GetCrownHolderTransform();
+                    if (holderT != null)
+                    {
+                        huntingCrownHolder = true;
+                        primaryObj = holderT.position;
+                    }
+                }
+            }
+
+            UpdateCachedPickupTarget(transform.forward);
+            Vector3? boxPos = cachedPickupTarget != null ? (Vector3?)cachedPickupTarget.position : null;
+
+            desiredWorldGoal = DerbyArenaEngine.ComputeDerbyAiGoal(
+                transform.position,
+                derby.ArenaCenter,
+                derby.ArenaRadius,
+                primaryObj,
+                threatOrRival,
+                boxPos,
+                evadeThreat);
+            signedAheadOfCamera = 0f;
+            sharpTurnAhead = false;
+        }
+        else if (urgentCatchUp)
         {
             // Priority #1: never get eliminated by the Backward camera limit! Sprint straight to safe centerline ahead.
             desiredWorldGoal = baseRoadGoal;

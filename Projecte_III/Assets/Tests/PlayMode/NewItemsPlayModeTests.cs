@@ -92,7 +92,7 @@ namespace MotorBrawl.Tests.PlayMode
         public IEnumerator GravityChaosModifier_PullsNearbyRivalsOnly_WithVisibleAura_ExcludesCasterAndFarRivals()
         {
             GameObject caster = CreateTestCar("CasterCar", new Vector3(0f, 1f, 0f));
-            GameObject nearRival = CreateTestCar("NearRival", new Vector3(6f, 1f, 0f));
+            GameObject nearRival = CreateTestCar("NearRival", new Vector3(GravityChaosEngine.DefaultPullRadius * 0.6f, 1f, 0f));
             GameObject farRival = CreateTestCar("FarRival", new Vector3(20f, 1f, 0f));
 
             var gravType = GetGameType("MotorBrawl.Modifiers.GravityChaosModifier");

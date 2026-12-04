@@ -33,6 +33,12 @@ namespace MotorBrawl.HotPotato
             }
             else if (scene.name.Contains("ProceduralMapScene"))
             {
+                if (GameModeConfig.IsDerbyArena && Object.FindObjectOfType<MotorBrawl.Derby.DerbyArenaManager>() == null)
+                {
+                    GameObject derbyObj = new GameObject("DerbyArenaManager");
+                    derbyObj.AddComponent<MotorBrawl.Derby.DerbyArenaManager>();
+                }
+
                 if (GameModeConfig.IsHotPotato && Object.FindObjectOfType<HotPotatoManager>() == null)
                 {
                     GameObject mgrObj = new GameObject("HotPotatoManager");

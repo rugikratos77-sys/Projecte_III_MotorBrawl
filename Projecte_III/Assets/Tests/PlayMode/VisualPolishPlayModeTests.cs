@@ -509,8 +509,25 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsNotNull(sfxSrc, "Lobby SFX_AudioSource must be bound.");
                 Assert.IsNotNull(ostSrc.clip, "Lobby OST clip (MenuMusic_OST) must be loaded and assigned.");
                 Assert.IsTrue(ostSrc.enabled && !ostSrc.mute && ostSrc.loop, "Lobby OST_AudioSource must be enabled, unmuted, and looping.");
+                Assert.AreEqual(0f, ostSrc.spatialBlend, 0.01f, "Lobby OST must be 2D (spatialBlend=0).");
                 Assert.IsTrue(ostSrc.isPlaying, "Lobby OST music must actively be playing.");
                 Assert.IsTrue(sfxSrc.enabled && !sfxSrc.mute, "Lobby SFX_AudioSource must be enabled and unmuted.");
+                Assert.AreEqual(0f, sfxSrc.spatialBlend, 0.01f, "Lobby SFX must be 2D (spatialBlend=0).");
+
+                // Verify Main Camera ParsecStreamFull & dummy clip-less AudioSource do not hijack AudioListener when not hosting Parsec
+                if (Camera.main != null && PlayerPrefs.GetString("RoomCreated", "false") != "true")
+                {
+                    var parsecType = GetGameType("ParsecStreamFull");
+                    if (parsecType != null)
+                    {
+                        var parsecComp = Camera.main.GetComponent(parsecType) as Behaviour;
+                        if (parsecComp != null)
+                            Assert.IsFalse(parsecComp.enabled, "ParsecStreamFull must stay disabled when not hosting Parsec.");
+                    }
+                    AudioSource camSrc = Camera.main.GetComponent<AudioSource>();
+                    if (camSrc != null && camSrc.clip == null)
+                        Assert.IsFalse(camSrc.enabled, "Unused clip-less AudioSource on Lobby Main Camera should be disabled.");
+                }
 
                 // Playing a Lobby SFX must succeed cleanly with zero exceptions
                 audioType.GetMethod("Play_SFX", new[] { typeof(string), typeof(float) })

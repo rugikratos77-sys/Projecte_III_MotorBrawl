@@ -35,6 +35,12 @@ public class GenerateNewTile : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
+        if (MotorBrawl.Core.GameModeConfig.IsDerbyArena)
+        {
+            enabled = false;
+            return;
+        }
+
         EnsureInitialized();
 
         // Online clients NEVER generate random tiles locally — they mirror exact tiles sent by the Host!
@@ -91,6 +97,7 @@ public class GenerateNewTile : MonoBehaviour
 
     public bool SpawnNextTileImmediate()
     {
+        if (MotorBrawl.Core.GameModeConfig.IsDerbyArena) return false;
         EnsureInitialized();
         if (IsOnlineClientMirror) return false;
         if (lastTile == null) return false;

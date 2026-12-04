@@ -33,6 +33,10 @@ namespace MotorBrawl.HotPotato
         private TextMeshProUGUI _startMatchBtnText;
         private Image _rankProgressFill;
         private TextMeshProUGUI _rankNextGoalText;
+        private Image _modalRoadMapBg;
+        private TextMeshProUGUI _modalRoadMapText;
+        private Image _modalDerbyMapBg;
+        private TextMeshProUGUI _modalDerbyMapText;
 
         // Lobby top-center ribbon widgets
         private GameObject _panelRoot;
@@ -40,6 +44,8 @@ namespace MotorBrawl.HotPotato
         private Image _panelBg;
         private TextMeshProUGUI _modeButtonText;
         private Image _modeButtonBg;
+        private TextMeshProUGUI _lobbyMapButtonText;
+        private Image _lobbyMapButtonBg;
         private GameObject _hotPotatoSettingsGroup;
         private GameObject _crownRushSettingsGroup;
 
@@ -125,6 +131,14 @@ namespace MotorBrawl.HotPotato
 
             // Prevent the same Accept frame that pressed Play from immediately confirming the modal!
             if (Time.frameCount <= _openedFrame) return;
+
+            if (Input.GetKeyDown(KeyCode.Tab)
+                || (UnityEngine.InputSystem.Gamepad.current != null
+                    && (UnityEngine.InputSystem.Gamepad.current.leftShoulder.wasPressedThisFrame
+                        || UnityEngine.InputSystem.Gamepad.current.rightShoulder.wasPressedThisFrame)))
+            {
+                OnToggleMapTypeClicked();
+            }
 
             if (_globalInputs == null && _mainMenuInputs != null)
                 _globalInputs = _mainMenuInputs.GetComponent<GlobalMenuInputs>();
@@ -268,8 +282,8 @@ namespace MotorBrawl.HotPotato
             _modalPanelRect.anchorMin = new Vector2(0.5f, 0.5f);
             _modalPanelRect.anchorMax = new Vector2(0.5f, 0.5f);
             _modalPanelRect.pivot = new Vector2(0.5f, 0.5f);
-            _modalPanelRect.anchoredPosition = new Vector2(0f, -8f);
-            _modalPanelRect.sizeDelta = new Vector2(1460f, 718f);
+            _modalPanelRect.anchoredPosition = new Vector2(0f, -6f);
+            _modalPanelRect.sizeDelta = new Vector2(1460f, 756f);
 
             Image winBg = window.AddComponent<Image>();
             CartoonUITheme.StyleComicBox(winBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -12f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
@@ -292,8 +306,23 @@ namespace MotorBrawl.HotPotato
             // Subtitle under header
             CartoonUITheme.CreateComicText("Subtitle", window.transform,
                 new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(40f, -76f), new Vector2(-40f, -42f),
-                "Pick your rules before rolling into the Garage Lobby!", 19f, CartoonUITheme.CreamCard, TextAlignmentOptions.Center, true, false);
+                new Vector2(40f, -68f), new Vector2(-40f, -38f),
+                "Pick your rules and arena style before rolling into the Garage Lobby!", 18.5f, CartoonUITheme.CreamCard, TextAlignmentOptions.Center, true, false);
+
+            // Road Mode vs Circular Derby Arena selector pills (applies to ALL 3 game modes!)
+            CartoonUITheme.CreateComicButton(
+                "MapRoadModeButton", window.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(-162f, -74f), new Vector2(304f, 42f),
+                CartoonUITheme.ArcadeBlue, "ROAD MODE", 18.5f, Color.white,
+                () => SelectMapType(ArenaMapType.Road), out _modalRoadMapBg, out _modalRoadMapText, pill: true, shadowY: -4f);
+
+            CartoonUITheme.CreateComicButton(
+                "MapDerbyArenaButton", window.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(162f, -74f), new Vector2(304f, 42f),
+                CartoonUITheme.NavyPanelMid, "DERBY ARENA", 18.5f, CartoonUITheme.SoftSlate,
+                () => SelectMapType(ArenaMapType.DerbyArena), out _modalDerbyMapBg, out _modalDerbyMapText, pill: true, shadowY: -4f);
 
             // 3 Mode Cards side by side
             _modeCardRects = new RectTransform[3];
@@ -316,10 +345,10 @@ namespace MotorBrawl.HotPotato
                 CloseModeMenu, out _, out _, pill: true, shadowY: -5f);
 
             CartoonUITheme.CreateComicText("ControlsLegend", window.transform,
-                new Vector2(0.18f, 0f), new Vector2(0.72f, 0f),
+                new Vector2(0.17f, 0f), new Vector2(0.73f, 0f),
                 new Vector2(0f, 28f), new Vector2(0f, 72f),
-                "LEFT / RIGHT: Switch Mode   |   UP / DOWN: Options   |   A / ENTER: Play   |   B / ESC: Back",
-                15.5f, CartoonUITheme.SoftSlate, TextAlignmentOptions.Center, true, false);
+                "L/R: Mode   |   TAB / LB-RB: Road vs Derby   |   U/D: Options   |   A/ENTER: Play",
+                15f, CartoonUITheme.SoftSlate, TextAlignmentOptions.Center, true, false);
 
             CartoonUITheme.CreateComicButton(
                 "ModeMenuPlayButton", window.transform,
@@ -355,8 +384,8 @@ namespace MotorBrawl.HotPotato
             rt.anchorMin = new Vector2(0.5f, 0.5f);
             rt.anchorMax = new Vector2(0.5f, 0.5f);
             rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = new Vector2(centerX, -2f);
-            rt.sizeDelta = new Vector2(426f, 496f);
+            rt.anchoredPosition = new Vector2(centerX, -22f);
+            rt.sizeDelta = new Vector2(426f, 480f);
             _modeCardRects[modeIndex] = rt;
 
             Image bg = card.AddComponent<Image>();
@@ -614,7 +643,7 @@ namespace MotorBrawl.HotPotato
             _panelRect.anchorMax = new Vector2(0.5f, 1f);
             _panelRect.pivot = new Vector2(0.5f, 1f);
             _panelRect.anchoredPosition = new Vector2(0f, -14f);
-            _panelRect.sizeDelta = new Vector2(476f, 70f);
+            _panelRect.sizeDelta = new Vector2(704f, 70f);
 
             _panelBg = _panelRoot.AddComponent<Image>();
             CartoonUITheme.StyleComicBox(_panelBg, CartoonUITheme.CreamCard, pill: false, shadowOffsetY: -7f, addInkBorder: true);
@@ -627,20 +656,28 @@ namespace MotorBrawl.HotPotato
             tagRt.anchorMax = new Vector2(0f, 1f);
             tagRt.pivot = new Vector2(0f, 1f);
             tagRt.anchoredPosition = new Vector2(12f, -12f);
-            tagRt.sizeDelta = new Vector2(100f, 44f);
+            tagRt.sizeDelta = new Vector2(82f, 44f);
             Image tagBg = tagObj.AddComponent<Image>();
             CartoonUITheme.StyleComicBox(tagBg, CartoonUITheme.NavyPanel, pill: true, shadowOffsetY: -3f, addInkBorder: true);
             CartoonUITheme.CreateComicText("TagText", tagObj.transform,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
-                "MODE", 18f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, bold: true, addShadow: false);
+                "MODE", 16.5f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, bold: true, addShadow: false);
 
-            // Right mode toggle pill
+            // Center-left mode toggle pill
             CartoonUITheme.CreateComicButton(
                 "ModeToggleButton", _panelRoot.transform,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-12f, -12f), new Vector2(342f, 44f),
-                CartoonUITheme.ArcadeBlue, "<   DEATHMATCH   >", 21f, Color.white,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(102f, -12f), new Vector2(296f, 44f),
+                CartoonUITheme.ArcadeBlue, "<   DEATHMATCH   >", 19.5f, Color.white,
                 OnToggleModeClicked, out _modeButtonBg, out _modeButtonText, pill: true, shadowY: -4f);
+
+            // Right map style toggle pill (Road Mode vs Derby Arena across all modes!)
+            CartoonUITheme.CreateComicButton(
+                "MapTypeToggleButton", _panelRoot.transform,
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-12f, -12f), new Vector2(282f, 44f),
+                CartoonUITheme.Emerald, "MAP: ROAD MODE", 17.5f, Color.white,
+                OnToggleMapTypeClicked, out _lobbyMapButtonBg, out _lobbyMapButtonText, pill: true, shadowY: -4f);
 
             // 1. Hot Potato inline row
             _hotPotatoSettingsGroup = new GameObject("HotPotatoSettings");
@@ -704,6 +741,18 @@ namespace MotorBrawl.HotPotato
         public void OnToggleModeClicked()
         {
             GameModeConfig.ToggleMatchMode();
+            PlayClickSfx();
+        }
+
+        public void OnToggleMapTypeClicked()
+        {
+            GameModeConfig.ToggleMapType();
+            PlayClickSfx();
+        }
+
+        public void SelectMapType(ArenaMapType mapType)
+        {
+            GameModeConfig.CurrentMapType = mapType;
             PlayClickSfx();
         }
 
@@ -776,12 +825,36 @@ namespace MotorBrawl.HotPotato
                 }
 
                 if (_startMatchBtnText != null)
-                    _startMatchBtnText.text = $"PLAY {GameModeConfig.GetModeDisplayName(mode)}  >";
+                {
+                    string mapTag = GameModeConfig.IsDerbyArena ? "DERBY" : "ROAD";
+                    _startMatchBtnText.text = $"PLAY {GameModeConfig.GetModeDisplayName(mode)} ({mapTag}) >";
+                }
+
+                bool isDerby = GameModeConfig.IsDerbyArena;
+                if (_modalRoadMapBg != null && _modalRoadMapText != null)
+                {
+                    _modalRoadMapBg.color = !isDerby ? CartoonUITheme.ArcadeBlue : CartoonUITheme.NavyPanelMid;
+                    _modalRoadMapText.text = !isDerby ? "[*]  ROAD MODE" : "ROAD MODE";
+                    _modalRoadMapText.color = !isDerby ? Color.white : CartoonUITheme.SoftSlate;
+                }
+                if (_modalDerbyMapBg != null && _modalDerbyMapText != null)
+                {
+                    _modalDerbyMapBg.color = isDerby ? CartoonUITheme.HotOrange : CartoonUITheme.NavyPanelMid;
+                    _modalDerbyMapText.text = isDerby ? "[*]  DERBY ARENA" : "DERBY ARENA";
+                    _modalDerbyMapText.color = isDerby ? Color.white : CartoonUITheme.SoftSlate;
+                }
             }
             else
             {
                 if (_panelRect != null)
-                    _panelRect.sizeDelta = hasSubRows ? new Vector2(536f, 108f) : new Vector2(476f, 68f);
+                    _panelRect.sizeDelta = hasSubRows ? new Vector2(704f, 108f) : new Vector2(704f, 68f);
+
+                if (_lobbyMapButtonBg != null && _lobbyMapButtonText != null)
+                {
+                    bool isDerby = GameModeConfig.IsDerbyArena;
+                    _lobbyMapButtonBg.color = isDerby ? CartoonUITheme.HotOrange : CartoonUITheme.Emerald;
+                    _lobbyMapButtonText.text = isDerby ? "MAP: DERBY ARENA" : "MAP: ROAD MODE";
+                }
 
                 if (_modeButtonText != null)
                 {

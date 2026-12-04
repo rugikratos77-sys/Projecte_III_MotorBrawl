@@ -64,17 +64,19 @@ public class GameManager : MonoBehaviour
             return;
         }
 
-        bool tmpStreamerEnabled = streamer.enabled;
-        streamer.enabled = true;
-        currGuest = new Parsec.ParsecGuest();
-        SpawnPlayer(1, currGuest);
+        bool roomCreatedPref = PlayerPrefs.GetString("RoomCreated", "false") == "true";
         if (streamer != null)
         {
+            streamer.enabled = roomCreatedPref;
+            if (roomCreatedPref)
+            {
+                currGuest = new Parsec.ParsecGuest();
+                SpawnPlayer(1, currGuest);
+            }
             streamer.GuestConnected += Streamer_GuestConnected;
             streamer.GuestDisconnected += Streamer_GuestDisconnected;
         }
-        roomCreated = inactiveScreens.parsecInited = tmpStreamerEnabled;
-        streamer.enabled = tmpStreamerEnabled;
+        roomCreated = inactiveScreens.parsecInited = roomCreatedPref;
         
     }
 

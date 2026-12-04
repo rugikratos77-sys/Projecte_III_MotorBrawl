@@ -492,6 +492,13 @@ namespace MotorBrawl.CrownRush
         {
             if (_crownVisual == null) return;
 
+            if (MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive)
+            {
+                Vector3 center = MotorBrawl.Derby.DerbyArenaManager.Instance.ArenaCenter;
+                _crownVisual.PlaceLooseAt(new Vector3(center.x, center.y + 0.25f, center.z));
+                return;
+            }
+
             Vector3 targetPos;
             if (_cameraObjective != null)
             {

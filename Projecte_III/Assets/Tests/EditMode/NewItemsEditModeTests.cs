@@ -40,8 +40,8 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual(GravityChaosPhase.Pulling, engine.Phase);
 
             // Nearby car inside short pull radius IS pulled inward
-            Vector3 nearCarPos = new Vector3(6f, 0f, 0f);
-            Assert.IsTrue(engine.IsWithinPullRange(nearCarPos), "Car at 6m should be inside short pull radius.");
+            Vector3 nearCarPos = new Vector3(GravityChaosEngine.DefaultPullRadius * 0.6f, 0f, 0f);
+            Assert.IsTrue(engine.IsWithinPullRange(nearCarPos), "Nearby car should be inside short pull radius.");
             Vector3 pullVel = engine.ComputePullVelocity(nearCarPos);
             Assert.Less(pullVel.x, 0f, "Pull velocity should draw nearby car toward singularity along -X.");
             Assert.Greater(pullVel.magnitude, 5f);

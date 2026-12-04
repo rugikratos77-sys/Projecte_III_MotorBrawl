@@ -45,6 +45,8 @@ namespace MotorBrawl.Online
         private GameObject _hostControlsGroup;
         private TextMeshProUGUI _lobbyModeButtonText;
         private Image _lobbyModeButtonBg;
+        private TextMeshProUGUI _lobbyMapButtonText;
+        private Image _lobbyMapButtonBg;
 
         private MainMenuManageInputs _mainMenuInputs;
         private bool _isMainMenu;
@@ -178,6 +180,15 @@ namespace MotorBrawl.Online
         public void OnToggleOnlineMatchMode()
         {
             GameModeConfig.ToggleMatchMode();
+            if (OnlineMultiplayerManager.Instance != null && OnlineMultiplayerManager.Instance.IsHost)
+                OnlineMultiplayerManager.Instance.UpdateHostMatchSettings();
+            PlayClickSfx();
+            RefreshView();
+        }
+
+        public void OnToggleOnlineMapType()
+        {
+            GameModeConfig.ToggleMapType();
             if (OnlineMultiplayerManager.Instance != null && OnlineMultiplayerManager.Instance.IsHost)
                 OnlineMultiplayerManager.Instance.UpdateHostMatchSettings();
             PlayClickSfx();
@@ -534,6 +545,11 @@ namespace MotorBrawl.Online
                 new Vector2(-22f, 88f), new Vector2(248f, 46f), CartoonUITheme.ArcadeBlue, "MODE: DEATHMATCH", 16f, Color.white,
                 OnToggleOnlineMatchMode, out _lobbyModeButtonBg, out _lobbyModeButtonText, pill: true, shadowY: -4f);
 
+            CartoonUITheme.CreateComicButton("LobbyMapBtn", _hostControlsGroup.transform,
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(-312f, 20f), new Vector2(246f, 54f), CartoonUITheme.Emerald, "MAP: ROAD MODE", 17f, Color.white,
+                OnToggleOnlineMapType, out _lobbyMapButtonBg, out _lobbyMapButtonText, pill: true, shadowY: -4f);
+
             CartoonUITheme.CreateComicButton("StartOnlineMatchBtn", _hostControlsGroup.transform,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
                 new Vector2(-22f, 20f), new Vector2(276f, 54f), CartoonUITheme.Emerald, "START MATCH", 22f, Color.white,
@@ -603,6 +619,12 @@ namespace MotorBrawl.Online
             if (_hostModeButtonBg != null) _hostModeButtonBg.color = modeCol;
             if (_lobbyModeButtonText != null) _lobbyModeButtonText.text = modeStr;
             if (_lobbyModeButtonBg != null) _lobbyModeButtonBg.color = modeCol;
+            if (_lobbyMapButtonText != null && _lobbyMapButtonBg != null)
+            {
+                bool isDerby = GameModeConfig.IsDerbyArena;
+                _lobbyMapButtonText.text = isDerby ? "MAP: DERBY ARENA" : "MAP: ROAD MODE";
+                _lobbyMapButtonBg.color = isDerby ? CartoonUITheme.HotOrange : CartoonUITheme.Emerald;
+            }
 
             if (net != null)
                 UpdateStatusText(net.StatusMessage);
@@ -628,7 +650,7 @@ namespace MotorBrawl.Online
             if (connected && net != null)
             {
                 if (_lobbyTitleText != null)
-                    _lobbyTitleText.text = $"ROOM: {net.LobbyState.RoomName.ToUpperInvariant()}  ({net.LobbyState.OccupiedCount}/4)  |  {GameModeConfig.GetModeDisplayName(net.LobbyState.Mode)}";
+                    _lobbyTitleText.text = $"ROOM: {net.LobbyState.RoomName.ToUpperInvariant()} ({net.LobbyState.OccupiedCount}/4) | {GameModeConfig.GetModeDisplayName(net.LobbyState.Mode)} | {GameModeConfig.GetMapDisplayName(net.LobbyState.MapType)}";
 
                 if (_hostControlsGroup != null)
                     _hostControlsGroup.SetActive(net.IsHost);

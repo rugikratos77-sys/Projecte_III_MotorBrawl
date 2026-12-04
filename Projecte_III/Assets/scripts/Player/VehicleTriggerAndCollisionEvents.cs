@@ -161,11 +161,14 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             }
             //_________________________________________________________________________________________________________________________________________________________________
         }
-        else if (player.vehicleRB.velocity.y <= -30f || exitCamera)
+        else if (player.vehicleRB.velocity.y <= -30f || exitCamera
+            || (MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive && transform.position.y <= MotorBrawl.Core.DerbyArenaEngine.FallDeathHeightY))
         {
             respawnPosition = PickRandomSafeRespawnPosition();
+            bool derbyFellOff = MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive
+                && transform.position.y <= MotorBrawl.Core.DerbyArenaEngine.FallDeathHeightY;
             if (DeathScript.DeathByFalling(false, transform, player.vehicleRB, respawnPosition, respawnRotation, respawnVelocity, out outTransform, out outVehicleRB)
-                || DeathScript.DeathByExitCamera(exitCamera, transform, player.vehicleRB, respawnPosition, respawnRotation, respawnVelocity, out outTransform, out outVehicleRB))
+                || DeathScript.DeathByExitCamera(exitCamera || derbyFellOff, transform, player.vehicleRB, respawnPosition, respawnRotation, respawnVelocity, out outTransform, out outVehicleRB))
             {
             if (playerHud == null && playersHUDManager != null && transform.parent != null)
             {
@@ -296,6 +299,9 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
     /// </summary>
     public Vector3 PickRandomSafeRespawnPosition()
     {
+        if (MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive)
+            return MotorBrawl.Derby.DerbyArenaManager.Instance.PickSafeDerbyRespawnPosition(transform);
+
         if (centerRespawn == null)
             return transform.position;
 
@@ -497,6 +503,22 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             if (MotorBrawl.CrownRush.CrownRushManager.Instance != null)
             {
                 MotorBrawl.CrownRush.CrownRushManager.Instance.NotifyPlayerCollision(player.playerNum, otherPlayer.playerNum);
+            }
+
+            // Punchy ring-out shove in Derby Arena so ramming opponents off the circular platform feels awesome!
+            if (MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive && otherPlayer.vehicleRB != null && !otherPlayer.vehicleRB.isKinematic)
+            {
+                bool isClientMirror = MotorBrawl.Online.OnlineMultiplayerManager.Instance != null
+                    && MotorBrawl.Online.OnlineMultiplayerManager.Instance.IsClientOnly;
+                if (!isClientMirror)
+                {
+                    Vector3 shove = MotorBrawl.Core.DerbyArenaEngine.ComputeRingOutImpulse(
+                        transform.position,
+                        otherPlayer.transform.position,
+                        collision.relativeVelocity);
+                    if (shove.sqrMagnitude > 0.01f)
+                        otherPlayer.vehicleRB.AddForce(shove, ForceMode.VelocityChange);
+                }
             }
         }
 

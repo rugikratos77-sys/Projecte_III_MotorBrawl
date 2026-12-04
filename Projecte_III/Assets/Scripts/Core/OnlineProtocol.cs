@@ -150,6 +150,7 @@ namespace MotorBrawl.Core
 
         public string RoomName = "MotorBrawl Room";
         public MatchMode Mode = MatchMode.Deathmatch;
+        public ArenaMapType MapType = ArenaMapType.Road;
         public HotPotatoExplosionRule HotPotatoRule = HotPotatoExplosionRule.EliminateHolder;
         public float BombDuration = GameModeConfig.DefaultBombDuration;
         public ushort CrownRushTargetScore = GameModeConfig.DefaultCrownRushTarget;
@@ -275,6 +276,7 @@ namespace MotorBrawl.Core
                     w.Write(s.Ready);
                 }
                 w.Write(CrownRushTargetScore);
+                w.Write((byte)MapType);
                 return ms.ToArray();
             }
         }
@@ -305,6 +307,8 @@ namespace MotorBrawl.Core
                 }
                 if (ms.Position + 2 <= ms.Length)
                     state.CrownRushTargetScore = r.ReadUInt16();
+                if (ms.Position + 1 <= ms.Length)
+                    state.MapType = (ArenaMapType)Mathf.Clamp(r.ReadByte(), 0, 1);
             }
             return state;
         }
