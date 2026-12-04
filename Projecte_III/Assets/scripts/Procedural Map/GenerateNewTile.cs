@@ -24,13 +24,22 @@ public class GenerateNewTile : MonoBehaviour
 
     GameObject newRoad;
     private readonly Queue<GameObject> spawnedTileQueue = new Queue<GameObject>();
+    private readonly HashSet<int> receivedHostTileIndices = new HashSet<int>();
     private bool initialized;
     public int TilesSpawnedCount { get; private set; }
+
+    private static bool IsOnlineClientMirror =>
+        MotorBrawl.Online.OnlineMultiplayerManager.Instance != null
+        && MotorBrawl.Online.OnlineMultiplayerManager.Instance.IsClientOnly;
 
     // Start is called before the first frame update
     void Start()
     {
         EnsureInitialized();
+
+        // Online clients NEVER generate random tiles locally — they mirror exact tiles sent by the Host!
+        if (IsOnlineClientMirror)
+            return;
 
         // Pre-spawn 2 tiles ahead immediately so the road always extends visibly ahead of the cars
         SpawnNextTileImmediate();
@@ -83,6 +92,7 @@ public class GenerateNewTile : MonoBehaviour
     public bool SpawnNextTileImmediate()
     {
         EnsureInitialized();
+        if (IsOnlineClientMirror) return false;
         if (lastTile == null) return false;
 
         float random = Random.Range(0f, 100f);
@@ -101,6 +111,53 @@ public class GenerateNewTile : MonoBehaviour
             return false;
         }
 
+        int obstacleSeed = Random.Range(1, int.MaxValue);
+        Vector3 spawnPos = spawnAnchor.position;
+        Quaternion spawnRot = Quaternion.RotateTowards(chosenPrefab.transform.rotation, spawnAnchor.rotation, 360f);
+
+        bool spawned = InstantiateAndRegisterTile(chosenPrefab, spawnPos, spawnRot, obstacleSeed);
+        if (spawned && MotorBrawl.Online.OnlineMultiplayerManager.Instance != null
+            && MotorBrawl.Online.OnlineMultiplayerManager.Instance.IsHost)
+        {
+            MotorBrawl.Online.OnlineMultiplayerManager.Instance.RecordAndBroadcastTileSpawn(
+                chosenPrefab.gameObject.name, spawnPos, spawnRot, obstacleSeed);
+        }
+        return spawned;
+    }
+
+    /// <summary>
+    /// Host-authoritative tile replication for online clients: spawns the exact road prefab at the
+    /// exact world position, rotation, and obstacle RNG seed sent by the Host.
+    /// </summary>
+    public bool SpawnExactTileFromHost(MotorBrawl.Core.OnlineTileSpawnPacket pkt)
+    {
+        EnsureInitialized();
+        if (receivedHostTileIndices.Contains(pkt.SequenceIndex))
+            return false;
+
+        RoadData chosenPrefab = FindPrefabByName(pkt.PrefabName);
+        if (chosenPrefab == null)
+            chosenPrefab = PickRoadPrefab(RoadData.Type.STRAIGHT);
+        if (chosenPrefab == null)
+            return false;
+
+        receivedHostTileIndices.Add(pkt.SequenceIndex);
+        return InstantiateAndRegisterTile(chosenPrefab, pkt.Position, pkt.Rotation, pkt.ObstacleSeed);
+    }
+
+    private RoadData FindPrefabByName(string prefabName)
+    {
+        if (string.IsNullOrEmpty(prefabName) || tiles == null) return null;
+        for (int i = 0; i < tiles.Length; i++)
+        {
+            if (tiles[i] != null && tiles[i].gameObject.name == prefabName)
+                return tiles[i];
+        }
+        return null;
+    }
+
+    private bool InstantiateAndRegisterTile(RoadData chosenPrefab, Vector3 spawnPos, Quaternion spawnRot, int obstacleSeed)
+    {
         GameObject instance = Instantiate(chosenPrefab.gameObject, transform);
         instance.SetActive(false);
 
@@ -111,9 +168,14 @@ public class GenerateNewTile : MonoBehaviour
             return false;
         }
 
-        newObject.transform.position = spawnAnchor.position;
-        newObject.transform.rotation = Quaternion.RotateTowards(newObject.transform.rotation, spawnAnchor.rotation, 360f);
+        newObject.transform.position = spawnPos;
+        newObject.transform.rotation = spawnRot;
+
+        Random.State prevState = Random.state;
+        if (obstacleSeed != 0) Random.InitState(obstacleSeed);
         newObject.gameObject.SetActive(true);
+        if (obstacleSeed != 0) Random.state = prevState;
+
         OnTileSpawned?.Invoke(instance);
 
         spawnedTileQueue.Enqueue(instance);

@@ -172,5 +172,101 @@ namespace MotorBrawl.Tests.PlayMode
 
             Assert.IsFalse((bool)netType.GetProperty("IsOnlineSessionActive", AllFlags).GetValue(net), "Host should disconnect cleanly.");
         }
+
+        [UnityTest]
+        public IEnumerator OnlineMatchSync_HostSnapshotAndTilePacket_MirrorCameraCarsWheelsAndCrownRushOnClient()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.CurrentMode = MatchMode.CrownRush;
+                GameModeConfig.CrownRushTargetScore = 250;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                // Attach OnlineMatchSync and feed a serialized Host snapshot + Host tile packet directly
+                GameObject syncHost = new GameObject("TestOnlineMatchSync");
+                var syncType = GetGameType("MotorBrawl.Online.OnlineMatchSync");
+                Component sync = syncHost.AddComponent(syncType);
+                yield return null;
+
+                // 1. Verify Host-driven exact tile replication works and deduplicates by SequenceIndex
+                var genType = GetGameType("GenerateNewTile");
+                Component gen = UnityEngine.Object.FindObjectOfType(genType, true) as Component;
+                Assert.IsNotNull(gen);
+                int beforeTiles = (int)genType.GetProperty("TilesSpawnedCount", AllFlags).GetValue(gen);
+                var tilePkt = new OnlineTileSpawnPacket
+                {
+                    SequenceIndex = 99,
+                    PrefabName = "Obstacle_Straight 1",
+                    Position = new Vector3(0f, 0f, 180f),
+                    Rotation = Quaternion.identity,
+                    ObstacleSeed = 12345
+                };
+                bool spawnedFirst = (bool)genType.GetMethod("SpawnExactTileFromHost", AllFlags).Invoke(gen, new object[] { tilePkt });
+                bool spawnedDup = (bool)genType.GetMethod("SpawnExactTileFromHost", AllFlags).Invoke(gen, new object[] { tilePkt });
+                Assert.IsTrue(spawnedFirst, "Client must spawn exact Host road tile.");
+                Assert.IsFalse(spawnedDup, "Duplicate SequenceIndex tile packet must be ignored.");
+                Assert.AreEqual(beforeTiles + 1, (int)genType.GetProperty("TilesSpawnedCount", AllFlags).GetValue(gen));
+
+                // 2. Verify Host OnlineWorldSnapshot mirrors camera, car transform + sibling wheels, hats, and Crown Rush HUD/3D Crown!
+                var snap = new OnlineWorldSnapshot
+                {
+                    Tick = 120,
+                    CameraTargetPos = new Vector3(0f, 1f, 34f),
+                    CameraTargetRot = Quaternion.Euler(0f, 15f, 0f),
+                    CrownRushActive = true,
+                    CrownHolderId = 1,
+                    LooseCrownPos = Vector3.zero,
+                    CrownTimeRemaining = 95f,
+                    CrownIsOvertime = false,
+                    CrownTargetScore = 250,
+                    CrownScores = new ushort[] { 40, 112, 24, 8 },
+                    RoundFinished = false,
+                    WinnerId = -1
+                };
+                snap.Cars[0] = new OnlineCarState { Position = new Vector3(-3f, 0.6f, 30f), Rotation = Quaternion.identity, Velocity = new Vector3(0f, 0f, 10f), Lives = 3, Active = true, ModifierType = 6, HatId = (byte)HatId.TopHat, Immune = false, ColorIndex = 0 };
+                snap.Cars[1] = new OnlineCarState { Position = new Vector3(2f, 0.6f, 35f), Rotation = Quaternion.Euler(0f, 20f, 0f), Velocity = new Vector3(0f, 0f, 12f), Lives = 3, Active = true, ModifierType = 9, HatId = (byte)HatId.RoyalCrown, Immune = true, ColorIndex = 1 };
+                snap.Cars[2] = new OnlineCarState { Position = new Vector3(-1f, 0.6f, 28f), Rotation = Quaternion.identity, Velocity = Vector3.zero, Lives = 3, Active = true, ModifierType = 9, HatId = (byte)HatId.None, Immune = false, ColorIndex = 2 };
+                snap.Cars[3] = new OnlineCarState { Position = new Vector3(4f, 0.6f, 29f), Rotation = Quaternion.identity, Velocity = Vector3.zero, Lives = 3, Active = true, ModifierType = 9, HatId = (byte)HatId.None, Immune = false, ColorIndex = 3 };
+
+                // Round-trip through binary serialization just like real UDP transport!
+                OnlineWorldSnapshot wireSnap = OnlineWorldSnapshot.Deserialize(snap.Serialize());
+                syncType.GetMethod("HandleWorldSnapshot", AllFlags).Invoke(sync, new object[] { wireSnap });
+                syncType.GetMethod("InterpolateClientWorld", AllFlags).Invoke(sync, new object[] { 0.5f });
+
+                GameObject camObj = GameObject.FindGameObjectWithTag("CameraObjective");
+                Assert.AreEqual(34f, camObj.transform.position.z, 0.25f, "Client camera target must sync to Host's CameraTargetPos.");
+
+                Transform p1 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 1 });
+                Assert.AreEqual(35f, p1.position.z, 0.25f, "Client car P2 must sync to Host position.");
+                Transform p1Wheels = p1.parent.GetChild(1);
+                Assert.AreEqual(p1.localPosition.z, p1Wheels.localPosition.z, 0.05f, "Client car visual wheels must move with car body.");
+
+                var crownVisType = GetGameType("MotorBrawl.CrownRush.CrownRushVisual");
+                Component crownVis = UnityEngine.Object.FindObjectOfType(crownVisType, true) as Component;
+                Assert.IsNotNull(crownVis);
+                Assert.IsTrue(crownVis.transform.IsChildOf(p1), "Client 3D Golden Crown must mount onto Host's authoritative CrownHolderId (P2).");
+
+                UnityEngine.Object.Destroy(syncHost);
+            }
+            finally
+            {
+                Time.timeScale = 1f;
+                GameModeConfig.ResetToDefaults();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }

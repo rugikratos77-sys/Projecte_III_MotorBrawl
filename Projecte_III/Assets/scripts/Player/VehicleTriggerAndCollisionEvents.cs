@@ -479,6 +479,10 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
 
     private void OnCollisionEnter(Collision collision)
     {
+        if (player == null)
+            player = GetComponent<PlayerVehicleScript>();
+        if (player == null) return;
+
         PlayerVehicleScript otherPlayer = collision.transform.GetComponentInParent<PlayerVehicleScript>();
         if (otherPlayer != null && otherPlayer != player)
         {

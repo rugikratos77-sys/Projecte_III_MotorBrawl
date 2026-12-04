@@ -28,6 +28,8 @@ namespace MotorBrawl.Online
         public const string MsgClientInput = "MB_ClientInput";
         public const string MsgWorldSnapshot = "MB_WorldSnapshot";
         public const string MsgItemEvent = "MB_ItemEvent";
+        public const string MsgTileSpawned = "MB_TileSpawned";
+        public const string MsgClientArenaReady = "MB_ClientArenaReady";
 
         public static OnlineMultiplayerManager Instance { get; private set; }
 
@@ -48,6 +50,17 @@ namespace MotorBrawl.Online
         public event Action<OnlineInputPacket> OnRemoteInputReceived;
         public event Action<OnlineWorldSnapshot> OnWorldSnapshotReceived;
         public event Action<OnlineItemEventPacket> OnItemEventReceived;
+        public event Action<OnlineTileSpawnPacket> OnTileSpawnedReceived;
+
+        private readonly System.Collections.Generic.List<OnlineTileSpawnPacket> _hostSpawnedTiles = new System.Collections.Generic.List<OnlineTileSpawnPacket>();
+        private readonly System.Collections.Generic.List<OnlineTileSpawnPacket> _pendingClientTiles = new System.Collections.Generic.List<OnlineTileSpawnPacket>();
+
+        public System.Collections.Generic.List<OnlineTileSpawnPacket> DrainPendingClientTiles()
+        {
+            var copy = new System.Collections.Generic.List<OnlineTileSpawnPacket>(_pendingClientTiles);
+            _pendingClientTiles.Clear();
+            return copy;
+        }
 
         private NetworkManager _networkManager;
         private UnityTransport _transport;
@@ -78,6 +91,21 @@ namespace MotorBrawl.Online
             _serverId = Guid.NewGuid().ToString("N").Substring(0, 8);
             Discovery = gameObject.AddComponent<LanDiscoveryService>();
             EnsureNetcodeComponents();
+            SceneManager.sceneLoaded += HandleSceneLoaded;
+        }
+
+        private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            if (scene.name.Contains("Building Scene"))
+            {
+                MatchInProgress = false;
+                _hostSpawnedTiles.Clear();
+                _pendingClientTiles.Clear();
+            }
+            else if (scene.name == "Menu" && IsOnlineSessionActive)
+            {
+                Disconnect();
+            }
         }
 
         private void EnsureNetcodeComponents()
@@ -110,7 +138,8 @@ namespace MotorBrawl.Online
                 RoomName = string.IsNullOrWhiteSpace(roomName) ? "MotorBrawl Room" : roomName.Trim(),
                 Mode = GameModeConfig.CurrentMode,
                 HotPotatoRule = GameModeConfig.HotPotatoRule,
-                BombDuration = GameModeConfig.HotPotatoBombDuration
+                BombDuration = GameModeConfig.HotPotatoBombDuration,
+                CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore
             };
 
             MatchInProgress = false;
@@ -164,6 +193,8 @@ namespace MotorBrawl.Online
 
             Role = OnlineRole.Client;
             LocalSlotIndex = -1;
+            _pendingClientTiles.Clear();
+            RegisterNamedMessages();
             SetStatus($"Connecting to {targetIp}:{ActivePort}...");
             OnLobbyStateChanged?.Invoke();
             return true;
@@ -187,6 +218,8 @@ namespace MotorBrawl.Online
             Role = OnlineRole.OfflineLocal;
             MatchInProgress = false;
             LocalSlotIndex = 0;
+            _hostSpawnedTiles.Clear();
+            _pendingClientTiles.Clear();
             LobbyState = new OnlineLobbyState();
             SetStatus("Local Play");
             OnLobbyStateChanged?.Invoke();
@@ -198,6 +231,7 @@ namespace MotorBrawl.Online
             LobbyState.Mode = GameModeConfig.CurrentMode;
             LobbyState.HotPotatoRule = GameModeConfig.HotPotatoRule;
             LobbyState.BombDuration = GameModeConfig.HotPotatoBombDuration;
+            LobbyState.CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore;
             BroadcastLobbySnapshot();
             OnLobbyStateChanged?.Invoke();
         }
@@ -242,13 +276,37 @@ namespace MotorBrawl.Online
             if (!IsHost || MatchInProgress) return;
 
             MatchInProgress = true;
+            _hostSpawnedTiles.Clear();
+            _pendingClientTiles.Clear();
             LobbyState.Mode = GameModeConfig.CurrentMode;
             LobbyState.HotPotatoRule = GameModeConfig.HotPotatoRule;
             LobbyState.BombDuration = GameModeConfig.HotPotatoBombDuration;
+            LobbyState.CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore;
 
             BroadcastLobbySnapshot();
             SendNamedMessageToAllClients(MsgStartMatch, LobbyState.Serialize(), NetworkDelivery.ReliableSequenced);
             StartCoroutine(TransitionToOnlineArenaCoroutine());
+        }
+
+        public void RecordAndBroadcastTileSpawn(string prefabName, Vector3 pos, Quaternion rot, int obstacleSeed)
+        {
+            if (!IsHost) return;
+            var pkt = new OnlineTileSpawnPacket
+            {
+                SequenceIndex = _hostSpawnedTiles.Count,
+                PrefabName = prefabName,
+                Position = pos,
+                Rotation = rot,
+                ObstacleSeed = obstacleSeed
+            };
+            _hostSpawnedTiles.Add(pkt);
+            SendNamedMessageToAllClients(MsgTileSpawned, pkt.Serialize(), NetworkDelivery.ReliableSequenced);
+        }
+
+        public void SendClientArenaReady()
+        {
+            if (!IsClientOnly) return;
+            SendNamedMessage(MsgClientArenaReady, NetworkManager.ServerClientId, new byte[] { 1 }, NetworkDelivery.ReliableSequenced);
         }
 
         public void SendClientInput(OnlineInputPacket packet)
@@ -297,6 +355,8 @@ namespace MotorBrawl.Online
             cmm.RegisterNamedMessageHandler(MsgClientInput, OnReceiveClientInput);
             cmm.RegisterNamedMessageHandler(MsgWorldSnapshot, OnReceiveWorldSnapshot);
             cmm.RegisterNamedMessageHandler(MsgItemEvent, OnReceiveItemEvent);
+            cmm.RegisterNamedMessageHandler(MsgTileSpawned, OnReceiveTileSpawned);
+            cmm.RegisterNamedMessageHandler(MsgClientArenaReady, OnReceiveClientArenaReady);
             _messagesRegistered = true;
         }
 
@@ -315,6 +375,8 @@ namespace MotorBrawl.Online
             cmm.UnregisterNamedMessageHandler(MsgClientInput);
             cmm.UnregisterNamedMessageHandler(MsgWorldSnapshot);
             cmm.UnregisterNamedMessageHandler(MsgItemEvent);
+            cmm.UnregisterNamedMessageHandler(MsgTileSpawned);
+            cmm.UnregisterNamedMessageHandler(MsgClientArenaReady);
             _messagesRegistered = false;
         }
 
@@ -436,6 +498,8 @@ namespace MotorBrawl.Online
             GameModeConfig.CurrentMode = LobbyState.Mode;
             GameModeConfig.HotPotatoRule = LobbyState.HotPotatoRule;
             GameModeConfig.HotPotatoBombDuration = LobbyState.BombDuration;
+            if (LobbyState.CrownRushTargetScore >= 25)
+                GameModeConfig.CrownRushTargetScore = LobbyState.CrownRushTargetScore;
 
             SetStatus($"Connected to '{LobbyState.RoomName}' as P{LocalSlotIndex + 1}");
             OnLobbyStateChanged?.Invoke();
@@ -451,7 +515,10 @@ namespace MotorBrawl.Online
             GameModeConfig.CurrentMode = LobbyState.Mode;
             GameModeConfig.HotPotatoRule = LobbyState.HotPotatoRule;
             GameModeConfig.HotPotatoBombDuration = LobbyState.BombDuration;
+            if (LobbyState.CrownRushTargetScore >= 25)
+                GameModeConfig.CrownRushTargetScore = LobbyState.CrownRushTargetScore;
             MatchInProgress = true;
+            _pendingClientTiles.Clear();
 
             StartCoroutine(TransitionToOnlineArenaCoroutine());
         }
@@ -485,9 +552,34 @@ namespace MotorBrawl.Online
             OnItemEventReceived?.Invoke(ev);
         }
 
+        private void OnReceiveTileSpawned(ulong senderClientId, FastBufferReader reader)
+        {
+            if (IsHost) return;
+            byte[] data = ReadBytes(reader);
+            OnlineTileSpawnPacket pkt = OnlineTileSpawnPacket.Deserialize(data);
+            if (OnTileSpawnedReceived != null)
+                OnTileSpawnedReceived.Invoke(pkt);
+            else
+                _pendingClientTiles.Add(pkt);
+        }
+
+        private void OnReceiveClientArenaReady(ulong senderClientId, FastBufferReader reader)
+        {
+            if (!IsHost) return;
+            ReadBytes(reader);
+            // Replay every procedural tile already spawned by the Host so late-loading Clients build the exact same road!
+            for (int i = 0; i < _hostSpawnedTiles.Count; i++)
+            {
+                SendNamedMessage(MsgTileSpawned, senderClientId, _hostSpawnedTiles[i].Serialize(), NetworkDelivery.ReliableSequenced);
+            }
+        }
+
         private IEnumerator TransitionToOnlineArenaCoroutine()
         {
             Time.timeScale = 1f;
+            // On Host, allow a brief transport flush so MsgStartMatch reaches Clients cleanly before synchronous scene load
+            if (IsHost)
+                yield return new WaitForSecondsRealtime(0.12f);
 
             // Reuse the active Lobby's PlayersManager directly when already in Current Building Scene
             // (preserving chosen car colors & hats with zero stale DontDestroyOnLoad duplicates!)
@@ -551,6 +643,7 @@ namespace MotorBrawl.Online
 
         private void OnDestroy()
         {
+            SceneManager.sceneLoaded -= HandleSceneLoaded;
             if (Instance == this)
             {
                 Disconnect();

@@ -105,10 +105,19 @@ namespace MotorBrawl.Tests.EditMode
             var snap = new OnlineWorldSnapshot
             {
                 Tick = 42,
+                CameraTargetPos = new Vector3(4.5f, 1.0f, 38.2f),
+                CameraTargetRot = Quaternion.Euler(0f, 90f, 0f),
                 HotPotatoActive = true,
                 BombHolderId = 1,
                 BombTimeRemaining = 7.25f,
                 PassCooldownRemaining = 0.5f,
+                CrownRushActive = true,
+                CrownHolderId = 1,
+                LooseCrownPos = new Vector3(2f, 0.25f, 44f),
+                CrownTimeRemaining = 112.5f,
+                CrownIsOvertime = false,
+                CrownTargetScore = 250,
+                CrownScores = new ushort[] { 48, 84, 16, 12 },
                 RoundFinished = false,
                 WinnerId = -1
             };
@@ -120,16 +129,40 @@ namespace MotorBrawl.Tests.EditMode
                 Lives = 2,
                 Active = true,
                 ModifierType = 6,
-                HatId = (byte)HatId.PropellerCap
+                HatId = (byte)HatId.PropellerCap,
+                Immune = true,
+                ColorIndex = 3
             };
 
             var decSnap = OnlineWorldSnapshot.Deserialize(snap.Serialize());
             Assert.AreEqual(42u, decSnap.Tick);
+            Assert.AreEqual(4.5f, decSnap.CameraTargetPos.x, 0.001f);
+            Assert.AreEqual(38.2f, decSnap.CameraTargetPos.z, 0.001f);
             Assert.IsTrue(decSnap.HotPotatoActive);
             Assert.AreEqual(1, decSnap.BombHolderId);
             Assert.AreEqual(7.25f, decSnap.BombTimeRemaining, 0.001f);
+            Assert.IsTrue(decSnap.CrownRushActive);
+            Assert.AreEqual(1, decSnap.CrownHolderId);
+            Assert.AreEqual(250, decSnap.CrownTargetScore);
+            Assert.AreEqual(84, decSnap.CrownScores[1]);
             Assert.AreEqual(12.5f, decSnap.Cars[1].Position.x, 0.001f);
             Assert.AreEqual((byte)HatId.PropellerCap, decSnap.Cars[1].HatId);
+            Assert.IsTrue(decSnap.Cars[1].Immune);
+            Assert.AreEqual(3, decSnap.Cars[1].ColorIndex);
+
+            var tilePkt = new OnlineTileSpawnPacket
+            {
+                SequenceIndex = 7,
+                PrefabName = "Obstacle_LeftTurn 1",
+                Position = new Vector3(10f, 0f, 65f),
+                Rotation = Quaternion.Euler(0f, 90f, 0f),
+                ObstacleSeed = 987654
+            };
+            var decTile = OnlineTileSpawnPacket.Deserialize(tilePkt.Serialize());
+            Assert.AreEqual(7, decTile.SequenceIndex);
+            Assert.AreEqual("Obstacle_LeftTurn 1", decTile.PrefabName);
+            Assert.AreEqual(65f, decTile.Position.z, 0.001f);
+            Assert.AreEqual(987654, decTile.ObstacleSeed);
 
             var ev = new OnlineItemEventPacket
             {

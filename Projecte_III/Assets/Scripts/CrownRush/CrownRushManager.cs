@@ -17,6 +17,7 @@ namespace MotorBrawl.CrownRush
         public static CrownRushManager Instance { get; private set; }
 
         public CrownRushEngine Engine { get; private set; }
+        public bool NetworkClientMirror { get; set; }
         public bool IsActive => Engine != null && !Engine.MatchFinished && _matchStarted;
         public int CurrentHolderId => Engine != null ? Engine.CrownHolderId : -1;
         public bool IsCrownLoose => Engine != null && Engine.IsCrownLoose;
@@ -31,6 +32,7 @@ namespace MotorBrawl.CrownRush
         private bool _rankRecorded;
         private int _lastCountdownBeep = -1;
         private float _lastImmuneHintTime = -10f;
+        private bool _netDoublePoints;
 
         // Top-center Cartoon Championship HUD widgets
         private GameObject _hudCanvasObj;
@@ -145,6 +147,12 @@ namespace MotorBrawl.CrownRush
 
         private void Update()
         {
+            if (NetworkClientMirror)
+            {
+                if (_crownVisual != null)
+                    _crownVisual.UpdateAnimation(Time.unscaledDeltaTime, 0f, _netDoublePoints);
+                return;
+            }
             if (Engine == null || _playersManager == null) return;
 
             if (_bannerPopTimer > 0f)
@@ -208,6 +216,145 @@ namespace MotorBrawl.CrownRush
             }
 
             RefreshHudDisplay();
+        }
+
+        /// <summary>
+        /// Mirrors Host's authoritative Crown Rush state (3D Golden Crown, live scores, clock, 2X sprint)
+        /// directly onto an online client's visuals & Championship Dashboard HUD.
+        /// </summary>
+        public void ApplyNetworkSnapshot(
+            bool active,
+            int holderId,
+            Vector3 looseCrownPos,
+            float timeRemaining,
+            bool isOvertime,
+            int targetScore,
+            ushort[] scores)
+        {
+            NetworkClientMirror = true;
+            if (_playersManager == null)
+            {
+                GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+                if (pmObj != null) _playersManager = pmObj.GetComponent<PlayersManager>();
+            }
+            if (_crownVisual == null)
+                _crownVisual = CrownRushVisual.Create();
+            if (_hudCanvasObj == null)
+                BuildHud();
+
+            _matchStarted = active;
+            bool isFinalSprint = isOvertime || (active && timeRemaining <= CrownRushEngine.FinalSprintThresholdSeconds);
+            _netDoublePoints = isFinalSprint;
+
+            if (holderId >= 0 && _playersManager != null)
+            {
+                Transform holder = _playersManager.GetPlayer(holderId);
+                if (holder != null && (!_crownVisual.IsAttached || !_crownVisual.transform.IsChildOf(holder)))
+                    _crownVisual.AttachToCar(holder);
+            }
+            else if (active)
+            {
+                _crownVisual.PlaceLooseAt(looseCrownPos);
+            }
+
+            if (_topDashboardObj == null) return;
+            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * (isFinalSprint ? 12f : 5f));
+            int safeTarget = Mathf.Max(1, targetScore);
+
+            if (_headerRibbonBg != null && _headerRibbonText != null)
+            {
+                if (isOvertime)
+                {
+                    _headerRibbonBg.color = Color.Lerp(CartoonUITheme.HotCrimson, CartoonUITheme.HotOrange, pulse);
+                    _headerRibbonText.text = "SUDDEN DEATH OVERTIME  |  2X POINTS!";
+                    _headerRibbonText.color = Color.white;
+                }
+                else if (isFinalSprint)
+                {
+                    _headerRibbonBg.color = Color.Lerp(CartoonUITheme.HotOrange, CartoonUITheme.SunGold, pulse * 0.45f);
+                    _headerRibbonText.text = $"FINAL 30s SPRINT!  |  2X POINTS  |  TARGET {safeTarget}";
+                    _headerRibbonText.color = Color.white;
+                }
+                else
+                {
+                    _headerRibbonBg.color = CartoonUITheme.RoyalPurple;
+                    _headerRibbonText.text = $"CROWN RUSH  |  FIRST TO {safeTarget} PTS";
+                    _headerRibbonText.color = CartoonUITheme.SunGold;
+                }
+            }
+
+            if (_clockText != null)
+            {
+                if (isOvertime)
+                {
+                    _clockText.text = "OT!";
+                    _clockText.color = CartoonUITheme.HotCrimson;
+                }
+                else
+                {
+                    int secTotal = Mathf.Max(0, Mathf.CeilToInt(timeRemaining));
+                    _clockText.text = $"{secTotal / 60}:{secTotal % 60:00}";
+                    _clockText.color = isFinalSprint
+                        ? Color.Lerp(CartoonUITheme.SunGold, CartoonUITheme.HotOrange, pulse)
+                        : CartoonUITheme.SunGold;
+                }
+            }
+
+            if (_holderBadgeBg != null && _holderBadgeText != null)
+            {
+                if (holderId >= 0)
+                {
+                    _holderBadgeBg.color = ResolvePlayerColor(holderId);
+                    _holderBadgeText.text = $"P{holderId + 1}";
+                    _holderBadgeText.color = Color.white;
+                }
+                else
+                {
+                    _holderBadgeBg.color = CartoonUITheme.SunGold;
+                    _holderBadgeText.text = "LOOSE";
+                    _holderBadgeText.color = CartoonUITheme.InkNavy;
+                }
+            }
+
+            if (_statusHeadlineText != null)
+            {
+                if (holderId >= 0)
+                {
+                    string rate = isFinalSprint ? "+8/s (2X!)" : "+4/s";
+                    _statusHeadlineText.text = $"HOLDS THE CROWN ({rate})  -  RAM TO STEAL!";
+                    _statusHeadlineText.color = isFinalSprint ? CartoonUITheme.SunGold : Color.white;
+                }
+                else
+                {
+                    _statusHeadlineText.text = "GOLDEN CROWN IS LOOSE AHEAD! RACE TO CLAIM IT!";
+                    _statusHeadlineText.color = CartoonUITheme.SunGold;
+                }
+            }
+
+            int slotCount = _scoreValueTexts != null ? _scoreValueTexts.Length : 0;
+            for (int i = 0; i < slotCount; i++)
+            {
+                int sc = (scores != null && i < scores.Length) ? scores[i] : 0;
+                float norm = Mathf.Clamp01(sc / (float)safeTarget);
+                bool isHolder = holderId == i;
+
+                if (_scoreValueTexts[i] != null)
+                    _scoreValueTexts[i].text = $"{sc}/{safeTarget}";
+                if (_scoreBarFills != null && i < _scoreBarFills.Length && _scoreBarFills[i] != null)
+                    _scoreBarFills[i].rectTransform.anchorMax = new Vector2(Mathf.Max(0.03f, norm), 1f);
+                if (_crownTags != null && i < _crownTags.Length && _crownTags[i] != null)
+                    _crownTags[i].SetActive(isHolder);
+                if (_scoreRowBgs != null && i < _scoreRowBgs.Length && _scoreRowBgs[i] != null)
+                {
+                    _scoreRowBgs[i].color = isHolder ? new Color(0.24f, 0.16f, 0.44f, 0.98f) : CartoonUITheme.NavyDeep;
+                    Transform b = _scoreRowBgs[i].transform.Find("MB_ComicBorder");
+                    if (b != null)
+                    {
+                        Image bImg = b.GetComponent<Image>();
+                        if (bImg != null) bImg.color = isHolder ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                    }
+                }
+            }
         }
 
         public bool IsPlayerImmune(int playerId)

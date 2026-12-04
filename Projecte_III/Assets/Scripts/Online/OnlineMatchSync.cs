@@ -1,5 +1,7 @@
+using System;
 using MotorBrawl.Core;
 using MotorBrawl.Cosmetics;
+using MotorBrawl.CrownRush;
 using MotorBrawl.HotPotato;
 using MotorBrawl.Modifiers;
 using UnityEngine;
@@ -8,10 +10,13 @@ namespace MotorBrawl.Online
 {
     /// <summary>
     /// Host-authoritative in-arena multiplayer synchronization bridge.
-    /// - Host receives remote client inputs into PlayerInputs.parsecP (driven by IA.cs remote path)
-    ///   and broadcasts 30 Hz world state snapshots + reliable item FX events.
-    /// - Clients stream local WASD/Arrow inputs to Host and smoothly interpolate authoritative car transforms,
-    ///   lives, modifiers, hats, and Hot Potato bomb visuals.
+    /// - Host simulates ALL gameplay (procedural road tiles, camera progression, physics, items,
+    ///   Deathmatch lives, Hot Potato, Crown Rush, and Victory) and streams exact tiles reliably +
+    ///   30 Hz authoritative OnlineWorldSnapshots to all Clients.
+    /// - Clients ONLY send local input controls to Host and mirror everything sent by Host:
+    ///   identical procedural tiles, locked camera Target, smooth interpolated cars + visual wheels,
+    ///   car paint colors, 3D hats, ghost immunity, HUD lives & item icons, Hot Potato, Crown Rush,
+    ///   and Victory podium.
     /// </summary>
     public class OnlineMatchSync : MonoBehaviour
     {
@@ -21,13 +26,22 @@ namespace MotorBrawl.Online
         private PlayersManager _playersManager;
         private PlayersHUDManager _hudManager;
         private RoundManager _roundManager;
+        private Transform _cameraTarget;
+        private GenerateNewTile _roadGenerator;
+
+        private Material[] _flatCarMaterials;
+        private Material _ghostMaterial;
+        private readonly byte[] _appliedColorIdx = { 255, 255, 255, 255 };
+        private readonly byte[] _appliedModType = { 255, 255, 255, 255 };
+        private readonly float[] _wheelSpinAngles = new float[4];
 
         private float _syncTimer;
+        private float _clientReadyRetryTimer;
         private uint _tickCounter;
         private uint _inputSeq;
         private OnlineWorldSnapshot _latestSnapshot;
-        private bool _clientVehiclesConfigured;
-        private HotPotatoBombVisual _clientBombVisual;
+        private bool _clientConfigured;
+        private bool _receivedFirstSnapshot;
 
         private void Start()
         {
@@ -38,21 +52,36 @@ namespace MotorBrawl.Online
                 return;
             }
 
+            // Never let TutorialWindow freeze Time.timeScale = 0.000001 on Host or Client during an online match!
+            Time.timeScale = 1f;
+            TutorialWindow tut = FindObjectOfType<TutorialWindow>(true);
+            if (tut != null) tut.DismissNow();
+
+            LoadSortedCarMaterials();
+
             GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
             if (pmObj != null) _playersManager = pmObj.GetComponent<PlayersManager>();
 
             GameObject hudObj = GameObject.Find("HUD");
             if (hudObj != null) _hudManager = hudObj.GetComponentInChildren<PlayersHUDManager>();
 
+            GameObject camObj = GameObject.FindGameObjectWithTag("CameraObjective");
+            if (camObj != null) _cameraTarget = camObj.transform;
+
+            _roadGenerator = FindObjectOfType<GenerateNewTile>();
             _roundManager = FindObjectOfType<RoundManager>();
 
             _net.OnRemoteInputReceived += HandleRemoteInput;
             _net.OnWorldSnapshotReceived += HandleWorldSnapshot;
             _net.OnItemEventReceived += HandleItemEvent;
+            _net.OnTileSpawnedReceived += HandleTileSpawned;
 
             if (_net.IsClientOnly)
             {
-                ConfigureClientSideCars();
+                ConfigureClientMirrorMode();
+                DrainQueuedHostTiles();
+                _net.SendClientArenaReady();
+                _clientReadyRetryTimer = 0.35f;
             }
         }
 
@@ -63,24 +92,81 @@ namespace MotorBrawl.Online
                 _net.OnRemoteInputReceived -= HandleRemoteInput;
                 _net.OnWorldSnapshotReceived -= HandleWorldSnapshot;
                 _net.OnItemEventReceived -= HandleItemEvent;
+                _net.OnTileSpawnedReceived -= HandleTileSpawned;
             }
-            if (_clientBombVisual != null)
-                Destroy(_clientBombVisual.gameObject);
         }
 
-        private void ConfigureClientSideCars()
+        private void LoadSortedCarMaterials()
         {
+            Material[] loaded = Resources.LoadAll<Material>("Materials/CarMaterials/Flat");
+            if (loaded != null && loaded.Length > 0)
+            {
+                Array.Sort(loaded, (a, b) => string.CompareOrdinal(a.name, b.name));
+                _flatCarMaterials = loaded;
+            }
+        }
+
+        private byte ResolveCarColorIndex(Transform carTransform)
+        {
+            if (_flatCarMaterials == null || _flatCarMaterials.Length == 0 || carTransform == null)
+                return 0;
+
+            string matName = null;
+            VehicleTriggerAndCollisionEvents ev = carTransform.GetComponent<VehicleTriggerAndCollisionEvents>();
+            if (ev != null && ev.DefaultMaterial != null)
+                matName = ev.DefaultMaterial.name;
+            else if (carTransform.childCount > 0 && carTransform.GetChild(0).childCount > 0)
+            {
+                MeshRenderer mr = carTransform.GetChild(0).GetChild(0).GetComponent<MeshRenderer>();
+                if (mr != null && mr.sharedMaterial != null) matName = mr.sharedMaterial.name;
+            }
+
+            if (string.IsNullOrEmpty(matName)) return 0;
+            string clean = matName.Replace(" (Instance)", "");
+            for (int i = 0; i < _flatCarMaterials.Length; i++)
+            {
+                if (_flatCarMaterials[i] != null && _flatCarMaterials[i].name == clean)
+                    return (byte)i;
+            }
+            return 0;
+        }
+
+        private void ConfigureClientMirrorMode()
+        {
+            _clientConfigured = true;
+
+            // Lock Client's Camera Target to Host's authoritative CameraTargetPos / CameraTargetRot!
+            if (_cameraTarget != null)
+            {
+                CameraNavFollowScript nav = _cameraTarget.GetComponent<CameraNavFollowScript>();
+                if (nav != null) nav.enabled = false;
+            }
+
+            // Disable local RoundManager win-detection on Client (Host sends RoundFinished + WinnerId)
+            if (_roundManager != null)
+                _roundManager.enabled = false;
+
+            // Put mode managers into passive mirror mode (driven directly by Host snapshots!)
+            HotPotatoManager hp = FindObjectOfType<HotPotatoManager>();
+            if (hp != null) hp.NetworkClientMirror = true;
+
+            CrownRushManager cr = FindObjectOfType<CrownRushManager>();
+            if (cr != null) cr.NetworkClientMirror = true;
+
             if (_playersManager == null || _playersManager.players == null) return;
-            _clientVehiclesConfigured = true;
 
             for (int i = 0; i < Mathf.Min(OnlineLobbyState.MaxSlots, _playersManager.players.Length); i++)
             {
                 Transform p = _playersManager.GetPlayer(i);
                 if (p == null) continue;
 
-                // Disable local driving physics on client; Host is authoritative
+                // Disable ALL local physics, driving, falls, and item activation on Client — Host is authoritative!
                 Rigidbody rb = p.GetComponent<Rigidbody>();
-                if (rb != null) rb.isKinematic = true;
+                if (rb != null)
+                {
+                    rb.isKinematic = true;
+                    rb.useGravity = false;
+                }
 
                 PlayerVehicleScript v = p.GetComponent<PlayerVehicleScript>();
                 if (v != null) v.enabled = false;
@@ -88,13 +174,43 @@ namespace MotorBrawl.Online
                 IA ia = p.GetComponent<IA>();
                 if (ia != null) ia.enabled = false;
 
-                VehicleTriggerAndCollisionEvents ev = p.GetComponent<VehicleTriggerAndCollisionEvents>();
-                if (ev != null) ev.infiniteLifes = true;
-            }
+                RandomModifierGet rmg = p.GetComponent<RandomModifierGet>();
+                if (rmg != null) rmg.enabled = false;
 
-            // On client, HotPotato visuals are driven directly from host snapshot
-            HotPotatoManager hp = FindObjectOfType<HotPotatoManager>();
-            if (hp != null) hp.enabled = false;
+                VehicleTriggerAndCollisionEvents ev = p.GetComponent<VehicleTriggerAndCollisionEvents>();
+                if (ev != null)
+                {
+                    if (_ghostMaterial == null)
+                    {
+                        var ghostField = typeof(VehicleTriggerAndCollisionEvents).GetField(
+                            "ghostMat",
+                            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                        if (ghostField != null)
+                            _ghostMaterial = ghostField.GetValue(ev) as Material;
+                    }
+                    ev.infiniteLifes = true;
+                    ev.enabled = false;
+                }
+            }
+        }
+
+        private void DrainQueuedHostTiles()
+        {
+            if (_net == null) return;
+            if (_roadGenerator == null) _roadGenerator = FindObjectOfType<GenerateNewTile>();
+            if (_roadGenerator == null) return;
+
+            var pending = _net.DrainPendingClientTiles();
+            for (int i = 0; i < pending.Count; i++)
+                _roadGenerator.SpawnExactTileFromHost(pending[i]);
+        }
+
+        private void HandleTileSpawned(OnlineTileSpawnPacket pkt)
+        {
+            if (_net == null || !_net.IsClientOnly) return;
+            if (_roadGenerator == null) _roadGenerator = FindObjectOfType<GenerateNewTile>();
+            if (_roadGenerator != null)
+                _roadGenerator.SpawnExactTileFromHost(pkt);
         }
 
         private void Update()
@@ -102,7 +218,9 @@ namespace MotorBrawl.Online
             if (_net == null || !_net.IsOnlineSessionActive || _playersManager == null)
                 return;
 
-            _syncTimer += Time.deltaTime;
+            // Always use unscaledDeltaTime so network sync never stalls if a local UI/effect touches timeScale!
+            float dt = Time.unscaledDeltaTime;
+            _syncTimer += dt;
 
             if (_net.IsHost)
             {
@@ -115,8 +233,19 @@ namespace MotorBrawl.Online
             }
             else if (_net.IsClientOnly)
             {
-                if (!_clientVehiclesConfigured)
-                    ConfigureClientSideCars();
+                if (!_clientConfigured)
+                    ConfigureClientMirrorMode();
+
+                // Re-send ArenaReady briefly until Host's first snapshot confirms tile & world sync started
+                if (!_receivedFirstSnapshot)
+                {
+                    _clientReadyRetryTimer -= dt;
+                    if (_clientReadyRetryTimer <= 0f)
+                    {
+                        _clientReadyRetryTimer = 0.4f;
+                        _net.SendClientArenaReady();
+                    }
+                }
 
                 if (_syncTimer >= SyncInterval)
                 {
@@ -124,34 +253,46 @@ namespace MotorBrawl.Online
                     SendClientControls();
                 }
 
-                InterpolateClientCars();
+                InterpolateClientWorld(dt);
             }
         }
 
-        private void BroadcastHostSnapshot()
+        public OnlineWorldSnapshot BuildCurrentHostSnapshot()
         {
             var snap = new OnlineWorldSnapshot { Tick = ++_tickCounter };
 
-            for (int i = 0; i < OnlineLobbyState.MaxSlots; i++)
+            if (_cameraTarget != null)
             {
-                Transform p = _playersManager.GetPlayer(i);
-                if (p == null) continue;
+                snap.CameraTargetPos = _cameraTarget.position;
+                snap.CameraTargetRot = _cameraTarget.rotation;
+            }
 
-                Rigidbody rb = p.GetComponent<Rigidbody>();
-                PlayerVehicleScript v = p.GetComponent<PlayerVehicleScript>();
-                RandomModifierGet rmg = p.GetComponent<RandomModifierGet>();
-                CarHatAttachment hat = p.GetComponent<CarHatAttachment>();
-
-                snap.Cars[i] = new OnlineCarState
+            if (_playersManager != null)
+            {
+                for (int i = 0; i < OnlineLobbyState.MaxSlots; i++)
                 {
-                    Position = p.position,
-                    Rotation = p.rotation,
-                    Velocity = rb != null ? rb.velocity : Vector3.zero,
-                    Lives = (byte)Mathf.Clamp(v != null ? v.lifes : 0, 0, 10),
-                    Active = p.parent != null ? p.parent.gameObject.activeSelf : p.gameObject.activeSelf,
-                    ModifierType = (byte)(rmg != null ? (int)rmg.currentModifier : (int)RandomModifierGet.ModifierTypes.NONE),
-                    HatId = (byte)(hat != null ? (int)hat.CurrentHat : 0)
-                };
+                    Transform p = _playersManager.GetPlayer(i);
+                    if (p == null) continue;
+
+                    Rigidbody rb = p.GetComponent<Rigidbody>();
+                    PlayerVehicleScript v = p.GetComponent<PlayerVehicleScript>();
+                    RandomModifierGet rmg = p.GetComponent<RandomModifierGet>();
+                    CarHatAttachment hat = p.GetComponent<CarHatAttachment>();
+                    VehicleTriggerAndCollisionEvents ev = p.GetComponent<VehicleTriggerAndCollisionEvents>();
+
+                    snap.Cars[i] = new OnlineCarState
+                    {
+                        Position = p.position,
+                        Rotation = p.rotation,
+                        Velocity = rb != null ? rb.velocity : Vector3.zero,
+                        Lives = (byte)Mathf.Clamp(v != null ? v.lifes : 0, 0, 10),
+                        Active = p.parent != null ? p.parent.gameObject.activeSelf : p.gameObject.activeSelf,
+                        ModifierType = (byte)(rmg != null ? (int)rmg.currentModifier : (int)RandomModifierGet.ModifierTypes.NONE),
+                        HatId = (byte)(hat != null ? (int)hat.CurrentHat : 0),
+                        Immune = ev != null && ev.inmunity,
+                        ColorIndex = ResolveCarColorIndex(p)
+                    };
+                }
             }
 
             HotPotatoManager hp = HotPotatoManager.Instance;
@@ -168,13 +309,36 @@ namespace MotorBrawl.Online
                 snap.BombHolderId = -1;
             }
 
+            CrownRushManager cr = CrownRushManager.Instance;
+            if (cr != null && cr.Engine != null)
+            {
+                snap.CrownRushActive = cr.IsActive;
+                snap.CrownHolderId = (sbyte)cr.CurrentHolderId;
+                snap.LooseCrownPos = cr.GetCrownWorldPosition();
+                snap.CrownTimeRemaining = cr.Engine.TimeRemaining;
+                snap.CrownIsOvertime = cr.Engine.IsOvertime;
+                snap.CrownTargetScore = (ushort)Mathf.Clamp(cr.Engine.TargetScore, 1, 65000);
+                for (int i = 0; i < OnlineLobbyState.MaxSlots; i++)
+                    snap.CrownScores[i] = (ushort)Mathf.Clamp(cr.Engine.GetScore(i), 0, 65000);
+            }
+            else
+            {
+                snap.CrownRushActive = false;
+                snap.CrownHolderId = -1;
+            }
+
             if (_roundManager != null)
             {
                 snap.RoundFinished = _roundManager.roundFinished;
                 snap.WinnerId = (sbyte)_roundManager.playerWinner;
             }
 
-            _net.BroadcastWorldSnapshot(snap);
+            return snap;
+        }
+
+        private void BroadcastHostSnapshot()
+        {
+            _net.BroadcastWorldSnapshot(BuildCurrentHostSnapshot());
         }
 
         private void FeedHostFallbackControlsIfNeeded()
@@ -271,12 +435,18 @@ namespace MotorBrawl.Online
             inputs.parsecP.rightArrow = pkt.ShootDir == 4;
         }
 
-        private void HandleWorldSnapshot(OnlineWorldSnapshot snap)
+        public void HandleWorldSnapshot(OnlineWorldSnapshot snap)
         {
             if (snap == null) return;
             if (_latestSnapshot != null && snap.Tick < _latestSnapshot.Tick) return;
             _latestSnapshot = snap;
+            _receivedFirstSnapshot = true;
 
+            if (_playersManager == null)
+            {
+                GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+                if (pmObj != null) _playersManager = pmObj.GetComponent<PlayersManager>();
+            }
             if (_playersManager == null) return;
 
             for (int i = 0; i < OnlineLobbyState.MaxSlots; i++)
@@ -291,33 +461,57 @@ namespace MotorBrawl.Online
                 PlayerVehicleScript v = p.GetComponent<PlayerVehicleScript>();
                 if (v != null) v.lifes = cs.Lives;
 
+                // Mirror exact car color + ghost immunity material from Host
+                ApplyCarMaterialState(i, p, cs.ColorIndex, cs.Immune);
+
+                // Mirror HUD hearts AND held modifier icon from Host
+                if (_hudManager == null)
+                {
+                    GameObject hudObj = GameObject.Find("HUD");
+                    if (hudObj != null) _hudManager = hudObj.GetComponentInChildren<PlayersHUDManager>();
+                }
                 if (_hudManager != null)
                 {
                     PlayersHUD pHud = _hudManager.GetPlayerHUD(i);
                     if (pHud != null)
+                    {
                         pHud.UpdateLifes(cs.Lives);
+                        if (_appliedModType[i] != cs.ModifierType)
+                        {
+                            _appliedModType[i] = cs.ModifierType;
+                            if (cs.ModifierType < (byte)RandomModifierGet.ModifierTypes.COUNT)
+                                pHud.SetModifierImage(cs.ModifierType);
+                            else
+                                pHud.ClearModifiers();
+                        }
+                    }
                 }
 
-                CarHatAttachment hat = p.GetComponent<CarHatAttachment>();
-                if (hat != null && (byte)hat.CurrentHat != cs.HatId)
+                // Mirror 3D cosmetic hat
+                CarHatAttachment hat = p.GetComponent<CarHatAttachment>() ?? p.gameObject.AddComponent<CarHatAttachment>();
+                if ((byte)hat.CurrentHat != cs.HatId)
                     hat.EquipHat((HatId)cs.HatId);
             }
 
-            // Mirror Hot Potato bomb visual on client
-            if (snap.HotPotatoActive && snap.BombHolderId >= 0 && snap.BombHolderId < OnlineLobbyState.MaxSlots)
+            // Mirror Hot Potato HUD & 3D bomb visual directly from Host
+            HotPotatoManager hp = HotPotatoManager.Instance;
+            if (hp != null)
             {
-                if (_clientBombVisual == null)
-                    _clientBombVisual = HotPotatoBombVisual.Create();
-
-                Transform holder = _playersManager.GetPlayer(snap.BombHolderId);
-                if (holder != null && !_clientBombVisual.transform.IsChildOf(holder))
-                    _clientBombVisual.AttachToCar(holder);
-
-                _clientBombVisual.UpdateState(snap.BombTimeRemaining, GameModeConfig.HotPotatoBombDuration, snap.PassCooldownRemaining);
+                hp.ApplyNetworkSnapshot(snap.HotPotatoActive, snap.BombHolderId, snap.BombTimeRemaining, snap.PassCooldownRemaining);
             }
-            else if (_clientBombVisual != null && _clientBombVisual.gameObject.activeSelf)
+
+            // Mirror Crown Rush HUD & 3D Golden Crown directly from Host
+            CrownRushManager cr = CrownRushManager.Instance;
+            if (cr != null)
             {
-                _clientBombVisual.Detach();
+                cr.ApplyNetworkSnapshot(
+                    snap.CrownRushActive,
+                    snap.CrownHolderId,
+                    snap.LooseCrownPos,
+                    snap.CrownTimeRemaining,
+                    snap.CrownIsOvertime,
+                    snap.CrownTargetScore,
+                    snap.CrownScores);
             }
 
             if (snap.RoundFinished && _roundManager != null && !_roundManager.roundFinished)
@@ -326,11 +520,59 @@ namespace MotorBrawl.Online
             }
         }
 
-        private void InterpolateClientCars()
+        private void ApplyCarMaterialState(int slotIdx, Transform carTransform, byte colorIndex, bool immune)
+        {
+            if (carTransform.childCount == 0 || carTransform.GetChild(0).childCount == 0) return;
+            MeshRenderer mr = carTransform.GetChild(0).GetChild(0).GetComponent<MeshRenderer>();
+            if (mr == null) return;
+
+            VehicleTriggerAndCollisionEvents ev = carTransform.GetComponent<VehicleTriggerAndCollisionEvents>();
+            if (_flatCarMaterials != null && colorIndex < _flatCarMaterials.Length && _appliedColorIdx[slotIdx] != colorIndex)
+            {
+                _appliedColorIdx[slotIdx] = colorIndex;
+                Material chosen = _flatCarMaterials[colorIndex];
+                if (ev != null) ev.DefaultMaterial = chosen;
+                if (!immune) mr.sharedMaterial = chosen;
+            }
+
+            bool blinkGhost = immune && _ghostMaterial != null && ((Mathf.FloorToInt(Time.unscaledTime * 14f) & 1) == 0);
+            if (blinkGhost)
+            {
+                mr.sharedMaterial = _ghostMaterial;
+            }
+            else if (ev != null && ev.DefaultMaterial != null)
+            {
+                mr.sharedMaterial = ev.DefaultMaterial;
+            }
+        }
+
+        private void InterpolateClientWorld(float dt)
         {
             if (_latestSnapshot == null || _playersManager == null) return;
 
-            float lerpFactor = Mathf.Clamp01(Time.deltaTime * 16f);
+            float lerpFactor = Mathf.Clamp01(dt * 18f);
+
+            // 1. Lock Client's CameraObjective (Target) smoothly to Host's authoritative camera target!
+            if (_cameraTarget == null)
+            {
+                GameObject camObj = GameObject.FindGameObjectWithTag("CameraObjective");
+                if (camObj != null) _cameraTarget = camObj.transform;
+            }
+            if (_cameraTarget != null && _latestSnapshot.CameraTargetPos.sqrMagnitude > 0.0001f)
+            {
+                if (Vector3.Distance(_cameraTarget.position, _latestSnapshot.CameraTargetPos) > 12f)
+                {
+                    _cameraTarget.position = _latestSnapshot.CameraTargetPos;
+                    _cameraTarget.rotation = _latestSnapshot.CameraTargetRot;
+                }
+                else
+                {
+                    _cameraTarget.position = Vector3.Lerp(_cameraTarget.position, _latestSnapshot.CameraTargetPos, lerpFactor);
+                    _cameraTarget.rotation = Quaternion.Slerp(_cameraTarget.rotation, _latestSnapshot.CameraTargetRot, lerpFactor);
+                }
+            }
+
+            // 2. Smoothly interpolate all 4 cars AND keep their sibling visual wheel rigs locked to the body!
             for (int i = 0; i < OnlineLobbyState.MaxSlots; i++)
             {
                 Transform p = _playersManager.GetPlayer(i);
@@ -338,7 +580,6 @@ namespace MotorBrawl.Online
                 OnlineCarState cs = _latestSnapshot.Cars[i];
                 if (!cs.Active) continue;
 
-                // Snap immediately on large respawn jumps, smooth interpolate otherwise
                 if (Vector3.Distance(p.position, cs.Position) > 8f)
                 {
                     p.position = cs.Position;
@@ -348,6 +589,32 @@ namespace MotorBrawl.Online
                 {
                     p.position = Vector3.Lerp(p.position, cs.Position, lerpFactor);
                     p.rotation = Quaternion.Slerp(p.rotation, cs.Rotation, lerpFactor);
+                }
+
+                // Sync sibling wheelsModels transform so wheels never get left behind on Client!
+                Rigidbody rb = p.GetComponent<Rigidbody>();
+                if (rb != null && !rb.isKinematic)
+                {
+                    rb.isKinematic = true;
+                    rb.useGravity = false;
+                }
+                if (p.parent != null && p.parent.childCount > 1)
+                {
+                    Transform wheelsModels = p.parent.GetChild(1);
+                    wheelsModels.localPosition = p.localPosition;
+                    wheelsModels.localRotation = p.localRotation;
+
+                    float speed = new Vector2(cs.Velocity.x, cs.Velocity.z).magnitude;
+                    if (speed > 0.25f && wheelsModels.childCount > 0)
+                    {
+                        _wheelSpinAngles[i] = (_wheelSpinAngles[i] + speed * dt * 110f) % 360f;
+                        Transform wheelsRoot = wheelsModels.GetChild(0);
+                        for (int w = 0; w < wheelsRoot.childCount; w++)
+                        {
+                            Transform wheel = wheelsRoot.GetChild(w);
+                            wheel.localRotation = Quaternion.Euler(_wheelSpinAngles[i], 0f, 0f);
+                        }
+                    }
                 }
             }
         }

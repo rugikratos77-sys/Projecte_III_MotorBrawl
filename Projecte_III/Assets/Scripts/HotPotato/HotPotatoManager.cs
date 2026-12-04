@@ -17,6 +17,7 @@ namespace MotorBrawl.HotPotato
         public static HotPotatoManager Instance { get; private set; }
 
         public HotPotatoEngine Engine { get; private set; }
+        public bool NetworkClientMirror { get; set; }
         public bool IsActive => Engine != null && !Engine.RoundFinished && _bombStarted;
         public int CurrentHolderId => Engine != null ? Engine.BombHolderId : -1;
         public float TimeRemaining => Engine != null ? Engine.BombTimeRemaining : 0f;
@@ -139,6 +140,7 @@ namespace MotorBrawl.HotPotato
 
         private void Update()
         {
+            if (NetworkClientMirror) return;
             if (Engine == null || _playersManager == null) return;
 
             if (_passPopTimer > 0f)
@@ -191,6 +193,45 @@ namespace MotorBrawl.HotPotato
                     _lastUrgentBeepSecond = wholeSec;
                     PlaySfxSafe("CountdownNumbers_SFX", 1.15f + (3 - wholeSec) * 0.15f);
                 }
+            }
+        }
+
+        public void ApplyNetworkSnapshot(bool active, int holderId, float timeLeft, float passCooldown)
+        {
+            NetworkClientMirror = true;
+            if (_playersManager == null)
+            {
+                GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+                if (pmObj != null) _playersManager = pmObj.GetComponent<PlayersManager>();
+            }
+            if (_bombVisual == null)
+                _bombVisual = HotPotatoBombVisual.Create();
+            if (_hudCanvasObj == null)
+                BuildHudBanner();
+
+            _bombStarted = active;
+            float total = Mathf.Max(1f, GameModeConfig.HotPotatoBombDuration);
+            float normalized = Mathf.Clamp01(timeLeft / total);
+
+            if (active && holderId >= 0 && _playersManager != null)
+            {
+                Transform holder = _playersManager.GetPlayer(holderId);
+                if (holder != null && !_bombVisual.transform.IsChildOf(holder))
+                {
+                    _passPopTimer = 1f;
+                    _bombVisual.AttachToCar(holder);
+                }
+                _bombVisual.UpdateState(timeLeft, total, passCooldown);
+
+                string sub = timeLeft <= 4f
+                    ? "DANGER! RAM SOMEONE NOW!"
+                    : "RAM RIVALS TO PASS THE BOMB!";
+                UpdateBannerDisplay(holderId, "HAS THE BOMB!", sub, timeLeft.ToString("0.0") + "s", timeLeft, normalized);
+            }
+            else
+            {
+                _bombVisual.Detach();
+                UpdateBannerDisplay(-1, "GET READY!", "SYNCED WITH HOST", "READY", total, 1f);
             }
         }
 

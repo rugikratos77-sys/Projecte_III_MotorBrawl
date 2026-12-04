@@ -467,3 +467,22 @@
   - EditMode tests: **29/29 passed**.
   - PlayMode tests: **26/26 passed** (added `OnlineUI_AbsentOnMainMenu_PresentInLobby_AndOpensServerBrowser` and `PlayerDeath_LosesHeldModifierItem_EvenInInfiniteLivesModes`, plus visually inspected GPU renders of the uncluttered Main Menu, Lobby top-bar alignment, and 4-column Online Room Lobby).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors) and verified launching 2 simultaneous windowed instances for live LAN/Direct-IP multiplayer testing.
+
+
+---
+
+## Full Host-Authoritative Online Arena Synchronization (Map Tiles, Camera, Cars, Wheels & All 3 Modes)
+- **Root Causes Fixed**:
+  - Previously, each machine randomly generated a different procedural road/obstacle sequence, `TutorialWindow` froze `Time.timeScale = 0.000001` on the unfocused Client (halting `Time.deltaTime` network timers and interpolation), Client's `CameraObjective` wasn't synced from Host, Client's `VehicleTriggerAndCollisionEvents` fought Host snapshots, Client's sibling `wheelsModels` were left behind on the start line, and Crown Rush / Car Colors / Ghost Immunity / HUD Item Icons were not mirrored from Host.
+- **Host-to-Client Authoritative Architecture** (`OnlineProtocol.cs`, `GenerateNewTile.cs`, `OnlineMultiplayerManager.cs`, `OnlineMatchSync.cs`, `HotPotatoManager.cs`, `CrownRushManager.cs`):
+  - **Exact Procedural Road Replication (`MsgTileSpawned` + `MsgClientArenaReady`)**: Host generates road tiles and streams every `{ SequenceIndex, PrefabName, Position, Rotation, ObstacleSeed }` reliably; late-loading Clients signal `MsgClientArenaReady` and receive an immediate replay of all already-spawned tiles so both screens share the exact same road turns and obstacles.
+  - **Auto-Dismiss Tutorial & Unscaled Sync Ticks**: Auto-dismisses `TutorialWindow` on arena load in online matches and runs all 30 Hz snapshot/input loops and visual interpolation on `Time.unscaledDeltaTime`.
+  - **Authoritative 30 Hz `OnlineWorldSnapshot` (`Host -> Clients`)**:
+    - Syncs `CameraObjective` (`CameraTargetPos`, `CameraTargetRot`) so Client's camera is locked to Host (`CameraNavFollowScript` disabled on Client).
+    - Syncs all 4 cars (`Position`, `Rotation`, `Velocity`, `Lives`, `Active`, `Immune` ghost blinking, `ColorIndex` paint material, `HatId`, `ModifierType` HUD icon) AND keeps each car's sibling `wheelsModels` rig locked and spinning with the body while disabling Client-side local physics/falls/items.
+    - Drives BOTH `HotPotatoManager.ApplyNetworkSnapshot(...)` and `CrownRushManager.ApplyNetworkSnapshot(...)` (3D Golden Crown loose/mounted position, scores `P1..P4`, clock, Final 30s 2X / Overtime ribbon) plus `RoundFinished` Victory directly from Host's authoritative data.
+  - Added early-frame `player == null` guard in `VehicleTriggerAndCollisionEvents.OnCollisionEnter` and clean match-state reset when returning from Online Arena to Lobby.
+- **Verification Results**:
+  - EditMode tests: **29/29 passed** (expanded `OnlineWorldSnapshot` & `OnlineTileSpawnPacket` binary round-trip tests).
+  - PlayMode tests: **27/27 passed** (added `OnlineMatchSync_HostSnapshotAndTilePacket_MirrorCameraCarsWheelsAndCrownRushOnClient`).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-04/MotorBrawl.app`): **Succeeded** (0 errors), launched 2 fresh windowed instances side-by-side.

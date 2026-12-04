@@ -152,6 +152,7 @@ namespace MotorBrawl.Core
         public MatchMode Mode = MatchMode.Deathmatch;
         public HotPotatoExplosionRule HotPotatoRule = HotPotatoExplosionRule.EliminateHolder;
         public float BombDuration = GameModeConfig.DefaultBombDuration;
+        public ushort CrownRushTargetScore = GameModeConfig.DefaultCrownRushTarget;
         public OnlineSlotInfo[] Slots = new OnlineSlotInfo[MaxSlots];
 
         public OnlineLobbyState()
@@ -237,6 +238,7 @@ namespace MotorBrawl.Core
                     w.Write((byte)s.Hat);
                     w.Write(s.Ready);
                 }
+                w.Write(CrownRushTargetScore);
                 return ms.ToArray();
             }
         }
@@ -265,6 +267,8 @@ namespace MotorBrawl.Core
                     s.Hat = (HatId)r.ReadByte();
                     s.Ready = r.ReadBoolean();
                 }
+                if (ms.Position + 2 <= ms.Length)
+                    state.CrownRushTargetScore = r.ReadUInt16();
             }
             return state;
         }
@@ -332,22 +336,36 @@ namespace MotorBrawl.Core
         public bool Active;
         public byte ModifierType;
         public byte HatId;
+        public bool Immune;
+        public byte ColorIndex;
     }
 
     public sealed class OnlineWorldSnapshot
     {
         public uint Tick;
         public OnlineCarState[] Cars = new OnlineCarState[OnlineLobbyState.MaxSlots];
+        public Vector3 CameraTargetPos;
+        public Quaternion CameraTargetRot = Quaternion.identity;
+
         public bool HotPotatoActive;
         public sbyte BombHolderId;
         public float BombTimeRemaining;
         public float PassCooldownRemaining;
+
+        public bool CrownRushActive;
+        public sbyte CrownHolderId = -1;
+        public Vector3 LooseCrownPos;
+        public float CrownTimeRemaining;
+        public bool CrownIsOvertime;
+        public ushort CrownTargetScore = GameModeConfig.DefaultCrownRushTarget;
+        public ushort[] CrownScores = new ushort[OnlineLobbyState.MaxSlots];
+
         public bool RoundFinished;
         public sbyte WinnerId;
 
         public byte[] Serialize()
         {
-            using (var ms = new MemoryStream(256))
+            using (var ms = new MemoryStream(360))
             using (var w = new BinaryWriter(ms))
             {
                 w.Write(Tick);
@@ -362,11 +380,26 @@ namespace MotorBrawl.Core
                     w.Write(c.Active);
                     w.Write(c.ModifierType);
                     w.Write(c.HatId);
+                    w.Write(c.Immune);
+                    w.Write(c.ColorIndex);
                 }
+                w.Write(CameraTargetPos.x); w.Write(CameraTargetPos.y); w.Write(CameraTargetPos.z);
+                w.Write(CameraTargetRot.x); w.Write(CameraTargetRot.y); w.Write(CameraTargetRot.z); w.Write(CameraTargetRot.w);
+
                 w.Write(HotPotatoActive);
                 w.Write(BombHolderId);
                 w.Write(BombTimeRemaining);
                 w.Write(PassCooldownRemaining);
+
+                w.Write(CrownRushActive);
+                w.Write(CrownHolderId);
+                w.Write(LooseCrownPos.x); w.Write(LooseCrownPos.y); w.Write(LooseCrownPos.z);
+                w.Write(CrownTimeRemaining);
+                w.Write(CrownIsOvertime);
+                w.Write(CrownTargetScore);
+                for (int i = 0; i < OnlineLobbyState.MaxSlots; i++)
+                    w.Write(CrownScores != null && i < CrownScores.Length ? CrownScores[i] : (ushort)0);
+
                 w.Write(RoundFinished);
                 w.Write(WinnerId);
                 return ms.ToArray();
@@ -393,18 +426,72 @@ namespace MotorBrawl.Core
                         Lives = r.ReadByte(),
                         Active = r.ReadBoolean(),
                         ModifierType = r.ReadByte(),
-                        HatId = r.ReadByte()
+                        HatId = r.ReadByte(),
+                        Immune = r.ReadBoolean(),
+                        ColorIndex = r.ReadByte()
                     };
                     snap.Cars[i] = c;
                 }
+                snap.CameraTargetPos = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                snap.CameraTargetRot = new Quaternion(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+
                 snap.HotPotatoActive = r.ReadBoolean();
                 snap.BombHolderId = r.ReadSByte();
                 snap.BombTimeRemaining = r.ReadSingle();
                 snap.PassCooldownRemaining = r.ReadSingle();
+
+                snap.CrownRushActive = r.ReadBoolean();
+                snap.CrownHolderId = r.ReadSByte();
+                snap.LooseCrownPos = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                snap.CrownTimeRemaining = r.ReadSingle();
+                snap.CrownIsOvertime = r.ReadBoolean();
+                snap.CrownTargetScore = r.ReadUInt16();
+                for (int i = 0; i < OnlineLobbyState.MaxSlots; i++)
+                    snap.CrownScores[i] = r.ReadUInt16();
+
                 snap.RoundFinished = r.ReadBoolean();
                 snap.WinnerId = r.ReadSByte();
             }
             return snap;
+        }
+    }
+
+    public struct OnlineTileSpawnPacket
+    {
+        public int SequenceIndex;
+        public string PrefabName;
+        public Vector3 Position;
+        public Quaternion Rotation;
+        public int ObstacleSeed;
+
+        public byte[] Serialize()
+        {
+            using (var ms = new MemoryStream(96))
+            using (var w = new BinaryWriter(ms, Encoding.UTF8))
+            {
+                w.Write(SequenceIndex);
+                w.Write(PrefabName ?? "");
+                w.Write(Position.x); w.Write(Position.y); w.Write(Position.z);
+                w.Write(Rotation.x); w.Write(Rotation.y); w.Write(Rotation.z); w.Write(Rotation.w);
+                w.Write(ObstacleSeed);
+                return ms.ToArray();
+            }
+        }
+
+        public static OnlineTileSpawnPacket Deserialize(byte[] data)
+        {
+            var pkt = new OnlineTileSpawnPacket { Rotation = Quaternion.identity };
+            if (data == null || data.Length < 12) return pkt;
+            using (var ms = new MemoryStream(data))
+            using (var r = new BinaryReader(ms, Encoding.UTF8))
+            {
+                pkt.SequenceIndex = r.ReadInt32();
+                pkt.PrefabName = r.ReadString();
+                pkt.Position = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                pkt.Rotation = new Quaternion(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                pkt.ObstacleSeed = r.ReadInt32();
+            }
+            return pkt;
         }
     }
 
