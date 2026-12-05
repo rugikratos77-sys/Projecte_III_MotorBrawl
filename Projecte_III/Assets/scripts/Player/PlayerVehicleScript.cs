@@ -285,10 +285,17 @@ public class PlayerVehicleScript : MonoBehaviour
         //ReinitTorqueOverTime();
     }
 
+    // Local player input uses the same physics as CPU and remote input.
     void vehicleMovement()
     {
+        ApplyMovement(inputs.Forward, inputs.Backward, inputs.Left, inputs.Right,
+            inputs.LeftFloat, inputs.RightFloat);
+    }
+
+    internal void ApplyMovement(bool forward, bool backward, bool left, bool right,
+        float leftStrength, float rightStrength)
+    {
         if (dash || dashCollided) return;
-        var locVel = transform.InverseTransformDirection(vehicleRB.velocity);
 
         bool disableReverse = (vehicleMaxSpeed > savedMaxSpeed);
 
@@ -307,15 +314,15 @@ public class PlayerVehicleScript : MonoBehaviour
 
             //Main Movement Keys______________________________________________________________________________________________________________________
             //Forward
-            if (inputs.Forward && !inputs.Backward)
+            if (forward && !backward)
             {
                 if (vehicleRB.velocity.y <= vehicleMaxSpeed / 2)
                     vehicleRB.velocity += forwardHoriz * vehicleAcceleration;
 
-                if (!inputs.Right && inputs.Left)
-                    vehicleRB.AddTorque(new Vector3(0, -vehicleTorque * inputs.LeftFloat, 0));
-                else if (inputs.Right && !inputs.Left)
-                    vehicleRB.AddTorque(new Vector3(0, vehicleTorque * inputs.RightFloat, 0));
+                if (!right && left)
+                    vehicleRB.AddTorque(new Vector3(0, -vehicleTorque * leftStrength, 0));
+                else if (right && !left)
+                    vehicleRB.AddTorque(new Vector3(0, vehicleTorque * rightStrength, 0));
 
                 // Gently redirect lateral slide along current car heading so turning maintains consistent speed
                 Vector3 v = vehicleRB.velocity;
@@ -328,33 +335,33 @@ public class PlayerVehicleScript : MonoBehaviour
                 }
             }
             //Left Or Right
-            if (!inputs.Forward && !inputs.Backward)
+            if (!forward && !backward)
             {
                 //Left
-                if (inputs.Left)
-                    vehicleRB.AddTorque(new Vector3(0, -vehicleTorque /** inputs.LeftFloat*/, 0));
+                if (left)
+                    vehicleRB.AddTorque(new Vector3(0, -vehicleTorque /** leftStrength*/, 0));
                 //Right
-                else if (inputs.Right)
-                    vehicleRB.AddTorque(new Vector3(0, vehicleTorque /** inputs.RightFloat*/, 0));
+                else if (right)
+                    vehicleRB.AddTorque(new Vector3(0, vehicleTorque /** rightStrength*/, 0));
             }
 
             //Backwards
-            if (inputs.Backward && !inputs.Forward && !disableReverse)
+            if (backward && !forward && !disableReverse)
             {
                 if (vehicleRB.velocity.y > -minDriftSpeed / 2 && vehicleRB.velocity.y <= vehicleMaxSpeed / 2)
                     vehicleRB.velocity -= forwardHoriz * vehicleAcceleration;
                 else if (vehicleRB.velocity.y <= vehicleMaxSpeed / 2)
                     vehicleRB.velocity -= forwardHoriz * (vehicleAcceleration / 10f);
 
-                if (inputs.Left && !inputs.Right)
-                    vehicleRB.AddTorque(new Vector3(0, vehicleTorque * inputs.LeftFloat, 0));
-                else if (!inputs.Left && inputs.Right)
-                    vehicleRB.AddTorque(new Vector3(0, -vehicleTorque * inputs.RightFloat, 0));
+                if (left && !right)
+                    vehicleRB.AddTorque(new Vector3(0, vehicleTorque * leftStrength, 0));
+                else if (!left && right)
+                    vehicleRB.AddTorque(new Vector3(0, -vehicleTorque * rightStrength, 0));
             }
             //Main Movements Keys______________________________________________________________________________________________________________________
 
             //Speed Regulation Function
-            SpeedRegulation(disableReverse);
+            SpeedRegulation(left, right);
 
             savedVelocity = vehicleRB.velocity;
         }
@@ -413,9 +420,9 @@ public class PlayerVehicleScript : MonoBehaviour
         return new Vector3(horiz.x, velocity.y, horiz.z);
     }
 
-    void SpeedRegulation(bool disableReverse)
+    void SpeedRegulation(bool left, bool right)
     {
-        if (!inputs.Left && !inputs.Right)
+        if (!left && !right)
             vehicleRB.angularVelocity = new Vector3(vehicleRB.angularVelocity.x, 0, vehicleRB.angularVelocity.z);
 
         if (vehicleRB.angularVelocity.y > vehicleMaxTorque)

@@ -613,121 +613,12 @@ public class IA : MonoBehaviour
 
     void IAMovement()
     {
-        if (vehicleScript.dash || vehicleScript.dashCollided) return;
+        // CPU retains its planner and analog steering. Acceleration is full
+        // whenever the planner requests forward or reverse, just like local input.
+        float leftStrength = useAnalogAiControl ? Mathf.Clamp01(-aiSteer) : 1f;
+        float rightStrength = useAnalogAiControl ? Mathf.Clamp01(aiSteer) : 1f;
 
-        bool disableReverse = (vehicleScript.vehicleMaxSpeed > vehicleScript.savedMaxSpeed);
-
-        if (vehicleScript.speedIncrementEnabled && vehicleScript.savedMaxSpeed < vehicleScript.baseMaxSpeed)
-        {
-            vehicleScript.savedMaxSpeed += Time.deltaTime * 0.04f;
-            if (vehicleScript.refreshMaxSpeed) vehicleScript.vehicleMaxSpeed = vehicleScript.savedMaxSpeed;
-        }
-
-        if (vehicleScript.touchingGround)
-        {
-            if (useAnalogAiControl)
-            {
-                // Smooth proportional acceleration & steering for smart CPU bots
-                if (aiThrottle > 0.05f)
-                {
-                    if (vehicleScript.vehicleRB.velocity.y <= vehicleScript.vehicleMaxSpeed * 0.5f)
-                        vehicleScript.vehicleRB.velocity += transform.forward * (vehicleScript.vehicleAcceleration * aiThrottle);
-                }
-                else if (aiThrottle < -0.05f && !disableReverse)
-                {
-                    float revScale = vehicleScript.vehicleRB.velocity.y > -vehicleScript.minDriftSpeed * 0.5f ? 1f : 0.1f;
-                    vehicleScript.vehicleRB.velocity += transform.forward * (vehicleScript.vehicleAcceleration * aiThrottle * revScale);
-                }
-
-                if (Mathf.Abs(aiSteer) > 0.05f)
-                {
-                    float torqueDir = aiThrottle < -0.1f ? -aiSteer : aiSteer;
-                    vehicleScript.vehicleRB.AddTorque(new Vector3(0f, vehicleScript.vehicleTorque * torqueDir, 0f));
-                }
-                else
-                {
-                    // Damp yaw smoothly when aligned so bots track straight without fishtailing
-                    Vector3 av = vehicleScript.vehicleRB.angularVelocity;
-                    vehicleScript.vehicleRB.angularVelocity = new Vector3(av.x, av.y * 0.45f, av.z);
-                }
-
-                // Gently align lateral slide into car heading for crisp cornering grip
-                Vector3 vel = vehicleScript.vehicleRB.velocity;
-                Vector3 flatVel = new Vector3(vel.x, 0f, vel.z);
-                if (flatVel.sqrMagnitude > 1f && aiThrottle > 0.1f)
-                {
-                    float speed = flatVel.magnitude;
-                    Vector3 aligned = Vector3.Lerp(flatVel, transform.forward * speed, Mathf.Clamp01(Time.fixedDeltaTime * 3.8f));
-                    vehicleScript.vehicleRB.velocity = new Vector3(aligned.x, vel.y, aligned.z);
-                }
-            }
-            else
-            {
-                // Original digital control path preserved for Parsec / Online remote guests
-                if (forward && !backward)
-                {
-                    if (vehicleScript.vehicleRB.velocity.y <= vehicleScript.vehicleMaxSpeed / 2)
-                        vehicleScript.vehicleRB.velocity += transform.TransformDirection(new Vector3(0, 0, vehicleScript.vehicleAcceleration));
-
-                    if (!right && left)
-                        vehicleScript.vehicleRB.AddTorque(new Vector3(0, -vehicleScript.vehicleTorque, 0));
-                    else if (right && !left)
-                        vehicleScript.vehicleRB.AddTorque(new Vector3(0, vehicleScript.vehicleTorque, 0));
-                }
-                if (!forward && !backward)
-                {
-                    if (left)
-                        vehicleScript.vehicleRB.AddTorque(new Vector3(0, -vehicleScript.vehicleTorque, 0));
-                    else if (right)
-                        vehicleScript.vehicleRB.AddTorque(new Vector3(0, vehicleScript.vehicleTorque, 0));
-                }
-                if (backward && !forward && !disableReverse)
-                {
-                    if (vehicleScript.vehicleRB.velocity.y > -vehicleScript.minDriftSpeed / 2 && vehicleScript.vehicleRB.velocity.y <= vehicleScript.vehicleMaxSpeed / 2)
-                        vehicleScript.vehicleRB.velocity += transform.TransformDirection(new Vector3(0, 0, -vehicleScript.vehicleAcceleration));
-                    else if (vehicleScript.vehicleRB.velocity.y <= vehicleScript.vehicleMaxSpeed / 2)
-                        vehicleScript.vehicleRB.velocity += transform.TransformDirection(new Vector3(0, 0, -vehicleScript.vehicleAcceleration / 10));
-
-                    if (left && !right)
-                        vehicleScript.vehicleRB.AddTorque(new Vector3(0, vehicleScript.vehicleTorque, 0));
-                    else if (!left && right)
-                        vehicleScript.vehicleRB.AddTorque(new Vector3(0, -vehicleScript.vehicleTorque, 0));
-                }
-            }
-
-            SpeedRegulation(disableReverse);
-            vehicleScript.savedVelocity = vehicleScript.vehicleRB.velocity;
-        }
-        else
-        {
-            vehicleScript.FallFunction();
-        }
-
-        vehicleScript.VehicleSoundPitchFunction();
-    }
-
-    void SpeedRegulation(bool disableReverse)
-    {
-        if (!left && !right)
-            vehicleScript.vehicleRB.angularVelocity = new Vector3(vehicleScript.vehicleRB.angularVelocity.x, 0, vehicleScript.vehicleRB.angularVelocity.z);
-
-        if (vehicleScript.vehicleRB.angularVelocity.y > vehicleScript.vehicleMaxTorque)
-        {
-            vehicleScript.vehicleRB.angularVelocity = new Vector3(vehicleScript.vehicleRB.angularVelocity.x, vehicleScript.vehicleMaxTorque, vehicleScript.vehicleRB.angularVelocity.z);
-        }
-        else if (vehicleScript.vehicleRB.angularVelocity.y < -vehicleScript.vehicleMaxTorque)
-        {
-            vehicleScript.vehicleRB.angularVelocity = new Vector3(vehicleScript.vehicleRB.angularVelocity.x, -vehicleScript.vehicleMaxTorque, vehicleScript.vehicleRB.angularVelocity.z);
-        }
-
-        // Clamp horizontal speed smoothly along actual heading (works equally well on 0°, 90°, 180°, 270° turns!)
-        Vector3 vel = vehicleScript.vehicleRB.velocity;
-        Vector3 flat = new Vector3(vel.x, 0f, vel.z);
-        float maxSpd = vehicleScript.vehicleMaxSpeed;
-        if (flat.magnitude > maxSpd && maxSpd > 0.1f)
-        {
-            Vector3 clamped = flat.normalized * maxSpd;
-            vehicleScript.vehicleRB.velocity = new Vector3(clamped.x, vel.y, clamped.z);
-        }
+        vehicleScript.ApplyMovement(forward, backward, left, right,
+            leftStrength, rightStrength);
     }
 }
