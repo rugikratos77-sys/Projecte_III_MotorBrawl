@@ -211,7 +211,7 @@ namespace MotorBrawl.Core
             if (CrownRushTargetScore < 200) CrownRushTargetScore = 200;
             else if (CrownRushTargetScore < 300) CrownRushTargetScore = 300;
             else if (CrownRushTargetScore < 400) CrownRushTargetScore = 400;
-            else CrownRushTargetScore = 100;
+            else CrownRushTargetScore = 150;
         }
 
         public static void ToggleHotPotatoRule()

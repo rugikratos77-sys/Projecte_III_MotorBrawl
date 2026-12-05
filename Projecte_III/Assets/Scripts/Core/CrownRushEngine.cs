@@ -29,7 +29,7 @@ namespace MotorBrawl.Core
     public class CrownRushEngine
     {
         public const float DefaultMatchDuration = 150f;
-        public const int DefaultTargetScore = 100;
+        public const int DefaultTargetScore = 150;
         public const float FinalSprintThresholdSeconds = 30f;
         public const float CrownHoldPointsPerSecond = 4f;
         public const int StealBonusPoints = 8;
