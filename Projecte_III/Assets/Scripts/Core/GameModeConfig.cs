@@ -208,10 +208,10 @@ namespace MotorBrawl.Core
 
         public static void CycleCrownRushTargetScore()
         {
-            if (CrownRushTargetScore < 225) CrownRushTargetScore = 250;
-            else if (CrownRushTargetScore < 300) CrownRushTargetScore = 350;
-            else if (CrownRushTargetScore < 425) CrownRushTargetScore = 500;
-            else CrownRushTargetScore = 200;
+            if (CrownRushTargetScore < 200) CrownRushTargetScore = 200;
+            else if (CrownRushTargetScore < 300) CrownRushTargetScore = 300;
+            else if (CrownRushTargetScore < 400) CrownRushTargetScore = 400;
+            else CrownRushTargetScore = 100;
         }
 
         public static void ToggleHotPotatoRule()
