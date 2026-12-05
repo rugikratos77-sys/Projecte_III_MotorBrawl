@@ -28,6 +28,12 @@ public class PlayerVehicleScript : MonoBehaviour
     public float vehicleTorque;
     internal float savedVehicleTorque;
     public float vehicleMaxSpeed;
+
+    [Header("Shared speed tuning")]
+    [SerializeField, Min(0f)] private float driveAcceleration = 0.75f;
+    [SerializeField, Min(0.01f)] private float topSpeedMultiplier = 1.25f;
+    private float configuredMaxSpeed;
+    private bool hasConfiguredMaxSpeed;
     public float vehicleMaxTorque;
     internal WheelCollider[] wheelCollider;
     private GameObject wheelsModels;
@@ -136,7 +142,7 @@ public class PlayerVehicleScript : MonoBehaviour
             _runtimeOwnedParticleMat = mat;
         }
 
-        vehicleAcceleration = 0.5f;
+        vehicleAcceleration = driveAcceleration;
 
         savedAcceleration = vehicleAcceleration;
 
@@ -152,9 +158,15 @@ public class PlayerVehicleScript : MonoBehaviour
         Physics.gravity = new Vector3(0, -9.8f * 2, 0);
         vehicleRB = GetComponent<Rigidbody>();
         vehicleRB.centerOfMass = centerOfMass;
-        savedMaxSpeed = vehicleMaxSpeed;
+        // Cache the original configured speed so repeated Init calls do not stack the multiplier.
+        if (!hasConfiguredMaxSpeed)
+        {
+            configuredMaxSpeed = vehicleMaxSpeed;
+            hasConfiguredMaxSpeed = true;
+        }
+        vehicleMaxSpeed = configuredMaxSpeed * topSpeedMultiplier;
         baseMaxSpeed = vehicleMaxSpeed;
-        savedMaxSpeed -= 3;
+        savedMaxSpeed = Mathf.Max(0f, baseMaxSpeed - 3f);
         savedAngularDrag = vehicleRB.angularDrag;
 
         wheelsModels = transform.parent.GetChild(1).gameObject;
@@ -301,7 +313,7 @@ public class PlayerVehicleScript : MonoBehaviour
 
         if(speedIncrementEnabled && savedMaxSpeed < baseMaxSpeed)
         {
-            savedMaxSpeed += Time.deltaTime * 0.04f;
+            savedMaxSpeed = Mathf.Min(savedMaxSpeed + Time.fixedDeltaTime * 0.04f, baseMaxSpeed);
             if(refreshMaxSpeed) vehicleMaxSpeed = savedMaxSpeed;
         }
 
