@@ -86,6 +86,23 @@ public class PlayerVehicleScript : MonoBehaviour
 
     internal bool dash = false, dashCollided = false;
 
+    private float _derbyKnockbackStunTimer;
+    public float DerbyKnockbackStunRemaining => _derbyKnockbackStunTimer;
+    public Vector3 PreCollisionVelocity { get; private set; }
+
+    /// <summary>
+    /// Temporarily suspends ground steering/grip/speed-clamping during a Smash Bros-style Derby knockback launch
+    /// so launched cars carry their full arc across the colosseum instead of getting braked on the next FixedUpdate.
+    /// </summary>
+    public void ApplyDerbyKnockbackStun(float duration)
+    {
+        if (duration <= 0f) return;
+        _derbyKnockbackStunTimer = Mathf.Max(_derbyKnockbackStunTimer, duration);
+        startAcceleration = true;
+        if (vehicleRB != null)
+            savedVelocity = vehicleRB.velocity;
+    }
+
     private IA iaComponent;
 
     public bool iaEnabled = false;
@@ -256,17 +273,17 @@ public class PlayerVehicleScript : MonoBehaviour
 
     void FixedUpdate()
     {
-        //Debug.Log("Time: " + Time.timeSinceLevelLoad);
-        //if (controls == null)
-        //    controls = new QuadControlSystem();
+        if (vehicleRB != null)
+            PreCollisionVelocity = vehicleRB.velocity;
 
-        //controls.getAllInput(playerNum);
+        if (_derbyKnockbackStunTimer > 0f)
+            _derbyKnockbackStunTimer = Mathf.Max(0f, _derbyKnockbackStunTimer - Time.fixedDeltaTime);
 
         //------Movement------
         if (raceStarted && !iaEnabled && !iaComponent.parsecEnabled)
         {
             vehicleMovement();
-            if (!startAcceleration)
+            if (!startAcceleration && _derbyKnockbackStunTimer <= 0f)
             {
                 vehicleRB.velocity = Vector3.zero;
                 if (inputs.Forward || inputs.Backward)
@@ -322,7 +339,7 @@ public class PlayerVehicleScript : MonoBehaviour
     internal void ApplyMovement(bool forward, bool backward, bool left, bool right,
         float leftStrength, float rightStrength)
     {
-        if (dash || dashCollided) return;
+        if (dash || dashCollided || _derbyKnockbackStunTimer > 0f) return;
 
         bool disableReverse = (vehicleMaxSpeed > savedMaxSpeed);
 

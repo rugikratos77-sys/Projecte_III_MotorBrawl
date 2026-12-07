@@ -61,6 +61,9 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
 
     public ParticleSystem RespawnParticles;
 
+    // Per-rival cooldown preventing duplicate PhysX multi-contact Smash triggers in Derby Arena (0 GC allocs)
+    private readonly float[] _lastDerbySmashTime = { -10f, -10f, -10f, -10f };
+
 
     private void Start()
     {
@@ -510,29 +513,54 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
                 MotorBrawl.CrownRush.CrownRushManager.Instance.NotifyPlayerCollision(player.playerNum, otherPlayer.playerNum);
             }
 
-            // Exaggerated ring-out shove in Derby Arena so ramming opponents off the circular platform feels explosive!
-            if (MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive && otherPlayer.vehicleRB != null && !otherPlayer.vehicleRB.isKinematic)
+            // Smash Bros-style explosive directional car-on-car knockback in Derby Arena ONLY (F-015; Road Mode untouched!)
+            // Single-authority pair resolution (lower playerNum resolves BOTH cars atomically from pre-impact velocities
+            // so PhysX callback order NEVER corrupts attacker/victim dominance!)
+            if (MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive
+                && player.playerNum < otherPlayer.playerNum
+                && player.vehicleRB != null && !player.vehicleRB.isKinematic
+                && otherPlayer.vehicleRB != null && !otherPlayer.vehicleRB.isKinematic)
             {
                 bool isClientMirror = MotorBrawl.Online.OnlineMultiplayerManager.Instance != null
                     && MotorBrawl.Online.OnlineMultiplayerManager.Instance.IsClientOnly;
-                if (!isClientMirror)
+                int victimSlot = Mathf.Clamp(otherPlayer.playerNum, 0, _lastDerbySmashTime.Length - 1);
+                if (!isClientMirror && Time.time - _lastDerbySmashTime[victimSlot] >= 0.16f)
                 {
-                    Vector3 shove = MotorBrawl.Core.DerbyArenaEngine.ComputeRingOutImpulse(
-                        transform.position,
-                        otherPlayer.transform.position,
-                        collision.relativeVelocity);
-                    if (shove.sqrMagnitude > 0.01f)
+                    // Use pre-collision cached velocity (immune to PhysX contact-frame damping!)
+                    Vector3 velA = player.PreCollisionVelocity.sqrMagnitude > player.vehicleRB.velocity.sqrMagnitude
+                        ? player.PreCollisionVelocity : player.vehicleRB.velocity;
+                    Vector3 velB = otherPlayer.PreCollisionVelocity.sqrMagnitude > otherPlayer.vehicleRB.velocity.sqrMagnitude
+                        ? otherPlayer.PreCollisionVelocity : otherPlayer.vehicleRB.velocity;
+
+                    Vector3 impulseOnB = MotorBrawl.Core.DerbyArenaEngine.ComputeSmashKnockbackImpulse(
+                        transform.position, velA,
+                        otherPlayer.transform.position, velB,
+                        out float stunB);
+                    Vector3 impulseOnA = MotorBrawl.Core.DerbyArenaEngine.ComputeSmashKnockbackImpulse(
+                        otherPlayer.transform.position, velB,
+                        transform.position, velA,
+                        out float stunA);
+
+                    if (impulseOnB.sqrMagnitude > 0.01f || impulseOnA.sqrMagnitude > 0.01f)
                     {
-                        otherPlayer.vehicleRB.AddForce(shove, ForceMode.VelocityChange);
-                        if (shove.magnitude >= 12f)
+                        _lastDerbySmashTime[victimSlot] = Time.time;
+
+                        ApplyDerbySmashToCar(otherPlayer, impulseOnB, stunB, ((player.playerNum + otherPlayer.playerNum) % 2 == 0) ? 1f : -1f);
+                        ApplyDerbySmashToCar(player, impulseOnA, stunA, ((player.playerNum + otherPlayer.playerNum) % 2 == 0) ? -1f : 1f);
+
+                        float peakPower = Mathf.Max(impulseOnB.magnitude, impulseOnA.magnitude);
+                        if (peakPower >= 14f)
                         {
-                            MotorBrawl.Derby.DerbyArenaManager.TriggerCameraShake(0.65f, 0.22f);
+                            float shakePower = Mathf.Clamp(peakPower / 24f, 0.55f, 1.35f);
+                            MotorBrawl.Derby.DerbyArenaManager.TriggerCameraShake(shakePower, 0.25f);
                             MotorBrawl.Derby.DerbyArenaManager.SpawnDerbySparkBurst(
-                                (transform.position + otherPlayer.transform.position) * 0.5f + Vector3.up * 0.8f,
-                                MotorBrawl.Visuals.CartoonUITheme.SunGold,
+                                (transform.position + otherPlayer.transform.position) * 0.5f + Vector3.up * 0.9f,
+                                peakPower >= 26f ? MotorBrawl.Visuals.CartoonUITheme.HotCrimson : MotorBrawl.Visuals.CartoonUITheme.SunGold,
                                 MotorBrawl.Visuals.CartoonUITheme.HotOrange,
-                                18,
-                                13f);
+                                peakPower >= 26f ? 36 : 24,
+                                peakPower >= 26f ? 18f : 13f);
+                            if (AudioManager.Instance != null)
+                                AudioManager.Instance.Play_SFX("Hit_SFX", Mathf.Lerp(0.95f, 1.35f, Mathf.Clamp01(peakPower / 36f)));
                         }
                     }
                 }
@@ -564,6 +592,30 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
                 otherPlayer.vehicleRB.velocity = ramVel;
                 otherPlayer.GetComponent<VehicleTriggerAndCollisionEvents>().ResetDash(otherPlayer);
             }
+        }
+    }
+
+    private static void ApplyDerbySmashToCar(PlayerVehicleScript target, Vector3 impulse, float stunDuration, float spinSign)
+    {
+        if (target == null || target.vehicleRB == null || impulse.sqrMagnitude <= 0.01f) return;
+
+        if (stunDuration > 0f)
+        {
+            // Full Smash launch: override damped contact velocity cleanly so car launches on a dramatic Smash Bros arc!
+            Vector3 launchVel = new Vector3(
+                impulse.x,
+                Mathf.Max(target.vehicleRB.velocity.y, impulse.y),
+                impulse.z);
+            target.vehicleRB.velocity = launchVel;
+            target.ApplyDerbyKnockbackStun(stunDuration);
+            target.vehicleRB.AddTorque(
+                Vector3.up * (spinSign * 9.5f * Mathf.Clamp01(impulse.magnitude / 30f)),
+                ForceMode.VelocityChange);
+        }
+        else
+        {
+            // Light recoil on the dominant ramming car so the attacker keeps weighty momentum
+            target.vehicleRB.AddForce(new Vector3(impulse.x * 0.35f, 0f, impulse.z * 0.35f), ForceMode.VelocityChange);
         }
     }
 
