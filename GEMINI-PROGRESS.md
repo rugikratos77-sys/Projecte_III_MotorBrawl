@@ -839,3 +839,11 @@
   - Built non-blocking top-center Cartoon Comic `HatUnlockLobbyBanner` in `HatPickerLobbyUI` that pops in automatically on returning to `Current Building Scene` whenever new hats were unlocked, displaying the hat name(s), earned milestone(s), a one-click **`EQUIP P1`** button, and an **`OK`** dismiss button.
   - Added a **`RESET UNLOCKS`** button inside the Lobby Hats & Unlocks gallery modal so players can reset cosmetic progression cleanly anytime.
 - **Verification Results**: `37/37` EditMode passed (added `FreshProgress_StartsWithOnlyStarterHats_AndQueuesPendingLobbyUnlocksAcrossReload`), `49/49` PlayMode passed (added `F038_UnlockingHatInArena_ShowsLobbyUnlockBannerOnReturn_AndSupportsQuickEquipAndReset`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build succeeded with 0 errors.
+
+
+
+---
+
+## Fix F-039: Remove Floating Standalone Doors on Derby Coastal Terraces
+- Hardened `DerbyArenaManager.ExtractRoadHouseTemplates()` (`IsBuildingRootName` + ancestor check + minimum 3D building footprint check `>= 2.0m x 2.5m x 1.8m`) so child sub-parts like `SmallHouse_XX_Door01` inside `Obstacle_Straight_1.prefab` are never cloned standalone onto Derby coastal overlook terraces — only complete buildings spawn.
+- **Verification Results**: `37/37` EditMode passed, `49/49` PlayMode passed (added F-039 assertion verifying every `DerbyVillageHouse_*` has a full 3D building footprint; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build succeeded with 0 errors.

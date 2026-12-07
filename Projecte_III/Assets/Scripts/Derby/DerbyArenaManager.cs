@@ -632,16 +632,54 @@ namespace MotorBrawl.Derby
             {
                 if (mr == null) continue;
                 string n = mr.gameObject.name;
-                if (n.IndexOf("House", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    n.IndexOf("Market", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    n.IndexOf("Shop", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                if (!IsBuildingRootName(n)) continue;
+
+                // F-039: Never pick child sub-parts (e.g. SmallHouse_02_Door01) inside a building prefab!
+                bool hasBuildingAncestor = false;
+                Transform p = mr.transform.parent;
+                while (p != null && p != straightPrefab.transform)
                 {
-                    string baseName = n.Split('(')[0].Trim();
-                    if (seenNames.Add(baseName))
-                        list.Add(mr.transform);
+                    if (IsBuildingRootName(p.name))
+                    {
+                        hasBuildingAncestor = true;
+                        break;
+                    }
+                    p = p.parent;
                 }
+                if (hasBuildingAncestor) continue;
+
+                // F-039: Require a real 3D building volume so flat standalone doors/signs can never spawn alone.
+                MeshFilter mf = mr.GetComponent<MeshFilter>();
+                if (mf == null || mf.sharedMesh == null) continue;
+                Vector3 meshSize = Vector3.Scale(mf.sharedMesh.bounds.size, mr.transform.lossyScale);
+                float minHoriz = Mathf.Min(Mathf.Abs(meshSize.x), Mathf.Abs(meshSize.z));
+                float maxHoriz = Mathf.Max(Mathf.Abs(meshSize.x), Mathf.Abs(meshSize.z));
+                if (minHoriz < 2.0f || maxHoriz < 2.5f || Mathf.Abs(meshSize.y) < 1.8f) continue;
+
+                string baseName = n.Split('(')[0].Trim();
+                if (seenNames.Add(baseName))
+                    list.Add(mr.transform);
             }
             return list;
+        }
+
+        private static bool IsBuildingRootName(string objectName)
+        {
+            if (string.IsNullOrEmpty(objectName)) return false;
+            bool matchesBuilding =
+                objectName.IndexOf("House", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                objectName.IndexOf("Market", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                objectName.IndexOf("Shop", System.StringComparison.OrdinalIgnoreCase) >= 0;
+            if (!matchesBuilding) return false;
+
+            // Exclude standalone sub-parts such as SmallHouse_01_Door01, windows, awnings, frames, signs, etc.
+            string[] excludedTokens = { "Door", "Window", "Sign", "Awning", "Roof", "Glass", "Frame", "Fence", "Lamp", "Prop" };
+            for (int i = 0; i < excludedTokens.Length; i++)
+            {
+                if (objectName.IndexOf(excludedTokens[i], System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    return false;
+            }
+            return true;
         }
 
         private static void StripCollidersAndScripts(GameObject root)

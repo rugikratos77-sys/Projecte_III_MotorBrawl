@@ -326,6 +326,21 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsNotNull(GameObject.Find("DerbySpotlightCone_0"), "Sweeping stadium floodlight cones must exist.");
                 Assert.IsNotNull(GameObject.Find("DerbySweeperPivot"), "Retractable Spinning Sweeper rig must exist.");
 
+                // F-039: Every DerbyVillageHouse_* on the coastal terraces must be a real full 3D building, NEVER a standalone door!
+                int villageHouseCount = 0;
+                foreach (MeshRenderer mr in UnityEngine.Object.FindObjectsOfType<MeshRenderer>(true))
+                {
+                    if (mr == null || !mr.gameObject.name.StartsWith("DerbyVillageHouse_")) continue;
+                    villageHouseCount++;
+                    Vector3 bSize = mr.bounds.size;
+                    float minHoriz = Mathf.Min(bSize.x, bSize.z);
+                    Assert.GreaterOrEqual(minHoriz, 1.8f,
+                        $"F-039: {mr.gameObject.name} looks like a flat standalone door/sub-part (bounds={bSize}), expected a full building!");
+                    Assert.GreaterOrEqual(bSize.y, 1.6f,
+                        $"F-039: {mr.gameObject.name} height too small for a full building (bounds={bSize}).");
+                }
+                Assert.Greater(villageHouseCount, 0, "F-039: Derby coastal terraces must spawn real full village buildings.");
+
                 // F-025: Verify all 4 players spawned in the 4 distinct diagonal corners of the Derby map!
                 var quadrants = new System.Collections.Generic.HashSet<int>();
                 for (int i = 0; i < 4; i++)
