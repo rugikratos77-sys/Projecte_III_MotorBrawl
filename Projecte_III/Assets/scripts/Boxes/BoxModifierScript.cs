@@ -64,21 +64,51 @@ public class BoxModifierScript : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
-        if (other.gameObject.tag.Contains("Player") && !destroy)
+        if (other != null && other.gameObject.tag.Contains("Player") && !destroy)
         {
-            //collision.transform.GetComponent<RandomModifierGet>().GetModifier();
-
-            //Box Picked Particles
-            other.transform.parent.GetChild(3).GetChild(6).GetComponent<ParticleSystem>().Play();
-
-            //AudioManager.Instance.Play_SFX("ModifierBox_SFX");
+            // Box Picked Particles (null-safe across all car setups)
+            if (other.transform.parent != null && other.transform.parent.childCount > 3)
+            {
+                Transform fxGroup = other.transform.parent.GetChild(3);
+                if (fxGroup != null && fxGroup.childCount > 6)
+                {
+                    ParticleSystem ps = fxGroup.GetChild(6).GetComponent<ParticleSystem>();
+                    if (ps != null) ps.Play();
+                }
+            }
 
             destroy = true;
-            Physics.IgnoreCollision(other, GetComponent<Collider>());
-            if(hudManager == null) hudManager = GameObject.Find("HUD").transform.GetComponentInChildren<PlayersHUDManager>();
-            PlayersHUD currHud = hudManager.GetPlayerHUD(other.GetComponentInParent<PlayerData>().id);
-            //if (currHud == null) Debug.LogError("currHud not found");
-            currHud.RollModifiers();
+            Collider myCol = GetComponent<Collider>();
+            if (myCol != null) Physics.IgnoreCollision(other, myCol);
+
+            if (hudManager == null)
+            {
+                GameObject hudObj = GameObject.Find("HUD");
+                if (hudObj != null)
+                    hudManager = hudObj.transform.GetComponentInChildren<PlayersHUDManager>();
+            }
+            PlayerData pd = other.GetComponentInParent<PlayerData>();
+            if (hudManager != null && pd != null)
+            {
+                PlayersHUD currHud = hudManager.GetPlayerHUD(pd.id);
+                if (currHud != null)
+                    currHud.RollModifiers();
+            }
+        }
+    }
+
+    private void DestroyBoxCleanly()
+    {
+        // ObjectRoll.prefab wraps this child inside an empty "ObjectRoll" parent; destroy the wrapper too
+        // so empty parent shells never accumulate and never clog DerbyArenaManager's active box cap (F-018)!
+        Transform parent = transform.parent;
+        if (parent != null && parent.name.StartsWith("ObjectRoll") && parent.childCount <= 1)
+        {
+            Destroy(parent.gameObject);
+        }
+        else
+        {
+            Destroy(gameObject);
         }
     }
 
@@ -90,19 +120,22 @@ public class BoxModifierScript : MonoBehaviour
         transform.rotation = Quaternion.Euler(currRot);
 
         ChangeColor();
-        if (cubeLight.range >= 1 || cubeLight.range <= 0.7)
-            alphaUpOrDown = !alphaUpOrDown;
+        if (cubeLight != null)
+        {
+            if (cubeLight.range >= 1 || cubeLight.range <= 0.7)
+                alphaUpOrDown = !alphaUpOrDown;
 
-        if (cubeLight.range > 0.7 && !alphaUpOrDown)
-            cubeLight.range -= Time.deltaTime * 0.2f;
-        else if(cubeLight.range < 1 && alphaUpOrDown)
-            cubeLight.range += Time.deltaTime * 0.2f;
+            if (cubeLight.range > 0.7 && !alphaUpOrDown)
+                cubeLight.range -= Time.deltaTime * 0.2f;
+            else if(cubeLight.range < 1 && alphaUpOrDown)
+                cubeLight.range += Time.deltaTime * 0.2f;
+        }
 
         if (destroy)
         {
             timer -= Time.deltaTime;
             if (timer <= 0 || transform.localScale.x <= 0.0f)
-                Destroy(gameObject);
+                DestroyBoxCleanly();
             else
                 transform.localScale -= new Vector3(5.0f, 5.0f, 5.0f) * Time.deltaTime;
         }

@@ -662,3 +662,21 @@
   - EditMode tests: **33/33 passed** (updated `DerbyArenaEditModeTests` with F-017 spacious deck, controllable speed, obstacle cap, Chaos cooldown, and balanced Smash knockback assertions).
   - PlayMode tests: **42/42 passed** (updated `DerbyArenaPlayModeTests`; `MemoryBudgetPlayModeTests` confirmed **0 leaked materials**).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-07/MotorBrawl.app`): **Succeeded** (0 errors, 6.8s).
+
+
+---
+
+## Fix F-018 (Continuous Item Box Spawning) & F-019 (Road-Mode Mediterranean Derby Arena Art Overhaul)
+- **F-018 (Item Boxes Stopping After ~16 Pickups — `BoxModifierScript.cs`, `DerbyArenaManager.cs`)**:
+  - **Root Cause**: `ObjectRoll.prefab` wraps the `BoxModifierScript` cube inside an empty parent `ObjectRoll` GameObject. On pickup, `BoxModifierScript` destroyed only `gameObject` (the child), leaving empty parent shells alive forever in `DerbyArenaManager._activeBoxes` until `_activeBoxes.Count == MaxActiveBoxes` permanently halted spawning.
+  - **Fix**: Updated `BoxModifierScript` (`DestroyBoxCleanly`) to destroy the empty `ObjectRoll` wrapper parent when picked up (plus null-safe pickup particles/HUD lookup), and hardened `DerbyArenaManager.CleanupLists()` to prune & destroy any wrapper missing an active `BoxModifierScript` child.
+- **F-019 (Derby Arena Visual Makeover Matching Road Mode's Sunny Mediterranean Style — `DerbyArenaManager.cs`, `ProceduralTileBeautifier.cs`)**:
+  - Replaced debug-primitive sci-fi/neon visuals with Road Mode's exact shaders, architecture, and palette: 1024×1024 `MotorBrawl/URP/WorldToonCel` Grand Prix Piazza tarmac with cream-white dashed circular lanes, European cream-limestone center compass roundabout, and 48 raised 3D alternating Cherry-Red & Cream-White racing rumble curbs.
+  - Built a Mediterranean cream-limestone retaining viaduct with terracotta cornice & 20 stone buttresses overlooking a sunlit `MotorBrawl/URP/StylizedGrass` hand-painted meadow valley & turquoise coastal cove far below (zero colliders).
+  - Surrounded the perimeter with 6 sunlit meadow overlook terraces populated with cloned real `LowPolyMegapolis` Mediterranean village houses (from `Obstacle_Straight_1.prefab`, zero colliders, stylized with `VisualPolishManager`), Road-Mode fluffy cartoon trees, retro glowing arcade streetlamps, terracotta flower planters, café patio umbrellas, festive carnival pennant bunting, and floating golden sun-motes.
+  - Restyled all Derby props to match Road Mode: stacked Motorsport Tire Barriers (red/cream/rubber), flush Grand Prix asphalt chevron boost strips, red/cream checkered stunt jump pads, and red/cream striped crossing-gate sweeper arms — all using cached materials for zero runtime leaks.
+- **Verification Results**:
+  - Headless compile check: **0 compile errors**.
+  - EditMode tests: **33/33 passed**.
+  - PlayMode tests: **43/43 passed** (added `DerbyArena_ItemBoxesKeepSpawningContinuouslyAfterManyPickups_AndUsesRoadModeArtStyle` verifying >20 pickups keep spawning boxes continuously plus `WorldToonCel`, `StylizedGrass`, 48 curbs, and real village houses; `MemoryBudgetPlayModeTests` confirmed **0 leaked materials**).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-07/MotorBrawl.app`): **Succeeded** (0 errors, 6.8s).

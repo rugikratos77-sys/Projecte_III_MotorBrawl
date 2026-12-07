@@ -755,7 +755,7 @@ namespace MotorBrawl.Visuals
             }
         }
 
-        private static void EnsureAmbientSunMotes()
+        public static void EnsureAmbientSunMotes()
         {
             GameObject target = GameObject.FindGameObjectWithTag("CameraObjective");
             if (target == null || target.transform.Find("AmbientSunMotes") != null) return;

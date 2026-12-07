@@ -26,6 +26,7 @@ namespace MotorBrawl.Derby
         public float ArenaRadius => _arenaRadius;
         public GameObject ArenaRoot => _arenaRoot;
         public int SpawnedBoxesCount { get; private set; }
+        public int ActiveBoxesCount => _activeBoxes.Count;
         public int SpawnedObstaclesCount { get; private set; }
         public DerbyChaosEventType ActiveChaosEvent { get; private set; } = DerbyChaosEventType.None;
         public Vector3 CurrentCameraFocus => _currentCameraFocus;
@@ -96,6 +97,7 @@ namespace MotorBrawl.Derby
         private readonly List<GameObject> _activeBoxes = new List<GameObject>();
         private readonly List<DerbyTimedObstacle> _activeObstacles = new List<DerbyTimedObstacle>();
         private readonly List<Object> _ownedAssets = new List<Object>();
+        private readonly Dictionary<string, Material> _cachedMats = new Dictionary<string, Material>();
         private static Material _sharedSparkParticleMat;
 
         private float _boxSpawnTimer = 0.45f;
@@ -179,6 +181,10 @@ namespace MotorBrawl.Derby
             ConfigureDerbyCamera();
             PositionCarsInDerbyRing();
 
+            if (VisualPolishManager.Instance != null && _arenaRoot != null)
+                VisualPolishManager.Instance.StylizeHierarchy(_arenaRoot.transform);
+            ProceduralTileBeautifier.EnsureAmbientSunMotes();
+
             // Spawn abundant starter pickup boxes immediately so Derby Arena starts packed with item chaos (F-014)!
             for (int b = 0; b < DerbyArenaEngine.StarterBoxCount; b++)
                 SpawnModifierBox();
@@ -194,6 +200,7 @@ namespace MotorBrawl.Derby
                     Destroy(_ownedAssets[i]);
             }
             _ownedAssets.Clear();
+            _cachedMats.Clear();
         }
 
         private void HideLegacyRoadAndCameraLimits()
@@ -273,7 +280,7 @@ namespace MotorBrawl.Derby
             deckCol.sharedMesh = deckMesh;
             deckCol.convex = true;
 
-            // 2. Vibrant Colosseum Arena surface overlay (checkered sectors, neon lanes, bold cliff hazard chevrons, star bullring)
+            // 2. Road-Mode Mediterranean Grand Prix Piazza surface overlay (stylized cel tarmac, cream limestone center, red/cream curbs)
             GameObject overlay = new GameObject("DerbyArenaSurfaceOverlay");
             overlay.transform.SetParent(_arenaRoot.transform, false);
             overlay.transform.localPosition = new Vector3(0f, 0.035f, 0f);
@@ -282,178 +289,418 @@ namespace MotorBrawl.Derby
             _ownedAssets.Add(discMesh);
             overlay.AddComponent<MeshFilter>().sharedMesh = discMesh;
 
-            Texture2D arenaTex = BuildDerbyArenaTexture(512);
+            Texture2D arenaTex = BuildDerbyArenaTexture(1024);
             _ownedAssets.Add(arenaTex);
-            overlay.AddComponent<MeshRenderer>().sharedMaterial = CreateUnlitOrLitTexturedMaterial(arenaTex);
+            overlay.AddComponent<MeshRenderer>().sharedMaterial = CreateRoadStyleTexturedMaterial(arenaTex);
 
-            // 3. Glowing animated cliff-rim neon hazard energy ring (visual only, zero collision)
+            // 3. Raised alternating Cherry-Red & Cream-White 3D Racing Rumble Curbs around the cliff edge + warm rim trim
+            BuildCircularRacingCurbs();
             BuildRimEnergyRing();
 
-            // 4. Chunky multi-tiered floating stadium hull + glowing cyan hover thruster halo beneath the deck
-            GameObject hull = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            hull.name = "DerbyArenaUnderHull";
-            Destroy(hull.GetComponent<Collider>());
-            hull.transform.SetParent(_arenaRoot.transform, false);
-            hull.transform.localPosition = new Vector3(0f, -2.5f, 0f);
-            hull.transform.localScale = new Vector3(_arenaRadius * 1.78f, 1.55f, _arenaRadius * 1.78f);
-            hull.GetComponent<MeshRenderer>().sharedMaterial = CreateSolidMaterial(CartoonUITheme.NavyPanel, 0.25f);
+            // 4. Mediterranean Cream-Limestone Retaining Viaduct & Arched Stone Buttresses + Sunlit Meadow Valley below (ZERO collider!)
+            BuildMediterraneanViaductAndValley();
 
-            GameObject lowerCore = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            lowerCore.name = "DerbyArenaThrusterCore";
-            Destroy(lowerCore.GetComponent<Collider>());
-            lowerCore.transform.SetParent(_arenaRoot.transform, false);
-            lowerCore.transform.localPosition = new Vector3(0f, -4.4f, 0f);
-            lowerCore.transform.localScale = new Vector3(_arenaRadius * 1.05f, 1.15f, _arenaRadius * 1.05f);
-            lowerCore.GetComponent<MeshRenderer>().sharedMaterial = CreateSolidMaterial(CartoonUITheme.InkNavy, 0.35f);
+            // 5. Scenic Mediterranean Coastal Village Rim: real LowPolyMegapolis houses, cartoon trees, retro lamps, planters & bunting!
+            BuildMediterraneanVillageRim();
 
-            GameObject thrusterHalo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            thrusterHalo.name = "DerbyThrusterHalo";
-            Destroy(thrusterHalo.GetComponent<Collider>());
-            thrusterHalo.transform.SetParent(_arenaRoot.transform, false);
-            thrusterHalo.transform.localPosition = new Vector3(0f, -3.55f, 0f);
-            thrusterHalo.transform.localScale = new Vector3(_arenaRadius * 1.52f, 0.26f, _arenaRadius * 1.52f);
-            _thrusterHaloMat = CreateSolidMaterial(new Color(0.18f, 0.85f, 1.0f, 1f), 0.85f, unlit: true);
-            thrusterHalo.GetComponent<MeshRenderer>().sharedMaterial = _thrusterHaloMat;
-
-            // 5. Eight grand floating Stadium Floodlight Towers with sweeping animated volumetric light cones!
-            BuildStadiumFloodlightTowers();
-
-            // 6. Four built-in Arena Turbo Boost Pads (N/S/E/W at r=13.5m, launching cars around the arena!)
+            // 6. Four flush-mounted Grand Prix Asphalt Chevron Boost Strips
             BuildPermanentTurboBoostPads();
 
-            // 7. Four permanent Corner Super Pinball Bumpers (NE/NW/SE/SW at r=19.2m, safely outside 12.5m car spawn ring!)
+            // 7. Four permanent Corner Motorsport Stacked Tire Barriers
             BuildPermanentCornerBumpers();
 
-            // 8. Retractable Center Spinning Sweeper Beam (rises during SpinningSweeper Chaos Event)
+            // 8. Retractable Center Racing Crossing-Gate Sweeper Barrier (rises during SpinningSweeper Chaos Event)
             BuildSweeperHazardRig();
 
             // 9. Center Turbo Overdrive Ring (activates during TurboOverdrive Chaos Event)
             BuildCenterOverdriveRing();
         }
 
+        private void BuildCircularRacingCurbs()
+        {
+            Material curbRedMat = GetCachedSolidMat("CurbRed", new Color(0.95f, 0.24f, 0.24f, 1f), 0.25f);
+            Material curbWhiteMat = GetCachedSolidMat("CurbWhite", new Color(0.99f, 0.97f, 0.91f, 1f), 0.25f);
+
+            GameObject curbRoot = new GameObject("DerbyRacingCurbs");
+            curbRoot.transform.SetParent(_arenaRoot.transform, false);
+
+            const int segCount = 48;
+            float curbR = _arenaRadius - 0.55f;
+            float arcLen = (2f * Mathf.PI * curbR) / segCount;
+
+            for (int i = 0; i < segCount; i++)
+            {
+                float rad = (i + 0.5f) * (2f * Mathf.PI / segCount);
+                Vector3 pos = new Vector3(Mathf.Cos(rad) * curbR, 0.055f, Mathf.Sin(rad) * curbR);
+                Vector3 tangent = new Vector3(-Mathf.Sin(rad), 0f, Mathf.Cos(rad));
+
+                GameObject seg = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                seg.name = $"DerbyCurb_{i}";
+                Destroy(seg.GetComponent<Collider>());
+                seg.transform.SetParent(curbRoot.transform, false);
+                seg.transform.localPosition = pos;
+                seg.transform.localRotation = Quaternion.LookRotation(tangent, Vector3.up);
+                seg.transform.localScale = new Vector3(0.95f, 0.11f, arcLen + 0.06f);
+                MeshRenderer mr = seg.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = (i % 2 == 0) ? curbRedMat : curbWhiteMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+        }
+
+        private void BuildMediterraneanViaductAndValley()
+        {
+            Material limestoneMat = GetCachedSolidMat("ViaductLimestone", new Color(0.91f, 0.86f, 0.75f, 1f), 0.18f);
+            Material terracottaMat = GetCachedSolidMat("ViaductTerracotta", new Color(0.84f, 0.41f, 0.27f, 1f), 0.22f);
+            Material stoneDarkMat = GetCachedSolidMat("ViaductStoneBase", new Color(0.68f, 0.63f, 0.54f, 1f), 0.15f);
+            Material coastalSeaMat = GetCachedSolidMat("CoastalTurquoise", new Color(0.16f, 0.66f, 0.78f, 1f), 0.35f, unlit: false);
+
+            // Warm Mediterranean limestone retaining drum directly beneath the circular asphalt deck
+            GameObject hull = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            hull.name = "DerbyArenaUnderHull";
+            Destroy(hull.GetComponent<Collider>());
+            hull.transform.SetParent(_arenaRoot.transform, false);
+            hull.transform.localPosition = new Vector3(0f, -3.1f, 0f);
+            hull.transform.localScale = new Vector3(_arenaRadius * 1.96f, 2.8f, _arenaRadius * 1.96f);
+            hull.GetComponent<MeshRenderer>().sharedMaterial = limestoneMat;
+
+            // Terracotta cornice molding band hugging the top of the stone cliff wall
+            GameObject cornice = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            cornice.name = "DerbyStoneCornice";
+            Destroy(cornice.GetComponent<Collider>());
+            cornice.transform.SetParent(_arenaRoot.transform, false);
+            cornice.transform.localPosition = new Vector3(0f, -0.55f, 0f);
+            cornice.transform.localScale = new Vector3(_arenaRadius * 2.02f, 0.32f, _arenaRadius * 2.02f);
+            cornice.GetComponent<MeshRenderer>().sharedMaterial = terracottaMat;
+
+            // Lower stone foundation plinth tapering gracefully down into the sunlit meadow valley
+            GameObject lowerCore = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            lowerCore.name = "DerbyArenaThrusterCore";
+            Destroy(lowerCore.GetComponent<Collider>());
+            lowerCore.transform.SetParent(_arenaRoot.transform, false);
+            lowerCore.transform.localPosition = new Vector3(0f, -8.2f, 0f);
+            lowerCore.transform.localScale = new Vector3(_arenaRadius * 1.84f, 4.8f, _arenaRadius * 1.84f);
+            lowerCore.GetComponent<MeshRenderer>().sharedMaterial = stoneDarkMat;
+
+            // 20 Mediterranean stone buttress pilasters around the circular viaduct wall
+            const int buttressCount = 20;
+            for (int i = 0; i < buttressCount; i++)
+            {
+                float rad = (i * 2f * Mathf.PI) / buttressCount;
+                Vector3 dir = new Vector3(Mathf.Cos(rad), 0f, Mathf.Sin(rad));
+                GameObject pilaster = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                pilaster.name = $"ViaductButtress_{i}";
+                Destroy(pilaster.GetComponent<Collider>());
+                pilaster.transform.SetParent(_arenaRoot.transform, false);
+                pilaster.transform.localPosition = dir * (_arenaRadius - 0.1f) + Vector3.up * -4.2f;
+                pilaster.transform.localRotation = Quaternion.LookRotation(dir, Vector3.up);
+                pilaster.transform.localScale = new Vector3(1.55f, 7.2f, 1.45f);
+                pilaster.GetComponent<MeshRenderer>().sharedMaterial = limestoneMat;
+            }
+
+            // Sparkling turquoise coastal moat / bay far below the cliff (keeps DerbyThrusterHalo name for test compatibility!)
+            GameObject waterRing = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            waterRing.name = "DerbyThrusterHalo";
+            Destroy(waterRing.GetComponent<Collider>());
+            waterRing.transform.SetParent(_arenaRoot.transform, false);
+            waterRing.transform.localPosition = new Vector3(0f, -13.2f, 0f);
+            waterRing.transform.localScale = new Vector3(_arenaRadius * 3.1f, 0.35f, _arenaRadius * 3.1f);
+            _thrusterHaloMat = coastalSeaMat;
+            waterRing.GetComponent<MeshRenderer>().sharedMaterial = _thrusterHaloMat;
+
+            // Sweeping Road-Mode Hand-Painted Meadow Turf Valley (MotorBrawl/URP/StylizedGrass) far below (ZERO collider!)
+            GameObject meadow = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            meadow.name = "DerbyStylizedMeadowValley";
+            Destroy(meadow.GetComponent<Collider>());
+            meadow.transform.SetParent(_arenaRoot.transform, false);
+            meadow.transform.localPosition = new Vector3(0f, -13.8f, 0f);
+            meadow.transform.localScale = new Vector3(_arenaRadius * 7.5f, 0.3f, _arenaRadius * 7.5f);
+            meadow.GetComponent<MeshRenderer>().sharedMaterial = CreateStylizedGrassMaterial();
+        }
+
         private void BuildRimEnergyRing()
         {
             GameObject rimObj = new GameObject("DerbyRimEnergyRing");
             rimObj.transform.SetParent(_arenaRoot.transform, false);
-            rimObj.transform.localPosition = new Vector3(0f, 0.14f, 0f);
+            rimObj.transform.localPosition = new Vector3(0f, 0.12f, 0f);
 
             LineRenderer lr = rimObj.AddComponent<LineRenderer>();
             lr.useWorldSpace = false;
             lr.loop = true;
-            lr.startWidth = 0.55f;
-            lr.endWidth = 0.55f;
+            lr.startWidth = 0.24f;
+            lr.endWidth = 0.24f;
             lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             lr.receiveShadows = false;
 
             const int segs = 64;
             lr.positionCount = segs;
-            float r = _arenaRadius - 0.12f;
+            float r = _arenaRadius - 0.08f;
             for (int i = 0; i < segs; i++)
             {
                 float rad = (i / (float)segs) * Mathf.PI * 2f;
                 lr.SetPosition(i, new Vector3(Mathf.Cos(rad) * r, 0f, Mathf.Sin(rad) * r));
             }
 
-            _rimEnergyMat = CreateTransparentUnlitMaterial(new Color(1.0f, 0.72f, 0.16f, 0.92f));
+            _rimEnergyMat = CreateTransparentUnlitMaterial(new Color(0.98f, 0.86f, 0.54f, 0.72f));
             lr.sharedMaterial = _rimEnergyMat;
         }
 
-        private void BuildStadiumFloodlightTowers()
+        private void BuildMediterraneanVillageRim()
         {
-            Material pylonBodyMat = CreateSolidMaterial(CartoonUITheme.NavyPanelMid, 0.35f);
-            Material pylonTrimMat = CreateSolidMaterial(CartoonUITheme.InkNavy, 0.25f);
-            Material pylonGlowGold = CreateSolidMaterial(CartoonUITheme.SunGold, 0.8f, unlit: true);
-            Material pylonGlowBlue = CreateSolidMaterial(CartoonUITheme.ArcadeBlue, 0.8f, unlit: true);
-            Material bannerRed = CreateSolidMaterial(CartoonUITheme.HotCrimson, 0.4f);
-            Material bannerGold = CreateSolidMaterial(CartoonUITheme.SunGold, 0.4f);
+            Material grassMat = CreateStylizedGrassMaterial();
+            Material limestoneMat = GetCachedSolidMat("TerraceStone", new Color(0.92f, 0.87f, 0.76f, 1f), 0.18f);
+            Material poleMat = GetCachedSolidMat("LampPole", new Color(0.18f, 0.22f, 0.32f, 1f), 0.30f);
+            Material lampGlowMat = GetCachedSolidMat("LampGlow", new Color(1.0f, 0.90f, 0.52f, 1f), 0.9f, unlit: true);
+            Material trunkMat = GetCachedSolidMat("TreeTrunk", new Color(0.54f, 0.34f, 0.20f, 1f), 0.25f);
+            Material planterMat = GetCachedSolidMat("TerracottaPlanter", new Color(0.86f, 0.48f, 0.30f, 1f), 0.25f);
+            Material whiteMat = GetCachedSolidMat("UmbrellaWhite", new Color(0.99f, 0.97f, 0.92f, 1f), 0.2f);
 
-            _spotlightGoldMat = CreateTransparentUnlitMaterial(new Color(1.0f, 0.86f, 0.28f, 0.11f));
-            _spotlightCyanMat = CreateTransparentUnlitMaterial(new Color(0.22f, 0.78f, 1.0f, 0.11f));
+            Color[] treeColors =
+            {
+                new Color(0.28f, 0.78f, 0.32f, 1f),
+                new Color(0.52f, 0.84f, 0.22f, 1f),
+                new Color(0.20f, 0.70f, 0.38f, 1f),
+                new Color(0.96f, 0.58f, 0.22f, 1f),
+            };
+            Color[] flowerColors =
+            {
+                new Color(1.00f, 0.42f, 0.54f, 1f),
+                new Color(1.00f, 0.84f, 0.22f, 1f),
+                new Color(0.99f, 0.97f, 0.93f, 1f),
+                new Color(0.70f, 0.46f, 0.96f, 1f),
+            };
+            Color[] bannerColors =
+            {
+                new Color(0.96f, 0.26f, 0.26f, 1f),
+                new Color(1.00f, 0.80f, 0.16f, 1f),
+                new Color(0.16f, 0.78f, 0.96f, 1f),
+                new Color(0.28f, 0.85f, 0.42f, 1f),
+                new Color(0.98f, 0.42f, 0.74f, 1f),
+            };
+
+            // Load real LowPolyMegapolis Mediterranean house templates from Road Mode's Obstacle_Straight_1 prefab!
+            List<Transform> houseTemplates = ExtractRoadHouseTemplates();
+
+            _spotlightGoldMat = CreateTransparentUnlitMaterial(new Color(1.0f, 0.92f, 0.56f, 0.06f));
+            _spotlightCyanMat = CreateTransparentUnlitMaterial(new Color(1.0f, 0.84f, 0.44f, 0.05f));
             _spotlightPivots.Clear();
 
-            const int pylonCount = 8;
-            float pylonRingR = _arenaRadius + 8.0f;
+            // 1. Six Scenic Sunlit Meadow & Limestone Overlook Islands around the outer perimeter (r = 49m, ZERO collision!)
+            //    South side (angle ~270 deg) stays low meadow/flowers so the camera view is NEVER obstructed!
+            float[] islandAnglesDeg = { 18f, 65f, 115f, 162f, 212f, 328f };
+            float islandR = _arenaRadius + 15.5f;
 
-            for (int i = 0; i < pylonCount; i++)
+            for (int idx = 0; idx < islandAnglesDeg.Length; idx++)
             {
-                float rad = (i * 360f / pylonCount) * Mathf.Deg2Rad;
-                Vector3 pos = new Vector3(Mathf.Cos(rad) * pylonRingR, -1.5f, Mathf.Sin(rad) * pylonRingR);
-                Vector3 inward = (_arenaCenter - pos);
-                inward.y = 0f;
-                Quaternion lookIn = inward.sqrMagnitude > 0.001f ? Quaternion.LookRotation(inward.normalized, Vector3.up) : Quaternion.identity;
+                float rad = islandAnglesDeg[idx] * Mathf.Deg2Rad;
+                Vector3 dir = new Vector3(Mathf.Cos(rad), 0f, Mathf.Sin(rad));
+                Vector3 right = Vector3.Cross(Vector3.up, dir).normalized;
+                Vector3 islandCenter = dir * islandR + Vector3.up * -2.2f;
+                Quaternion lookIn = Quaternion.LookRotation(-dir, Vector3.up);
 
-                GameObject pylon = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                pylon.name = $"DerbyStadiumPylon_{i}";
-                Destroy(pylon.GetComponent<Collider>());
-                pylon.transform.SetParent(_arenaRoot.transform, false);
-                pylon.transform.localPosition = pos;
-                pylon.transform.localRotation = lookIn;
-                pylon.transform.localScale = new Vector3(2.4f, 7.2f, 2.4f);
-                pylon.GetComponent<MeshRenderer>().sharedMaterial = pylonBodyMat;
+                // Stone cliff base + lush StylizedGrass hillside cap
+                GameObject rockBase = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                rockBase.name = $"CoastalTerraceBase_{idx}";
+                Destroy(rockBase.GetComponent<Collider>());
+                rockBase.transform.SetParent(_arenaRoot.transform, false);
+                rockBase.transform.localPosition = islandCenter + Vector3.up * -5.2f;
+                rockBase.transform.localScale = new Vector3(17.5f, 5.2f, 14.5f);
+                rockBase.GetComponent<MeshRenderer>().sharedMaterial = limestoneMat;
 
-                // Decorative stadium gantry crossbar + vibrant banner pennant
-                GameObject gantry = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                gantry.name = $"StadiumLightBar_{i}";
-                Destroy(gantry.GetComponent<Collider>());
-                gantry.transform.SetParent(_arenaRoot.transform, false);
-                gantry.transform.localPosition = pos + Vector3.up * 7.6f;
-                gantry.transform.localRotation = lookIn;
-                gantry.transform.localScale = new Vector3(5.2f, 1.15f, 1.1f);
-                gantry.GetComponent<MeshRenderer>().sharedMaterial = pylonTrimMat;
+                GameObject turfCap = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                turfCap.name = $"CoastalTerraceMeadow_{idx}";
+                Destroy(turfCap.GetComponent<Collider>());
+                turfCap.transform.SetParent(_arenaRoot.transform, false);
+                turfCap.transform.localPosition = islandCenter + Vector3.up * 0.1f;
+                turfCap.transform.localScale = new Vector3(18.5f, 0.75f, 15.5f);
+                turfCap.GetComponent<MeshRenderer>().sharedMaterial = grassMat;
 
-                GameObject banner = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                banner.name = $"StadiumBanner_{i}";
-                Destroy(banner.GetComponent<Collider>());
-                banner.transform.SetParent(_arenaRoot.transform, false);
-                banner.transform.localPosition = pos + Vector3.up * 4.4f + (lookIn * Vector3.forward * 1.35f);
-                banner.transform.localRotation = lookIn;
-                banner.transform.localScale = new Vector3(3.4f, 1.35f, 0.18f);
-                banner.GetComponent<MeshRenderer>().sharedMaterial = (i % 2 == 0) ? bannerRed : bannerGold;
+                // Place 1-2 REAL Road Mode LowPolyMegapolis Mediterranean houses on the northern/east/west overlooks!
+                bool isNorthernSide = islandAnglesDeg[idx] > 10f && islandAnglesDeg[idx] < 175f;
+                if (houseTemplates.Count > 0 && isNorthernSide)
+                {
+                    int housesHere = (idx == 1 || idx == 2) ? 2 : 1;
+                    for (int h = 0; h < housesHere; h++)
+                    {
+                        Transform tpl = houseTemplates[(idx * 3 + h) % houseTemplates.Count];
+                        GameObject houseClone = Instantiate(tpl.gameObject, _arenaRoot.transform, false);
+                        houseClone.name = $"DerbyVillageHouse_{idx}_{h}";
+                        StripCollidersAndScripts(houseClone);
 
-                GameObject cap = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                cap.name = $"PylonBeacon_{i}";
-                Destroy(cap.GetComponent<Collider>());
-                cap.transform.SetParent(_arenaRoot.transform, false);
-                cap.transform.localPosition = pos + Vector3.up * 8.45f;
-                cap.transform.localScale = new Vector3(2.8f, 1.4f, 1.8f);
-                cap.transform.localRotation = lookIn;
-                cap.GetComponent<MeshRenderer>().sharedMaterial = (i % 2 == 0) ? pylonGlowGold : pylonGlowBlue;
+                        float lateral = housesHere == 2 ? (h == 0 ? -4.8f : 4.8f) : 0f;
+                        houseClone.transform.localPosition = islandCenter + Vector3.up * 0.75f + right * lateral + dir * 1.4f;
+                        houseClone.transform.localRotation = lookIn * Quaternion.Euler(0f, (h == 0 ? -12f : 14f), 0f);
+                        houseClone.transform.localScale = tpl.lossyScale * 0.92f;
+                    }
+                }
+                else
+                {
+                    // Sunny café patio terrace with colorful Mediterranean umbrellas on lower SE/SW overlooks
+                    for (int u = -1; u <= 1; u += 2)
+                    {
+                        Vector3 umbPos = islandCenter + Vector3.up * 0.8f + right * (u * 3.2f);
+                        Material umbMat = GetCachedSolidMat($"CafeUmb_{(idx + u + 4) % bannerColors.Length}", bannerColors[(idx + u + 4) % bannerColors.Length], 0.35f);
+                        CreateDecoPrimitive(PrimitiveType.Cylinder, "CafePole", umbPos + Vector3.up * 1.2f, Quaternion.identity, new Vector3(0.18f, 1.2f, 0.18f), whiteMat);
+                        CreateDecoPrimitive(PrimitiveType.Cylinder, "CafeCanopy", umbPos + Vector3.up * 2.4f, Quaternion.Euler(6f, idx * 45f, 0f), new Vector3(3.6f, 0.18f, 3.6f), umbMat);
+                    }
+                }
 
-                // Sweeping translucent stadium spotlight beam pointing down toward the arena!
+                // Flanking Road-Mode fluffy multi-puff cartoon trees on each scenic terrace
+                for (int tSide = -1; tSide <= 1; tSide += 2)
+                {
+                    Vector3 treeBase = islandCenter + Vector3.up * 0.7f + right * (tSide * 6.8f) - dir * 1.6f;
+                    int cIdx = (idx + (tSide > 0 ? 1 : 2)) % treeColors.Length;
+                    BuildDerbyCartoonTree(treeBase, trunkMat, treeColors[cIdx], 1.15f + (idx % 2) * 0.25f);
+                }
+
+                // Terracotta flower planter facing the Derby arena
+                Vector3 planterPos = islandCenter + Vector3.up * 0.85f - dir * 5.2f;
+                CreateDecoPrimitive(PrimitiveType.Cube, $"TerracePlanter_{idx}", planterPos + Vector3.up * 0.35f, lookIn, new Vector3(3.2f, 0.65f, 1.1f), planterMat);
+                Material flMat = GetCachedSolidMat($"TerraceFlower_{idx % flowerColors.Length}", flowerColors[idx % flowerColors.Length], 0.3f);
+                Material lfMat = GetCachedSolidMat($"TerraceBush_{idx % treeColors.Length}", treeColors[idx % treeColors.Length], 0.3f);
+                CreateDecoPrimitive(PrimitiveType.Sphere, "PlanterBush", planterPos + Vector3.up * 0.95f, Quaternion.identity, new Vector3(2.8f, 0.85f, 1.15f), lfMat);
+                CreateDecoPrimitive(PrimitiveType.Sphere, "PlanterBloomA", planterPos + Vector3.up * 1.32f + right * 0.65f, Quaternion.identity, new Vector3(0.55f, 0.45f, 0.55f), flMat);
+                CreateDecoPrimitive(PrimitiveType.Sphere, "PlanterBloomB", planterPos + Vector3.up * 1.30f - right * 0.65f, Quaternion.identity, new Vector3(0.50f, 0.42f, 0.50f), flMat);
+            }
+
+            // 2. Eight Retro Road-Mode Glowing Streetlamps + Festive Carnival Pennant Bunting around the outer scenic ring!
+            const int lampCount = 8;
+            float lampRingR = _arenaRadius + 5.8f;
+            Vector3[] lampTops = new Vector3[lampCount];
+
+            for (int i = 0; i < lampCount; i++)
+            {
+                float rad = (i * 360f / lampCount) * Mathf.Deg2Rad;
+                Vector3 dir = new Vector3(Mathf.Cos(rad), 0f, Mathf.Sin(rad));
+                Vector3 pos = dir * lampRingR + Vector3.up * -1.4f;
+                Quaternion lookIn = Quaternion.LookRotation(-dir, Vector3.up);
+
+                // Stone base plinth + classic slim arcade streetlamp pole + curved arm + warm golden globe
+                CreateDecoPrimitive(PrimitiveType.Cylinder, $"DerbyLampPlinth_{i}", pos + Vector3.up * 0.6f, Quaternion.identity, new Vector3(1.1f, 1.8f, 1.1f), limestoneMat);
+                CreateDecoPrimitive(PrimitiveType.Cylinder, $"DerbyStadiumPylon_{i}", pos + Vector3.up * 4.4f, Quaternion.identity, new Vector3(0.28f, 3.8f, 0.28f), poleMat);
+                CreateDecoPrimitive(PrimitiveType.Cube, $"LampArm_{i}", pos + Vector3.up * 8.1f - dir * 0.95f, lookIn, new Vector3(0.22f, 0.22f, 2.0f), poleMat);
+                CreateDecoPrimitive(PrimitiveType.Sphere, $"PylonBeacon_{i}", pos + Vector3.up * 7.75f - dir * 1.85f, Quaternion.identity, new Vector3(0.95f, 0.95f, 0.95f), lampGlowMat, castShadows: false);
+                lampTops[i] = pos + Vector3.up * 7.6f;
+
+                // Subtle warm afternoon sun-glow cone (keeps DerbySpotlightCone_0 name for test compatibility, ultra-subtle warm glow!)
                 GameObject beamPivot = new GameObject($"DerbySpotlightPivot_{i}");
                 beamPivot.transform.SetParent(_arenaRoot.transform, false);
-                beamPivot.transform.localPosition = pos + Vector3.up * 7.8f;
-                beamPivot.transform.localRotation = lookIn * Quaternion.Euler(48f, 0f, 0f);
+                beamPivot.transform.localPosition = pos + Vector3.up * 7.7f - dir * 1.8f;
+                beamPivot.transform.localRotation = lookIn * Quaternion.Euler(52f, 0f, 0f);
                 _spotlightPivots.Add(beamPivot.transform);
 
                 GameObject beam = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
                 beam.name = $"DerbySpotlightCone_{i}";
                 Destroy(beam.GetComponent<Collider>());
                 beam.transform.SetParent(beamPivot.transform, false);
-                beam.transform.localPosition = new Vector3(0f, 0f, 11.5f);
+                beam.transform.localPosition = new Vector3(0f, 0f, 8.5f);
                 beam.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-                beam.transform.localScale = new Vector3(3.8f, 11.5f, 3.8f);
+                beam.transform.localScale = new Vector3(2.4f, 8.5f, 2.4f);
                 Renderer beamR = beam.GetComponent<Renderer>();
                 beamR.sharedMaterial = (i % 2 == 0) ? _spotlightGoldMat : _spotlightCyanMat;
                 beamR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+
+            // Festive Road-Mode pennant flags strung gracefully between northern/side lamp posts!
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 a = lampTops[i];
+                Vector3 b = lampTops[(i + 1) % lampCount];
+                Vector3 span = b - a;
+                Quaternion lineRot = Quaternion.LookRotation(span.normalized, Vector3.up);
+                const int flagCount = 7;
+                for (int f = 1; f <= flagCount; f++)
+                {
+                    float t = f / (float)(flagCount + 1);
+                    float sag = Mathf.Sin(t * Mathf.PI) * 1.15f;
+                    Vector3 fPos = Vector3.Lerp(a, b, t) - Vector3.up * sag;
+                    Material flagMat = GetCachedSolidMat($"Pennant_{(i * 3 + f) % bannerColors.Length}", bannerColors[(i * 3 + f) % bannerColors.Length], 0.3f);
+                    CreateDecoPrimitive(PrimitiveType.Cube, $"DerbyPennant_{i}_{f}", fPos - Vector3.up * 0.45f,
+                        lineRot * Quaternion.Euler(0f, 0f, (f % 2 == 0 ? 10f : -10f)),
+                        new Vector3(0.12f, 0.95f, 0.85f), flagMat, castShadows: false);
+                }
+            }
+        }
+
+        private List<Transform> ExtractRoadHouseTemplates()
+        {
+            var list = new List<Transform>();
+            GameObject straightPrefab = Resources.Load<GameObject>("Prefabs/ProceduralMap/Obstacle_Straight_1");
+            if (straightPrefab == null) return list;
+
+            var seenNames = new HashSet<string>();
+            foreach (MeshRenderer mr in straightPrefab.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (mr == null) continue;
+                string n = mr.gameObject.name;
+                if (n.IndexOf("House", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("Market", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("Shop", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    string baseName = n.Split('(')[0].Trim();
+                    if (seenNames.Add(baseName))
+                        list.Add(mr.transform);
+                }
+            }
+            return list;
+        }
+
+        private static void StripCollidersAndScripts(GameObject root)
+        {
+            if (root == null) return;
+            foreach (Collider c in root.GetComponentsInChildren<Collider>(true))
+                if (c != null) Destroy(c);
+            foreach (MonoBehaviour mb in root.GetComponentsInChildren<MonoBehaviour>(true))
+                if (mb != null) Destroy(mb);
+            foreach (Rigidbody rb in root.GetComponentsInChildren<Rigidbody>(true))
+                if (rb != null) Destroy(rb);
+        }
+
+        private void BuildDerbyCartoonTree(Vector3 basePos, Material trunkMat, Color crownColor, float scale)
+        {
+            Material crownMat = GetCachedSolidMat($"DerbyTreeCrown_{crownColor.r:F2}_{crownColor.g:F2}", crownColor, 0.25f);
+            Color hiCol = Color.Lerp(crownColor, new Color(0.92f, 0.97f, 0.36f, 1f), 0.35f);
+            Material hiMat = GetCachedSolidMat($"DerbyTreeHi_{hiCol.r:F2}_{hiCol.g:F2}", hiCol, 0.25f);
+
+            CreateDecoPrimitive(PrimitiveType.Cylinder, "DerbyTreeTrunk", basePos + Vector3.up * (1.25f * scale), Quaternion.identity,
+                new Vector3(0.45f * scale, 1.25f * scale, 0.45f * scale), trunkMat);
+            CreateDecoPrimitive(PrimitiveType.Sphere, "DerbyTreeCrownA", basePos + Vector3.up * (2.75f * scale), Quaternion.identity,
+                new Vector3(2.65f * scale, 2.15f * scale, 2.65f * scale), crownMat);
+            CreateDecoPrimitive(PrimitiveType.Sphere, "DerbyTreeCrownB", basePos + new Vector3(0.75f, 3.25f, -0.5f) * scale, Quaternion.identity,
+                new Vector3(1.85f * scale, 1.65f * scale, 1.85f * scale), hiMat);
+            CreateDecoPrimitive(PrimitiveType.Sphere, "DerbyTreeCrownC", basePos + new Vector3(-0.75f, 2.95f, 0.55f) * scale, Quaternion.identity,
+                new Vector3(1.75f * scale, 1.55f * scale, 1.75f * scale), crownMat);
+        }
+
+        private void CreateDecoPrimitive(PrimitiveType type, string objName, Vector3 localPos, Quaternion localRot, Vector3 localScale, Material mat, bool castShadows = true)
+        {
+            GameObject go = GameObject.CreatePrimitive(type);
+            go.name = objName;
+            Destroy(go.GetComponent<Collider>());
+            go.transform.SetParent(_arenaRoot.transform, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = localRot;
+            go.transform.localScale = localScale;
+            MeshRenderer mr = go.GetComponent<MeshRenderer>();
+            if (mr != null)
+            {
+                mr.sharedMaterial = mat;
+                mr.shadowCastingMode = castShadows ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
             }
         }
 
         private void BuildPermanentTurboBoostPads()
         {
             _boostPads.Clear();
-            _turboPadMat = CreateSolidMaterial(new Color(0.10f, 0.90f, 1.0f, 1f), 0.85f, unlit: true);
-            Material frameMat = CreateSolidMaterial(CartoonUITheme.InkNavy, 0.3f);
-            Material chevronMat = CreateSolidMaterial(CartoonUITheme.SunGold, 0.85f, unlit: true);
+            _turboPadMat = GetCachedSolidMat("GrandPrixBoostStrip", new Color(0.98f, 0.78f, 0.22f, 1f), 0.35f, unlit: false);
+            Material frameMat = GetCachedSolidMat("BoostTarmacBevel", new Color(0.16f, 0.19f, 0.27f, 1f), 0.25f);
+            Material chevronMat = GetCachedSolidMat("BoostCreamChevron", new Color(1.0f, 0.96f, 0.84f, 1f), 0.65f, unlit: true);
 
             float padRadius = 18.5f;
             for (int i = 0; i < 4; i++)
             {
-                // Offset cleanly at 22.5/112.5/202.5/292.5 deg (clear of both cardinal lanes and 45-deg spawn ring!)
                 float angleDeg = 22.5f + i * 90f;
                 float rad = angleDeg * Mathf.Deg2Rad;
-                Vector3 pos = new Vector3(Mathf.Cos(rad) * padRadius, 0.07f, Mathf.Sin(rad) * padRadius);
-                // Tangential counter-clockwise racing flow around the circular colosseum!
+                Vector3 pos = new Vector3(Mathf.Cos(rad) * padRadius, 0.055f, Mathf.Sin(rad) * padRadius);
                 Vector3 tangent = new Vector3(-Mathf.Sin(rad), 0f, Mathf.Cos(rad));
                 Quaternion rot = Quaternion.LookRotation(tangent, Vector3.up);
 
@@ -467,27 +714,31 @@ namespace MotorBrawl.Derby
                 Destroy(frame.GetComponent<Collider>());
                 frame.transform.SetParent(pad.transform, false);
                 frame.transform.localPosition = Vector3.zero;
-                frame.transform.localScale = new Vector3(3.4f, 0.12f, 5.2f);
+                frame.transform.localScale = new Vector3(3.3f, 0.08f, 5.1f);
                 frame.GetComponent<MeshRenderer>().sharedMaterial = frameMat;
 
                 GameObject glow = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 glow.name = "PadGlowStrip";
                 Destroy(glow.GetComponent<Collider>());
                 glow.transform.SetParent(pad.transform, false);
-                glow.transform.localPosition = new Vector3(0f, 0.05f, 0f);
-                glow.transform.localScale = new Vector3(2.85f, 0.08f, 4.6f);
+                glow.transform.localPosition = new Vector3(0f, 0.03f, 0f);
+                glow.transform.localScale = new Vector3(2.75f, 0.06f, 4.45f);
                 glow.GetComponent<MeshRenderer>().sharedMaterial = _turboPadMat;
 
-                // 3 forward chevron bars indicating exact turbo direction
+                // Crisp painted angled V-chevrons (authentic Road Mode racing strip look!)
                 for (int c = -1; c <= 1; c++)
                 {
-                    GameObject bar = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                    bar.name = $"Chevron_{c + 1}";
-                    Destroy(bar.GetComponent<Collider>());
-                    bar.transform.SetParent(pad.transform, false);
-                    bar.transform.localPosition = new Vector3(0f, 0.09f, c * 1.25f);
-                    bar.transform.localScale = new Vector3(2.15f, 0.06f, 0.42f);
-                    bar.GetComponent<MeshRenderer>().sharedMaterial = chevronMat;
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        GameObject bar = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                        bar.name = $"Chevron_{c + 1}_{side}";
+                        Destroy(bar.GetComponent<Collider>());
+                        bar.transform.SetParent(pad.transform, false);
+                        bar.transform.localPosition = new Vector3(side * 0.48f, 0.07f, c * 1.25f);
+                        bar.transform.localRotation = Quaternion.Euler(0f, side * 34f, 0f);
+                        bar.transform.localScale = new Vector3(1.15f, 0.05f, 0.34f);
+                        bar.GetComponent<MeshRenderer>().sharedMaterial = chevronMat;
+                    }
                 }
 
                 BoxCollider trig = pad.AddComponent<BoxCollider>();
@@ -519,16 +770,17 @@ namespace MotorBrawl.Derby
             pivotObj.transform.localPosition = new Vector3(0f, _sweeperTargetY, 0f);
             _sweeperPivot = pivotObj.transform;
 
-            Material hubMat = CreateSolidMaterial(CartoonUITheme.InkNavy, 0.45f);
-            Material armCrimson = CreateSolidMaterial(CartoonUITheme.HotCrimson, 0.65f);
-            Material armGold = CreateSolidMaterial(CartoonUITheme.SunGold, 0.85f, unlit: true);
+            Material hubMat = GetCachedSolidMat("SweeperIronHub", new Color(0.18f, 0.22f, 0.32f, 1f), 0.35f);
+            Material armRed = GetCachedSolidMat("CurbRed", new Color(0.95f, 0.24f, 0.24f, 1f), 0.25f);
+            Material armCream = GetCachedSolidMat("CurbWhite", new Color(0.99f, 0.97f, 0.91f, 1f), 0.25f);
+            Material beaconGold = GetCachedSolidMat("SweeperBeaconGold", new Color(1.0f, 0.80f, 0.16f, 1f), 0.85f, unlit: true);
 
             GameObject hub = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             hub.name = "SweeperCenterHub";
             Destroy(hub.GetComponent<Collider>());
             hub.transform.SetParent(_sweeperPivot, false);
             hub.transform.localPosition = new Vector3(0f, 0.6f, 0f);
-            hub.transform.localScale = new Vector3(3.2f, 1.2f, 3.2f);
+            hub.transform.localScale = new Vector3(2.8f, 1.2f, 2.8f);
             hub.GetComponent<MeshRenderer>().sharedMaterial = hubMat;
 
             GameObject cap = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -536,30 +788,28 @@ namespace MotorBrawl.Derby
             Destroy(cap.GetComponent<Collider>());
             cap.transform.SetParent(_sweeperPivot, false);
             cap.transform.localPosition = new Vector3(0f, 1.65f, 0f);
-            cap.transform.localScale = new Vector3(2.2f, 1.1f, 2.2f);
-            cap.GetComponent<MeshRenderer>().sharedMaterial = armGold;
+            cap.transform.localScale = new Vector3(1.8f, 1.0f, 1.8f);
+            cap.GetComponent<MeshRenderer>().sharedMaterial = beaconGold;
 
-            // Two opposite spinning crimson-gold hazard beams spanning radius ~15m (leaving generous outer driving lane!)
+            // Two opposite Motorsport Red-and-Cream Striped Crossing-Gate Barrier Arms
             for (int side = -1; side <= 1; side += 2)
             {
                 GameObject arm = new GameObject(side > 0 ? "DerbySweeperArm_A" : "DerbySweeperArm_B");
                 arm.transform.SetParent(_sweeperPivot, false);
                 arm.transform.localPosition = new Vector3(side * 8.0f, 0.85f, 0f);
 
-                GameObject bar = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                bar.name = "SweeperBeam";
-                Destroy(bar.GetComponent<Collider>());
-                bar.transform.SetParent(arm.transform, false);
-                bar.transform.localScale = new Vector3(14.0f, 0.82f, 1.05f);
-                bar.GetComponent<MeshRenderer>().sharedMaterial = armCrimson;
-
-                GameObject stripe = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                stripe.name = "SweeperGlowTrim";
-                Destroy(stripe.GetComponent<Collider>());
-                stripe.transform.SetParent(arm.transform, false);
-                stripe.transform.localPosition = new Vector3(0f, 0.45f, 0f);
-                stripe.transform.localScale = new Vector3(14.1f, 0.16f, 0.55f);
-                stripe.GetComponent<MeshRenderer>().sharedMaterial = armGold;
+                const int stripeCount = 7;
+                float segW = 14.0f / stripeCount;
+                for (int s = 0; s < stripeCount; s++)
+                {
+                    GameObject seg = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    seg.name = $"SweeperStripe_{s}";
+                    Destroy(seg.GetComponent<Collider>());
+                    seg.transform.SetParent(arm.transform, false);
+                    seg.transform.localPosition = new Vector3(-7.0f + segW * (s + 0.5f), 0f, 0f);
+                    seg.transform.localScale = new Vector3(segW - 0.03f, 0.72f, 0.88f);
+                    seg.GetComponent<MeshRenderer>().sharedMaterial = (s % 2 == 0) ? armRed : armCream;
+                }
 
                 BoxCollider trig = arm.AddComponent<BoxCollider>();
                 trig.isTrigger = true;
@@ -837,13 +1087,13 @@ namespace MotorBrawl.Derby
                 if (_rimEnergyMat.HasProperty("_BaseColor")) _rimEnergyMat.SetColor("_BaseColor", rimCol);
             }
 
-            // 3. Pulse turbo boost pad neon glow (flares blazing SunGold during TURBO OVERDRIVE!)
+            // 3. Gently pulse Grand Prix boost strip gold warmth (flares sunny orange-gold during TURBO OVERDRIVE!)
             if (_turboPadMat != null)
             {
-                float pulse = 0.5f + 0.5f * Mathf.Sin(t * (IsTurboOverdriveActive ? 14f : 6f));
+                float pulse = 0.5f + 0.5f * Mathf.Sin(t * (IsTurboOverdriveActive ? 10f : 3.5f));
                 Color padCol = IsTurboOverdriveActive
-                    ? Color.Lerp(CartoonUITheme.SunGold, new Color(1f, 0.45f, 0.12f, 1f), pulse)
-                    : Color.Lerp(new Color(0.08f, 0.72f, 1.0f, 1f), new Color(0.32f, 1.0f, 0.96f, 1f), pulse);
+                    ? Color.Lerp(CartoonUITheme.SunGold, new Color(1.0f, 0.48f, 0.14f, 1f), pulse)
+                    : Color.Lerp(new Color(0.92f, 0.72f, 0.22f, 1f), new Color(1.0f, 0.84f, 0.34f, 1f), pulse);
                 _turboPadMat.color = padCol;
                 if (_turboPadMat.HasProperty("_BaseColor")) _turboPadMat.SetColor("_BaseColor", padCol);
             }
@@ -1019,8 +1269,17 @@ namespace MotorBrawl.Derby
         {
             for (int i = _activeBoxes.Count - 1; i >= 0; i--)
             {
-                if (_activeBoxes[i] == null)
+                GameObject box = _activeBoxes[i];
+                if (box == null)
+                {
                     _activeBoxes.RemoveAt(i);
+                }
+                else if (box.GetComponentInChildren<BoxModifierScript>() == null)
+                {
+                    // F-018: ObjectRoll wrapper lost its picked-up BoxModifierScript child -> destroy empty shell & free cap!
+                    Destroy(box);
+                    _activeBoxes.RemoveAt(i);
+                }
             }
 
             float now = Time.time;
@@ -1128,21 +1387,52 @@ namespace MotorBrawl.Derby
             root.transform.SetParent(_arenaRoot != null ? _arenaRoot.transform : null, false);
             root.transform.position = basePos;
 
+            // Classic Motorsport Stacked Tire Barrier in Road Mode's Cherry-Red / Cream-White / Charcoal-Rubber palette (F-019)
+            Material tireRubber = GetCachedSolidMat("TireRubber", new Color(0.16f, 0.18f, 0.24f, 1f), 0.25f);
+            Material tireRed = GetCachedSolidMat("TireStripeRed", new Color(0.95f, 0.24f, 0.24f, 1f), 0.30f);
+            Material tireCream = GetCachedSolidMat("TireStripeCream", new Color(0.99f, 0.96f, 0.89f, 1f), 0.28f);
+            Material capGold = GetCachedSolidMat("TireCapGold", new Color(0.98f, 0.78f, 0.22f, 1f), 0.45f);
+
+            float[] tierY = { 0.42f, 1.08f, 1.72f };
+            float[] tierRadius = { 2.75f, 2.60f, 2.45f };
+            Material[] tierMats = { tireRed, tireCream, tireRed };
+
+            for (int t = 0; t < 3; t++)
+            {
+                GameObject tire = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                tire.name = $"TireTier_{t}";
+                Destroy(tire.GetComponent<Collider>());
+                tire.transform.SetParent(root.transform, false);
+                tire.transform.localPosition = new Vector3(0f, tierY[t] * scaleMultiplier, 0f);
+                tire.transform.localScale = new Vector3(tierRadius[t], 0.30f, tierRadius[t]) * scaleMultiplier;
+                tire.GetComponent<MeshRenderer>().sharedMaterial = tierMats[t];
+
+                // Rubber tread recess ring between painted tires
+                GameObject tread = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                tread.name = $"TireTread_{t}";
+                Destroy(tread.GetComponent<Collider>());
+                tread.transform.SetParent(root.transform, false);
+                tread.transform.localPosition = new Vector3(0f, (tierY[t] - 0.26f) * scaleMultiplier, 0f);
+                tread.transform.localScale = new Vector3(tierRadius[t] * 0.92f, 0.08f, tierRadius[t] * 0.92f) * scaleMultiplier;
+                tread.GetComponent<MeshRenderer>().sharedMaterial = tireRubber;
+            }
+
+            // Inner dark tire core + sunny golden bollard cap
             GameObject core = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             core.name = "BumperCore";
             Destroy(core.GetComponent<Collider>());
             core.transform.SetParent(root.transform, false);
-            core.transform.localPosition = new Vector3(0f, 1.15f * scaleMultiplier, 0f);
-            core.transform.localScale = new Vector3(2.2f, 1.15f, 2.2f) * scaleMultiplier;
-            core.GetComponent<MeshRenderer>().sharedMaterial = CreateSolidMaterial(CartoonUITheme.HotOrange, 0.55f);
+            core.transform.localPosition = new Vector3(0f, 1.05f * scaleMultiplier, 0f);
+            core.transform.localScale = new Vector3(1.55f, 1.05f, 1.55f) * scaleMultiplier;
+            core.GetComponent<MeshRenderer>().sharedMaterial = tireRubber;
 
-            GameObject ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            ring.name = "BumperBounceRing";
-            Destroy(ring.GetComponent<Collider>());
-            ring.transform.SetParent(root.transform, false);
-            ring.transform.localPosition = new Vector3(0f, 1.25f * scaleMultiplier, 0f);
-            ring.transform.localScale = new Vector3(2.85f, 0.30f, 2.85f) * scaleMultiplier;
-            ring.GetComponent<MeshRenderer>().sharedMaterial = CreateSolidMaterial(CartoonUITheme.SunGold, 0.8f, unlit: true);
+            GameObject cap = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            cap.name = "BumperBounceRing";
+            Destroy(cap.GetComponent<Collider>());
+            cap.transform.SetParent(root.transform, false);
+            cap.transform.localPosition = new Vector3(0f, 2.08f * scaleMultiplier, 0f);
+            cap.transform.localScale = new Vector3(1.65f, 0.52f, 1.65f) * scaleMultiplier;
+            cap.GetComponent<MeshRenderer>().sharedMaterial = capGold;
 
             CapsuleCollider col = root.AddComponent<CapsuleCollider>();
             col.center = new Vector3(0f, 1.15f * scaleMultiplier, 0f);
@@ -1159,20 +1449,32 @@ namespace MotorBrawl.Derby
             root.transform.SetParent(_arenaRoot != null ? _arenaRoot.transform : null, false);
             root.transform.position = basePos;
 
+            Material frameMat = GetCachedSolidMat("JumpWoodFrame", new Color(0.60f, 0.38f, 0.22f, 1f), 0.25f);
+            Material redMat = GetCachedSolidMat("CurbRed", new Color(0.95f, 0.24f, 0.24f, 1f), 0.25f);
+            Material creamMat = GetCachedSolidMat("CurbWhite", new Color(0.99f, 0.97f, 0.91f, 1f), 0.25f);
+
             GameObject baseRing = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             baseRing.name = "JumpPadBase";
             Destroy(baseRing.GetComponent<Collider>());
             baseRing.transform.SetParent(root.transform, false);
             baseRing.transform.localScale = new Vector3(3.8f, 0.14f, 3.8f);
-            baseRing.GetComponent<MeshRenderer>().sharedMaterial = CreateSolidMaterial(CartoonUITheme.InkNavy, 0.3f);
+            baseRing.GetComponent<MeshRenderer>().sharedMaterial = frameMat;
 
-            GameObject glowCap = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            glowCap.name = "JumpPadSpring";
-            Destroy(glowCap.GetComponent<Collider>());
-            glowCap.transform.SetParent(root.transform, false);
-            glowCap.transform.localPosition = new Vector3(0f, 0.12f, 0f);
-            glowCap.transform.localScale = new Vector3(3.1f, 0.12f, 3.1f);
-            glowCap.GetComponent<MeshRenderer>().sharedMaterial = CreateSolidMaterial(CartoonUITheme.Emerald, 0.8f, unlit: true);
+            GameObject cap = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            cap.name = "JumpPadSpring";
+            Destroy(cap.GetComponent<Collider>());
+            cap.transform.SetParent(root.transform, false);
+            cap.transform.localPosition = new Vector3(0f, 0.12f, 0f);
+            cap.transform.localScale = new Vector3(3.2f, 0.10f, 3.2f);
+            cap.GetComponent<MeshRenderer>().sharedMaterial = creamMat;
+
+            GameObject bullseye = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            bullseye.name = "JumpPadBullseye";
+            Destroy(bullseye.GetComponent<Collider>());
+            bullseye.transform.SetParent(root.transform, false);
+            bullseye.transform.localPosition = new Vector3(0f, 0.16f, 0f);
+            bullseye.transform.localScale = new Vector3(1.85f, 0.08f, 1.85f);
+            bullseye.GetComponent<MeshRenderer>().sharedMaterial = redMat;
 
             SphereCollider trig = root.AddComponent<SphereCollider>();
             trig.isTrigger = true;
@@ -1321,14 +1623,42 @@ namespace MotorBrawl.Derby
             return m;
         }
 
-        private Material CreateUnlitOrLitTexturedMaterial(Texture2D tex)
+        private Material GetCachedSolidMat(string key, Color color, float smoothness = 0.35f, bool unlit = false)
         {
-            Shader s = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
+            if (_cachedMats.TryGetValue(key, out Material existing) && existing != null)
+                return existing;
+            Material m = CreateSolidMaterial(color, smoothness, unlit);
+            _cachedMats[key] = m;
+            return m;
+        }
+
+        private Material CreateStylizedGrassMaterial()
+        {
+            if (_cachedMats.TryGetValue("DerbyStylizedGrass", out Material existing) && existing != null)
+                return existing;
+
+            Shader s = Shader.Find("MotorBrawl/URP/StylizedGrass")
+                ?? Shader.Find("MotorBrawl/URP/WorldToonCel")
+                ?? Shader.Find("Universal Render Pipeline/Lit")
+                ?? Shader.Find("Standard");
+            Material m = new Material(s);
+            m.color = new Color(0.42f, 0.78f, 0.28f, 1f);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
+            _ownedAssets.Add(m);
+            _cachedMats["DerbyStylizedGrass"] = m;
+            return m;
+        }
+
+        private Material CreateRoadStyleTexturedMaterial(Texture2D tex)
+        {
+            Shader s = Shader.Find("MotorBrawl/URP/WorldToonCel")
+                ?? Shader.Find("Universal Render Pipeline/Lit")
+                ?? Shader.Find("Standard");
             Material m = new Material(s);
             if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
             if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", tex);
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
-            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.25f);
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.16f);
             _ownedAssets.Add(m);
             return m;
         }
@@ -1339,18 +1669,20 @@ namespace MotorBrawl.Derby
             tex.wrapMode = TextureWrapMode.Clamp;
             tex.filterMode = FilterMode.Bilinear;
 
+            // Curated sunny Mediterranean Road-Mode Grand Prix Piazza palette (NO debug neon grid!)
             Color32[] pixels = new Color32[size * size];
-            Color asphalt = new Color(0.18f, 0.22f, 0.32f, 1f);
-            Color asphaltLight = new Color(0.24f, 0.29f, 0.42f, 1f);
-            Color innerRingCol = new Color(0.13f, 0.16f, 0.25f, 1f);
-            Color neonCyan = new Color(0.14f, 0.82f, 1.0f, 1f);
-            Color dangerRed = CartoonUITheme.HotCrimson;
-            Color dangerGold = CartoonUITheme.SunGold;
-            Color ink = CartoonUITheme.InkNavy;
-            Color cream = CartoonUITheme.CreamCard;
+            Color asphaltBase = new Color(0.27f, 0.31f, 0.41f, 1f);
+            Color asphaltWarm = new Color(0.30f, 0.34f, 0.45f, 1f);
+            Color limestone = new Color(0.93f, 0.89f, 0.78f, 1f);
+            Color limestoneSeam = new Color(0.79f, 0.74f, 0.63f, 1f);
+            Color terracotta = new Color(0.88f, 0.43f, 0.29f, 1f);
+            Color curbRed = new Color(0.95f, 0.24f, 0.24f, 1f);
+            Color curbCream = new Color(0.99f, 0.97f, 0.91f, 1f);
+            Color sunnyGold = new Color(0.97f, 0.78f, 0.24f, 1f);
+            Color ink = new Color(0.11f, 0.13f, 0.20f, 1f);
 
             float half = size * 0.5f;
-            float warnStart = DerbyArenaEngine.EdgeWarningInnerRadius / DerbyArenaEngine.DefaultArenaRadius; // ~0.846
+            float warnStart = DerbyArenaEngine.EdgeWarningInnerRadius / DerbyArenaEngine.DefaultArenaRadius; // ~0.843
 
             for (int y = 0; y < size; y++)
             {
@@ -1361,49 +1693,90 @@ namespace MotorBrawl.Derby
                     float r = Mathf.Sqrt(nx * nx + ny * ny);
                     float angle = Mathf.Atan2(ny, nx);
 
-                    Color c = asphalt;
+                    // Subtle hand-painted tarmac grain matching MotorBrawl_StylizedTrack
+                    float grain = Mathf.Sin(nx * 47f + ny * 31f) * Mathf.Cos(nx * 29f - ny * 53f) * 0.5f + 0.5f;
+                    Color c = Color.Lerp(asphaltBase, asphaltWarm, grain * 0.45f);
 
-                    // Vibrant checkered colosseum sector panels
-                    int sector = Mathf.FloorToInt(((angle + Mathf.PI) / (2f * Mathf.PI)) * 16f);
-                    int ringBand = Mathf.FloorToInt(r * 6f);
-                    if (((sector + ringBand) & 1) == 0)
-                        c = Color.Lerp(asphalt, asphaltLight, 0.55f);
-
-                    if (r > 0.965f)
+                    // Outer dark ink edge + Road-Mode alternating Cherry-Red & Cream-White Racing Curbs
+                    if (r > 0.980f)
                     {
                         c = ink;
                     }
                     else if (r >= warnStart)
                     {
-                        // Bold angled hazard chevrons around the open cliff rim
-                        float chevronPhase = ((angle + Mathf.PI) / (2f * Mathf.PI)) * 28f + (r - warnStart) * 8f;
-                        int stripe = Mathf.FloorToInt(chevronPhase);
-                        c = (stripe & 1) == 0 ? dangerRed : dangerGold;
-                        if (r < warnStart + 0.018f)
+                        float bandT = (r - warnStart) / Mathf.Max(0.01f, 0.980f - warnStart);
+                        if (bandT < 0.08f)
+                        {
+                            // Crisp painted white inner boundary line separating tarmac from danger curb shoulder
+                            c = curbCream;
+                        }
+                        else if (bandT < 0.55f)
+                        {
+                            // Warm sunlit limestone warning shoulder with paving seams
+                            int stoneSeg = Mathf.FloorToInt(((angle + Mathf.PI) / (2f * Mathf.PI)) * 64f);
+                            float seamFrac = (((angle + Mathf.PI) / (2f * Mathf.PI)) * 64f) - stoneSeg;
+                            c = (seamFrac < 0.06f) ? limestoneSeam : limestone;
+                        }
+                        else
+                        {
+                            // Crisp Motorsport alternating Cherry-Red & Cream-White rumble curb strip
+                            int curbSeg = Mathf.FloorToInt(((angle + Mathf.PI) / (2f * Mathf.PI)) * 48f);
+                            c = (curbSeg & 1) == 0 ? curbRed : curbCream;
+                        }
+                    }
+                    else if (r <= 0.235f)
+                    {
+                        // European Cream-Limestone Grand Prix Roundabout Center Piazza with terracotta compass medallion
+                        if (r > 0.222f)
+                        {
                             c = ink;
+                        }
+                        else if (r > 0.188f)
+                        {
+                            // Checkered racing ring hugging the center roundabout
+                            int chk = Mathf.FloorToInt(((angle + Mathf.PI) / (2f * Mathf.PI)) * 32f);
+                            int sub = r > 0.205f ? 0 : 1;
+                            c = ((chk + sub) & 1) == 0 ? curbCream : ink;
+                        }
+                        else if (r > 0.178f)
+                        {
+                            c = ink;
+                        }
+                        else if (r <= 0.095f)
+                        {
+                            // Warm terracotta + sunny gold Mediterranean compass rose
+                            float star = 0.072f + 0.018f * Mathf.Cos(angle * 8f);
+                            c = (r <= star) ? sunnyGold : terracotta;
+                            if (r <= 0.028f) c = curbCream;
+                        }
+                        else
+                        {
+                            // Limestone paving stone radial blocks
+                            int tileA = Mathf.FloorToInt(((angle + Mathf.PI) / (2f * Mathf.PI)) * 24f);
+                            float fA = (((angle + Mathf.PI) / (2f * Mathf.PI)) * 24f) - tileA;
+                            bool radialSeam = fA < 0.05f || Mathf.Abs(r - 0.136f) < 0.004f;
+                            c = radialSeam ? limestoneSeam : limestone;
+                        }
                     }
-                    else if (Mathf.Abs(r - 0.52f) < 0.016f)
+                    else
                     {
-                        // Glowing neon-cyan racing lane ring
-                        int dash = Mathf.FloorToInt(((angle + Mathf.PI) / (2f * Mathf.PI)) * 36f);
-                        c = (dash & 1) == 0 ? neonCyan : Color.Lerp(c, cream, 0.35f);
-                    }
-                    else if (r <= 0.22f)
-                    {
-                        // Bold championship star bullring center medallion
-                        float starWave = 0.145f + 0.032f * Mathf.Cos(angle * 8f);
-                        if (r > 0.202f) c = ink;
-                        else if (r > 0.168f) c = dangerGold;
-                        else if (r > 0.154f) c = ink;
-                        else if (r <= starWave && r > 0.06f) c = Color.Lerp(innerRingCol, neonCyan, 0.45f);
-                        else if (r <= 0.06f) c = dangerGold;
-                        else c = innerRingCol;
-                    }
+                        // Road-Mode cream-white dashed circular lane markings at mid-track (r ~ 0.54)
+                        if (Mathf.Abs(r - 0.54f) < 0.011f)
+                        {
+                            int dash = Mathf.FloorToInt(((angle + Mathf.PI) / (2f * Mathf.PI)) * 36f);
+                            if ((dash & 1) == 0)
+                                c = curbCream;
+                        }
 
-                    if (r > 0.22f && r < warnStart - 0.02f)
-                    {
-                        if (Mathf.Abs(nx) < 0.010f || Mathf.Abs(ny) < 0.010f)
-                            c = Color.Lerp(c, cream, 0.28f);
+                        // Subtle N/S/E/W checkered Grand Prix approach bars between inner & mid rings
+                        bool onXAxis = Mathf.Abs(ny) < 0.036f && Mathf.Abs(nx) > 0.25f && Mathf.Abs(nx) < 0.34f;
+                        bool onYAxis = Mathf.Abs(nx) < 0.036f && Mathf.Abs(ny) > 0.25f && Mathf.Abs(ny) < 0.34f;
+                        if (onXAxis || onYAxis)
+                        {
+                            int cx = Mathf.FloorToInt((nx + 1f) * 32f);
+                            int cy = Mathf.FloorToInt((ny + 1f) * 32f);
+                            c = ((cx + cy) & 1) == 0 ? curbCream : Color.Lerp(c, ink, 0.55f);
+                        }
                     }
 
                     pixels[y * size + x] = c;

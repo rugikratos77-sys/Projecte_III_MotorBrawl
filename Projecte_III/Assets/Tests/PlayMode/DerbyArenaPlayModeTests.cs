@@ -598,5 +598,98 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator DerbyArena_ItemBoxesKeepSpawningContinuouslyAfterManyPickups_AndUsesRoadModeArtStyle()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+
+                var derbyType = GetGameType("MotorBrawl.Derby.DerbyArenaManager");
+                var boxType = GetGameType("BoxModifierScript");
+                Component derby = UnityEngine.Object.FindObjectOfType(derbyType, true) as Component;
+                Assert.IsNotNull(derby);
+
+                // 1. F-019: Verify Road-Mode Mediterranean art direction (WorldToonCel tarmac, StylizedGrass meadow valley,
+                //    48 racing curbs, and real LowPolyMegapolis village houses with zero colliders!)
+                GameObject overlay = GameObject.Find("DerbyArenaSurfaceOverlay");
+                Assert.IsNotNull(overlay);
+                Material overlayMat = overlay.GetComponent<MeshRenderer>().sharedMaterial;
+                Assert.IsNotNull(overlayMat);
+                Assert.AreEqual("MotorBrawl/URP/WorldToonCel", overlayMat.shader.name,
+                    "Derby Arena surface must use Road Mode's WorldToonCel shader instead of generic debug Lit.");
+
+                GameObject valley = GameObject.Find("DerbyStylizedMeadowValley");
+                Assert.IsNotNull(valley, "Sunlit Road-Mode meadow valley must exist beneath the Derby cliff.");
+                Assert.IsNull(valley.GetComponent<Collider>(), "Scenic valley must have ZERO colliders so cliff falls work.");
+                Assert.AreEqual("MotorBrawl/URP/StylizedGrass", valley.GetComponent<MeshRenderer>().sharedMaterial.shader.name,
+                    "Valley must use Road Mode's StylizedGrass shader.");
+
+                GameObject curbs = GameObject.Find("DerbyRacingCurbs");
+                Assert.IsNotNull(curbs, "Road-Mode 3D alternating red/cream racing curbs must line the Derby rim.");
+                Assert.GreaterOrEqual(curbs.transform.childCount, 48);
+
+                GameObject villageHouse = GameObject.Find("DerbyVillageHouse_0_0");
+                Assert.IsNotNull(villageHouse, "Real LowPolyMegapolis village houses must frame the Derby coastal terraces.");
+                Assert.AreEqual(0, villageHouse.GetComponentsInChildren<Collider>(true).Length,
+                    "Scenic village houses must have zero colliders.");
+
+                // 2. F-018: Simulate picking up > MaxActiveBoxes (20 pickups) where ONLY the child BoxModifierScript is destroyed
+                //    (the exact ObjectRoll.prefab wrapper leak bug!) -> active list must clean up and keep spawning!
+                MethodInfo spawnBox = derbyType.GetMethod("SpawnModifierBox", AllFlags);
+                for (int round = 0; round < 3; round++)
+                {
+                    while ((int)derbyType.GetProperty("ActiveBoxesCount", AllFlags).GetValue(derby) < DerbyArenaEngine.MaxActiveBoxes)
+                        spawnBox.Invoke(derby, null);
+
+                    UnityEngine.Object[] liveBoxes = UnityEngine.Object.FindObjectsOfType(boxType, false);
+                    Assert.GreaterOrEqual(liveBoxes.Length, 8, $"Round {round}: expected live boxes on deck.");
+
+                    // Destroy every BoxModifierScript child (exactly as pickup does!)
+                    for (int i = 0; i < liveBoxes.Length; i++)
+                    {
+                        Component b = liveBoxes[i] as Component;
+                        if (b != null) UnityEngine.Object.Destroy(b.gameObject);
+                    }
+                    yield return null;
+                    yield return null;
+
+                    int remainingActive = (int)derbyType.GetProperty("ActiveBoxesCount", AllFlags).GetValue(derby);
+                    Assert.Less(remainingActive, DerbyArenaEngine.MaxActiveBoxes,
+                        $"Round {round}: picked-up ObjectRoll wrappers must NOT clog ActiveBoxesCount (got {remainingActive}).");
+                }
+
+                int countBeforeWait = (int)derbyType.GetProperty("SpawnedBoxesCount", AllFlags).GetValue(derby);
+                yield return new WaitForSeconds(1.25f);
+                int countAfterWait = (int)derbyType.GetProperty("SpawnedBoxesCount", AllFlags).GetValue(derby);
+                Assert.Greater(countAfterWait, countBeforeWait,
+                    $"Derby Arena must keep spawning new item boxes continuously after >20 pickups (before={countBeforeWait}, after={countAfterWait}).");
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }
