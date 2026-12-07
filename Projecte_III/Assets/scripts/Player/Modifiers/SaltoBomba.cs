@@ -33,16 +33,20 @@ public class SaltoBomba : MonoBehaviour
         {
             AudioManager.Instance.Play_SFX("JumpSpring_SFX");
 
+            bool isDerby = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
+            float jumpMult = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbySaltoJumpMultiplier : 1f;
+
             savedRot = transform.rotation;
             explosionDone = false;
             saltoEnabled = true;
             fallSoundPlayed = false;
-            player.vehicleRB.velocity = new Vector3(player.vehicleRB.velocity.x, 20, player.vehicleRB.velocity.z);
+            player.vehicleRB.velocity = new Vector3(player.vehicleRB.velocity.x, 20f * jumpMult, player.vehicleRB.velocity.z);
 
             if (radius == null)
             {
                 radius = Instantiate(explosionRadiusPrefab).GetComponent<RadiusBlink>();
-                radius.transform.localScale = new Vector3(2.0f, 2.0f, 2.0f);
+                float ringScale = isDerby ? 2.0f * MotorBrawl.Core.DerbyArenaEngine.DerbySaltoRadiusMultiplier : 2.0f;
+                radius.transform.localScale = new Vector3(ringScale, ringScale, ringScale);
                 radius.SetBlink(true, saltoDuration);
             }
         }
@@ -99,17 +103,47 @@ public class SaltoBomba : MonoBehaviour
         {
             playersManager = GameObject.Find("PlayersManager").GetComponent<PlayersManager>();
             SaltoBombaPS.Play();
+
+            bool isDerby = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
+            float effRange = isDerby ? explosionRange * MotorBrawl.Core.DerbyArenaEngine.DerbySaltoRadiusMultiplier : explosionRange;
+
             for (int i = 0; i < playersManager.players.Length; i++)
             {
                 Transform otherPlayer = playersManager.GetPlayer(i);
-                if (transform == null) Debug.LogError("Player transform was null");
-                if (otherPlayer == null) Debug.LogError("OtherPlayer transform was null");
+                if (transform == null || otherPlayer == null) continue;
                 float explosionDistance = Vector3.Distance(transform.position, otherPlayer.position);
-                //Debug.Log(explosionDistance);
-                if (transform != otherPlayer && explosionDistance <= explosionRange)
+                if (transform != otherPlayer && explosionDistance <= effRange)
                 {
-                    otherPlayer.GetComponent<PlayerVehicleScript>().vehicleRB.velocity = new Vector3(0, (explosionRange - explosionDistance) * 8, 0);
+                    Rigidbody otherRb = otherPlayer.GetComponent<PlayerVehicleScript>()?.vehicleRB;
+                    if (otherRb == null) continue;
+
+                    if (isDerby)
+                    {
+                        Vector3 outward = otherPlayer.position - transform.position;
+                        outward.y = 0f;
+                        if (outward.sqrMagnitude < 0.01f) outward = transform.forward;
+                        outward.Normalize();
+                        float falloff = Mathf.Lerp(1.0f, 0.55f, explosionDistance / Mathf.Max(0.1f, effRange));
+                        float horizSpeed = MotorBrawl.Core.DerbyArenaEngine.DerbySaltoOutwardBlastSpeed * falloff;
+                        float upSpeed = Mathf.Max(14f, (effRange - explosionDistance) * 4.2f);
+                        otherRb.velocity = new Vector3(outward.x * horizSpeed, upSpeed, outward.z * horizSpeed);
+                    }
+                    else
+                    {
+                        otherRb.velocity = new Vector3(0, (explosionRange - explosionDistance) * 8, 0);
+                    }
                 }
+            }
+
+            if (isDerby)
+            {
+                MotorBrawl.Derby.DerbyArenaManager.TriggerCameraShake(1.25f, 0.34f);
+                MotorBrawl.Derby.DerbyArenaManager.SpawnDerbySparkBurst(
+                    transform.position + Vector3.up * 0.7f,
+                    MotorBrawl.Visuals.CartoonUITheme.SunGold,
+                    MotorBrawl.Visuals.CartoonUITheme.HotOrange,
+                    36,
+                    18f);
             }
 
             if (radius != null)
@@ -120,7 +154,8 @@ public class SaltoBomba : MonoBehaviour
         }
         else if (!player.touchingGround)
         {
-            transform.position += transform.TransformDirection(Vector3.forward * Time.deltaTime * 10);
+            float airForwardSpeed = MotorBrawl.Core.GameModeConfig.IsDerbyArena ? 15f : 10f;
+            transform.position += transform.TransformDirection(Vector3.forward * Time.deltaTime * airForwardSpeed);
         }
 
         if (player.vehicleRB.velocity.y <= 1.2f && !fallSoundPlayed)

@@ -81,5 +81,52 @@ namespace MotorBrawl.Tests.EditMode
             Assert.Less(DerbyArenaEngine.DistanceFromCenterXZ(aiGoal, center), DerbyArenaEngine.DefaultArenaRadius * 0.5f,
                 "Bot near cliff rim must recover inward toward center.");
         }
+
+        [Test]
+        public void DerbyArenaEngine_DynamicCameraFollowsPlayerCentroid_ZoomsWithSpread_AndExaggeratedMultipliersApply()
+        {
+            Vector3 center = Vector3.zero;
+
+            // 1. Clustered northeast brawl -> camera focus follows northeast centroid and zooms IN tightly
+            var clustered = new[]
+            {
+                new Vector3(9f, 1.2f, 7f),
+                new Vector3(11f, 1.2f, 9f),
+                new Vector3(10f, 1.2f, 8f),
+                new Vector3(28f, -12f, 28f) // falling into void -> ignored!
+            };
+            DerbyCameraRigTarget tightRig = DerbyArenaEngine.ComputeDynamicCameraRig(clustered, center);
+            Assert.Greater(tightRig.FocusPoint.x, 8.5f, "Camera focus X must follow the active cars' centroid.");
+            Assert.Greater(tightRig.FocusPoint.z, 6.5f, "Camera focus Z must follow the active cars' centroid.");
+            Assert.Less(tightRig.CameraOffset.y, 26f, "Camera should zoom in closely when active cars are clustered.");
+
+            // 2. Wide opposite-edges brawl -> camera pulls back smoothly to frame everyone
+            var spread = new[]
+            {
+                new Vector3(-20f, 1.2f, -15f),
+                new Vector3(20f, 1.2f, 15f),
+                new Vector3(-18f, 1.2f, 16f),
+                new Vector3(18f, 1.2f, -16f)
+            };
+            DerbyCameraRigTarget wideRig = DerbyArenaEngine.ComputeDynamicCameraRig(spread, center);
+            Assert.Greater(wideRig.CameraOffset.y, tightRig.CameraOffset.y + 10f,
+                "Camera must zoom out smoothly as players spread across the Derby Arena.");
+            Assert.Greater(wideRig.TargetFov, tightRig.TargetFov + 3f);
+
+            // 3. Chaos Event cycle & exaggerated Derby-only multipliers
+            for (int c = 0; c < 4; c++)
+            {
+                DerbyChaosEventType ev = DerbyArenaEngine.GetChaosEventForCycle(c);
+                Assert.AreNotEqual(DerbyChaosEventType.None, ev);
+                Assert.IsFalse(string.IsNullOrEmpty(DerbyArenaEngine.GetChaosEventBannerTitle(ev)));
+            }
+
+            Assert.Greater(DerbyArenaEngine.DerbyMaxSpeedMultiplier, 1.25f);
+            Assert.Greater(DerbyArenaEngine.DerbyTorqueMultiplier, 1.4f);
+            Assert.Greater(DerbyArenaEngine.DerbyShockwaveRadiusMultiplier, 1.5f);
+            Assert.Greater(DerbyArenaEngine.DerbyBlackHoleRadiusMultiplier, 1.4f);
+            Assert.Greater(DerbyArenaEngine.DerbySaltoRadiusMultiplier, 1.5f);
+            Assert.Greater(DerbyArenaEngine.DerbySpatulaReachMultiplier, 1.5f);
+        }
     }
 }

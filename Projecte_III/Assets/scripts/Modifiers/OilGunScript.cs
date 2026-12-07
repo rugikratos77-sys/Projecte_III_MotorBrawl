@@ -33,16 +33,19 @@ public class OilGunScript : MonoBehaviour
     {
         AudioManager.Instance.Play_SFX("OilPuddle_SFX");
 
-        for (int i = 0; i < dropsAmount; i++)
+        bool isDerby = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
+        int count = isDerby ? Mathf.RoundToInt(dropsAmount * MotorBrawl.Core.DerbyArenaEngine.DerbyOilDropsMultiplier) : dropsAmount;
+        float forceMult = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyOilForceMultiplier : 1f;
+        float scaleMult = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyOilScaleMultiplier : 1f;
+
+        for (int i = 0; i < count; i++)
         {
             GameObject currBullet = GameObject.Instantiate(prefab, transform.position, prefab.transform.rotation);
             currBullet.GetComponent<OilBulletScript>().SetOriginTransform(originTransform);
-            float newScale = size.GetRndValue();
+            float newScale = size.GetRndValue() * scaleMult;
             currBullet.transform.localScale = new Vector3(newScale, newScale, newScale);
-            currBullet.GetComponent<Rigidbody>().AddForce((transform.forward + dirDiff.GetRndValue().normalized) * force.GetRndValue(), ForceMode.Impulse);
-
+            currBullet.GetComponent<Rigidbody>().AddForce((transform.forward + dirDiff.GetRndValue().normalized) * (force.GetRndValue() * forceMult), ForceMode.Impulse);
         }
-
     }
 
 

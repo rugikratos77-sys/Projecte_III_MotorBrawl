@@ -189,17 +189,17 @@ namespace MotorBrawl.Tests.EditMode
             GameModeConfig.CycleMatchMode(-1);
             Assert.AreEqual(MatchMode.CrownRush, GameModeConfig.CurrentMode);
 
-            // Target score cycling: 250 -> 350 -> 500 -> 200 -> 250, default match duration 150s (2:30)
-            Assert.AreEqual(250, GameModeConfig.CrownRushTargetScore);
+            // Target score cycling (updated by Xavi): 150 -> 200 -> 300 -> 400 -> 150, default match duration 150s (2:30)
+            Assert.AreEqual(150, GameModeConfig.CrownRushTargetScore);
             Assert.AreEqual(150f, GameModeConfig.CrownRushMatchDuration, 0.01f);
-            GameModeConfig.CycleCrownRushTargetScore();
-            Assert.AreEqual(350, GameModeConfig.CrownRushTargetScore);
-            GameModeConfig.CycleCrownRushTargetScore();
-            Assert.AreEqual(500, GameModeConfig.CrownRushTargetScore);
             GameModeConfig.CycleCrownRushTargetScore();
             Assert.AreEqual(200, GameModeConfig.CrownRushTargetScore);
             GameModeConfig.CycleCrownRushTargetScore();
-            Assert.AreEqual(250, GameModeConfig.CrownRushTargetScore);
+            Assert.AreEqual(300, GameModeConfig.CrownRushTargetScore);
+            GameModeConfig.CycleCrownRushTargetScore();
+            Assert.AreEqual(400, GameModeConfig.CrownRushTargetScore);
+            GameModeConfig.CycleCrownRushTargetScore();
+            Assert.AreEqual(150, GameModeConfig.CrownRushTargetScore);
 
             GameModeConfig.ResetToDefaults();
         }

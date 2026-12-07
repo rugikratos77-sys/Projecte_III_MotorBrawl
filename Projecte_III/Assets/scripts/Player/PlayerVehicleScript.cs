@@ -119,6 +119,21 @@ public class PlayerVehicleScript : MonoBehaviour
 
         speedIncrementEnabled = refreshMaxSpeed = true;
 
+        if (!hasConfiguredHandling)
+        {
+            configuredTorque = vehicleTorque;
+            configuredMaxTorque = vehicleMaxTorque;
+            hasConfiguredHandling = true;
+        }
+
+        bool isDerby = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
+        float torqueMult = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyTorqueMultiplier : 1f;
+        float maxTorqueMult = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyMaxAngularVelocityMultiplier : 1f;
+        float accelMult = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyAccelerationMultiplier : 1f;
+        float speedMult = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyMaxSpeedMultiplier : 1f;
+
+        vehicleTorque = configuredTorque * torqueMult;
+        vehicleMaxTorque = configuredMaxTorque * maxTorqueMult;
         savedVehicleTorque = vehicleTorque;
 
         lifes = 3;
@@ -142,7 +157,7 @@ public class PlayerVehicleScript : MonoBehaviour
             _runtimeOwnedParticleMat = mat;
         }
 
-        vehicleAcceleration = driveAcceleration;
+        vehicleAcceleration = driveAcceleration * accelMult;
 
         savedAcceleration = vehicleAcceleration;
 
@@ -164,7 +179,7 @@ public class PlayerVehicleScript : MonoBehaviour
             configuredMaxSpeed = vehicleMaxSpeed;
             hasConfiguredMaxSpeed = true;
         }
-        vehicleMaxSpeed = configuredMaxSpeed * topSpeedMultiplier;
+        vehicleMaxSpeed = configuredMaxSpeed * topSpeedMultiplier * speedMult;
         baseMaxSpeed = vehicleMaxSpeed;
         savedMaxSpeed = Mathf.Max(0f, baseMaxSpeed - 3f);
         savedAngularDrag = vehicleRB.angularDrag;
@@ -336,13 +351,17 @@ public class PlayerVehicleScript : MonoBehaviour
                 else if (right && !left)
                     vehicleRB.AddTorque(new Vector3(0, vehicleTorque * rightStrength, 0));
 
-                // Gently redirect lateral slide along current car heading so turning maintains consistent speed
+                // Gently redirect lateral slide along current car heading so turning maintains consistent speed.
+                // In Derby Arena, crank lateral grip dramatically higher for ultra-snappy exaggerated maneuverability!
                 Vector3 v = vehicleRB.velocity;
                 Vector3 flatV = new Vector3(v.x, 0f, v.z);
                 if (flatV.sqrMagnitude > 0.5f)
                 {
                     float spd = flatV.magnitude;
-                    Vector3 aligned = Vector3.Lerp(flatV, forwardHoriz * spd, Mathf.Clamp01(Time.fixedDeltaTime * 2.8f));
+                    float gripRate = MotorBrawl.Core.GameModeConfig.IsDerbyArena
+                        ? MotorBrawl.Core.DerbyArenaEngine.DerbyLateralGripRate
+                        : MotorBrawl.Core.DerbyArenaEngine.RoadLateralGripRate;
+                    Vector3 aligned = Vector3.Lerp(flatV, forwardHoriz * spd, Mathf.Clamp01(Time.fixedDeltaTime * gripRate));
                     vehicleRB.velocity = new Vector3(aligned.x, v.y, aligned.z);
                 }
             }
@@ -402,11 +421,15 @@ public class PlayerVehicleScript : MonoBehaviour
 
     internal void FallFunction()
     {
+        // Preserve external launch impulses (Jump Pads, Bumpers, Sweeper, Ring-Outs) instead of wiping them with stale savedVelocity
+        Vector3 curHoriz = new Vector3(vehicleRB.velocity.x, 0f, vehicleRB.velocity.z);
+        Vector3 savedHoriz = new Vector3(savedVelocity.x, 0f, savedVelocity.z);
+        Vector3 horiz = curHoriz.sqrMagnitude > savedHoriz.sqrMagnitude ? curHoriz : savedHoriz;
+
         // Isotropic horizontal air drag so falling behaves identically regardless of heading angle
         float airDrag = 0.1f + Mathf.Clamp(vehicleRB.velocity.y, 0f, 0.2f);
-        Vector3 horiz = new Vector3(savedVelocity.x, 0f, savedVelocity.z);
         horiz = Vector3.MoveTowards(horiz, Vector3.zero, airDrag);
-        savedVelocity = new Vector3(horiz.x, savedVelocity.y, horiz.z);
+        savedVelocity = new Vector3(horiz.x, vehicleRB.velocity.y, horiz.z);
 
         if (vehicleRB.velocity.y >= 0)
             vehicleRB.velocity = new Vector3(savedVelocity.x, vehicleRB.velocity.y, savedVelocity.z);
@@ -518,6 +541,9 @@ public class PlayerVehicleScript : MonoBehaviour
         bounceScript.Deactivate();
     }
     private Material _runtimeOwnedParticleMat;
+    private bool hasConfiguredHandling;
+    private float configuredTorque;
+    private float configuredMaxTorque;
 
     private void OnDestroy()
     {

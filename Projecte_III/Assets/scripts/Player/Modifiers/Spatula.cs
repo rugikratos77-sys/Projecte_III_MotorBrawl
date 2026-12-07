@@ -102,22 +102,26 @@ public class Spatula : MonoBehaviour
     IEnumerator Appear()
     {
         spatulaGameObject.SetActive(true);
+        Vector3 targetScale = MotorBrawl.Core.GameModeConfig.IsDerbyArena
+            ? originalScale * MotorBrawl.Core.DerbyArenaEngine.DerbySpatulaScaleMultiplier
+            : originalScale;
         float timer = 0, maxTime = SPATULA_LERP_SPEED;
         while(timer < maxTime)
         {
             yield return new WaitForEndOfFrame();
             timer += Time.deltaTime;
-            spatulaGameObject.transform.localScale = Vector3.Lerp(Vector3.zero, originalScale, timer / maxTime);
+            spatulaGameObject.transform.localScale = Vector3.Lerp(Vector3.zero, targetScale, timer / maxTime);
         }
     }
     IEnumerator Dissappear()
     {
+        Vector3 startScale = spatulaGameObject.transform.localScale;
         float timer = 0, maxTime = SPATULA_LERP_SPEED;
         while(timer < maxTime)
         {
             yield return new WaitForEndOfFrame();
             timer += Time.deltaTime;
-            spatulaGameObject.transform.localScale = Vector3.Lerp(originalScale, Vector3.zero, timer / maxTime);
+            spatulaGameObject.transform.localScale = Vector3.Lerp(startScale, Vector3.zero, timer / maxTime);
         }
         //umbrellaActivated = false;
         spatulaGameObject.transform.localPosition = originalPos;

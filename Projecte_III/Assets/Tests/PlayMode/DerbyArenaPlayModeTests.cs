@@ -270,11 +270,229 @@ namespace MotorBrawl.Tests.PlayMode
                 yield return new WaitForSeconds(0.45f);
 
                 bool grounded = (bool)pvType.GetField("touchingGround", AllFlags).GetValue(pv);
+                float curMaxSpd = (float)pvType.GetField("vehicleMaxSpeed", AllFlags).GetValue(pv);
+                float curAccel = (float)pvType.GetField("vehicleAcceleration", AllFlags).GetValue(pv);
+                bool curDashCol = (bool)pvType.GetField("dashCollided", AllFlags).GetValue(pv);
+                bool curRaceStarted = (bool)pvType.GetField("raceStarted", AllFlags).GetValue(pv);
+                float curTimerStart = (float)pvType.GetField("timerStartRace", AllFlags).GetValue(pv);
                 Assert.IsTrue(grounded, "Car wheels must stay grounded on the circular DerbyArenaDeck in the upper half.");
                 Assert.Greater(p0.position.z, startZ + 2.5f,
-                    "Car in the superior/north half of Derby Arena must drive forward freely without TopCollider pushback.");
+                    $"Car in the superior/north half of Derby Arena must drive forward freely without TopCollider pushback (pos={p0.position}, vel={rb.velocity}, maxSpd={curMaxSpd:F2}, accel={curAccel:F2}, dashCol={curDashCol}, race={curRaceStarted}, timer={curTimerStart:F2}, ts={Time.timeScale:F2}).");
                 Assert.Greater(rb.velocity.z, 5f,
                     "Car forward velocity in upper Derby Arena must accelerate cleanly without stall or reversal.");
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator DerbyArena_DynamicCameraFollowsCentroidAndZooms_WithSpectacularStadiumAndChaosEvents()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+
+                var derbyType = GetGameType("MotorBrawl.Derby.DerbyArenaManager");
+                Component derby = UnityEngine.Object.FindObjectOfType(derbyType, true) as Component;
+                Assert.IsNotNull(derby);
+
+                // 1. Verify spectacular stadium landmarks exist (neon rim, thruster halo, boost pads, corner bumpers, spotlights, sweeper)
+                Assert.IsNotNull(GameObject.Find("DerbyRimEnergyRing"), "Glowing cliff rim energy ring must exist.");
+                Assert.IsNotNull(GameObject.Find("DerbyThrusterHalo"), "Floating under-stadium thruster halo must exist.");
+                Assert.IsNotNull(GameObject.Find("DerbyBoostPad_0"), "Permanent Derby Turbo Boost Pads must exist.");
+                Assert.IsNotNull(GameObject.Find("DerbyCornerBumper_0"), "Permanent Derby Corner Super Bumpers must exist.");
+                Assert.IsNotNull(GameObject.Find("DerbySpotlightCone_0"), "Sweeping stadium floodlight cones must exist.");
+                Assert.IsNotNull(GameObject.Find("DerbySweeperPivot"), "Retractable Spinning Sweeper rig must exist.");
+
+                // Freeze car physics briefly so we can deterministically verify dynamic centroid + auto-zoom camera
+                for (int i = 0; i < 4; i++)
+                {
+                    Transform p = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { i });
+                    Rigidbody rb = p.GetComponent<Rigidbody>();
+                    if (rb != null) rb.isKinematic = true;
+                }
+
+                // 2. Cluster all 4 cars in the northeast quadrant -> CameraObjective must smoothly track northeast centroid & zoom IN!
+                Vector3[] clusterPos =
+                {
+                    new Vector3(10f, 1.3f, 8f),
+                    new Vector3(12f, 1.3f, 10f),
+                    new Vector3(11f, 1.3f, 9f),
+                    new Vector3(9.5f, 1.3f, 10.5f)
+                };
+                for (int i = 0; i < 4; i++)
+                {
+                    Transform p = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { i });
+                    p.position = clusterPos[i];
+                }
+
+                yield return new WaitForSeconds(0.55f);
+
+                GameObject camObj = GameObject.FindGameObjectWithTag("CameraObjective");
+                Assert.IsNotNull(camObj);
+                Assert.Greater(camObj.transform.position.x, 4.5f, "Derby camera must follow active players' centroid X instead of staying fixed at 0.");
+                Assert.Greater(camObj.transform.position.z, 3.5f, "Derby camera must follow active players' centroid Z instead of staying fixed at 0.");
+                Vector3 tightOffset = (Vector3)derbyType.GetProperty("CurrentCameraOffset", AllFlags).GetValue(derby);
+
+                // 3. Spread all 4 cars to opposite sides of the arena -> Camera must zoom OUT smoothly!
+                Vector3[] widePos =
+                {
+                    new Vector3(-19f, 1.3f, -15f),
+                    new Vector3(19f, 1.3f, 15f),
+                    new Vector3(-18f, 1.3f, 16f),
+                    new Vector3(18f, 1.3f, -16f)
+                };
+                for (int i = 0; i < 4; i++)
+                {
+                    Transform p = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { i });
+                    p.position = widePos[i];
+                }
+
+                yield return new WaitForSeconds(0.55f);
+
+                Vector3 wideOffset = (Vector3)derbyType.GetProperty("CurrentCameraOffset", AllFlags).GetValue(derby);
+                Assert.Greater(wideOffset.y, tightOffset.y + 4.5f,
+                    $"Derby camera must dynamically zoom out when players spread wide (tightY={tightOffset.y:F1}, wideY={wideOffset.y:F1}).");
+
+                // 4. Verify live Chaos Events trigger cleanly (SpinningSweeper, BoxFrenzy, TurboOverdrive)
+                MethodInfo triggerChaos = derbyType.GetMethod("TriggerChaosEvent", AllFlags);
+                int boxesBeforeFrenzy = (int)derbyType.GetProperty("SpawnedBoxesCount", AllFlags).GetValue(derby);
+                triggerChaos.Invoke(derby, new object[] { DerbyChaosEventType.BoxFrenzy });
+                yield return null;
+                int boxesAfterFrenzy = (int)derbyType.GetProperty("SpawnedBoxesCount", AllFlags).GetValue(derby);
+                Assert.GreaterOrEqual(boxesAfterFrenzy, boxesBeforeFrenzy + 4, "Box Frenzy event must spawn a wave of modifier boxes.");
+
+                triggerChaos.Invoke(derby, new object[] { DerbyChaosEventType.TurboOverdrive });
+                yield return null;
+                Assert.IsTrue((bool)derbyType.GetProperty("IsTurboOverdriveActive", AllFlags).GetValue(derby));
+
+                triggerChaos.Invoke(derby, new object[] { DerbyChaosEventType.SpinningSweeper });
+                yield return null;
+                Assert.AreEqual(DerbyChaosEventType.SpinningSweeper, derbyType.GetProperty("ActiveChaosEvent", AllFlags).GetValue(derby));
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator DerbyArena_ExaggeratesCarHandlingAndItemsInDerbyOnly_WithoutChangingRoadMode()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                var pmType = GetGameType("PlayersManager");
+                var pvType = GetGameType("PlayerVehicleScript");
+                var shockType = GetGameType("MotorBrawl.Modifiers.ShockwaveModifier");
+                var gravType = GetGameType("MotorBrawl.Modifiers.GravityChaosModifier");
+
+                // --- 1. Measure baseline Road Mode vehicle stats & item ranges ---
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.Road;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+                var pmRoad = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pmRoad, 4);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                Transform roadP0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pmRoad, new object[] { 0 });
+                Transform roadP1 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pmRoad, new object[] { 1 });
+                Component roadPv = roadP0.GetComponent(pvType);
+
+                float roadMaxSpeed = (float)pvType.GetField("baseMaxSpeed", AllFlags).GetValue(roadPv);
+                float roadAccel = (float)pvType.GetField("vehicleAcceleration", AllFlags).GetValue(roadPv);
+                float roadTorque = (float)pvType.GetField("vehicleTorque", AllFlags).GetValue(roadPv);
+                float roadMaxTorque = (float)pvType.GetField("vehicleMaxTorque", AllFlags).GetValue(roadPv);
+
+                // In Road Mode, Shockwave radius is 7.5m -> rival at 10.5m is OUT OF RANGE
+                roadP0.position = new Vector3(0f, 1.5f, 0f);
+                roadP1.position = new Vector3(10.5f, 1.5f, 0f);
+                Component roadShock = roadP0.GetComponent(shockType) ?? roadP0.gameObject.AddComponent(shockType);
+                int roadPushed = (int)shockType.GetMethod("Activate", AllFlags).Invoke(roadShock, null);
+                Assert.AreEqual(0, roadPushed, "Road Mode Shockwave must remain at its tight 7.5m range.");
+
+                // --- 2. Load Derby Arena & verify exaggerated Derby-only vehicle stats & item ranges ---
+                UnityEngine.Object.Destroy(pmRoad.gameObject);
+                yield return null;
+
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+                var pmDerby = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pmDerby, 4);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                Transform derbyP0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pmDerby, new object[] { 0 });
+                Transform derbyP1 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pmDerby, new object[] { 1 });
+                Component derbyPv = derbyP0.GetComponent(pvType);
+
+                float derbyMaxSpeed = (float)pvType.GetField("baseMaxSpeed", AllFlags).GetValue(derbyPv);
+                float derbyAccel = (float)pvType.GetField("vehicleAcceleration", AllFlags).GetValue(derbyPv);
+                float derbyTorque = (float)pvType.GetField("vehicleTorque", AllFlags).GetValue(derbyPv);
+                float derbyMaxTorque = (float)pvType.GetField("vehicleMaxTorque", AllFlags).GetValue(derbyPv);
+
+                Assert.Greater(derbyMaxSpeed, roadMaxSpeed * 1.30f, "Derby cars must have significantly higher top speed than Road Mode.");
+                Assert.Greater(derbyAccel, roadAccel * 1.45f, "Derby cars must accelerate significantly faster than Road Mode.");
+                Assert.Greater(derbyTorque, roadTorque * 1.50f, "Derby cars must have dramatically snappier turning torque than Road Mode.");
+                Assert.Greater(derbyMaxTorque, roadMaxTorque * 1.45f, "Derby cars must allow tighter high-speed turn rate than Road Mode.");
+
+                // In Derby Arena, Shockwave expands to ~13.1m -> rival at 10.5m IS BLASTED!
+                derbyP0.position = new Vector3(0f, 1.5f, 0f);
+                derbyP1.position = new Vector3(10.5f, 1.5f, 0f);
+                Component derbyShock = derbyP0.GetComponent(shockType) ?? derbyP0.gameObject.AddComponent(shockType);
+                int derbyPushed = (int)shockType.GetMethod("Activate", AllFlags).Invoke(derbyShock, null);
+                Assert.GreaterOrEqual(derbyPushed, 1, "Derby Shockwave must have exaggerated wider range and blast rival at 10.5m.");
+
+                // In Derby Arena, Black Hole expands from 5.0m (Road) to 13.0m (Derby 2.6x) -> rival at 10.0m IS CAUGHT!
+                derbyP0.position = new Vector3(0f, 1.5f, 0f);
+                derbyP1.position = new Vector3(10.0f, 1.5f, 0f);
+                derbyP1.GetComponent<Rigidbody>().velocity = Vector3.zero;
+                Physics.SyncTransforms();
+                Component derbyGrav = derbyP0.GetComponent(gravType) ?? derbyP0.gameObject.AddComponent(gravType);
+                object sing = gravType.GetMethod("Activate", AllFlags).Invoke(derbyGrav, new object[] { null, (int?)42 });
+                Assert.IsNotNull(sing);
+                int caught = (int)sing.GetType().GetProperty("CaughtTargetCount", AllFlags).GetValue(sing);
+                float singRadius = (float)sing.GetType().GetProperty("PullRadius", AllFlags).GetValue(sing);
+                Assert.Greater(singRadius, GravityChaosEngine.DefaultPullRadius * 2.0f,
+                    $"Derby Black Hole radius must be exaggerated (>2x Road Mode's 5m), got {singRadius:F2}.");
+                Assert.GreaterOrEqual(caught, 1,
+                    $"Derby Black Hole must catch rival at 10m (singRadius={singRadius:F2}, isDerby={GameModeConfig.IsDerbyArena}).");
             }
             finally
             {

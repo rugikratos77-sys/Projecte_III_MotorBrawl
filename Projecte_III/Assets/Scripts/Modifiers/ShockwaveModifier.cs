@@ -47,9 +47,18 @@ namespace MotorBrawl.Modifiers
         /// </summary>
         public int Activate()
         {
+            bool isDerby = GameModeConfig.IsDerbyArena;
+            float effectiveRadius = isDerby ? radius * DerbyArenaEngine.DerbyShockwaveRadiusMultiplier : radius;
+            float effectiveMaxPush = isDerby ? maxPushSpeed * DerbyArenaEngine.DerbyShockwaveForceMultiplier : maxPushSpeed;
+            float effectiveMinPush = isDerby ? minPushSpeed * DerbyArenaEngine.DerbyShockwaveForceMultiplier : minPushSpeed;
+            float effectiveUpward = isDerby ? upwardBoost * DerbyArenaEngine.DerbyShockwaveUpwardMultiplier : upwardBoost;
+            float effectiveLock = isDerby ? knockbackOverrideTime * DerbyArenaEngine.DerbyShockwaveLockMultiplier : knockbackOverrideTime;
+
             Vector3 origin = transform.position;
-            PlaySfxSafe("ExplodingBarrel_SFX", 1.38f);
-            SpawnShockwaveVisual(origin, radius, visualDuration);
+            PlaySfxSafe("ExplodingBarrel_SFX", isDerby ? 1.15f : 1.38f);
+            SpawnShockwaveVisual(origin, effectiveRadius, isDerby ? visualDuration * 1.25f : visualDuration);
+            if (isDerby)
+                MotorBrawl.Derby.DerbyArenaManager.TriggerCameraShake(1.25f, 0.34f);
 
             if (MotorBrawl.Online.OnlineMultiplayerManager.Instance != null && MotorBrawl.Online.OnlineMultiplayerManager.Instance.IsHost)
             {
@@ -80,7 +89,7 @@ namespace MotorBrawl.Modifiers
                         if (rival.parent != null && !rival.parent.gameObject.activeSelf) continue;
                         if (!rival.gameObject.activeInHierarchy) continue;
 
-                        if (ApplyShockwaveToTarget(origin, rival))
+                        if (ApplyShockwaveToTarget(origin, rival, effectiveRadius, effectiveMaxPush, effectiveMinPush, effectiveUpward, effectiveLock))
                             pushedCount++;
                     }
                     return pushedCount;
@@ -88,7 +97,7 @@ namespace MotorBrawl.Modifiers
             }
 
             // Fallback for standalone/PlayMode physics tests without PlayersManager: scan nearby Rigidbodies
-            Collider[] hits = Physics.OverlapSphere(origin, radius);
+            Collider[] hits = Physics.OverlapSphere(origin, effectiveRadius);
             var processed = new System.Collections.Generic.HashSet<Rigidbody>();
             foreach (Collider hit in hits)
             {
@@ -96,22 +105,29 @@ namespace MotorBrawl.Modifiers
                 if (rb == null || rb.transform == transform || processed.Contains(rb))
                     continue;
                 processed.Add(rb);
-                if (ApplyShockwaveToTarget(origin, rb.transform))
+                if (ApplyShockwaveToTarget(origin, rb.transform, effectiveRadius, effectiveMaxPush, effectiveMinPush, effectiveUpward, effectiveLock))
                     pushedCount++;
             }
 
             return pushedCount;
         }
 
-        private bool ApplyShockwaveToTarget(Vector3 origin, Transform target)
+        private bool ApplyShockwaveToTarget(
+            Vector3 origin,
+            Transform target,
+            float effectiveRadius,
+            float effectiveMaxPush,
+            float effectiveMinPush,
+            float effectiveUpward,
+            float effectiveLock)
         {
             Vector3 pushVelocity = ShockwaveCalculator.ComputePushVelocity(
                 origin,
                 target.position,
-                radius,
-                maxPushSpeed,
-                minPushSpeed,
-                upwardBoost);
+                effectiveRadius,
+                effectiveMaxPush,
+                effectiveMinPush,
+                effectiveUpward);
 
             if (pushVelocity.sqrMagnitude <= 0.0001f)
                 return false;
@@ -124,7 +140,7 @@ namespace MotorBrawl.Modifiers
             {
                 rivalVehicle.dashCollided = true;
                 rivalVehicle.savedVelocity = pushVelocity;
-                StartCoroutine(ReleaseKnockbackLock(rivalVehicle, knockbackOverrideTime));
+                StartCoroutine(ReleaseKnockbackLock(rivalVehicle, effectiveLock));
 
                 if (MotorBrawl.CrownRush.CrownRushManager.Instance != null)
                 {

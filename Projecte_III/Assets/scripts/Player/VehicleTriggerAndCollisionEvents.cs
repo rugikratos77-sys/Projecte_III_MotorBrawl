@@ -170,6 +170,8 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             if (DeathScript.DeathByFalling(false, transform, player.vehicleRB, respawnPosition, respawnRotation, respawnVelocity, out outTransform, out outVehicleRB)
                 || DeathScript.DeathByExitCamera(exitCamera || derbyFellOff, transform, player.vehicleRB, respawnPosition, respawnRotation, respawnVelocity, out outTransform, out outVehicleRB))
             {
+            if (derbyFellOff)
+                MotorBrawl.Derby.DerbyArenaManager.NotifyCarRingOut(transform.position);
             if (playerHud == null && playersHUDManager != null && transform.parent != null)
             {
                 PlayerData pd = transform.parent.GetComponent<PlayerData>();
@@ -508,7 +510,7 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
                 MotorBrawl.CrownRush.CrownRushManager.Instance.NotifyPlayerCollision(player.playerNum, otherPlayer.playerNum);
             }
 
-            // Punchy ring-out shove in Derby Arena so ramming opponents off the circular platform feels awesome!
+            // Exaggerated ring-out shove in Derby Arena so ramming opponents off the circular platform feels explosive!
             if (MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive && otherPlayer.vehicleRB != null && !otherPlayer.vehicleRB.isKinematic)
             {
                 bool isClientMirror = MotorBrawl.Online.OnlineMultiplayerManager.Instance != null
@@ -520,7 +522,19 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
                         otherPlayer.transform.position,
                         collision.relativeVelocity);
                     if (shove.sqrMagnitude > 0.01f)
+                    {
                         otherPlayer.vehicleRB.AddForce(shove, ForceMode.VelocityChange);
+                        if (shove.magnitude >= 12f)
+                        {
+                            MotorBrawl.Derby.DerbyArenaManager.TriggerCameraShake(0.65f, 0.22f);
+                            MotorBrawl.Derby.DerbyArenaManager.SpawnDerbySparkBurst(
+                                (transform.position + otherPlayer.transform.position) * 0.5f + Vector3.up * 0.8f,
+                                MotorBrawl.Visuals.CartoonUITheme.SunGold,
+                                MotorBrawl.Visuals.CartoonUITheme.HotOrange,
+                                18,
+                                13f);
+                        }
+                    }
                 }
             }
         }
@@ -532,7 +546,22 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             if (otherPlayer != null)
             {
                 otherPlayer.dashCollided = true;
-                otherPlayer.vehicleRB.velocity = player.vehicleRB.velocity * 2.0f;
+                float ramMult = MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive
+                    ? MotorBrawl.Core.DerbyArenaEngine.DerbyDashRamVelocityMultiplier
+                    : 2.0f;
+                Vector3 ramVel = player.vehicleRB.velocity * ramMult;
+                if (MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive)
+                {
+                    ramVel.y = Mathf.Max(ramVel.y, 4.5f);
+                    MotorBrawl.Derby.DerbyArenaManager.TriggerCameraShake(1.0f, 0.28f);
+                    MotorBrawl.Derby.DerbyArenaManager.SpawnDerbySparkBurst(
+                        otherPlayer.transform.position + Vector3.up * 0.9f,
+                        MotorBrawl.Visuals.CartoonUITheme.HotCrimson,
+                        MotorBrawl.Visuals.CartoonUITheme.SunGold,
+                        28,
+                        16f);
+                }
+                otherPlayer.vehicleRB.velocity = ramVel;
                 otherPlayer.GetComponent<VehicleTriggerAndCollisionEvents>().ResetDash(otherPlayer);
             }
         }

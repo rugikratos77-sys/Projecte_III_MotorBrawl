@@ -197,9 +197,11 @@ public class IA : MonoBehaviour
                     nearestRivalLocal = transform.InverseTransformPoint(rival.position);
                 }
 
-                if (dist <= ShockwaveCalculator.DefaultRadius * 0.88f)
+                float shockRange = ShockwaveCalculator.DefaultRadius * (GameModeConfig.IsDerbyArena ? DerbyArenaEngine.DerbyShockwaveRadiusMultiplier : 1f);
+                float gravRange = GravityChaosEngine.DefaultPullRadius * (GameModeConfig.IsDerbyArena ? DerbyArenaEngine.DerbyBlackHoleRadiusMultiplier : 1f);
+                if (dist <= shockRange * 0.88f)
                     rivalsWithinShockwave++;
-                if (dist <= GravityChaosEngine.DefaultPullRadius * 0.90f)
+                if (dist <= gravRange * 0.90f)
                     rivalsWithinGravity++;
 
                 // Opportunistic Deathmatch ramming target: rival ahead/beside us and not behind the camera danger line

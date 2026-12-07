@@ -569,3 +569,21 @@
   - EditMode tests: **32/32 passed**.
   - PlayMode tests: **35/35 passed** (added `DerbyArena_DisablesTopColliderAndCamLimits_SoCarsMoveFreelyInUpperArena` verifying `TopCollider` & `CamLimits` inactive, `touchingGround == true`, and forward driving/acceleration across the upper Derby Arena at `z = +11.5..+14+`).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-05/MotorBrawl.app`): **Succeeded** (0 errors, 7.2s).
+
+
+---
+
+## Fix F-012: Spectacular Exaggerated Derby Arena Overhaul (Dynamic Camera, Stadium Events, Derby-Only Speed/Handling & Supercharged Items)
+- **Pulled Latest Branch Commits**: Fast-forwarded `features/gemini-2026-12-04` (`219d9055..1a02c1d6`) including unified `PlayerVehicleScript.ApplyMovement` and updated `CrownRushEngine.DefaultTargetScore = 150`.
+- **Dynamic Centroid + Auto-Zoom Camera & Impact Shake** (`DerbyArenaEngine.ComputeDynamicCameraRig`, `DerbyArenaManager.UpdateDynamicDerbyCamera`):
+  - Tracks the live horizontal center point (centroid) of all active cars on the Derby Arena (ignoring cars deep in the fall void) instead of staying fixed at `(0,0)`, smoothly zooming in during close-up brawls (`22m` height) and pulling out as cars scatter (`41m` height) with matching dynamic FOV and arcade impact screen shake.
+- **Spectacular Multi-Layered Floating Colosseum & Rotating Chaos Events** (`DerbyArenaManager.cs`):
+  - Upgraded stadium visuals with checkered colosseum deck texture, glowing animated cliff rim energy ring, floating cyan under-thruster halo, 8 floodlight towers with sweeping translucent volumetric spotlight cones, 4 built-in forward-boosting Turbo Boost Pads, and 4 permanent corner Super Pinball Bumpers.
+  - Added 4 rotating Chaos Events (`SpinningSweeper` retractable rotating hazard beams, `BoxFrenzy` rapid box rain, `TurboOverdrive` supercharged pads + center speed ring, `BombardmentBarrage` telegraphed falling bombs) with a non-overlapping cartoon Event Banner HUD, plus pop-up Spring Jump Pads and cliff-edge Ring-Out firework bursts (all runtime assets tracked in `_ownedAssets` and destroyed cleanly in `OnDestroy`).
+- **Exaggerated Derby-ONLY Car Handling & Supercharged Items** (Road Mode 100% untouched):
+  - `PlayerVehicleScript.cs` & `VehicleTriggerAndCollisionEvents.cs`: Derby-only `1.42x` top speed, `1.65x` acceleration, `1.75x` turning torque, `1.65x` turn rate, `7.5` lateral grip (vs `2.8` Road), `2.6x` dash ram, stronger ring-out shoves, and airborne impulse preservation in `FallFunction()`.
+  - Supercharged all 8 items exclusively in Derby Mode (`ShockwaveModifier` 1.75x range/1.65x force, `GravityChaosModifier` 2.6x pull radius `13m`/1.65x launch, `BoostModifierScript` 1.55x speed, `SaltoBomba` 1.35x jump/2.1x radial outward ring-out slam, `Spatula`/`SpatulaIgnition` 1.55x giant visual/2.0x reach multi-rival fling, `plungerInstance` 1.6x speed/1.8x range/2.6x yank, `OilGunScript` 1.8x drops/1.75x force/1.5x size, `PaintGunScript` 1.8x fire rate/1.75x force/1.6x size) plus Derby AI range awareness (`IA.cs`).
+- **Verification Results**:
+  - EditMode tests: **33/33 passed** (aligned CrownRush target test with `150` and added `DerbyArenaEngine_DynamicCameraFollowsPlayerCentroid_ZoomsWithSpread_AndExaggeratedMultipliersApply`).
+  - PlayMode tests: **37/37 passed** (added dynamic centroid/zoom/stadium/Chaos Event test and Derby-vs-Road isolation test; `MemoryBudgetPlayModeTests` confirmed **0 leaked materials** `266 -> 266`).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-07/MotorBrawl.app`): **Succeeded** (0 errors), live RSS `412.8 -> 464.1 MB`, zero errors in `Player.log`, exited cleanly.

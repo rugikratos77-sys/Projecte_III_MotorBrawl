@@ -62,16 +62,21 @@ public class PaintGunScript : MonoBehaviour
 
         AudioManager.Instance.Play_SFX("PaintGun_SFX");
 
+        bool isDerby = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
+        float forceMult = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyPaintForceMultiplier : 1f;
+        float scaleMult = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyPaintScaleMultiplier : 1f;
+        float rateDiv = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyPaintFireRateMultiplier : 1f;
+
         float currTime = 0.0f;
         while(currTime < timeActive)
         {
             GameObject currBullet = GameObject.Instantiate(prefab, bulletOrigin.position, prefab.transform.rotation);
             currBullet.GetComponent<PaintBulletScript>().SetOriginTransform(originTransform);
-            float newScale = size.GetRndValue();
+            float newScale = size.GetRndValue() * scaleMult;
             currBullet.transform.localScale = new Vector3(newScale, newScale, newScale);
-            currBullet.GetComponent<Rigidbody>().AddForce((transform.forward + dirDiff.GetRndValue().normalized/10.0f) * force.GetRndValue(), ForceMode.Impulse);
+            currBullet.GetComponent<Rigidbody>().AddForce((transform.forward + dirDiff.GetRndValue().normalized/10.0f) * (force.GetRndValue() * forceMult), ForceMode.Impulse);
 
-            float timeInc = timeDiff.GetRndValue();
+            float timeInc = timeDiff.GetRndValue() / rateDiv;
             currTime += timeInc;
             yield return new WaitForSeconds(timeInc);
         }

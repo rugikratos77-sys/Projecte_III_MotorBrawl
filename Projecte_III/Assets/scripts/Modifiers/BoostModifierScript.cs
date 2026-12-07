@@ -39,8 +39,12 @@ public class BoostModifierScript : MonoBehaviour
 
     public void Active(Vector3 _direction, float _multiplier, float _speedMultiplier)
     {
+        bool isDerby = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
+        float derbySpeedMult = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyBoostSpeedMultiplier : 1f;
+        float derbyTimeMult = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyBoostDurationMultiplier : 1f;
+
         player.dash = true;
-        float _speed = boostSpeed * _speedMultiplier;
+        float _speed = boostSpeed * _speedMultiplier * derbySpeedMult;
 
         Vector3 dirLocal = transform.InverseTransformDirection(_direction);
 
@@ -57,9 +61,10 @@ public class BoostModifierScript : MonoBehaviour
         BoostPS2.transform.LookAt(transform.position - _direction);
         BoostPS2.GetComponent<ParticleSystem>().Play();
 
-        Debug.Log("PS rotation: " + BoostPS1.transform.localRotation);
+        if (isDerby)
+            MotorBrawl.Derby.DerbyArenaManager.TriggerCameraShake(0.45f, 0.18f);
 
-        StartCoroutine(StopBoost(boostTime * _multiplier));
+        StartCoroutine(StopBoost(boostTime * _multiplier * derbyTimeMult));
     }
 
     IEnumerator StopBoost(float _time)

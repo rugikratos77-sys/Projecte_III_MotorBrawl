@@ -67,10 +67,10 @@ namespace MotorBrawl.Tests.PlayMode
             Assert.IsNotNull(rankPill, "CompetitiveRankPill should be active inside the Game Mode Menu.");
             Assert.IsTrue(rankPill.activeInHierarchy);
 
-            Assert.AreEqual(250, GameModeConfig.CrownRushTargetScore);
+            Assert.AreEqual(150, GameModeConfig.CrownRushTargetScore);
             MethodInfo cycleTarget = selector.GetType().GetMethod("OnCycleCrownTargetClicked", AllFlags);
             cycleTarget.Invoke(selector, null);
-            Assert.AreEqual(350, GameModeConfig.CrownRushTargetScore);
+            Assert.AreEqual(200, GameModeConfig.CrownRushTargetScore);
 
             // Closing the Game Mode Menu returns cleanly to the Main Menu
             selector.GetType().GetMethod("CloseModeMenu", AllFlags).Invoke(selector, null);

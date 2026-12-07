@@ -1,12 +1,32 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace MotorBrawl.Core
 {
+    public enum DerbyChaosEventType
+    {
+        None = 0,
+        SpinningSweeper = 1,
+        BoxFrenzy = 2,
+        TurboOverdrive = 3,
+        BombardmentBarrage = 4
+    }
+
+    public struct DerbyCameraRigTarget
+    {
+        public Vector3 FocusPoint;
+        public Vector3 CameraOffset;
+        public float TargetFov;
+        public float PlayerSpread;
+    }
+
     /// <summary>
-    /// Pure, deterministic logic for the circular Derby Arena (F-009):
-    /// radial car spawn ring, area-uniform pickup/obstacle placement, ring-out boundary detection,
-    /// arcade knockback boost, and edge-safe Derby AI steering goals.
+    /// Pure, deterministic core logic & exaggerated Derby-only balance constants (F-009 / F-012):
+    /// - Radial car spawn ring, area-uniform pickup/obstacle placement, ring-out boundary detection.
+    /// - Dynamic multi-player centroid + auto-zoom camera rig calculation.
+    /// - Exaggerated Derby-ONLY car speed, maneuverability, knockback, and item multipliers
+    ///   (Road Mode stays 100% untouched!).
     /// </summary>
     public static class DerbyArenaEngine
     {
@@ -16,10 +36,76 @@ namespace MotorBrawl.Core
         public const float CarSpawnRingRadius = 12.5f;
         public const float FallDeathHeightY = -6.5f;
 
-        public const int MaxActiveBoxes = 4;
-        public const float BoxSpawnInterval = 4.0f;
-        public const int MaxActiveObstacles = 5;
-        public const float ObstacleSpawnInterval = 5.2f;
+        // Faster, more action-packed dynamic spawning in Derby Arena
+        public const int MaxActiveBoxes = 6;
+        public const float BoxSpawnInterval = 2.8f;
+        public const int MaxActiveObstacles = 7;
+        public const float ObstacleSpawnInterval = 3.6f;
+
+        // Chaos Event cadence (prevents any monotony!)
+        public const float FirstChaosEventDelay = 7.5f;
+        public const float ChaosEventCooldown = 12.5f;
+        public const float ChaosEventDuration = 10.0f;
+
+        // Dynamic multi-player camera framing constants
+        public const float CameraMinHeight = 22.0f;
+        public const float CameraMaxHeight = 41.0f;
+        public const float CameraMinBackOffset = -19.0f;
+        public const float CameraMaxBackOffset = -35.5f;
+        public const float CameraMinFov = 55f;
+        public const float CameraMaxFov = 65f;
+        public const float CameraFocusClampRatio = 0.62f;
+
+        // =========================================================================
+        // EXAGGERATED DERBY-ONLY VEHICLE & KNOCKBACK TUNING (Road Mode = 1.0x!)
+        // =========================================================================
+        public const float DerbyMaxSpeedMultiplier = 1.42f;
+        public const float DerbyAccelerationMultiplier = 1.65f;
+        public const float DerbyTorqueMultiplier = 1.75f;
+        public const float DerbyMaxAngularVelocityMultiplier = 1.65f;
+        public const float DerbyLateralGripRate = 7.5f;
+        public const float RoadLateralGripRate = 2.8f;
+        public const float DerbyDashRamVelocityMultiplier = 2.6f;
+        public const float DerbyRingOutBaseImpulse = 10.5f;
+        public const float DerbyRingOutMaxImpulse = 24.0f;
+        public const float DerbyRingOutUpwardPop = 2.4f;
+
+        // =========================================================================
+        // EXAGGERATED DERBY-ONLY ITEM MULTIPLIERS (Road Mode = 1.0x!)
+        // =========================================================================
+        public const float DerbyShockwaveRadiusMultiplier = 1.75f;
+        public const float DerbyShockwaveForceMultiplier = 1.65f;
+        public const float DerbyShockwaveUpwardMultiplier = 1.55f;
+        public const float DerbyShockwaveLockMultiplier = 1.45f;
+
+        public const float DerbyBlackHoleRadiusMultiplier = 2.60f;
+        public const float DerbyBlackHolePullSpeedMultiplier = 1.65f;
+        public const float DerbyBlackHolePullDurationMultiplier = 1.45f;
+        public const float DerbyBlackHoleLaunchMultiplier = 1.65f;
+
+        public const float DerbyBoostSpeedMultiplier = 1.55f;
+        public const float DerbyBoostDurationMultiplier = 1.25f;
+
+        public const float DerbySaltoJumpMultiplier = 1.35f;
+        public const float DerbySaltoRadiusMultiplier = 2.10f;
+        public const float DerbySaltoOutwardBlastSpeed = 24.0f;
+
+        public const float DerbySpatulaReachMultiplier = 2.0f;
+        public const float DerbySpatulaScaleMultiplier = 1.55f;
+        public const float DerbySpatulaUpwardSpeed = 28.0f;
+        public const float DerbySpatulaOutwardSpeed = 19.0f;
+
+        public const float DerbyPlungerSpeedMultiplier = 1.60f;
+        public const float DerbyPlungerRangeMultiplier = 1.80f;
+        public const float DerbyPlungerYankMultiplier = 2.60f;
+
+        public const float DerbyOilDropsMultiplier = 1.80f;
+        public const float DerbyOilForceMultiplier = 1.75f;
+        public const float DerbyOilScaleMultiplier = 1.50f;
+
+        public const float DerbyPaintFireRateMultiplier = 1.80f;
+        public const float DerbyPaintForceMultiplier = 1.75f;
+        public const float DerbyPaintScaleMultiplier = 1.60f;
 
         public static Vector3[] ComputeCarSpawnPositions(int count, Vector3 center, float spawnRadius = CarSpawnRingRadius, float spawnY = 1.25f)
         {
@@ -46,6 +132,101 @@ namespace MotorBrawl.Core
             if (toCenter.sqrMagnitude < 0.0001f)
                 return Quaternion.identity;
             return Quaternion.LookRotation(toCenter.normalized, Vector3.up);
+        }
+
+        /// <summary>
+        /// Computes the dynamic Smash-Bros-style camera target following the live center point
+        /// (centroid) of all active cars on the Derby Arena and auto-zooming with their spread.
+        /// Cars plummeting deep into the void are ignored so the camera stays locked to the action.
+        /// </summary>
+        public static DerbyCameraRigTarget ComputeDynamicCameraRig(
+            IReadOnlyList<Vector3> activeCarPositions,
+            Vector3 arenaCenter,
+            float arenaRadius = DefaultArenaRadius)
+        {
+            Vector3 sum = Vector3.zero;
+            int validCount = 0;
+            float voidCutoffY = arenaCenter.y + FallDeathHeightY * 0.65f;
+            float maxTrackRadius = arenaRadius + 10f;
+
+            if (activeCarPositions != null)
+            {
+                for (int i = 0; i < activeCarPositions.Count; i++)
+                {
+                    Vector3 p = activeCarPositions[i];
+                    if (p.y < voidCutoffY) continue;
+                    if (DistanceFromCenterXZ(p, arenaCenter) > maxTrackRadius) continue;
+                    sum += p;
+                    validCount++;
+                }
+            }
+
+            if (validCount == 0)
+            {
+                return new DerbyCameraRigTarget
+                {
+                    FocusPoint = arenaCenter + new Vector3(0f, 1.0f, 0f),
+                    CameraOffset = new Vector3(0f, Mathf.Lerp(CameraMinHeight, CameraMaxHeight, 0.52f), Mathf.Lerp(CameraMinBackOffset, CameraMaxBackOffset, 0.52f)),
+                    TargetFov = Mathf.Lerp(CameraMinFov, CameraMaxFov, 0.45f),
+                    PlayerSpread = 0f
+                };
+            }
+
+            Vector3 rawCentroid = sum / validCount;
+            Vector3 clampedFocus = ClampInsideRadius(rawCentroid, arenaCenter, arenaRadius * CameraFocusClampRatio);
+            clampedFocus.y = arenaCenter.y + 1.0f;
+
+            float maxSpread = 0f;
+            for (int i = 0; i < activeCarPositions.Count; i++)
+            {
+                Vector3 p = activeCarPositions[i];
+                if (p.y < voidCutoffY) continue;
+                if (DistanceFromCenterXZ(p, arenaCenter) > maxTrackRadius) continue;
+
+                float d = DistanceFromCenterXZ(p, clampedFocus);
+                if (d > maxSpread) maxSpread = d;
+            }
+
+            // Smooth zoom curve: tight intense close-up when cars clash, pulls back smoothly when spread wide
+            float zoomT = Mathf.Clamp01((maxSpread - 5.5f) / Mathf.Max(1f, arenaRadius * 0.85f - 5.5f));
+            float height = Mathf.Lerp(CameraMinHeight, CameraMaxHeight, zoomT);
+            float backZ = Mathf.Lerp(CameraMinBackOffset, CameraMaxBackOffset, zoomT);
+            float fov = Mathf.Lerp(CameraMinFov, CameraMaxFov, zoomT);
+
+            return new DerbyCameraRigTarget
+            {
+                FocusPoint = clampedFocus,
+                CameraOffset = new Vector3(0f, height, backZ),
+                TargetFov = fov,
+                PlayerSpread = maxSpread
+            };
+        }
+
+        /// <summary>
+        /// Cycles cleanly through the 4 spectacular Derby Chaos Events so matches never feel monotonous.
+        /// </summary>
+        public static DerbyChaosEventType GetChaosEventForCycle(int cycleIndex)
+        {
+            int idx = ((cycleIndex % 4) + 4) % 4;
+            switch (idx)
+            {
+                case 0: return DerbyChaosEventType.SpinningSweeper;
+                case 1: return DerbyChaosEventType.BoxFrenzy;
+                case 2: return DerbyChaosEventType.TurboOverdrive;
+                default: return DerbyChaosEventType.BombardmentBarrage;
+            }
+        }
+
+        public static string GetChaosEventBannerTitle(DerbyChaosEventType eventType)
+        {
+            switch (eventType)
+            {
+                case DerbyChaosEventType.SpinningSweeper: return "SWEEPER HAZARD!";
+                case DerbyChaosEventType.BoxFrenzy: return "ITEM BOX FRENZY!";
+                case DerbyChaosEventType.TurboOverdrive: return "TURBO OVERDRIVE!";
+                case DerbyChaosEventType.BombardmentBarrage: return "BOMB BARRAGE!";
+                default: return "DERBY ARENA!";
+            }
         }
 
         /// <summary>
@@ -81,10 +262,15 @@ namespace MotorBrawl.Core
         }
 
         /// <summary>
-        /// Computes an extra horizontal ring-out shove impulse when two cars collide in Derby Arena.
-        /// Scales cleanly with closing impact speed so ramming opponents off the edge feels punchy.
+        /// Computes an exaggerated arcade ring-out shove impulse when two cars collide in Derby Arena.
+        /// Scales strongly with closing impact speed so ramming opponents off the edge feels explosive!
         /// </summary>
-        public static Vector3 ComputeRingOutImpulse(Vector3 attackerPos, Vector3 victimPos, Vector3 relativeVelocity, float baseImpulse = 5.5f, float maxImpulse = 13.5f)
+        public static Vector3 ComputeRingOutImpulse(
+            Vector3 attackerPos,
+            Vector3 victimPos,
+            Vector3 relativeVelocity,
+            float baseImpulse = DerbyRingOutBaseImpulse,
+            float maxImpulse = DerbyRingOutMaxImpulse)
         {
             Vector3 dir = victimPos - attackerPos;
             dir.y = 0f;
@@ -93,11 +279,11 @@ namespace MotorBrawl.Core
             dir.Normalize();
 
             float impactSpeed = new Vector2(relativeVelocity.x, relativeVelocity.z).magnitude;
-            if (impactSpeed < 1.8f)
+            if (impactSpeed < 1.5f)
                 return Vector3.zero;
 
-            float mag = Mathf.Clamp(baseImpulse + impactSpeed * 0.42f, baseImpulse, maxImpulse);
-            return new Vector3(dir.x * mag, 0.9f, dir.z * mag);
+            float mag = Mathf.Clamp(baseImpulse + impactSpeed * 0.68f, baseImpulse, maxImpulse);
+            return new Vector3(dir.x * mag, DerbyRingOutUpwardPop, dir.z * mag);
         }
 
         /// <summary>
@@ -145,7 +331,7 @@ namespace MotorBrawl.Core
             }
 
             // Priority 4: Grab a nearby pickup box if within comfortable reach
-            if (nearestBox.HasValue && Vector3.Distance(carPos, nearestBox.Value) < 13f)
+            if (nearestBox.HasValue && Vector3.Distance(carPos, nearestBox.Value) < 15f)
             {
                 return ClampInsideRadius(nearestBox.Value, arenaCenter, arenaRadius * 0.78f);
             }

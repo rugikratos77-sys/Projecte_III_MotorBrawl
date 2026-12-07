@@ -78,19 +78,32 @@ namespace MotorBrawl.Modifiers
             GameObject host = new GameObject("GravityChaosSingularity");
             host.transform.position = singularityCenter;
 
+            bool isDerby = GameModeConfig.IsDerbyArena;
+            float baseRadius = pullRadius > 0f ? pullRadius : GravityChaosEngine.DefaultPullRadius;
+            float effDuration = isDerby ? pullDuration * DerbyArenaEngine.DerbyBlackHolePullDurationMultiplier : pullDuration;
+            float effRadius = isDerby ? baseRadius * DerbyArenaEngine.DerbyBlackHoleRadiusMultiplier : baseRadius;
+            float effPullSpeed = isDerby ? pullSpeed * DerbyArenaEngine.DerbyBlackHolePullSpeedMultiplier : pullSpeed;
+            float effMinLaunch = isDerby ? minLaunchSpeed * DerbyArenaEngine.DerbyBlackHoleLaunchMultiplier : minLaunchSpeed;
+            float effMaxLaunch = isDerby ? maxLaunchSpeed * DerbyArenaEngine.DerbyBlackHoleLaunchMultiplier : maxLaunchSpeed;
+            float effMinUp = isDerby ? minUpwardLaunch * 1.45f : minUpwardLaunch;
+            float effMaxUp = isDerby ? maxUpwardLaunch * 1.45f : maxUpwardLaunch;
+
             GravityChaosSingularity singularity = host.AddComponent<GravityChaosSingularity>();
             singularity.Begin(
                 singularityCenter,
                 candidateTargets,
-                pullDuration,
-                pullSpeed,
-                minLaunchSpeed,
-                maxLaunchSpeed,
-                minUpwardLaunch,
-                maxUpwardLaunch,
+                effDuration,
+                effPullSpeed,
+                effMinLaunch,
+                effMaxLaunch,
+                effMinUp,
+                effMaxUp,
                 actualSeed,
-                pullRadius,
+                effRadius,
                 selfVehicle != null ? selfVehicle.playerNum : -1);
+
+            if (isDerby)
+                MotorBrawl.Derby.DerbyArenaManager.TriggerCameraShake(0.85f, 0.35f);
 
             return singularity;
         }
@@ -201,7 +214,7 @@ namespace MotorBrawl.Modifiers
                     Rigidbody rb = candidates[i];
                     if (rb == null) continue;
                     _candidates.Add(rb);
-                    if (Engine.IsWithinPullRange(rb.position))
+                    if (Engine.IsWithinPullRange(rb.transform.position))
                         CaptureTarget(rb);
                 }
             }
@@ -334,6 +347,8 @@ namespace MotorBrawl.Modifiers
                 _auraRimLine.gameObject.SetActive(false);
 
             SpawnChaosExplosionBurst(transform.position);
+            if (GameModeConfig.IsDerbyArena)
+                MotorBrawl.Derby.DerbyArenaManager.TriggerCameraShake(1.45f, 0.4f);
             StartCoroutine(ReleaseLocksAndCleanup());
         }
 
