@@ -114,25 +114,32 @@ namespace MotorBrawl.Visuals
             GameObject rootObj = new GameObject("MenuBackgroundBeautifier");
             Transform root = rootObj.transform;
 
-            // 2. Crisp alternating Red & Cream-White 3D racing curbs hugging both edges of the Menu road
+            // 2. Crisp alternating Red & Cream-White 3D racing curbs scrolling seamlessly at 34 m/s along the Menu highway!
+            GameObject curbsGroup = new GameObject("MenuScrollingCurbs");
+            curbsGroup.transform.SetParent(root, false);
             Material curbRed = GetCartoonMat("CurbRed", new Color(0.95f, 0.24f, 0.24f, 1f), 1.8f);
             Material curbWhite = GetCartoonMat("CurbWhite", new Color(0.99f, 0.97f, 0.91f, 1f), 1.8f);
             const float curbSegLen = 3.2f;
             int curbIdx = 0;
-            for (float z = -34f; z <= 188f; z += curbSegLen)
+            for (float z = -42f; z <= 194f; z += curbSegLen)
             {
                 Material cm = (curbIdx % 2 == 0) ? curbRed : curbWhite;
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    CreateWorldPart(PrimitiveType.Cube, root, $"MenuCurb_{side}_{curbIdx}",
+                    CreateWorldPart(PrimitiveType.Cube, curbsGroup.transform, $"MenuCurb_{side}_{curbIdx}",
                         new Vector3(side * (RoadHalfWidth + 0.15f), 0.10f, z), Quaternion.identity,
                         new Vector3(0.72f, 0.20f, curbSegLen - 0.06f), cm, castShadows: false);
                 }
                 curbIdx++;
             }
+            var curbScroller = curbsGroup.AddComponent<MenuGroundScroller>();
+            curbScroller.ScrollSpeedZ = 34f;
+            curbScroller.WrapPeriodZ = curbSegLen * 2f;
 
-            // 3. Expansive sunlit StylizedGrass meadow flanking wings so no bare void ever peeks out on wide screens
-            const string meadowMatKey = "MenuStylizedMeadow";
+            // 3. F-034: Expansive sunlit StylizedGrass meadow flanking wings + Menu Tile_10 grass & road
+            //    ALL scrolling smoothly at 34 m/s in +Z to match the roadside villas and cars!
+            const float menuScrollSpeedZ = 34f;
+            const string meadowMatKey = "MenuStylizedMeadowScrolling";
             if (!SharedPalette.TryGetValue(meadowMatKey, out Material meadowMat) || meadowMat == null)
             {
                 Shader grassShader = Shader.Find("MotorBrawl/URP/StylizedGrass")
@@ -143,8 +150,53 @@ namespace MotorBrawl.Visuals
                 Color meadowCol = new Color(0.36f, 0.78f, 0.34f, 1f);
                 if (meadowMat.HasProperty("_BaseColor")) meadowMat.SetColor("_BaseColor", meadowCol);
                 else meadowMat.color = meadowCol;
+                if (meadowMat.HasProperty("_ScrollSpeedZ")) meadowMat.SetFloat("_ScrollSpeedZ", menuScrollSpeedZ);
                 SharedPalette[meadowMatKey] = meadowMat;
             }
+            else if (meadowMat.HasProperty("_ScrollSpeedZ"))
+            {
+                meadowMat.SetFloat("_ScrollSpeedZ", menuScrollSpeedZ);
+            }
+
+            // Apply scrolling Menu grass & track shader parameters to existing Menu.unity ground/road renderers
+            // using dedicated cached Menu material clones so Road Mode & Derby Arena stay strictly stationary (0.0)!
+            Renderer[] sceneRenderers = Object.FindObjectsOfType<Renderer>(true);
+            for (int rIdx = 0; rIdx < sceneRenderers.Length; rIdx++)
+            {
+                Renderer r = sceneRenderers[rIdx];
+                if (r == null) continue;
+                Material[] mats = r.sharedMaterials;
+                if (mats == null || mats.Length == 0) continue;
+                bool swapped = false;
+                for (int mIdx = 0; mIdx < mats.Length; mIdx++)
+                {
+                    Material m = mats[mIdx];
+                    if (m == null || m.shader == null) continue;
+                    string sn = m.shader.name;
+                    if (sn == "MotorBrawl/URP/StylizedGrass")
+                    {
+                        mats[mIdx] = meadowMat;
+                        swapped = true;
+                    }
+                    else if (sn == "MotorBrawl/URP/StylizedTrack")
+                    {
+                        string trackScrollKey = "MenuScrollTrack_" + m.name;
+                        if (!SharedPalette.TryGetValue(trackScrollKey, out Material scrollTrack) || scrollTrack == null)
+                        {
+                            scrollTrack = new Material(m);
+                            scrollTrack.name = "MB_Deco_" + trackScrollKey;
+                            if (scrollTrack.HasProperty("_ScrollSpeedZ"))
+                                scrollTrack.SetFloat("_ScrollSpeedZ", menuScrollSpeedZ);
+                            SharedPalette[trackScrollKey] = scrollTrack;
+                        }
+                        mats[mIdx] = scrollTrack;
+                        swapped = true;
+                    }
+                }
+                if (swapped)
+                    r.sharedMaterials = mats;
+            }
+
             for (int side = -1; side <= 1; side += 2)
             {
                 CreateWorldPart(PrimitiveType.Cube, root, side < 0 ? "MenuMeadowLeft" : "MenuMeadowRight",
@@ -1132,6 +1184,26 @@ namespace MotorBrawl.Visuals
 
             SharedPalette[key] = mat;
             return mat;
+        }
+    }
+
+    /// <summary>
+    /// F-034: Loops the Main Menu's 3D red-and-cream racing curbs continuously in +Z at the exact same speed
+    /// as the scrolling grass shader and roadside villas.
+    /// </summary>
+    public class MenuGroundScroller : MonoBehaviour
+    {
+        public float ScrollSpeedZ = 34f;
+        public float WrapPeriodZ = 6.4f;
+        private float _offsetZ;
+
+        private void Update()
+        {
+            if (WrapPeriodZ <= 0.01f) return;
+            _offsetZ = (_offsetZ + ScrollSpeedZ * Time.deltaTime) % WrapPeriodZ;
+            Vector3 p = transform.localPosition;
+            p.z = _offsetZ;
+            transform.localPosition = p;
         }
     }
 }

@@ -67,6 +67,9 @@ public class PlayerVehicleScript : MonoBehaviour
     private bool startAcceleration;
     private float startTurboTimer = -1;
 
+    public readonly MotorBrawl.Core.StartBoostEngine StartBoost = new MotorBrawl.Core.StartBoostEngine();
+    private MotorBrawl.Player.RoadStartBoostFeedback _startBoostFeedback;
+
     [SerializeField] private AudioClip normalClip;
 
     private Transform outTransform;
@@ -219,6 +222,8 @@ public class PlayerVehicleScript : MonoBehaviour
         lifes = 3;
         timerStartRace = 7;
         raceStarted = false;
+        StartBoost.Reset();
+        if (_startBoostFeedback != null) _startBoostFeedback.HideImmediate();
         _oilSlipTimer = 0f;
         _paintSlowTimer = 0f;
         _derbyKnockbackStunTimer = 0f;
@@ -369,37 +374,78 @@ public class PlayerVehicleScript : MonoBehaviour
         else if (timerStartRace <= 0)
         {
             raceStarted = true;
-            if (startTurboTimer > 0)
+            if (!MotorBrawl.Core.GameModeConfig.IsDerbyArena && !iaEnabled)
             {
-                float startTurboTime = Time.timeSinceLevelLoad - startTurboTimer - 2.0f;
-                Debug.Log("StartTurboTime: " + startTurboTime);
-                startTurboTimer = -1;
-                smokeBoostParticlesStart.Stop();
-                if (startTurboTime > 2.0f) { SetInitialTurbo(InitialTurbo.STUN); }
-                else if(startTurboTime > 1.5f) { SetInitialTurbo(InitialTurbo.BIG_TURBO); }
-                else if(startTurboTime > 1.0f) { SetInitialTurbo(InitialTurbo.MID_TURBO); }
-                else if (startTurboTime > 0.6f) { SetInitialTurbo(InitialTurbo.SMALL_TURBO); }
-            }
+                if (smokeBoostParticlesStart != null) smokeBoostParticlesStart.Stop();
+                if (bounceScript != null) bounceScript.Deactivate();
 
-            //vehicleRB.isKinematic = false;
+                MotorBrawl.Core.StartBoostResult boostRes = StartBoost.EvaluateLaunch();
+                if (_startBoostFeedback == null)
+                    _startBoostFeedback = GetComponent<MotorBrawl.Player.RoadStartBoostFeedback>()
+                        ?? gameObject.AddComponent<MotorBrawl.Player.RoadStartBoostFeedback>();
+                _startBoostFeedback.ShowLaunchResult(boostRes);
+
+                Vector3 launchFwd = new Vector3(transform.forward.x, 0f, transform.forward.z);
+                if (launchFwd.sqrMagnitude < 0.001f) launchFwd = Vector3.forward;
+                launchFwd.Normalize();
+
+                switch (boostRes)
+                {
+                    case MotorBrawl.Core.StartBoostResult.BigTurbo:
+                        SetInitialTurbo(InitialTurbo.BIG_TURBO);
+                        if (vehicleRB != null && !vehicleRB.isKinematic)
+                            vehicleRB.velocity = new Vector3(launchFwd.x * 22f, vehicleRB.velocity.y, launchFwd.z * 22f);
+                        startAcceleration = true;
+                        break;
+                    case MotorBrawl.Core.StartBoostResult.SmallTurbo:
+                        SetInitialTurbo(InitialTurbo.MID_TURBO);
+                        if (vehicleRB != null && !vehicleRB.isKinematic)
+                            vehicleRB.velocity = new Vector3(launchFwd.x * 14f, vehicleRB.velocity.y, launchFwd.z * 14f);
+                        startAcceleration = true;
+                        break;
+                    case MotorBrawl.Core.StartBoostResult.OverheatStall:
+                        SetInitialTurbo(InitialTurbo.STUN);
+                        break;
+                }
+            }
+            else if (startTurboTimer > 0)
+            {
+                startTurboTimer = -1;
+                if (smokeBoostParticlesStart != null) smokeBoostParticlesStart.Stop();
+            }
         }
         else if (touchingGround)
         {
-            timerStartRace -= Time.deltaTime;
+            timerStartRace -= Time.fixedDeltaTime;
             vehicleRB.velocity = Vector3.zero;
-            if ((inputs.Forward || inputs.parsecP.forward) && startTurboTimer <= 0)
+
+            // F-032: Road Mode Mario-Kart-style 3-2-1 countdown engine-heat start turbo + live feedback gauge
+            if (!MotorBrawl.Core.GameModeConfig.IsDerbyArena && !iaEnabled)
             {
-                startTurboTimer = Time.timeSinceLevelLoad;
-                bounceScript.Activate(new Vector3(1, 1, 0));
-                smokeBoostParticlesStart.Play();
+                bool holdingGas = inputs != null && (inputs.Forward || inputs.parsecP.forward);
+                StartBoost.Step(holdingGas, Time.fixedDeltaTime);
+
+                if (holdingGas && startTurboTimer <= 0)
+                {
+                    startTurboTimer = Time.timeSinceLevelLoad;
+                    if (bounceScript != null) bounceScript.Activate(new Vector3(1, 1, 0));
+                    if (smokeBoostParticlesStart != null && !smokeBoostParticlesStart.isPlaying)
+                        smokeBoostParticlesStart.Play();
+                }
+                else if (!holdingGas && startTurboTimer > 0)
+                {
+                    startTurboTimer = -1;
+                    if (bounceScript != null) bounceScript.Deactivate();
+                    if (smokeBoostParticlesStart != null && smokeBoostParticlesStart.isPlaying)
+                        smokeBoostParticlesStart.Stop();
+                }
+
+                if (_startBoostFeedback == null)
+                    _startBoostFeedback = GetComponent<MotorBrawl.Player.RoadStartBoostFeedback>()
+                        ?? gameObject.AddComponent<MotorBrawl.Player.RoadStartBoostFeedback>();
+                _startBoostFeedback.UpdateCountdownGauge(
+                    StartBoost.Heat, StartBoost.CurrentZone, StartBoost.IsRevving, smokeBoostParticlesStart);
             }
-            else if ((!inputs.Forward && !inputs.parsecP.forward) && startTurboTimer > 0)
-            {
-                startTurboTimer = -1;
-                bounceScript.Deactivate();
-                smokeBoostParticlesStart.Stop();
-            }
-            //vehicleRB.isKinematic = true;
         }
 
         //ReinitTorqueOverTime();
@@ -643,20 +689,20 @@ public class PlayerVehicleScript : MonoBehaviour
         switch (_turboType)
         {
             case InitialTurbo.STUN:
-                SetInitialTurbo(0.1f, 0.3f);
-                stunParticles.Play();
+                SetInitialTurbo(0.22f, 0.85f);
+                if (stunParticles != null) stunParticles.Play();
                 break;
 
             case InitialTurbo.BIG_TURBO:
-                SetInitialTurbo(1.3f, 3.5f);
+                SetInitialTurbo(1.42f, 2.6f);
                 break;
             
             case InitialTurbo.MID_TURBO:
-                SetInitialTurbo(1.2f, 2.8f);
+                SetInitialTurbo(1.22f, 2.0f);
                 break;
             
             case InitialTurbo.SMALL_TURBO:
-                SetInitialTurbo(1.1f, 2.0f);
+                SetInitialTurbo(1.15f, 1.5f);
                 break;
 
             default:

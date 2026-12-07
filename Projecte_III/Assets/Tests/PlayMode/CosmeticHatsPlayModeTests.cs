@@ -380,6 +380,17 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsNotNull(GameObject.Find("MenuRoadsideAccents"),
                     "F-031: DecoSpawnerScript must pre-populate stylized roadside villas & Mediterranean accents on frame 0.");
 
+                // F-034: Main Menu grass floor and racing curbs must scroll continuously!
+                GameObject menuMeadow = GameObject.Find("MenuMeadowLeft");
+                Assert.IsNotNull(menuMeadow, "F-034: MenuMeadowLeft must exist in Menu.");
+                Material meadowMat = menuMeadow.GetComponent<MeshRenderer>().sharedMaterial;
+                Assert.IsNotNull(meadowMat);
+                Assert.IsTrue(meadowMat.HasProperty("_ScrollSpeedZ"), "F-034: StylizedGrass shader must expose _ScrollSpeedZ.");
+                Assert.GreaterOrEqual(meadowMat.GetFloat("_ScrollSpeedZ"), 25f,
+                    "F-034: Main Menu grass floor must scroll smoothly instead of looking static.");
+                Assert.IsNotNull(GameObject.Find("MenuScrollingCurbs"),
+                    "F-034: Main Menu red-and-cream curbs must have scrolling motion.");
+
                 var selectorType = GetGameType("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
                 Component selector = UnityEngine.Object.FindObjectOfType(selectorType, true) as Component;
                 Assert.IsNotNull(selector, "MainMenuModeSelectorUI should exist in Menu scene.");

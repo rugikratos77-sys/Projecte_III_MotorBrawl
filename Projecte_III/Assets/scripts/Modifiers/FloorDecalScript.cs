@@ -20,6 +20,9 @@ public class FloorDecalScript : MonoBehaviour
     int paintColorIndex = 0;
     Vector3 targetWorldScale = Vector3.one * 2.2f;
     bool initializedVisuals = false;
+    PlayerVehicleScript _shooterCar;
+    float _shooterGraceSeconds = 0f;
+    float _ageSinceSpawn = 0f;
 
     private void Awake()
     {
@@ -34,14 +37,26 @@ public class FloorDecalScript : MonoBehaviour
         despawnSpeed = Mathf.Max(0.45f, despawnSpeed + despawnSpeedDiff.GetRndValue());
         popInTimer = 0f;
         timer = 0f;
+        _ageSinceSpawn = 0f;
 
         if (!initializedVisuals)
             ApplyCartoonSplatVisual(paintColorIndex);
     }
 
-    public void ConfigureFloorSplat(Vector3 worldPos, Vector3 surfaceNormal, float diameter, int colorIdx = 0)
+    public void ConfigureFloorSplat(
+        Vector3 worldPos,
+        Vector3 surfaceNormal,
+        float diameter,
+        int colorIdx = 0,
+        Transform shooterTransform = null,
+        float shooterGraceSeconds = 0f)
     {
         paintColorIndex = colorIdx;
+        _shooterCar = shooterTransform != null
+            ? (shooterTransform.GetComponentInParent<PlayerVehicleScript>() ?? shooterTransform.GetComponent<PlayerVehicleScript>())
+            : null;
+        _shooterGraceSeconds = Mathf.Max(0f, shooterGraceSeconds);
+        _ageSinceSpawn = 0f;
         ApplyCartoonSplatVisual(paintColorIndex);
 
         Vector3 up = surfaceNormal.sqrMagnitude > 0.01f ? surfaceNormal.normalized : Vector3.up;
@@ -105,6 +120,7 @@ public class FloorDecalScript : MonoBehaviour
 
     private void Update()
     {
+        _ageSinceSpawn += Time.deltaTime;
         if (popInTimer < 0.14f)
         {
             popInTimer += Time.deltaTime;
@@ -145,6 +161,11 @@ public class FloorDecalScript : MonoBehaviour
 
         PlayerVehicleScript player = Decals.ResolvePlayer(other);
         if (player == null) return;
+
+        // F-033: Never self-paint the shooter on the instant a bullet splatters near their muzzle;
+        // once the brief grace period expires, driving onto floor paint affects everyone (including the shooter!).
+        if (type == DecalType.PAINT && _shooterCar != null && player == _shooterCar && _ageSinceSpawn < _shooterGraceSeconds)
+            return;
 
         bool isDerby = GameModeConfig.IsDerbyArena;
         if (type == DecalType.OIL)

@@ -788,3 +788,21 @@
   - EditMode tests: **35/35 passed**.
   - PlayMode tests: **47/47 passed** (verified F-030 Derby Spatula fling speed/arc, F-031 `MenuBackgroundBeautifier` + zero colliders + legacy `FogShader` disabled + pre-populated `MenuRoadsideAccents`, and `MemoryBudgetPlayModeTests` confirmed **0 leaked materials**).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-07/MotorBrawl.app`): **Succeeded** (0 errors).
+
+
+
+---
+
+## Fix F-032 (Road Mode Mario-Kart 3-2-1 Start Turbo), F-033 (Paintball Pistol No Self-Hit) & F-034 (Main Menu Scrolling Grass)
+- **F-032 (Road Mode Mario-Kart 3-2-1 Countdown Engine-Heat Start Turbo & Feedback — `StartBoostEngine.cs`, `RoadStartBoostFeedback.cs`, `PlayerVehicleScript.cs`)**:
+  - Built deterministic `StartBoostEngine` (`Cold < 0.34`, `Warm 0.34..0.65`, `SweetSpot 0.65..0.90`, `Overheat >= 0.90`) where holding gas heats the engine (`0.46/s`) and releasing cools it (`0.34/s`) so players can feather throttle during 3-2-1 to land in the golden Sweet Spot right on GO!
+  - Built zero-leak cartoon world-space `RoadStartBoostFeedback` hovering cleanly above human cars in Road Mode during countdown: marked gold Sweet Spot & red Overheat zones, live color-shifting heat bar & exhaust smoke color (`smokeBoostParticlesStart`), rising engine-rev audio cues, and `"PERFECT TURBO!!"` / `"GOOD START!"` / `"OVERHEAT STALL!"` launch banner + instant forward surge (`+22 m/s` on `BigTurbo`, `+14 m/s` on `SmallTurbo`) or brief `0.85s` overheat sputter.
+- **F-033 (Paintball Pistol No Self-Hit While Firing — `PaintGunScript.cs`, `PaintBulletScript.cs`, `FloorDecalScript.cs`)**:
+  - Spawned paint droplets cleanly ahead of the shooter's bumper (`+2.35m` forward, `+0.72m` up, gentler vertical arc) with `Physics.IgnoreCollision` against all shooter colliders, and added a brief `0.55s` shooter-only spawn grace window on newly splashed floor puddles so firing never self-paints you while stepping onto floor paint afterward still paints & slows everyone (including the shooter).
+- **F-034 (Main Menu Scrolling Grass Floor & Curbs — `MotorBrawl_StylizedGrass.shader`, `MotorBrawl_StylizedTrack.shader`, `ProceduralTileBeautifier.cs`)**:
+  - Added `_ScrollSpeedZ` world-space Z scrolling (`default = 0.0`, keeping Road Mode & Derby Arena strictly stationary) to `MotorBrawl_StylizedGrass.shader` and `MotorBrawl_StylizedTrack.shader`, drove it at `34 m/s` on Menu-dedicated cached materials across `MenuMeadowLeft/Right`, `Tile_10`, and `PH_Straight_1 Trial`, and added `MenuGroundScroller` to loop the red-and-cream 3D racing curbs continuously at `34 m/s` in lockstep with the roadside villas.
+- **Verification Results**:
+  - Headless compile check: **0 compile errors**.
+  - EditMode tests: **36/36 passed** (added `StartBoostEngine_MarioKartEngineHeatZones_RiseCoolLaunchAndOverheatCleanly`).
+  - PlayMode tests: **48/48 passed** (added `RoadMode_MarioKartCountdownStartBoost_HeatsEngineShowsGaugeAndLaunchesTurbo`, F-033 shooter zero self-paint assertion, F-034 Menu `_ScrollSpeedZ >= 25` & `MenuScrollingCurbs` check, and `MemoryBudgetPlayModeTests` confirmed **0 leaked materials**).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-07/MotorBrawl.app`): **Succeeded** (0 errors).

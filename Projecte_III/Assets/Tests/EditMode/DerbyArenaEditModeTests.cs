@@ -195,5 +195,34 @@ namespace MotorBrawl.Tests.EditMode
             Assert.Greater(blast120.z, 12f);
             Assert.Less(blast240.z, -12f);
         }
+
+        [Test]
+        public void StartBoostEngine_MarioKartEngineHeatZones_RiseCoolLaunchAndOverheatCleanly()
+        {
+            var boost = new StartBoostEngine();
+            Assert.AreEqual(StartBoostZone.Cold, boost.CurrentZone);
+
+            // Hold gas -> heats smoothly into Warm then SweetSpot
+            boost.Step(true, 1.0f);
+            Assert.AreEqual(StartBoostZone.Warm, boost.CurrentZone);
+            boost.Step(true, 0.65f);
+            Assert.AreEqual(StartBoostZone.SweetSpot, boost.CurrentZone);
+
+            // Over-rev into Overheat, then release gas to feather back into SweetSpot!
+            boost.Step(true, 0.6f);
+            Assert.AreEqual(StartBoostZone.Overheat, boost.CurrentZone);
+            boost.Step(false, 0.5f);
+            Assert.AreEqual(StartBoostZone.SweetSpot, boost.CurrentZone);
+            Assert.AreEqual(StartBoostResult.BigTurbo, boost.EvaluateLaunch());
+
+            // Holding continuously without releasing triggers OverheatStall on GO
+            boost.Reset();
+            boost.Step(true, 2.5f);
+            Assert.AreEqual(StartBoostResult.OverheatStall, boost.EvaluateLaunch());
+
+            // Cold start gives None
+            boost.Reset();
+            Assert.AreEqual(StartBoostResult.None, boost.EvaluateLaunch());
+        }
     }
 }

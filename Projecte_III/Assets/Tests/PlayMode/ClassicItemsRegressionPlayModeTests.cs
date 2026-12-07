@@ -219,7 +219,10 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.GreaterOrEqual(visiblePaintFloorCount, 1,
                     "Paint Pistol must spawn clearly visible cartoon paint splats on top of the Derby/road floor.");
 
-                // 2. Verify rival car is visibly paint-coated with active splat patches AND slowed
+                // 2. F-033: Verify shooter car (p0) was NOT self-painted while firing, while rival car (p1) IS painted!
+                bool shooterCoated = (bool)pvType.GetProperty("IsPaintCoated", AllFlags).GetValue(p0Pv);
+                Assert.IsFalse(shooterCoated, "F-033: Shooter must NOT get affected by Paint Pistol while firing.");
+
                 bool isCoated = (bool)pvType.GetProperty("IsPaintCoated", AllFlags).GetValue(p1Pv);
                 Assert.IsTrue(isCoated, "Rival car hit by Paint Pistol must become paint-coated.");
 
@@ -319,6 +322,80 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsTrue(aiEnteredSlip, "AI bot driving onto an oil slick must enter oil-slipping state.");
                 Assert.Greater(maxObservedYawSpeed, 2.5f,
                     "AI bot on oil must visibly spin out and lose traction instead of driving straight on rails.");
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator RoadMode_MarioKartCountdownStartBoost_HeatsEngineShowsGaugeAndLaunchesTurbo()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.Road;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 2);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+
+                var tutType = GetGameType("TutorialWindow");
+                Component tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+
+                Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                var pvType = GetGameType("PlayerVehicleScript");
+                var inputsType = GetGameType("PlayerInputs");
+                var feedbackType = GetGameType("MotorBrawl.Player.RoadStartBoostFeedback");
+
+                Component pv = p0.GetComponent(pvType);
+                Component inp = p0.GetComponent(inputsType);
+                pvType.GetField("iaEnabled", AllFlags).SetValue(pv, false);
+                pvType.GetField("raceStarted", AllFlags).SetValue(pv, false);
+                pvType.GetField("timerStartRace", AllFlags).SetValue(pv, 2.5f);
+                pvType.GetField("touchingGround", AllFlags).SetValue(pv, true);
+
+                // Hold gas via parsecP.forward during countdown to heat engine into the Golden Sweet Spot!
+                object parsecP = inputsType.GetField("parsecP", AllFlags).GetValue(inp);
+                parsecP.GetType().GetField("forward", AllFlags).SetValue(parsecP, true);
+                inputsType.GetField("parsecP", AllFlags).SetValue(inp, parsecP);
+
+                var startBoost = (StartBoostEngine)pvType.GetField("StartBoost", AllFlags).GetValue(pv);
+                startBoost.Reset();
+                startBoost.Step(true, 1.55f); // right inside SweetSpot (0.71)
+                Assert.AreEqual(StartBoostZone.SweetSpot, startBoost.CurrentZone);
+
+                yield return new WaitForFixedUpdate();
+
+                Component fb = p0.GetComponent(feedbackType);
+                Assert.IsNotNull(fb, "F-032: RoadStartBoostFeedback gauge must auto-attach during Road Mode countdown.");
+                Assert.IsTrue((bool)feedbackType.GetProperty("IsGaugeVisible", AllFlags).GetValue(fb),
+                    "F-032: Engine heat gauge must be visible during 3-2-1 countdown.");
+                Assert.AreEqual("TURBO READY!", (string)feedbackType.GetProperty("DisplayedStatus", AllFlags).GetValue(fb));
+
+                // Trigger GO! (timerStartRace <= 0) -> must launch with BIG TURBO velocity burst & "PERFECT TURBO!!" toast!
+                pvType.GetField("timerStartRace", AllFlags).SetValue(pv, 0f);
+                yield return new WaitForFixedUpdate();
+
+                Assert.AreEqual(StartBoostResult.BigTurbo, startBoost.LastResult,
+                    "F-032: Releasing GO in the golden Sweet Spot must award BigTurbo.");
+                Assert.AreEqual("PERFECT TURBO!!", (string)feedbackType.GetProperty("DisplayedStatus", AllFlags).GetValue(fb));
+                Rigidbody rb = p0.GetComponent<Rigidbody>();
+                float launchHoriz = new Vector2(rb.velocity.x, rb.velocity.z).magnitude;
+                Assert.GreaterOrEqual(launchHoriz, 16f,
+                    $"F-032: Perfect start turbo must launch car forward strongly on GO (got {launchHoriz:F1}, vel={rb.velocity}).");
             }
             finally
             {

@@ -9,6 +9,7 @@ Shader "MotorBrawl/URP/StylizedTrack"
         _SunTint ("Warm Sun Tint", Color) = (1.07, 1.02, 0.93, 1)
         _ShadeColor ("Cool Sky Shadow Tint", Color) = (0.50, 0.60, 0.88, 1)
         _GrainStrength ("Painted Asphalt Grain", Range(0.0, 0.15)) = 0.048
+        _ScrollSpeedZ ("World Z Scroll Speed", Float) = 0.0
     }
 
     SubShader
@@ -64,6 +65,7 @@ Shader "MotorBrawl/URP/StylizedTrack"
                 half4 _SunTint;
                 half4 _ShadeColor;
                 float _GrainStrength;
+                float _ScrollSpeedZ;
             CBUFFER_END
 
             float Hash21(float2 p)
@@ -107,7 +109,7 @@ Shader "MotorBrawl/URP/StylizedTrack"
                 half chroma = maxC - minC;
 
                 // World-space painterly tarmac micro-grain + broad sunlit surface variation
-                float2 wp = IN.positionWS.xz;
+                float2 wp = IN.positionWS.xz - float2(0.0, _Time.y * _ScrollSpeedZ);
                 float fineGrain = SmoothNoise(wp * 2.8) - 0.5;
                 float broadWear = SmoothNoise(wp * 0.25) - 0.5;
 

@@ -8,6 +8,7 @@ Shader "MotorBrawl/URP/StylizedGrass"
         _GrassMidColor ("Lush Emerald Turf", Color) = (0.31, 0.73, 0.26, 1)
         _GrassDeepColor ("Warm Clover Shadow Turf", Color) = (0.20, 0.57, 0.27, 1)
         _ShadeColor ("Cast Shadow Blue Tint", Color) = (0.50, 0.62, 0.86, 1)
+        _ScrollSpeedZ ("World Z Scroll Speed", Float) = 0.0
     }
 
     SubShader
@@ -63,6 +64,7 @@ Shader "MotorBrawl/URP/StylizedGrass"
                 half4 _GrassMidColor;
                 half4 _GrassDeepColor;
                 half4 _ShadeColor;
+                float _ScrollSpeedZ;
             CBUFFER_END
 
             float Hash21(float2 p)
@@ -98,7 +100,7 @@ Shader "MotorBrawl/URP/StylizedGrass"
 
             half4 frag(Varyings IN) : SV_Target
             {
-                float2 wp = IN.positionWS.xz;
+                float2 wp = IN.positionWS.xz - float2(0.0, _Time.y * _ScrollSpeedZ);
 
                 // Soft wind-swept sunlit meadow patches + painterly grass tuft clusters
                 float windWave = sin(wp.x * 0.12 + wp.y * 0.08 + _Time.y * 0.45) * 0.5 + 0.5;

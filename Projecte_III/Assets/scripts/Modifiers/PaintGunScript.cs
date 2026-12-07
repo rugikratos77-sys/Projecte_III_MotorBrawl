@@ -104,18 +104,42 @@ public class PaintGunScript : MonoBehaviour
             }
             Vector3 aimRight = Vector3.Cross(Vector3.up, aimForward).normalized;
 
-            Vector3 spawnPos = bulletOrigin != null
-                ? bulletOrigin.position
-                : (transform.position + aimForward * 1.1f + Vector3.up * 0.45f);
-            // Keep muzzle spawn well clear of the floor so droplets travel cleanly out in front
+            // F-033: Spawn paint droplets cleanly outside the shooter's bumper so firing NEVER paints
+            // the shooter's own car or puddles directly underneath the shooter's wheels!
+            Vector3 spawnPos;
             if (ownerCar != null)
-                spawnPos.y = Mathf.Max(spawnPos.y, ownerCar.transform.position.y + 0.65f);
+            {
+                spawnPos = ownerCar.transform.position + aimForward * 2.35f + Vector3.up * 0.72f;
+            }
+            else if (bulletOrigin != null)
+            {
+                spawnPos = bulletOrigin.position + aimForward * 0.85f;
+            }
+            else
+            {
+                spawnPos = transform.position + aimForward * 2.15f + Vector3.up * 0.65f;
+            }
 
             GameObject currBullet = GameObject.Instantiate(prefab, spawnPos, Quaternion.identity);
+            if (ownerCar != null)
+            {
+                Collider[] bulletCols = currBullet.GetComponentsInChildren<Collider>(true);
+                Transform shooterRoot = ownerCar.transform.parent != null ? ownerCar.transform.parent : ownerCar.transform;
+                Collider[] shooterCols = shooterRoot.GetComponentsInChildren<Collider>(true);
+                for (int bi = 0; bi < bulletCols.Length; bi++)
+                {
+                    if (bulletCols[bi] == null) continue;
+                    for (int si = 0; si < shooterCols.Length; si++)
+                    {
+                        if (shooterCols[si] == null) continue;
+                        Physics.IgnoreCollision(bulletCols[bi], shooterCols[si], true);
+                    }
+                }
+            }
             PaintBulletScript pbs = currBullet.GetComponent<PaintBulletScript>();
             if (pbs != null)
             {
-                pbs.SetOriginTransform(originTransform != null ? originTransform : (ownerCar != null ? ownerCar.transform : transform));
+                pbs.SetOriginTransform(ownerCar != null ? ownerCar.transform : (originTransform != null ? originTransform : transform));
                 pbs.SetColorIndex(colorIdx);
             }
 
@@ -126,12 +150,12 @@ public class PaintGunScript : MonoBehaviour
             if (bulletMr != null)
                 bulletMr.sharedMaterial = ModifierSplatVisuals.GetPaintBulletMaterial(colorIdx);
 
-            // Symmetric local-space fan spread around aimForward so paint hits BOTH rival cars
-            // and coats the track/Derby floor 3m..16m ahead instead of sailing off the cliff!
-            float lateralSpread = Random.Range(-0.26f, 0.26f);
+            // Symmetric fan spread around aimForward so paint hits rivals and coats the floor 4m..16m ahead
+            // without splashing directly under the shooter's wheels!
+            float lateralSpread = Random.Range(-0.24f, 0.24f);
             float verticalArc = (shotCount % 2 == 0)
-                ? Random.Range(-0.18f, -0.04f)
-                : Random.Range(-0.03f, 0.08f);
+                ? Random.Range(-0.08f, -0.02f)
+                : Random.Range(-0.01f, 0.06f);
             Vector3 launchDir = (aimForward + aimRight * lateralSpread + Vector3.up * verticalArc).normalized;
             float clampedForceMult = isDerby ? Mathf.Min(forceMult, 1.22f) : 1f;
             float launchSpeed = Random.Range(10.5f, 16.5f) * clampedForceMult;

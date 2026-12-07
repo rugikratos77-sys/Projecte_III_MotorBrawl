@@ -75,7 +75,7 @@ public class PaintBulletScript : MonoBehaviour
             bool isDerby = GameModeConfig.IsDerbyArena;
             float baseSize = Mathf.Clamp(transform.localScale.x * Mathf.Max(sizeInc, 2.8f), 1.6f, 3.0f);
             float diameter = isDerby ? baseSize * 1.22f : baseSize;
-            fds.ConfigureFloorSplat(splatPos, splatNormal, diameter, colorIndex);
+            fds.ConfigureFloorSplat(splatPos, splatNormal, diameter, colorIndex, originTransform, 0.55f);
         }
     }
 
