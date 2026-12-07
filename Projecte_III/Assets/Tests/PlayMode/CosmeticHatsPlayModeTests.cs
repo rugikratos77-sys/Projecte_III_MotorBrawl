@@ -76,6 +76,11 @@ namespace MotorBrawl.Tests.PlayMode
                 SceneManager.LoadScene("Current Building Scene");
                 yield return null;
                 yield return null;
+                yield return new WaitForFixedUpdate();
+
+                // F-035: Road Mode 3-2-1 start turbo gauge must NEVER appear in the Player Selector lobby!
+                Assert.IsNull(GameObject.Find("RoadStartBoostGauge"),
+                    "F-035: RoadStartBoostGauge must remain hidden in Current Building Scene (Player Selector lobby).");
 
                 var pickerType = GetGameType("MotorBrawl.Cosmetics.HatPickerLobbyUI");
                 Assert.IsNotNull(pickerType);
@@ -201,6 +206,11 @@ namespace MotorBrawl.Tests.PlayMode
                 SceneManager.LoadScene("Current Building Scene");
                 yield return null;
                 yield return null;
+                yield return new WaitForFixedUpdate();
+
+                // F-035: Road Mode 3-2-1 start turbo gauge must NEVER appear in the Player Selector lobby!
+                Assert.IsNull(GameObject.Find("RoadStartBoostGauge"),
+                    "F-035: RoadStartBoostGauge must remain hidden in Current Building Scene (Player Selector lobby).");
 
                 // Press South (A) to join Player 0 with the virtual Xbox gamepad
                 UnityEngine.InputSystem.InputSystem.QueueStateEvent(pad, new GamepadState { buttons = 1u << (int)GamepadButton.South });
@@ -302,6 +312,11 @@ namespace MotorBrawl.Tests.PlayMode
                 SceneManager.LoadScene("Current Building Scene");
                 yield return null;
                 yield return null;
+                yield return new WaitForFixedUpdate();
+
+                // F-035: Road Mode 3-2-1 start turbo gauge must NEVER appear in the Player Selector lobby!
+                Assert.IsNull(GameObject.Find("RoadStartBoostGauge"),
+                    "F-035: RoadStartBoostGauge must remain hidden in Current Building Scene (Player Selector lobby).");
 
                 var pmType = GetGameType("PlayersManager");
                 var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
@@ -390,6 +405,8 @@ namespace MotorBrawl.Tests.PlayMode
                     "F-034: Main Menu grass floor must scroll smoothly instead of looking static.");
                 Assert.IsNotNull(GameObject.Find("MenuScrollingCurbs"),
                     "F-034: Main Menu red-and-cream curbs must have scrolling motion.");
+                Assert.IsNull(GameObject.Find("MenuArchBeam"),
+                    "F-036: Static overhead gantry bar must not cross the scrolling Main Menu highway.");
 
                 var selectorType = GetGameType("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
                 Component selector = UnityEngine.Object.FindObjectOfType(selectorType, true) as Component;
@@ -415,6 +432,11 @@ namespace MotorBrawl.Tests.PlayMode
                 SceneManager.LoadScene("Current Building Scene");
                 yield return null;
                 yield return null;
+                yield return new WaitForFixedUpdate();
+
+                // F-035: Road Mode 3-2-1 start turbo gauge must NEVER appear in the Player Selector lobby!
+                Assert.IsNull(GameObject.Find("RoadStartBoostGauge"),
+                    "F-035: RoadStartBoostGauge must remain hidden in Current Building Scene (Player Selector lobby).");
 
                 var pmType = GetGameType("PlayersManager");
                 var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;

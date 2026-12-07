@@ -806,3 +806,12 @@
   - EditMode tests: **36/36 passed** (added `StartBoostEngine_MarioKartEngineHeatZones_RiseCoolLaunchAndOverheatCleanly`).
   - PlayMode tests: **48/48 passed** (added `RoadMode_MarioKartCountdownStartBoost_HeatsEngineShowsGaugeAndLaunchesTurbo`, F-033 shooter zero self-paint assertion, F-034 Menu `_ScrollSpeedZ >= 25` & `MenuScrollingCurbs` check, and `MemoryBudgetPlayModeTests` confirmed **0 leaked materials**).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-07/MotorBrawl.app`): **Succeeded** (0 errors).
+
+
+
+---
+
+## Fix F-035 (Hide Start-Turbo Bar in Player Selector) & F-036 (Remove Static Menu Overhead Bar)
+- **F-035 (`PlayerVehicleScript.cs`, `RoadStartBoostFeedback.cs`)**: Restricted Road Mode 3-2-1 start-boost countdown & `RoadStartBoostFeedback` strictly to `ProceduralMapSceneTest` (`SceneManager.GetActiveScene().name.Contains("ProceduralMap")`) so the engine-heat turbo bar never appears in `Current Building Scene` (Player Selector lobby) or `Menu`.
+- **F-036 (`ProceduralTileBeautifier.cs`)**: Removed the static overhead gantry arch (`MenuArchPillar`, `MenuArchBase`, `MenuArchBeam`, `MenuArchTrim`, `MenuPennant_*`) from `BeautifyMenuScene()` so the scrolling Main Menu highway glides cleanly into the horizon with seamless motion.
+- **Verification Results**: `36/36` EditMode passed, `48/48` PlayMode passed (verified `RoadStartBoostGauge == null` in `Current Building Scene`, `MenuArchBeam == null` in `Menu`, and 0 leaked materials), macOS Universal build succeeded with 0 errors.

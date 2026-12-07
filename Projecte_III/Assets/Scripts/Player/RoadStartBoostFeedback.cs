@@ -2,6 +2,7 @@ using MotorBrawl.Core;
 using MotorBrawl.Visuals;
 using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace MotorBrawl.Player
@@ -107,8 +108,18 @@ namespace MotorBrawl.Player
             _hintText.enableWordWrapping = false;
         }
 
+        private static bool IsInArenaScene()
+        {
+            return SceneManager.GetActiveScene().name.Contains("ProceduralMap");
+        }
+
         public void UpdateCountdownGauge(float heat, StartBoostZone zone, bool isRevving, ParticleSystem smokePs)
         {
+            if (!IsInArenaScene())
+            {
+                HideImmediate();
+                return;
+            }
             EnsureBuilt();
             _showingLaunchToast = false;
             if (!_canvasObj.activeSelf)
@@ -219,6 +230,11 @@ namespace MotorBrawl.Player
 
         public void ShowLaunchResult(StartBoostResult result)
         {
+            if (!IsInArenaScene())
+            {
+                HideImmediate();
+                return;
+            }
             EnsureBuilt();
             if (result == StartBoostResult.None)
             {
@@ -276,6 +292,11 @@ namespace MotorBrawl.Player
         private void LateUpdate()
         {
             if (_canvasObj == null || !_canvasObj.activeSelf) return;
+            if (!IsInArenaScene())
+            {
+                HideImmediate();
+                return;
+            }
 
             FaceCamera();
 

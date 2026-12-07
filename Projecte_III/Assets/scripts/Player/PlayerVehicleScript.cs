@@ -373,8 +373,9 @@ public class PlayerVehicleScript : MonoBehaviour
         }
         else if (timerStartRace <= 0)
         {
+            bool inArenaScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.Contains("ProceduralMap");
             raceStarted = true;
-            if (!MotorBrawl.Core.GameModeConfig.IsDerbyArena && !iaEnabled)
+            if (inArenaScene && !MotorBrawl.Core.GameModeConfig.IsDerbyArena && !iaEnabled)
             {
                 if (smokeBoostParticlesStart != null) smokeBoostParticlesStart.Stop();
                 if (bounceScript != null) bounceScript.Deactivate();
@@ -419,8 +420,14 @@ public class PlayerVehicleScript : MonoBehaviour
             timerStartRace -= Time.fixedDeltaTime;
             vehicleRB.velocity = Vector3.zero;
 
-            // F-032: Road Mode Mario-Kart-style 3-2-1 countdown engine-heat start turbo + live feedback gauge
-            if (!MotorBrawl.Core.GameModeConfig.IsDerbyArena && !iaEnabled)
+            // F-032 / F-035: Road Mode Mario-Kart-style 3-2-1 countdown engine-heat start turbo + live feedback gauge
+            // Strictly active in ProceduralMapSceneTest only (never in Current Building Scene / Player Selector lobby!)
+            bool inArenaScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.Contains("ProceduralMap");
+            if (!inArenaScene)
+            {
+                if (_startBoostFeedback != null) _startBoostFeedback.HideImmediate();
+            }
+            else if (!MotorBrawl.Core.GameModeConfig.IsDerbyArena && !iaEnabled)
             {
                 bool holdingGas = inputs != null && (inputs.Forward || inputs.parsecP.forward);
                 StartBoost.Step(holdingGas, Time.fixedDeltaTime);

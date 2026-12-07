@@ -233,36 +233,8 @@ namespace MotorBrawl.Visuals
                     hillCenters[h], Quaternion.identity, hillScales[h], h < 4 ? hillNear : hillFar, castShadows: false);
             }
 
-            // 5. Festive Overhead Grand Prix Pennant Gantry Arch down the highway
-            Material postMat = GetCartoonMat("MenuGantryPost", new Color(0.95f, 0.94f, 0.90f, 1f), 2.2f);
-            Material accentRed = GetCartoonMat("CurbRed", new Color(0.95f, 0.24f, 0.24f, 1f), 2.0f);
-            Material accentGold = GetCartoonMat("MenuGantryGold", new Color(1.0f, 0.80f, 0.16f, 1f), 2.0f);
-            float archZ = 42f;
-            for (int side = -1; side <= 1; side += 2)
-            {
-                CreateWorldPart(PrimitiveType.Cylinder, root, $"MenuArchPillar_{side}",
-                    new Vector3(side * 10.6f, 4.6f, archZ), Quaternion.identity,
-                    new Vector3(0.75f, 4.7f, 0.75f), postMat);
-                CreateWorldPart(PrimitiveType.Cube, root, $"MenuArchBase_{side}",
-                    new Vector3(side * 10.6f, 0.55f, archZ), Quaternion.identity,
-                    new Vector3(1.5f, 1.1f, 1.5f), accentRed);
-            }
-            CreateWorldPart(PrimitiveType.Cube, root, "MenuArchBeam",
-                new Vector3(0f, 9.1f, archZ), Quaternion.identity,
-                new Vector3(22.4f, 1.15f, 1.0f), accentRed);
-            CreateWorldPart(PrimitiveType.Cube, root, "MenuArchTrim",
-                new Vector3(0f, 9.72f, archZ), Quaternion.identity,
-                new Vector3(22.8f, 0.24f, 1.15f), accentGold);
-
-            // Colorful triangular pennant flags hanging cleanly beneath the arch
-            for (int f = 0; f < 11; f++)
-            {
-                float fx = Mathf.Lerp(-8.8f, 8.8f, f / 10f);
-                Material flagMat = GetCartoonMat($"MenuFlag_{f % BannerColors.Length}", BannerColors[f % BannerColors.Length], 1.6f);
-                CreateWorldPart(PrimitiveType.Cube, root, $"MenuPennant_{f}",
-                    new Vector3(fx, 8.15f, archZ), Quaternion.Euler(0f, 0f, 45f),
-                    new Vector3(0.85f, 0.85f, 0.10f), flagMat, castShadows: false);
-            }
+            // 5. F-036: Keep the Main Menu highway sky open (no static overhead bar crossing the road
+            //    so the scrolling villas, grass, curbs & road motion stay 100% seamless!)
 
             // 6. Floating sunlit golden dust motes around the hero cars
             GameObject menuCars = GameObject.Find("MenuCars");
