@@ -83,6 +83,7 @@ namespace MotorBrawl.Derby
         private RectTransform _eventBannerPill;
         private TMP_Text _eventBannerText;
         private Image _eventBannerBg;
+        private FinishRoundMenu _finishMenu;
         private float _bannerPopTimer;
 
         // Prefabs
@@ -610,8 +611,9 @@ namespace MotorBrawl.Derby
             _eventBannerPill.anchorMin = new Vector2(0.5f, 1f);
             _eventBannerPill.anchorMax = new Vector2(0.5f, 1f);
             _eventBannerPill.pivot = new Vector2(0.5f, 1f);
-            // Positioned cleanly below Crown Rush / Hot Potato HUD ribbons with zero overlap
-            _eventBannerPill.anchoredPosition = new Vector2(0f, -138f);
+            // Positioned cleanly below Crown Rush / Hot Potato HUD dashboards (or near top in Deathmatch!)
+            bool hasTopModeBanner = GameModeConfig.IsHotPotato || GameModeConfig.IsCrownRush;
+            _eventBannerPill.anchoredPosition = new Vector2(0f, hasTopModeBanner ? -156f : -24f);
             _eventBannerPill.sizeDelta = new Vector2(410f, 54f);
 
             _eventBannerBg = pillObj.AddComponent<Image>();
@@ -858,10 +860,15 @@ namespace MotorBrawl.Derby
                 }
             }
 
-            // 5. Animate Event Banner HUD spring pop
+            // 5. Animate Event Banner HUD spring pop (auto-hide cleanly if Victory modal opens)
             if (_eventBannerPill != null && _eventBannerPill.gameObject.activeSelf)
             {
-                if (_bannerPopTimer > 0f)
+                if (_finishMenu == null) _finishMenu = FindObjectOfType<FinishRoundMenu>(true);
+                if (_finishMenu != null && _finishMenu.gameObject.activeInHierarchy)
+                {
+                    _eventBannerPill.gameObject.SetActive(false);
+                }
+                else if (_bannerPopTimer > 0f)
                 {
                     _bannerPopTimer = Mathf.Max(0f, _bannerPopTimer - Time.unscaledDeltaTime);
                     float s = 1f + Mathf.Sin((_bannerPopTimer / 0.4f) * Mathf.PI) * 0.22f;

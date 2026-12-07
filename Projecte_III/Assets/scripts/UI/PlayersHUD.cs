@@ -41,6 +41,7 @@ public class PlayersHUD : MonoBehaviour
     void Start()
     {
         modifier = transform.GetChild(2).GetChild(0).GetComponent<Image>();
+        if (modifier != null) modifier.preserveAspect = true;
 
         modifier.gameObject.SetActive(false);
         pManager = GameObject.Find("PlayersManager").GetComponent<PlayersManager>();
@@ -63,6 +64,7 @@ public class PlayersHUD : MonoBehaviour
         {
             lifes[i] = transform.GetChild(1).GetChild(i).GetComponent<Image>();
             lifes[i].color = new Color(mainColor.r, mainColor.g, mainColor.b, 1.0f);
+            lifes[i].preserveAspect = true;
         }
         
         deadLine = transform.GetChild(3);

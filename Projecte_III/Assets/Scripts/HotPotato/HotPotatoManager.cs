@@ -51,6 +51,9 @@ namespace MotorBrawl.HotPotato
 
         private float _passPopTimer;
         private int _lastDisplayedHolder = -1;
+        private FinishRoundMenu _finishMenu;
+        private GameObject _pauseMenuSet;
+        private Image _tutorialImg;
 
         private void Awake()
         {
@@ -124,7 +127,33 @@ namespace MotorBrawl.HotPotato
             _bombVisual.Detach();
 
             BuildHudBanner();
+            _finishMenu = FindObjectOfType<FinishRoundMenu>(true);
             UpdateBannerDisplay(-1, "GET READY!", "RAM RIVALS TO PASS THE BOMB!", "READY", GameModeConfig.HotPotatoBombDuration, 1f);
+        }
+
+        private void LateUpdate()
+        {
+            if (_bannerRect == null) return;
+            if (_finishMenu == null) _finishMenu = FindObjectOfType<FinishRoundMenu>(true);
+            if (_tutorialImg == null)
+            {
+                TutorialWindow tw = FindObjectOfType<TutorialWindow>(true);
+                if (tw != null) _tutorialImg = tw.GetComponent<Image>();
+            }
+            if (_pauseMenuSet == null)
+            {
+                InGameMenu igm = FindObjectOfType<InGameMenu>(true);
+                if (igm != null)
+                {
+                    Transform ms = igm.transform.Find("MenuSet");
+                    if (ms != null) _pauseMenuSet = ms.gameObject;
+                }
+            }
+            bool hideForModal = (_finishMenu != null && _finishMenu.gameObject.activeInHierarchy)
+                || (_pauseMenuSet != null && _pauseMenuSet.activeInHierarchy)
+                || (_tutorialImg != null && _tutorialImg.enabled && _tutorialImg.gameObject.activeInHierarchy);
+            if (_bannerRect.gameObject.activeSelf == hideForModal)
+                _bannerRect.gameObject.SetActive(!hideForModal);
         }
 
         public void StartHotPotatoNow(int? forcedHolderId = null)

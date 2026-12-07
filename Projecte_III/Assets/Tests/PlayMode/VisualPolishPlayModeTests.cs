@@ -288,6 +288,27 @@ namespace MotorBrawl.Tests.PlayMode
                     modeUiType.GetMethod("CloseModeMenu", AllFlags)?.Invoke(modeUi, null);
                 }
 
+                // Capture Settings & Credits overlays on Main Menu
+                var settingsComp = UnityEngine.Object.FindObjectOfType(GetGameType("SettingsMenuScript"), true) as Component;
+                if (settingsComp != null)
+                {
+                    settingsComp.gameObject.SetActive(true);
+                    yield return null;
+                    CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_menu_settings.png"));
+                    settingsComp.gameObject.SetActive(false);
+                }
+                foreach (var rtObj in UnityEngine.Object.FindObjectsOfType<RectTransform>(true))
+                {
+                    if (rtObj != null && rtObj.gameObject.name == "BGCredits")
+                    {
+                        rtObj.gameObject.SetActive(true);
+                        yield return null;
+                        CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_menu_credits.png"));
+                        rtObj.gameObject.SetActive(false);
+                        break;
+                    }
+                }
+
                 // Set Hot Potato for Lobby capture below
                 gmcType.GetProperty("CurrentMode", AllFlags)?.SetValue(null, Enum.Parse(matchModeType, "HotPotato"));
 
@@ -363,11 +384,46 @@ namespace MotorBrawl.Tests.PlayMode
                 yield return new WaitForFixedUpdate();
                 var tutType = GetGameType("TutorialWindow");
                 var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                foreach (var img in UnityEngine.Object.FindObjectsOfType<UnityEngine.UI.Image>(false))
+                {
+                    string n = img.gameObject.name.ToLowerInvariant();
+                    if (n.Contains("fade") || n.Contains("blackbg"))
+                        img.gameObject.SetActive(false);
+                }
+                yield return null;
+                CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_arena_tutorial.png"));
+
                 if (tut != null) tutType.GetMethod("DismissNow", AllFlags)?.Invoke(tut, null);
                 var hpType = GetGameType("MotorBrawl.HotPotato.HotPotatoManager");
                 var hp = UnityEngine.Object.FindObjectOfType(hpType, true) as Component;
                 if (hp != null) hpType.GetMethod("StartHotPotatoNow", AllFlags)?.Invoke(hp, new object[] { 0 });
                 yield return new WaitForSeconds(0.45f);
+                // Display 4 modifier icons (Shockwave, Black Hole, SaltoBomba, Boost) on PlayersHUD cards to visually verify icon coherence!
+                var pHudType = GetGameType("PlayersHUD");
+                var allHuds = UnityEngine.Object.FindObjectsOfType(pHudType, true);
+                Sprite[] previewIcons =
+                {
+                    Resources.Load<Sprite>("Sprites/UIImages/Shockwave_Icon"),
+                    Resources.Load<Sprite>("Sprites/UIImages/GravityChaos_Icon"),
+                    Resources.Load<Sprite>("Sprites/UIImages/Modifier Icons/SaltoBomba"),
+                    Resources.Load<Sprite>("Sprites/UIImages/Modifier Icons/boost")
+                };
+                for (int h = 0; h < allHuds.Length; h++)
+                {
+                    Component ph = allHuds[h] as Component;
+                    if (ph == null || ph.transform.childCount <= 2) continue;
+                    int pid = (int)pHudType.GetField("id", AllFlags).GetValue(ph);
+                    Transform modBox = ph.transform.GetChild(2);
+                    if (modBox.childCount > 0 && pid >= 0 && pid < previewIcons.Length && previewIcons[pid] != null)
+                    {
+                        var modImg = modBox.GetChild(0).GetComponent<UnityEngine.UI.Image>();
+                        if (modImg != null)
+                        {
+                            modImg.sprite = previewIcons[pid];
+                            modImg.gameObject.SetActive(true);
+                        }
+                    }
+                }
                 foreach (var img in UnityEngine.Object.FindObjectsOfType<UnityEngine.UI.Image>(false))
                 {
                     string n = img.gameObject.name.ToLowerInvariant();
@@ -377,6 +433,19 @@ namespace MotorBrawl.Tests.PlayMode
                 yield return null;
                 CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_arena_hotpotato.png"));
                 CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_arena_hotpotato.png"));
+
+                // Capture In-Game Pause Menu (MenuSet)
+                foreach (var rtObj in UnityEngine.Object.FindObjectsOfType<RectTransform>(true))
+                {
+                    if (rtObj != null && rtObj.gameObject.name == "MenuSet")
+                    {
+                        rtObj.gameObject.SetActive(true);
+                        yield return null;
+                        CaptureCameraWithUI(System.IO.Path.Combine(uiDir, "ui_arena_pause.png"));
+                        rtObj.gameObject.SetActive(false);
+                        break;
+                    }
+                }
 
                 // 4. Victory / Finish Round Screen (set WinnerText and wait for open animation to settle)
                 var rmType = GetGameType("RoundManager");
@@ -634,6 +703,129 @@ namespace MotorBrawl.Tests.PlayMode
                 var anim = spawned.GetComponent<Animator>();
                 if (anim != null)
                     Assert.IsFalse(anim.enabled, "Legacy stiff Animator should be disabled in favor of procedural spring animation.");
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator VisualCoherenceAndProportions_EnforcesAspectRatiosUniformScalesAndCohesiveIcons()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                // 1. Verify regenerated MotorBrawl cohesive UI sprite assets load crisply at expected dimensions
+                Sprite shockIcon = Resources.Load<Sprite>("Sprites/UIImages/Shockwave_Icon");
+                Sprite gravIcon = Resources.Load<Sprite>("Sprites/UIImages/GravityChaos_Icon");
+                Sprite exitIcon = Resources.Load<Sprite>("Sprites/UIImages/HUD/exitButton");
+                Sprite tutSprite = Resources.Load<Sprite>("Sprites/UIImages/HUD/Tutorial");
+
+                Assert.IsNotNull(shockIcon, "Shockwave_Icon must load as a crisp Sprite asset.");
+                Assert.IsNotNull(gravIcon, "GravityChaos_Icon must load as a crisp Sprite asset.");
+                Assert.IsNotNull(exitIcon, "exitButton must load as a crisp Sprite asset.");
+                Assert.IsNotNull(tutSprite, "Tutorial card must load as a crisp Sprite asset.");
+                Assert.AreEqual(512, shockIcon.texture.width, "Shockwave_Icon should be 512x512.");
+                Assert.AreEqual(512, gravIcon.texture.width, "GravityChaos_Icon should be 512x512.");
+                Assert.AreEqual(512, exitIcon.texture.width, "exitButton should be 512x512.");
+                Assert.AreEqual(1920, tutSprite.texture.width, "Redesigned Tutorial card should be 1920x1080.");
+                Assert.AreEqual(1080, tutSprite.texture.height, "Redesigned Tutorial card should be 1920x1080.");
+
+                // 2. Main Menu: true proportions on title logo & Menu_Button.png buttons + balanced CanvasScaler
+                SceneManager.LoadScene("Menu");
+                yield return null;
+                yield return null;
+
+                foreach (var scaler in UnityEngine.Object.FindObjectsOfType<UnityEngine.UI.CanvasScaler>(false))
+                    Assert.AreEqual(0.5f, scaler.matchWidthOrHeight, 0.01f, $"CanvasScaler on {scaler.gameObject.name} should match width/height at 0.5.");
+
+                GameObject titleObj = GameObject.Find("gameTitle BgImage");
+                Assert.IsNotNull(titleObj);
+                Assert.IsTrue(titleObj.GetComponent<UnityEngine.UI.Image>().preserveAspect, "Title logo must preserve native aspect ratio.");
+                Assert.AreEqual(titleObj.transform.localScale.x, titleObj.transform.localScale.y, 0.01f, "Title logo must have uniform scale.");
+
+                GameObject mainBtns = GameObject.Find("MainMenuButtons");
+                Assert.IsNotNull(mainBtns);
+                for (int i = 0; i < mainBtns.transform.childCount; i++)
+                {
+                    Transform bt = mainBtns.transform.GetChild(i);
+                    var bImg = bt.GetComponent<UnityEngine.UI.Image>();
+                    Assert.IsTrue(bImg.preserveAspect, $"Main menu button {bt.name} must preserve Menu_Button.png aspect ratio.");
+                    Assert.AreEqual(bt.localScale.x, bt.localScale.y, 0.01f, $"Main menu button {bt.name} must have uniform scale.");
+                }
+
+                // 3. Lobby: uniform Back Button, ChangeColor bars, DoneBttn buttons (zero 2:1 / 3:1 scale distortion!)
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                GameObject backBtn = GameObject.Find("Back Button");
+                Assert.IsNotNull(backBtn);
+                Assert.AreEqual(1f, backBtn.transform.localScale.x, 0.02f, "Lobby Back Button scale.x must be normalized to 1.");
+                Assert.AreEqual(1f, backBtn.transform.localScale.y, 0.02f, "Lobby Back Button scale.y must be normalized to 1 (no 3.59x stretch).");
+                Transform backIcon = backBtn.transform.Find("Icon");
+                Assert.IsNotNull(backIcon);
+                Assert.IsTrue(backIcon.GetComponent<UnityEngine.UI.Image>().preserveAspect, "Lobby Back Button icon must preserve aspect ratio.");
+
+                var ccType = GetGameType("ChangeColor");
+                foreach (Component cc in UnityEngine.Object.FindObjectsOfType(ccType, false))
+                {
+                    Transform bgT = cc.transform.GetChild(0);
+                    Vector3 ls = bgT.lossyScale;
+                    float ratio = Mathf.Abs(ls.x) / Mathf.Max(0.0001f, Mathf.Abs(ls.y));
+                    Assert.AreEqual(1f, ratio, 0.05f, $"Lobby color bar {cc.name}/Bg must have uniform aspect scale (got {ratio:F2}).");
+                }
+
+                var doneType = GetGameType("DoneButtonScript");
+                foreach (Component db in UnityEngine.Object.FindObjectsOfType(doneType, false))
+                {
+                    Vector3 ls = db.transform.lossyScale;
+                    float ratio = Mathf.Abs(ls.x) / Mathf.Max(0.0001f, Mathf.Abs(ls.y));
+                    Assert.AreEqual(1f, ratio, 0.05f, $"Lobby READY button {db.name} must have uniform aspect scale (got {ratio:F2}).");
+                }
+
+                // 4. Arena: PlayersHUD inside right margin + preserveAspect on item/life icons + normalized Victory & Pause UI
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                if (pm != null) pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+
+                var pHudType = GetGameType("PlayersHUD");
+                foreach (Component hud in UnityEngine.Object.FindObjectsOfType(pHudType, true))
+                {
+                    RectTransform hudRt = hud.GetComponent<RectTransform>();
+                    RectTransform bgRt = hud.transform.GetChild(0).GetComponent<RectTransform>();
+                    float rightEdge = hudRt.anchoredPosition.x + bgRt.anchoredPosition.x + bgRt.sizeDelta.x * 0.5f;
+                    Assert.LessOrEqual(rightEdge, 955f, $"PlayersHUD {hud.name} must fit safely inside 1920px viewport (right edge={rightEdge:F1}).");
+
+                    var modIcon = hud.transform.GetChild(2).GetChild(0).GetComponent<UnityEngine.UI.Image>();
+                    Assert.IsTrue(modIcon.preserveAspect, $"PlayersHUD {hud.name} modifier icon must preserve aspect ratio.");
+
+                    Transform healthT = hud.transform.GetChild(1);
+                    for (int h = 0; h < healthT.childCount; h++)
+                        Assert.IsTrue(healthT.GetChild(h).GetComponent<UnityEngine.UI.Image>().preserveAspect, $"PlayersHUD {hud.name} life icon {h} must preserve aspect ratio.");
+                }
+
+                var finishType = GetGameType("FinishRoundMenu");
+                Component finishMenu = UnityEngine.Object.FindObjectOfType(finishType, true) as Component;
+                Assert.IsNotNull(finishMenu);
+                Transform finishBg = finishMenu.transform.GetChild(0);
+                Transform nextBtn = finishBg.Find("NextRoundButton");
+                Transform exitBtn = finishBg.Find("ExitButton");
+                Transform trophy = finishBg.Find("trophy");
+                Transform winText = finishBg.Find("WinText");
+
+                Assert.AreEqual(1f, nextBtn.localScale.x, 0.02f, "FinishRound NextRoundButton must be normalized to scale 1.");
+                Assert.GreaterOrEqual(nextBtn.GetComponent<RectTransform>().sizeDelta.y, 56f, "FinishRound NextRoundButton height must be >= 56px so borders never crush.");
+                Assert.AreEqual(1f, exitBtn.localScale.x, 0.02f, "FinishRound ExitButton must be normalized to scale 1.");
+                Assert.IsTrue(trophy.GetComponent<UnityEngine.UI.Image>().preserveAspect, "Victory trophy must preserve aspect ratio.");
+                float trophyBottom = trophy.GetComponent<RectTransform>().anchoredPosition.y - trophy.GetComponent<RectTransform>().sizeDelta.y * 0.5f;
+                float winTextTop = winText.GetComponent<RectTransform>().anchoredPosition.y + winText.GetComponent<RectTransform>().sizeDelta.y * 0.5f;
+                Assert.GreaterOrEqual(trophyBottom, winTextTop - 2f, "Victory trophy must sit cleanly above WinText with zero overlap.");
             }
             finally
             {

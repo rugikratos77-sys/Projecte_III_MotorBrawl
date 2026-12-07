@@ -38,18 +38,22 @@ namespace MotorBrawl.Visuals
         private static Sprite _cardBorderSprite;
         private static Sprite _pillFillSprite;
         private static Sprite _pillBorderSprite;
+        private static Sprite _compactBarFillSprite;
+        private static Sprite _compactBarBorderSprite;
         private static Sprite _circleFillSprite;
         private static Sprite _circleBorderSprite;
         private static Sprite _hazardStripeSprite;
         private static TMP_FontAsset _cachedCartoonFont;
         private static bool _searchedFont;
 
-        public static Sprite CardFillSprite => _cardFillSprite != null ? _cardFillSprite : (_cardFillSprite = BuildRoundedRectSprite(128, 128, 22f, 0f, true));
-        public static Sprite CardBorderSprite => _cardBorderSprite != null ? _cardBorderSprite : (_cardBorderSprite = BuildRoundedRectSprite(128, 128, 22f, 5.5f, false));
-        public static Sprite PillFillSprite => _pillFillSprite != null ? _pillFillSprite : (_pillFillSprite = BuildRoundedRectSprite(128, 64, 30f, 0f, true));
-        public static Sprite PillBorderSprite => _pillBorderSprite != null ? _pillBorderSprite : (_pillBorderSprite = BuildRoundedRectSprite(128, 64, 30f, 5.0f, false));
+        public static Sprite CardFillSprite => _cardFillSprite != null ? _cardFillSprite : (_cardFillSprite = BuildRoundedRectSprite(128, 128, 20f, 0f, true));
+        public static Sprite CardBorderSprite => _cardBorderSprite != null ? _cardBorderSprite : (_cardBorderSprite = BuildRoundedRectSprite(128, 128, 20f, 4.5f, false));
+        public static Sprite PillFillSprite => _pillFillSprite != null ? _pillFillSprite : (_pillFillSprite = BuildRoundedRectSprite(128, 64, 29f, 0f, true));
+        public static Sprite PillBorderSprite => _pillBorderSprite != null ? _pillBorderSprite : (_pillBorderSprite = BuildRoundedRectSprite(128, 64, 29f, 4.5f, false));
+        public static Sprite CompactBarFillSprite => _compactBarFillSprite != null ? _compactBarFillSprite : (_compactBarFillSprite = BuildRoundedRectSprite(128, 32, 14f, 0f, true));
+        public static Sprite CompactBarBorderSprite => _compactBarBorderSprite != null ? _compactBarBorderSprite : (_compactBarBorderSprite = BuildRoundedRectSprite(128, 32, 14f, 3.0f, false));
         public static Sprite CircleFillSprite => _circleFillSprite != null ? _circleFillSprite : (_circleFillSprite = BuildCircleSprite(128, 0f, true));
-        public static Sprite CircleBorderSprite => _circleBorderSprite != null ? _circleBorderSprite : (_circleBorderSprite = BuildCircleSprite(128, 6.5f, false));
+        public static Sprite CircleBorderSprite => _circleBorderSprite != null ? _circleBorderSprite : (_circleBorderSprite = BuildCircleSprite(128, 5.5f, false));
         public static Sprite HazardStripeSprite => _hazardStripeSprite != null ? _hazardStripeSprite : (_hazardStripeSprite = BuildHazardStripeSprite(128, 32));
 
         /// <summary>
@@ -94,8 +98,53 @@ namespace MotorBrawl.Visuals
         }
 
         /// <summary>
+        /// Computes a proportion-safe pixelsPerUnitMultiplier so 9-sliced borders and rounded corners
+        /// NEVER crush, double-wall, or turn blobby on compact pills, tags, and progress bars.
+        /// </summary>
+        private static void ResolveBoxSpritesAndPpu(
+            RectTransform rt,
+            bool pill,
+            out Sprite fillSprite,
+            out Sprite borderSprite,
+            out float ppuMultiplier)
+        {
+            float w = 0f;
+            float h = 0f;
+            if (rt != null)
+            {
+                Rect r = rt.rect;
+                w = r.width > 1f ? r.width : Mathf.Abs(rt.sizeDelta.x);
+                h = r.height > 1f ? r.height : Mathf.Abs(rt.sizeDelta.y);
+            }
+
+            if (pill)
+            {
+                if (h > 1f && h <= 38f)
+                {
+                    fillSprite = CompactBarFillSprite;
+                    borderSprite = CompactBarBorderSprite;
+                    ppuMultiplier = Mathf.Clamp(32f / h, 1f, 3.2f);
+                }
+                else
+                {
+                    fillSprite = PillFillSprite;
+                    borderSprite = PillBorderSprite;
+                    ppuMultiplier = (h > 1f && h < 62f) ? Mathf.Clamp(64f / h, 1f, 2.2f) : 1f;
+                }
+            }
+            else
+            {
+                fillSprite = CardFillSprite;
+                borderSprite = CardBorderSprite;
+                float minDim = (w > 1f && h > 1f) ? Mathf.Min(w, h) : (h > 1f ? h : w);
+                ppuMultiplier = (minDim > 1f && minDim < 60f) ? Mathf.Clamp(60f / minDim, 1f, 2.5f) : 1f;
+            }
+        }
+
+        /// <summary>
         /// Styles an Image as a crisp cartoon rounded card or capsule pill with hard offset comic drop shadow
         /// and thick deep-navy ink border (appended as last child so legacy GetChild(0..N) indices never shift!).
+        /// Automatically scales 9-slice PPU to match the element height so corners never crush or blob.
         /// </summary>
         public static void StyleComicBox(
             Image targetImage,
@@ -107,9 +156,12 @@ namespace MotorBrawl.Visuals
         {
             if (targetImage == null) return;
 
-            targetImage.sprite = pill ? PillFillSprite : CardFillSprite;
+            ResolveBoxSpritesAndPpu(targetImage.rectTransform, pill, out Sprite fillSprite, out Sprite borderSprite, out float ppu);
+
+            targetImage.sprite = fillSprite;
             targetImage.type = Image.Type.Sliced;
-            targetImage.pixelsPerUnitMultiplier = 1f;
+            targetImage.pixelsPerUnitMultiplier = ppu;
+            targetImage.preserveAspect = false;
             targetImage.color = fillColor;
 
             // Crisp hard comic drop shadow directly on the graphic (adds zero child GameObjects!)
@@ -117,18 +169,23 @@ namespace MotorBrawl.Visuals
             if (shadowOffsetY != 0f)
             {
                 if (shadow == null) shadow = targetImage.gameObject.AddComponent<Shadow>();
+                shadow.enabled = true;
                 shadow.effectColor = InkShadow;
                 shadow.effectDistance = new Vector2(0f, shadowOffsetY);
                 shadow.useGraphicAlpha = true;
             }
+            else if (shadow != null)
+            {
+                shadow.enabled = false;
+            }
 
             if (addInkBorder)
             {
-                EnsureComicBorderOverlay(targetImage.transform, pill, borderColor ?? InkNavy);
+                EnsureComicBorderOverlay(targetImage.transform, pill, borderColor ?? InkNavy, borderSprite, ppu);
             }
         }
 
-        public static void EnsureComicBorderOverlay(Transform parent, bool pill, Color borderColor)
+        public static void EnsureComicBorderOverlay(Transform parent, bool pill, Color borderColor, Sprite overrideBorderSprite = null, float ppuMultiplier = -1f)
         {
             if (parent == null) return;
             Transform existing = parent.Find("MB_ComicBorder");
@@ -150,11 +207,135 @@ namespace MotorBrawl.Visuals
                 borderImg = existing.GetComponent<Image>() ?? existing.gameObject.AddComponent<Image>();
             }
 
-            borderImg.sprite = pill ? PillBorderSprite : CardBorderSprite;
+            Sprite bSprite = overrideBorderSprite;
+            float ppu = ppuMultiplier;
+            if (bSprite == null || ppu <= 0f)
+            {
+                ResolveBoxSpritesAndPpu(parent as RectTransform, pill, out _, out bSprite, out ppu);
+            }
+
+            borderImg.sprite = bSprite;
             borderImg.type = Image.Type.Sliced;
-            borderImg.pixelsPerUnitMultiplier = 1f;
+            borderImg.pixelsPerUnitMultiplier = ppu;
             borderImg.color = borderColor;
             borderImg.transform.SetAsLastSibling();
+        }
+
+        /// <summary>
+        /// Styles a slim progress bar track + fill with our dedicated compact capsule sprite so small bars
+        /// (12px-26px tall) stay razor-sharp with true semicircular ends and zero blobby clamping.
+        /// </summary>
+        public static void StyleProgressBar(Image trackImage, Image fillImage, Color trackColor, Color fillColor, float trackHeightPx)
+        {
+            float safeH = Mathf.Max(8f, trackHeightPx);
+            float trackPpu = Mathf.Clamp(32f / safeH, 1f, 4.0f);
+            float fillPpu = Mathf.Clamp(32f / Mathf.Max(6f, safeH - 4f), 1f, 4.5f);
+
+            if (trackImage != null)
+            {
+                trackImage.sprite = CompactBarFillSprite;
+                trackImage.type = Image.Type.Sliced;
+                trackImage.pixelsPerUnitMultiplier = trackPpu;
+                trackImage.color = trackColor;
+            }
+            if (fillImage != null)
+            {
+                fillImage.sprite = CompactBarFillSprite;
+                fillImage.type = Image.Type.Sliced;
+                fillImage.pixelsPerUnitMultiplier = fillPpu;
+                fillImage.color = fillColor;
+            }
+        }
+
+        /// <summary>
+        /// Ensures an icon or artwork Image preserves its native aspect ratio without stretching or squashing.
+        /// </summary>
+        public static void EnsurePreserveAspect(Image img)
+        {
+            if (img == null) return;
+            img.type = Image.Type.Simple;
+            img.preserveAspect = true;
+        }
+
+        /// <summary>
+        /// Normalizes any root CanvasScaler to 1920x1080 with balanced 0.5 width/height matching so built-in
+        /// scene canvases and runtime overlay canvases scale identically across 16:9, 16:10, 4:3, and ultrawide.
+        /// </summary>
+        public static void NormalizeCanvasScaler(Canvas canvas)
+        {
+            if (canvas == null || !canvas.isRootCanvas) return;
+            CanvasScaler scaler = canvas.GetComponent<CanvasScaler>();
+            if (scaler == null) return;
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
+        }
+
+        /// <summary>
+        /// Styles a circular icon button (e.g. Settings/Credits close X button) as a clean comic medallion
+        /// without erasing its icon sprite! Preserves exact aspect ratio of the icon inside the badge.
+        /// </summary>
+        public static void StyleCircularIconButton(
+            GameObject btnObj,
+            Color badgeFill,
+            Sprite iconSprite,
+            Color iconTint,
+            float diameterPx = 64f,
+            float iconInsetPx = 12f)
+        {
+            if (btnObj == null) return;
+            RectTransform rt = btnObj.GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                rt.localScale = Vector3.one;
+                rt.sizeDelta = new Vector2(diameterPx, diameterPx);
+            }
+
+            Image bgImg = btnObj.GetComponent<Image>();
+            Sprite resolvedIcon = iconSprite != null ? iconSprite : (bgImg != null ? bgImg.sprite : null);
+            if (bgImg != null)
+            {
+                StyleComicCircle(bgImg, badgeFill, shadowOffsetY: -4f, addInkBorder: true);
+            }
+
+            if (resolvedIcon != null)
+            {
+                Transform iconT = btnObj.transform.Find("MB_ButtonIcon");
+                Image iconImg;
+                if (iconT == null)
+                {
+                    GameObject iconObj = new GameObject("MB_ButtonIcon");
+                    iconObj.transform.SetParent(btnObj.transform, false);
+                    RectTransform iRt = iconObj.AddComponent<RectTransform>();
+                    iRt.anchorMin = Vector2.zero;
+                    iRt.anchorMax = Vector2.one;
+                    iRt.offsetMin = new Vector2(iconInsetPx, iconInsetPx);
+                    iRt.offsetMax = new Vector2(-iconInsetPx, -iconInsetPx);
+                    iconImg = iconObj.AddComponent<Image>();
+                    iconImg.raycastTarget = false;
+                }
+                else
+                {
+                    iconImg = iconT.GetComponent<Image>() ?? iconT.gameObject.AddComponent<Image>();
+                    RectTransform iRt = iconT.GetComponent<RectTransform>();
+                    if (iRt != null)
+                    {
+                        iRt.anchorMin = Vector2.zero;
+                        iRt.anchorMax = Vector2.one;
+                        iRt.offsetMin = new Vector2(iconInsetPx, iconInsetPx);
+                        iRt.offsetMax = new Vector2(-iconInsetPx, -iconInsetPx);
+                    }
+                }
+                iconImg.sprite = resolvedIcon;
+                iconImg.color = iconTint;
+                EnsurePreserveAspect(iconImg);
+            }
+
+            Transform border = btnObj.transform.Find("MB_ComicBorder");
+            if (border != null) border.SetAsLastSibling();
+
+            AttachButtonJuice(btnObj, 1.09f);
         }
 
         public static void StyleComicCircle(Image targetImage, Color fillColor, float shadowOffsetY = -4f, bool addInkBorder = true, Color? borderColor = null)
@@ -162,14 +343,21 @@ namespace MotorBrawl.Visuals
             if (targetImage == null) return;
             targetImage.sprite = CircleFillSprite;
             targetImage.type = Image.Type.Simple;
+            targetImage.preserveAspect = true;
             targetImage.color = fillColor;
 
+            Shadow sh = targetImage.GetComponent<Shadow>();
             if (shadowOffsetY != 0f)
             {
-                Shadow sh = targetImage.GetComponent<Shadow>() ?? targetImage.gameObject.AddComponent<Shadow>();
+                if (sh == null) sh = targetImage.gameObject.AddComponent<Shadow>();
+                sh.enabled = true;
                 sh.effectColor = InkShadow;
                 sh.effectDistance = new Vector2(0f, shadowOffsetY);
                 sh.useGraphicAlpha = true;
+            }
+            else if (sh != null)
+            {
+                sh.enabled = false;
             }
 
             if (addInkBorder)
@@ -194,13 +382,15 @@ namespace MotorBrawl.Visuals
                 }
                 bImg.sprite = CircleBorderSprite;
                 bImg.type = Image.Type.Simple;
+                bImg.preserveAspect = true;
                 bImg.color = borderColor ?? InkNavy;
                 bImg.transform.SetAsLastSibling();
             }
         }
 
         /// <summary>
-        /// Styles a TextMeshProUGUI with cohesive cartoon font, bold legibility, and crisp comic outline/shadow.
+        /// Styles a TextMeshProUGUI with cohesive cartoon font, crisp bold legibility, and tight comic shadow
+        /// (skipping blurry shadows on small labels under 17pt so every badge stays razor-sharp).
         /// </summary>
         public static void StyleComicText(
             TextMeshProUGUI tmp,
@@ -220,11 +410,19 @@ namespace MotorBrawl.Visuals
             tmp.color = color;
             tmp.fontStyle = bold ? FontStyles.Bold : FontStyles.Normal;
 
-            if (addShadow)
+            float effectiveSize = fontSize > 0f ? fontSize : tmp.fontSize;
+            bool shouldShadow = addShadow && effectiveSize >= 17f;
+            Shadow sh = tmp.GetComponent<Shadow>();
+            if (shouldShadow)
             {
-                Shadow sh = tmp.GetComponent<Shadow>() ?? tmp.gameObject.AddComponent<Shadow>();
-                sh.effectColor = new Color(0.04f, 0.05f, 0.11f, 0.85f);
-                sh.effectDistance = new Vector2(1.5f, -2.5f);
+                if (sh == null) sh = tmp.gameObject.AddComponent<Shadow>();
+                sh.enabled = true;
+                sh.effectColor = new Color(0.04f, 0.05f, 0.11f, 0.80f);
+                sh.effectDistance = new Vector2(1.2f, -2.0f);
+            }
+            else if (sh != null)
+            {
+                sh.enabled = false;
             }
         }
 
@@ -332,6 +530,7 @@ namespace MotorBrawl.Visuals
             CartoonButtonJuice juice = buttonObj.GetComponent<CartoonButtonJuice>();
             if (juice == null) juice = buttonObj.AddComponent<CartoonButtonJuice>();
             juice.HoverScale = hoverScale;
+            juice.RefreshBaseScale();
         }
 
         public static Color GetPlayerAccentColor(int playerIndex)
@@ -487,12 +686,17 @@ namespace MotorBrawl.Visuals
             transform.localScale = _baseScale;
         }
 
-        private void CaptureBase()
+        public void RefreshBaseScale()
         {
-            if (_capturedBase) return;
             _capturedBase = true;
             _baseScale = transform.localScale;
             if (_baseScale.sqrMagnitude < 0.001f) _baseScale = Vector3.one;
+        }
+
+        private void CaptureBase()
+        {
+            if (_capturedBase) return;
+            RefreshBaseScale();
         }
 
         private void Update()

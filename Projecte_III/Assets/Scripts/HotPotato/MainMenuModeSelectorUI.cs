@@ -345,17 +345,24 @@ namespace MotorBrawl.HotPotato
                 CloseModeMenu, out _, out _, pill: true, shadowY: -5f);
 
             CartoonUITheme.CreateComicText("ControlsLegend", window.transform,
-                new Vector2(0.17f, 0f), new Vector2(0.73f, 0f),
-                new Vector2(0f, 28f), new Vector2(0f, 72f),
-                "L/R: Mode   |   TAB / LB-RB: Road vs Derby   |   U/D: Options   |   A/ENTER: Play",
-                15f, CartoonUITheme.SoftSlate, TextAlignmentOptions.Center, true, false);
+                new Vector2(0.18f, 0f), new Vector2(0.66f, 0f),
+                new Vector2(0f, 26f), new Vector2(0f, 74f),
+                "L/R: Mode  |  TAB / LB-RB: Map  |  U/D: Options  |  A / ENTER: Play",
+                15.5f, CartoonUITheme.SoftSlate, TextAlignmentOptions.Center, true, false);
 
             CartoonUITheme.CreateComicButton(
                 "ModeMenuPlayButton", window.transform,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
-                new Vector2(-36f, 22f), new Vector2(340f, 62f),
-                CartoonUITheme.Emerald, "START MATCH  >", 25f, Color.white,
+                new Vector2(-36f, 22f), new Vector2(430f, 62f),
+                CartoonUITheme.Emerald, "START MATCH  >", 23f, Color.white,
                 ConfirmModeAndPlay, out _, out _startMatchBtnText, pill: true, shadowY: -6f);
+            if (_startMatchBtnText != null)
+            {
+                _startMatchBtnText.enableWordWrapping = false;
+                _startMatchBtnText.enableAutoSizing = true;
+                _startMatchBtnText.fontSizeMin = 17f;
+                _startMatchBtnText.fontSizeMax = 23f;
+            }
 
             Transform winBorder = window.transform.Find("MB_ComicBorder");
             if (winBorder != null) winBorder.SetAsLastSibling();
@@ -584,19 +591,16 @@ namespace MotorBrawl.HotPotato
                 "BRONZE LEAGUE  |  1000 RP", 16.5f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, true, false);
             _rankPillText.enableWordWrapping = false;
 
-            // Mini rank progress bar inside the pill
+            // Mini rank progress bar inside the pill (compact crisp capsule sprite -> zero blobby clamping!)
             GameObject pTrack = new GameObject("MiniRankTrack");
             pTrack.transform.SetParent(rankObj.transform, false);
             RectTransform ptRt = pTrack.AddComponent<RectTransform>();
             ptRt.anchorMin = new Vector2(0f, 0f);
             ptRt.anchorMax = new Vector2(1f, 0f);
             ptRt.pivot = new Vector2(0.5f, 0f);
-            ptRt.anchoredPosition = new Vector2(0f, 8f);
-            ptRt.sizeDelta = new Vector2(-24f, 18f);
+            ptRt.anchoredPosition = new Vector2(0f, 7f);
+            ptRt.sizeDelta = new Vector2(-24f, 20f);
             Image ptImg = pTrack.AddComponent<Image>();
-            ptImg.sprite = CartoonUITheme.PillFillSprite;
-            ptImg.type = Image.Type.Sliced;
-            ptImg.color = CartoonUITheme.NavyDeep;
 
             GameObject pFill = new GameObject("MiniRankFill");
             pFill.transform.SetParent(pTrack.transform, false);
@@ -606,23 +610,21 @@ namespace MotorBrawl.HotPotato
             pfRt.offsetMin = new Vector2(2f, 2f);
             pfRt.offsetMax = new Vector2(-2f, -2f);
             _rankProgressFill = pFill.AddComponent<Image>();
-            _rankProgressFill.sprite = CartoonUITheme.PillFillSprite;
-            _rankProgressFill.type = Image.Type.Sliced;
-            _rankProgressFill.color = CartoonUITheme.SunGold;
+            CartoonUITheme.StyleProgressBar(ptImg, _rankProgressFill, CartoonUITheme.NavyDeep, CartoonUITheme.SunGold, 20f);
 
             _rankNextGoalText = CartoonUITheme.CreateComicText("NextTierTxt", pTrack.transform,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
-                "NEXT: 1100 RP", 11.5f, Color.white, TextAlignmentOptions.Center, true, true);
+                "NEXT: 1100 RP", 12.5f, Color.white, TextAlignmentOptions.Center, true, false);
 
             Transform rkBorder = rankObj.transform.Find("MB_ComicBorder");
             if (rkBorder != null) rkBorder.SetAsLastSibling();
 
-            // Configurable Target Score toggle (200 / 250 / 350 / 500 PTS)
+            // Configurable Target Score toggle (150 / 200 / 300 / 400 PTS)
             CartoonUITheme.CreateComicButton(
                 "CrownTargetScoreButton", card.transform,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
                 new Vector2(0f, 72f), new Vector2(368f, 42f),
-                CartoonUITheme.SunGold, "TARGET SCORE: 250 PTS", 16.5f, CartoonUITheme.InkNavy,
+                CartoonUITheme.SunGold, $"TARGET SCORE: {CrownRushEngine.DefaultTargetScore} PTS", 16.5f, CartoonUITheme.InkNavy,
                 () =>
                 {
                     GameModeConfig.CurrentMode = MatchMode.CrownRush;
@@ -691,18 +693,18 @@ namespace MotorBrawl.HotPotato
             CartoonUITheme.CreateComicButton(
                 "HotPotatoRuleButton", _hotPotatoSettingsGroup.transform,
                 new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(12f, 10f), new Vector2(320f, 34f),
+                new Vector2(12f, 10f), new Vector2(386f, 34f),
                 CartoonUITheme.NavyPanelMid, "BOOM: ELIMINATE HOLDER", 15f, CartoonUITheme.CreamCard,
                 OnToggleRuleClicked, out _, out _ruleButtonText, pill: true, shadowY: -3f);
 
             CartoonUITheme.CreateComicButton(
                 "HotPotatoTimerButton", _hotPotatoSettingsGroup.transform,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
-                new Vector2(-12f, 10f), new Vector2(180f, 34f),
+                new Vector2(-12f, 10f), new Vector2(282f, 34f),
                 CartoonUITheme.SunGold, "FUSE: 15s", 16f, CartoonUITheme.InkNavy,
                 OnCycleTimerClicked, out _, out _timerButtonText, pill: true, shadowY: -3f);
 
-            // 2. Crown Rush inline row (Live Rank Pill + Target Score toggle)
+            // 2. Crown Rush inline row (Live Rank Pill + Target Score toggle symmetrically aligned with top row!)
             _crownRushSettingsGroup = new GameObject("CrownRushSettings");
             _crownRushSettingsGroup.transform.SetParent(_panelRoot.transform, false);
             RectTransform crRt = _crownRushSettingsGroup.AddComponent<RectTransform>();
@@ -718,7 +720,7 @@ namespace MotorBrawl.HotPotato
             rkRt.anchorMax = new Vector2(0f, 0f);
             rkRt.pivot = new Vector2(0f, 0f);
             rkRt.anchoredPosition = new Vector2(12f, 10f);
-            rkRt.sizeDelta = new Vector2(320f, 34f);
+            rkRt.sizeDelta = new Vector2(386f, 34f);
             _rankPillBg = rankObj.AddComponent<Image>();
             CartoonUITheme.StyleComicBox(_rankPillBg, CartoonUITheme.NavyPanel, pill: true, shadowOffsetY: -2f, addInkBorder: true);
             _rankPillText = CartoonUITheme.CreateComicText("RankText", rankObj.transform,
@@ -730,8 +732,8 @@ namespace MotorBrawl.HotPotato
             CartoonUITheme.CreateComicButton(
                 "CrownTargetScoreButton", _crownRushSettingsGroup.transform,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
-                new Vector2(-12f, 10f), new Vector2(180f, 34f),
-                CartoonUITheme.SunGold, "GOAL: 250 PTS", 15.5f, CartoonUITheme.InkNavy,
+                new Vector2(-12f, 10f), new Vector2(282f, 34f),
+                CartoonUITheme.SunGold, $"GOAL: {CrownRushEngine.DefaultTargetScore} PTS", 15.5f, CartoonUITheme.InkNavy,
                 OnCycleCrownTargetClicked, out _, out _targetScoreButtonText, pill: true, shadowY: -3f);
 
             Transform border = _panelRoot.transform.Find("MB_ComicBorder");
@@ -834,14 +836,20 @@ namespace MotorBrawl.HotPotato
                 if (_modalRoadMapBg != null && _modalRoadMapText != null)
                 {
                     _modalRoadMapBg.color = !isDerby ? CartoonUITheme.ArcadeBlue : CartoonUITheme.NavyPanelMid;
-                    _modalRoadMapText.text = !isDerby ? "[*]  ROAD MODE" : "ROAD MODE";
+                    _modalRoadMapText.text = !isDerby ? "ROAD MODE  (ACTIVE)" : "ROAD MODE";
                     _modalRoadMapText.color = !isDerby ? Color.white : CartoonUITheme.SoftSlate;
+                    Transform rb = _modalRoadMapBg.transform.Find("MB_ComicBorder");
+                    if (rb != null && rb.GetComponent<Image>() != null)
+                        rb.GetComponent<Image>().color = !isDerby ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
                 }
                 if (_modalDerbyMapBg != null && _modalDerbyMapText != null)
                 {
                     _modalDerbyMapBg.color = isDerby ? CartoonUITheme.HotOrange : CartoonUITheme.NavyPanelMid;
-                    _modalDerbyMapText.text = isDerby ? "[*]  DERBY ARENA" : "DERBY ARENA";
+                    _modalDerbyMapText.text = isDerby ? "DERBY ARENA  (ACTIVE)" : "DERBY ARENA";
                     _modalDerbyMapText.color = isDerby ? Color.white : CartoonUITheme.SoftSlate;
+                    Transform db = _modalDerbyMapBg.transform.Find("MB_ComicBorder");
+                    if (db != null && db.GetComponent<Image>() != null)
+                        db.GetComponent<Image>().color = isDerby ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
                 }
             }
             else

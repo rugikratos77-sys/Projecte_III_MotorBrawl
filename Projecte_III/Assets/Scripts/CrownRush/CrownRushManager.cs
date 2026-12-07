@@ -63,6 +63,9 @@ namespace MotorBrawl.CrownRush
 
         // Bottom Victory Competitive Rank Card (shown cleanly alongside WinnerUI)
         private GameObject _victoryRankCardObj;
+        private FinishRoundMenu _finishMenu;
+        private GameObject _pauseMenuSet;
+        private Image _tutorialImg;
 
         private void Awake()
         {
@@ -216,6 +219,33 @@ namespace MotorBrawl.CrownRush
             }
 
             RefreshHudDisplay();
+        }
+
+        private void LateUpdate()
+        {
+            if (_topDashboardObj == null) return;
+            if (_finishMenu == null) _finishMenu = FindObjectOfType<FinishRoundMenu>(true);
+            if (_tutorialImg == null)
+            {
+                TutorialWindow tw = FindObjectOfType<TutorialWindow>(true);
+                if (tw != null) _tutorialImg = tw.GetComponent<Image>();
+            }
+            if (_pauseMenuSet == null)
+            {
+                InGameMenu igm = FindObjectOfType<InGameMenu>(true);
+                if (igm != null)
+                {
+                    Transform ms = igm.transform.Find("MenuSet");
+                    if (ms != null) _pauseMenuSet = ms.gameObject;
+                }
+            }
+            bool hideForModal = (_finishMenu != null && _finishMenu.gameObject.activeInHierarchy)
+                || (_pauseMenuSet != null && _pauseMenuSet.activeInHierarchy)
+                || (_tutorialImg != null && _tutorialImg.enabled && _tutorialImg.gameObject.activeInHierarchy);
+            if (_topDashboardObj.activeSelf == hideForModal)
+                _topDashboardObj.SetActive(!hideForModal);
+            if (hideForModal && _eventToastObj != null && _eventToastObj.activeSelf)
+                _eventToastObj.SetActive(false);
         }
 
         /// <summary>
@@ -808,19 +838,16 @@ namespace MotorBrawl.CrownRush
                     $"0/{Engine.TargetScore}", 15f, Color.white, TextAlignmentOptions.MidlineRight, true, true);
                 _scoreValueTexts[i].enableWordWrapping = false;
 
-                // Score fill bar track
+                // Score fill bar track (compact crisp capsule sprite -> zero blobby clamping!)
                 GameObject track = new GameObject("Track");
                 track.transform.SetParent(slot.transform, false);
                 RectTransform trRt = track.AddComponent<RectTransform>();
                 trRt.anchorMin = new Vector2(0f, 0f);
                 trRt.anchorMax = new Vector2(1f, 0f);
                 trRt.pivot = new Vector2(0.5f, 0f);
-                trRt.anchoredPosition = new Vector2(0f, 7f);
+                trRt.anchoredPosition = new Vector2(0f, 6f);
                 trRt.sizeDelta = new Vector2(-14f, 12f);
                 Image trImg = track.AddComponent<Image>();
-                trImg.sprite = CartoonUITheme.PillFillSprite;
-                trImg.type = Image.Type.Sliced;
-                trImg.color = new Color(0.05f, 0.07f, 0.14f, 1f);
 
                 GameObject fill = new GameObject("Fill");
                 fill.transform.SetParent(track.transform, false);
@@ -830,9 +857,7 @@ namespace MotorBrawl.CrownRush
                 fRt.offsetMin = new Vector2(2f, 2f);
                 fRt.offsetMax = new Vector2(-2f, -2f);
                 Image fImg = fill.AddComponent<Image>();
-                fImg.sprite = CartoonUITheme.PillFillSprite;
-                fImg.type = Image.Type.Sliced;
-                fImg.color = pCol;
+                CartoonUITheme.StyleProgressBar(trImg, fImg, new Color(0.05f, 0.07f, 0.14f, 1f), pCol, 12f);
                 _scoreBarFills[i] = fImg;
 
                 Transform slotBorder = slot.transform.Find("MB_ComicBorder");
@@ -1096,16 +1121,14 @@ namespace MotorBrawl.CrownRush
             pfRt.offsetMin = new Vector2(4f, 4f);
             pfRt.offsetMax = new Vector2(-4f, -4f);
             Image pfImg = progFill.AddComponent<Image>();
-            pfImg.sprite = CartoonUITheme.PillFillSprite;
-            pfImg.type = Image.Type.Sliced;
-            pfImg.color = tierColor;
+            CartoonUITheme.StyleProgressBar(null, pfImg, CartoonUITheme.NavyDeep, tierColor, 20f);
 
             string nextGoalStr = outcome.NewTier == CompetitiveRankTier.Champion
                 ? "MAX RANK REACHED!"
                 : $"NEXT LEAGUE: {nextThresh} RP";
             CartoonUITheme.CreateComicText("NextGoalTxt", progTrack.transform,
                 Vector2.zero, Vector2.one, new Vector2(8f, 0f), new Vector2(-8f, 0f),
-                nextGoalStr, 13.5f, Color.white, TextAlignmentOptions.Center, true, true);
+                nextGoalStr, 13.5f, Color.white, TextAlignmentOptions.Center, true, false);
 
             // Right block: Final Match Standings (#1 .. #4)
             GameObject standBox = new GameObject("StandingsPanel");

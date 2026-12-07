@@ -260,9 +260,9 @@ namespace MotorBrawl.Online
             winRt.anchorMin = new Vector2(0.5f, 0.5f);
             winRt.anchorMax = new Vector2(0.5f, 0.5f);
             winRt.pivot = new Vector2(0.5f, 0.5f);
-            winRt.sizeDelta = new Vector2(1180f, 720f);
+            winRt.sizeDelta = new Vector2(1180f, 728f);
             Image winBg = window.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(winBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -10f, addInkBorder: true);
+            CartoonUITheme.StyleComicBox(winBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -12f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
 
             // Top golden-emerald comic title ribbon perched across top edge
             GameObject ribbon = new GameObject("HeaderRibbon");
@@ -271,20 +271,21 @@ namespace MotorBrawl.Online
             ribRt.anchorMin = new Vector2(0.5f, 1f);
             ribRt.anchorMax = new Vector2(0.5f, 1f);
             ribRt.pivot = new Vector2(0.5f, 0.5f);
-            ribRt.anchoredPosition = new Vector2(0f, 0f);
-            ribRt.sizeDelta = new Vector2(560f, 58f);
+            ribRt.anchoredPosition = new Vector2(0f, 2f);
+            ribRt.sizeDelta = new Vector2(540f, 56f);
             Image ribBg = ribbon.AddComponent<Image>();
             CartoonUITheme.StyleComicBox(ribBg, CartoonUITheme.Emerald, pill: true, shadowOffsetY: -5f, addInkBorder: true);
 
             CartoonUITheme.CreateComicText("Title", ribbon.transform,
                 Vector2.zero, Vector2.one, new Vector2(16f, 0f), new Vector2(-16f, 0f),
-                "ONLINE MULTIPLAYER", 28f, Color.white, TextAlignmentOptions.Center, bold: true, addShadow: true);
+                "ONLINE MULTIPLAYER", 27f, Color.white, TextAlignmentOptions.Center, bold: true, addShadow: true);
 
+            // Dedicated top-right BACK pill safely above content panels (zero overlap with ServerListColumn!)
             CartoonUITheme.CreateComicButton(
                 "CloseModalBtn", window.transform,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-22f, -20f), new Vector2(126f, 44f),
-                CartoonUITheme.CoralRed, "BACK", 19f, Color.white,
+                new Vector2(-24f, -18f), new Vector2(126f, 40f),
+                CartoonUITheme.CoralRed, "BACK", 18.5f, Color.white,
                 CloseModal, out _, out _, pill: true, shadowY: -4f);
 
             // Status strip pill at bottom
@@ -304,26 +305,26 @@ namespace MotorBrawl.Online
                 "Local Play & Parsec remain available in the Lobby.", 16f,
                 CartoonUITheme.SoftSlate, TextAlignmentOptions.MidlineLeft, bold: true, addShadow: false);
 
-            // Browser Panel (Host + Direct IP + LAN Server List)
+            // Browser Panel (Host + Direct IP + LAN Server List) — starts cleanly at -74px below BACK button!
             _browserPanel = new GameObject("BrowserPanel");
             _browserPanel.transform.SetParent(window.transform, false);
             RectTransform bpRt = _browserPanel.AddComponent<RectTransform>();
             bpRt.anchorMin = Vector2.zero;
             bpRt.anchorMax = Vector2.one;
             bpRt.offsetMin = new Vector2(26f, 68f);
-            bpRt.offsetMax = new Vector2(-26f, -52f);
+            bpRt.offsetMax = new Vector2(-26f, -74f);
 
             BuildHostColumn(_browserPanel.transform);
             BuildServerBrowserColumn(_browserPanel.transform);
 
-            // Connected Lobby Panel
+            // Connected Lobby Panel — starts cleanly at -74px below BACK button!
             _lobbyPanel = new GameObject("LobbyPanel");
             _lobbyPanel.transform.SetParent(window.transform, false);
             RectTransform lpRt = _lobbyPanel.AddComponent<RectTransform>();
             lpRt.anchorMin = Vector2.zero;
             lpRt.anchorMax = Vector2.one;
             lpRt.offsetMin = new Vector2(26f, 68f);
-            lpRt.offsetMax = new Vector2(-26f, -52f);
+            lpRt.offsetMax = new Vector2(-26f, -74f);
 
             BuildConnectedLobbyPanel(_lobbyPanel.transform);
 

@@ -6,18 +6,20 @@ using UnityEngine.UI;
 namespace MotorBrawl.Visuals
 {
     /// <summary>
-    /// Upgrades EVERY existing built-in scene UI across Menu, Current Building Scene (Lobby),
+    /// Unifies EVERY built-in scene UI across Menu, Current Building Scene (Lobby),
     /// and ProceduralMapSceneTest (Arena HUD, Tutorial, Countdown, Pause, Settings, Victory Screen)
-    /// into MotorBrawl's unified Steam-storefront Cartoon Arcade aesthetic — without shifting any
-    /// legacy GetChild(x) indices or mutating scene YAML.
+    /// into MotorBrawl's authentic Cartoon Arcade artistic direction — normalizing non-uniform scales,
+    /// enforcing true aspect ratios (preserveAspect), aligning grids/margins, and fixing overlaps
+    /// without shifting legacy GetChild(x) indices or mutating scene YAML.
     /// </summary>
     public static class SceneUIBeautifier
     {
         public static void BeautifyActiveScene()
         {
             CartoonUITheme.RefreshFontCache();
-            string sceneName = SceneManager.GetActiveScene().name;
+            NormalizeAllRootCanvasScalers();
 
+            string sceneName = SceneManager.GetActiveScene().name;
             if (sceneName == "Menu")
             {
                 BeautifyMainMenu();
@@ -32,56 +34,138 @@ namespace MotorBrawl.Visuals
             }
         }
 
+        private static void NormalizeAllRootCanvasScalers()
+        {
+            Canvas[] canvases = Object.FindObjectsOfType<Canvas>(true);
+            for (int i = 0; i < canvases.Length; i++)
+            {
+                if (canvases[i] != null && canvases[i].isRootCanvas)
+                    CartoonUITheme.NormalizeCanvasScaler(canvases[i]);
+            }
+        }
+
         private static void BeautifyMainMenu()
         {
-            // 1. Main Menu buttons (Play, Settings, Credits, Exit): hard drop shadow + juicy spring hover
+            // 1. Game Title Logo (Game_Title2.png: 2555x512 = 4.99:1) -> remove non-uniform (7.0, 2.59) scale distortion!
+            GameObject titleObj = FindIncludingInactive("gameTitle BgImage");
+            if (titleObj != null)
+            {
+                RectTransform tRt = titleObj.GetComponent<RectTransform>();
+                if (tRt != null)
+                {
+                    tRt.localScale = Vector3.one;
+                    tRt.sizeDelta = new Vector2(1560f, 314f);
+                    tRt.anchoredPosition = new Vector2(0f, 336f);
+                }
+                Image tImg = titleObj.GetComponent<Image>();
+                if (tImg != null)
+                {
+                    CartoonUITheme.EnsurePreserveAspect(tImg);
+                }
+            }
+
+            // 2. Main Menu buttons (Play, Settings, Credits, Exit): preserve MotorBrawl's signature slanted Menu_Button.png
+            //    at its true 3.31:1 native aspect ratio (was stretched +61% horizontally!) with even spacing & centered labels.
             GameObject mainBtns = GameObject.Find("MainMenuButtons");
             if (mainBtns != null)
             {
+                RectTransform mbRt = mainBtns.GetComponent<RectTransform>();
+                if (mbRt != null)
+                {
+                    mbRt.anchoredPosition = new Vector2(0f, 90f);
+                }
+
+                float[] rowYs = { -32f, -150f, -268f, -386f };
                 for (int i = 0; i < mainBtns.transform.childCount; i++)
                 {
                     Transform btnT = mainBtns.transform.GetChild(i);
+                    RectTransform bRt = btnT.GetComponent<RectTransform>();
+                    if (bRt != null)
+                    {
+                        bRt.localScale = Vector3.one;
+                        // 366x108 preserves Menu_Button.png's 3.31:1 native proportion cleanly with uniform black ink strokes
+                        bRt.sizeDelta = new Vector2(366f, 108f);
+                        if (i < rowYs.Length)
+                            bRt.anchoredPosition = new Vector2(0f, rowYs[i]);
+                    }
+
                     Image img = btnT.GetComponent<Image>();
                     if (img != null)
                     {
+                        CartoonUITheme.EnsurePreserveAspect(img);
                         Shadow sh = img.GetComponent<Shadow>() ?? img.gameObject.AddComponent<Shadow>();
+                        sh.enabled = true;
                         sh.effectColor = CartoonUITheme.InkShadow;
                         sh.effectDistance = new Vector2(0f, -6f);
                         sh.useGraphicAlpha = true;
                     }
-                    CartoonUITheme.AttachButtonJuice(btnT.gameObject, 1.07f);
+                    CartoonUITheme.AttachButtonJuice(btnT.gameObject, 1.065f);
 
                     TextMeshProUGUI label = btnT.GetComponentInChildren<TextMeshProUGUI>(true);
                     if (label != null)
+                    {
+                        RectTransform lRt = label.rectTransform;
+                        lRt.anchorMin = Vector2.zero;
+                        lRt.anchorMax = Vector2.one;
+                        lRt.offsetMin = new Vector2(34f, 6f);
+                        lRt.offsetMax = new Vector2(-34f, -6f);
+                        lRt.localScale = Vector3.one;
+                        label.alignment = TextAlignmentOptions.Center;
                         label.fontStyle = FontStyles.Bold;
+                        label.fontSize = 44f;
+                        label.color = CartoonUITheme.InkNavy;
+                    }
                 }
             }
 
-            // 2. Credits overlay
+            // 3. Credits overlay -> cohesive NavyPanel modal with floating SunGold ribbon & crisp X close badge
             GameObject creditsBg = FindIncludingInactive("BGCredits");
             if (creditsBg != null)
             {
+                RectTransform cRt = creditsBg.GetComponent<RectTransform>();
+                if (cRt != null)
+                {
+                    cRt.localScale = Vector3.one;
+                    cRt.anchoredPosition = Vector2.zero;
+                    cRt.sizeDelta = new Vector2(820f, 640f);
+                }
+
                 Image img = creditsBg.GetComponent<Image>();
                 if (img != null)
-                    CartoonUITheme.StyleComicBox(img, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -10f, addInkBorder: true);
+                    CartoonUITheme.StyleComicBox(img, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -10f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
+
+                EnsureModalHeaderRibbon(creditsBg.transform, "MB_CreditsRibbon", "CREDITS", 340f);
 
                 Transform titleT = creditsBg.transform.Find("CreditsTitle");
                 if (titleT != null)
-                {
-                    TextMeshProUGUI t = titleT.GetComponent<TextMeshProUGUI>();
-                    if (t != null) CartoonUITheme.StyleComicText(t, 44f, CartoonUITheme.SunGold, true, true);
-                }
+                    titleT.gameObject.SetActive(false);
 
                 Transform bodyT = creditsBg.transform.Find("CreditsText");
                 if (bodyT != null)
                 {
+                    RectTransform bRt = bodyT.GetComponent<RectTransform>();
+                    if (bRt != null)
+                    {
+                        bRt.localScale = Vector3.one;
+                        bRt.anchorMin = Vector2.zero;
+                        bRt.anchorMax = Vector2.one;
+                        bRt.offsetMin = new Vector2(56f, 44f);
+                        bRt.offsetMax = new Vector2(-56f, -62f);
+                    }
                     TextMeshProUGUI t = bodyT.GetComponent<TextMeshProUGUI>();
-                    if (t != null) CartoonUITheme.StyleComicText(t, 26f, CartoonUITheme.CreamCard, false, false);
+                    if (t != null)
+                    {
+                        t.margin = Vector4.zero;
+                        t.text = t.text.Trim();
+                        t.alignment = TextAlignmentOptions.Center;
+                        t.enableWordWrapping = true;
+                        CartoonUITheme.StyleComicText(t, 34f, CartoonUITheme.CreamCard, bold: true, addShadow: false);
+                    }
                 }
 
                 Transform closeT = creditsBg.transform.Find("closeButton");
                 if (closeT != null)
-                    StyleActionButtonPreservingScale(closeT.gameObject, CartoonUITheme.CoralRed, Color.white);
+                    StyleModalCloseXButton(closeT);
             }
 
             BeautifySettingsPanels();
@@ -89,25 +173,78 @@ namespace MotorBrawl.Visuals
 
         private static void BeautifyLobby()
         {
-            // 1. Top-left Back Button -> clean rounded warm-cream cartoon pill
+            // 1. Top-left Back Button -> stretch BackButtonSet full-screen and normalize Back Button from distorted
+            //    (160x30, scale 1.0x3.59) into a crisp 166x58 capsule aligned at (20, -14) mirroring Online Play!
             GameObject backSet = GameObject.Find("BackButtonSet");
             if (backSet != null)
             {
+                RectTransform bsRt = backSet.GetComponent<RectTransform>();
+                if (bsRt != null)
+                {
+                    bsRt.anchorMin = Vector2.zero;
+                    bsRt.anchorMax = Vector2.one;
+                    bsRt.offsetMin = Vector2.zero;
+                    bsRt.offsetMax = Vector2.zero;
+                    bsRt.localScale = Vector3.one;
+                }
+
                 Transform bgT = backSet.transform.Find("Background");
                 if (bgT != null) bgT.gameObject.SetActive(false);
 
                 Transform backBtnT = backSet.transform.Find("Back Button");
                 if (backBtnT != null)
                 {
+                    RectTransform bRt = backBtnT.GetComponent<RectTransform>();
+                    if (bRt != null)
+                    {
+                        bRt.anchorMin = new Vector2(0f, 1f);
+                        bRt.anchorMax = new Vector2(0f, 1f);
+                        bRt.pivot = new Vector2(0f, 1f);
+                        bRt.localScale = Vector3.one;
+                        bRt.anchoredPosition = new Vector2(20f, -14f);
+                        bRt.sizeDelta = new Vector2(166f, 58f);
+                    }
+
                     Image img = backBtnT.GetComponent<Image>();
                     if (img != null)
                         CartoonUITheme.StyleComicBox(img, CartoonUITheme.CreamCard, pill: true, shadowOffsetY: -5f, addInkBorder: true);
-                    CartoonUITheme.AttachButtonJuice(backBtnT.gameObject, 1.07f);
+
+                    Transform iconT = backBtnT.Find("Icon");
+                    if (iconT != null)
+                    {
+                        RectTransform iRt = iconT.GetComponent<RectTransform>();
+                        if (iRt != null)
+                        {
+                            iRt.anchorMin = new Vector2(0f, 0.5f);
+                            iRt.anchorMax = new Vector2(0f, 0.5f);
+                            iRt.pivot = new Vector2(0.5f, 0.5f);
+                            iRt.localScale = Vector3.one;
+                            iRt.anchoredPosition = new Vector2(36f, 0f);
+                            iRt.sizeDelta = new Vector2(32f, 32f);
+                        }
+                        Image iImg = iconT.GetComponent<Image>();
+                        if (iImg != null)
+                        {
+                            CartoonUITheme.EnsurePreserveAspect(iImg);
+                            iImg.color = CartoonUITheme.InkNavy;
+                        }
+                    }
+
+                    if (backBtnT.Find("MB_BackLabel") == null)
+                    {
+                        CartoonUITheme.CreateComicText("MB_BackLabel", backBtnT,
+                            Vector2.zero, Vector2.one, new Vector2(56f, 0f), new Vector2(-14f, 0f),
+                            "BACK", 22f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, bold: true, addShadow: false);
+                    }
+
+                    Transform border = backBtnT.Find("MB_ComicBorder");
+                    if (border != null) border.SetAsLastSibling();
+
+                    CartoonUITheme.AttachButtonJuice(backBtnT.gameObject, 1.06f);
                 }
             }
 
-            // 2. Top-right Parsec button -> hide non-functional Parsec globe on Apple Silicon macOS so our
-            //    Lobby-aligned Online Multiplayer pill owns the top-right slot cleanly; style nicely elsewhere.
+            // 2. Top-right legacy Parsec button -> hide non-functional Parsec globe on macOS; normalize elsewhere
             bool hideBrokenParsec = Application.platform == RuntimePlatform.OSXPlayer
                 || Application.platform == RuntimePlatform.OSXEditor;
             foreach (Button b in Object.FindObjectsOfType<Button>(true))
@@ -124,20 +261,50 @@ namespace MotorBrawl.Visuals
                     }
                     else
                     {
+                        RectTransform pRt = b.GetComponent<RectTransform>();
+                        if (pRt != null)
+                        {
+                            pRt.anchorMin = new Vector2(1f, 1f);
+                            pRt.anchorMax = new Vector2(1f, 1f);
+                            pRt.pivot = new Vector2(1f, 1f);
+                            pRt.localScale = Vector3.one;
+                            pRt.anchoredPosition = new Vector2(-20f, -14f);
+                            pRt.sizeDelta = new Vector2(124f, 58f);
+                        }
                         Image img = b.GetComponent<Image>();
                         if (img != null)
                             CartoonUITheme.StyleComicBox(img, CartoonUITheme.CreamCard, pill: true, shadowOffsetY: -5f, addInkBorder: true);
-                        CartoonUITheme.AttachButtonJuice(b.gameObject, 1.07f);
+                        Transform iconT = b.transform.Find("Icon");
+                        if (iconT != null)
+                        {
+                            RectTransform iRt = iconT.GetComponent<RectTransform>();
+                            if (iRt != null)
+                            {
+                                iRt.localScale = Vector3.one;
+                                iRt.sizeDelta = new Vector2(36f, 36f);
+                            }
+                            CartoonUITheme.EnsurePreserveAspect(iconT.GetComponent<Image>());
+                        }
+                        CartoonUITheme.AttachButtonJuice(b.gameObject, 1.06f);
                     }
                 }
             }
 
-            // 3. Fix giant blocking "PRESS START OR CLICK" inactive bay overlays -> sleek compact comic pill ABOVE each car!
+            // Equal 4-bay column centers in 1920-wide canvas space (-720, -240, +240, +720)
+            float[] bayCentersX = { -720f, -240f, 240f, 720f };
+
+            // 3. Inactive bay "PRESS START OR CLICK" join pills -> ruler-level uniform horizontal row across all 4 bays,
+            //    cleanly below both the top-left Back button and the expanded 2-row GameModePanel!
             InactiveScreensManager inactiveMgr = Object.FindObjectOfType<InactiveScreensManager>(true);
             if (inactiveMgr != null)
             {
                 Canvas rootCanvas = inactiveMgr.GetComponentInParent<Canvas>();
+                RectTransform canvasRt = rootCanvas != null ? rootCanvas.GetComponent<RectTransform>() : null;
                 Vector3 canvasScale = rootCanvas != null ? rootCanvas.transform.lossyScale : Vector3.one;
+
+                // Target Y in 1920x1080 canvas coordinates: +376 puts pill at y=+352..+400
+                // (18px below expanded 2-row GameModePanel bottom edge at +418, and 68px below Back/Online buttons at +468!)
+                const float targetCanvasY = 376f;
 
                 for (int i = 0; i < inactiveMgr.transform.childCount; i++)
                 {
@@ -145,15 +312,13 @@ namespace MotorBrawl.Visuals
                     Image dimImg = slotDim.GetComponent<Image>();
                     if (dimImg != null && dimImg.color.a > 0.30f)
                     {
-                        // Soften bay dim tint so every stylized car & hat remains bright and inviting
-                        dimImg.color = new Color(0.05f, 0.07f, 0.14f, 0.28f);
+                        dimImg.color = new Color(0.05f, 0.07f, 0.14f, 0.26f);
                     }
 
                     TextMeshProUGUI promptTxt = slotDim.GetComponentInChildren<TextMeshProUGUI>(true);
                     if (promptTxt != null && promptTxt.transform.parent != null)
                     {
                         Transform parentT = promptTxt.transform.parent;
-                        // Compensate for any non-unit parent scale so pill is ALWAYS exact screen pixels!
                         Vector3 pLossy = parentT.lossyScale;
                         float relX = Mathf.Abs(canvasScale.x) > 0.0001f ? Mathf.Abs(pLossy.x / canvasScale.x) : 1f;
                         float relY = Mathf.Abs(canvasScale.y) > 0.0001f ? Mathf.Abs(pLossy.y / canvasScale.y) : 1f;
@@ -161,86 +326,178 @@ namespace MotorBrawl.Visuals
                         if (relY < 0.01f) relY = 1f;
                         Vector3 invScale = new Vector3(1f / relX, 1f / relY, 1f);
 
-                        // Position cleanly high above tall hats and below the top header bar
-                        Vector2 badgeAnchor = new Vector2(0.5f, 0.842f);
-                        RectTransform pRt = promptTxt.rectTransform;
-                        pRt.anchorMin = badgeAnchor;
-                        pRt.anchorMax = badgeAnchor;
-                        pRt.pivot = new Vector2(0.5f, 0.5f);
-                        pRt.anchoredPosition = Vector2.zero;
-                        pRt.localScale = invScale;
-                        pRt.sizeDelta = new Vector2(336f, 52f);
+                        // Compute exact local position inside this non-uniform BlackScreen bay so all 4 pills align dead-level!
+                        Vector2 localPos = Vector2.zero;
+                        if (canvasRt != null && i < bayCentersX.Length)
+                        {
+                            Vector3 worldTarget = canvasRt.TransformPoint(new Vector3(bayCentersX[i], targetCanvasY, 0f));
+                            Vector3 localTarget = parentT.InverseTransformPoint(worldTarget);
+                            localPos = new Vector2(localTarget.x, localTarget.y);
+                        }
 
-                        promptTxt.text = "PRESS START OR CLICK\n<size=12><color=#FFF8E8>TO JOIN (CPU IF EMPTY)</color></size>";
+                        RectTransform pRt = promptTxt.rectTransform;
+                        pRt.anchorMin = new Vector2(0.5f, 0.5f);
+                        pRt.anchorMax = new Vector2(0.5f, 0.5f);
+                        pRt.pivot = new Vector2(0.5f, 0.5f);
+                        pRt.anchoredPosition = localPos;
+                        pRt.localScale = invScale;
+                        pRt.sizeDelta = new Vector2(342f, 46f);
+
+                        promptTxt.text = "PRESS START OR CLICK\n<size=11.5><color=#FFF8E8>TO JOIN (CPU IF EMPTY)</color></size>";
                         promptTxt.alignment = TextAlignmentOptions.Center;
                         promptTxt.enableAutoSizing = false;
-                        CartoonUITheme.StyleComicText(promptTxt, 16f, CartoonUITheme.SunGold, bold: true, addShadow: true);
+                        CartoonUITheme.StyleComicText(promptTxt, 15.5f, CartoonUITheme.SunGold, bold: true, addShadow: false);
 
                         Transform existingPill = parentT.Find("MB_JoinPromptPill");
+                        GameObject pillObj;
                         if (existingPill == null)
                         {
-                            GameObject pillObj = new GameObject("MB_JoinPromptPill");
+                            pillObj = new GameObject("MB_JoinPromptPill");
                             pillObj.transform.SetParent(parentT, false);
-                            RectTransform pillRt = pillObj.AddComponent<RectTransform>();
-                            pillRt.anchorMin = badgeAnchor;
-                            pillRt.anchorMax = badgeAnchor;
-                            pillRt.pivot = new Vector2(0.5f, 0.5f);
-                            pillRt.anchoredPosition = Vector2.zero;
-                            pillRt.localScale = invScale;
-                            pillRt.sizeDelta = new Vector2(350f, 56f);
+                            pillObj.AddComponent<RectTransform>();
                             Image pillImg = pillObj.AddComponent<Image>();
                             pillImg.raycastTarget = false;
-                            CartoonUITheme.StyleComicBox(pillImg, CartoonUITheme.NavyPanel, pill: true, shadowOffsetY: -6f, addInkBorder: true);
-                            pillObj.transform.SetSiblingIndex(promptTxt.transform.GetSiblingIndex());
                         }
+                        else
+                        {
+                            pillObj = existingPill.gameObject;
+                        }
+
+                        RectTransform pillRt = pillObj.GetComponent<RectTransform>();
+                        pillRt.anchorMin = new Vector2(0.5f, 0.5f);
+                        pillRt.anchorMax = new Vector2(0.5f, 0.5f);
+                        pillRt.pivot = new Vector2(0.5f, 0.5f);
+                        pillRt.anchoredPosition = localPos;
+                        pillRt.localScale = invScale;
+                        pillRt.sizeDelta = new Vector2(354f, 48f);
+
+                        CartoonUITheme.StyleComicBox(pillObj.GetComponent<Image>(), CartoonUITheme.NavyPanel, pill: true, shadowOffsetY: -5f, addInkBorder: true);
+                        pillObj.transform.SetSiblingIndex(promptTxt.transform.GetSiblingIndex());
                     }
                 }
             }
 
-            // 4. Polish all 4 < PLAYER 1..4 > color picker bars
+            // 4. Normalize all 4 < PLAYER 1..4 > color selector bars (eliminating 3:1 Bg scale, 0.88 P2/P3 squish, and 1.59x text stretch!)
             ChangeColor[] colorPickers = Object.FindObjectsOfType<ChangeColor>(true);
             for (int i = 0; i < colorPickers.Length; i++)
             {
                 ChangeColor cc = colorPickers[i];
-                if (cc == null || cc.transform.childCount == 0) continue;
+                if (cc == null || !cc.gameObject.activeInHierarchy || cc.transform.childCount == 0) continue;
 
-                Image barBg = cc.transform.GetChild(0).GetComponent<Image>();
+                int slotIdx = i;
+                PlayerMenuInputsPressed pmi = cc.GetComponent<PlayerMenuInputsPressed>();
+                if (pmi != null && pmi.playerId >= 0 && pmi.playerId < 4)
+                    slotIdx = pmi.playerId;
+
+                RectTransform ccRt = cc.GetComponent<RectTransform>();
+                Transform parentT = cc.transform.parent;
+                float pScaleX = (parentT != null && Mathf.Abs(parentT.localScale.x) > 0.01f) ? parentT.localScale.x : 1f;
+                float pScaleY = (parentT != null && Mathf.Abs(parentT.localScale.y) > 0.01f) ? parentT.localScale.y : 1f;
+                Vector2 parentAp = Vector2.zero;
+                RectTransform pRt = parentT != null ? parentT.GetComponent<RectTransform>() : null;
+                if (pRt != null) parentAp = pRt.anchoredPosition;
+
+                if (ccRt != null && slotIdx >= 0 && slotIdx < bayCentersX.Length)
+                {
+                    // True 1:1 canvas-pixel scale inside ChangeCarManager (which has scale 2.4, 2.4)!
+                    ccRt.localScale = new Vector3(1f / pScaleX, 1f / pScaleY, 1f);
+                    float targetCanvasY = -74f;
+                    ccRt.anchoredPosition = new Vector2(
+                        (bayCentersX[slotIdx] - parentAp.x) / pScaleX,
+                        (targetCanvasY - parentAp.y) / pScaleY);
+                }
+
+                // Child 0: Bg pill -> uniform scale=1, crisp 306x60 pill!
+                Transform bgT = cc.transform.GetChild(0);
+                RectTransform bgRt = bgT.GetComponent<RectTransform>();
+                if (bgRt != null)
+                {
+                    bgRt.localScale = Vector3.one;
+                    bgRt.anchoredPosition = Vector2.zero;
+                    bgRt.sizeDelta = new Vector2(306f, 60f);
+                }
+                Image barBg = bgT.GetComponent<Image>();
                 if (barBg != null)
-                    CartoonUITheme.StyleComicBox(barBg, barBg.color, pill: true, shadowOffsetY: -6f, addInkBorder: true);
+                    CartoonUITheme.StyleComicBox(barBg, barBg.color, pill: true, shadowOffsetY: -5f, addInkBorder: true);
 
+                // Player Text -> uniform scale=1 (fixes tall vertical stretch!)
                 TextMeshProUGUI pTxt = cc.GetComponentInChildren<TextMeshProUGUI>(true);
                 if (pTxt != null)
                 {
+                    RectTransform tRt = pTxt.rectTransform;
+                    tRt.localScale = Vector3.one;
+                    tRt.anchoredPosition = Vector2.zero;
+                    tRt.sizeDelta = new Vector2(280f, 52f);
                     pTxt.text = pTxt.text.ToUpperInvariant();
-                    CartoonUITheme.StyleComicText(pTxt, 26f, Color.white, bold: true, addShadow: true);
+                    pTxt.alignment = TextAlignmentOptions.Center;
+                    CartoonUITheme.StyleComicText(pTxt, 27f, Color.white, bold: true, addShadow: true);
                 }
 
+                // Left & Right Arrows -> uniform scale, preserveAspect, symmetric ±182px inside the 480px column
                 if (cc.buttonLeft != null)
                 {
+                    RectTransform lRt = cc.buttonLeft.GetComponent<RectTransform>();
+                    if (lRt != null)
+                    {
+                        lRt.localScale = new Vector3(-1f, 1f, 1f);
+                        lRt.anchoredPosition = new Vector2(-180f, 0f);
+                        lRt.sizeDelta = new Vector2(38f, 38f);
+                    }
+                    CartoonUITheme.EnsurePreserveAspect(cc.buttonLeft.GetComponent<Image>());
                     CartoonUITheme.AttachButtonJuice(cc.buttonLeft.gameObject, 1.15f);
                     Shadow s = cc.buttonLeft.GetComponent<Shadow>() ?? cc.buttonLeft.gameObject.AddComponent<Shadow>();
+                    s.enabled = true;
                     s.effectColor = CartoonUITheme.InkShadow;
                     s.effectDistance = new Vector2(0f, -4f);
                 }
                 if (cc.buttonRight != null)
                 {
+                    RectTransform rRt = cc.buttonRight.GetComponent<RectTransform>();
+                    if (rRt != null)
+                    {
+                        rRt.localScale = Vector3.one;
+                        rRt.anchoredPosition = new Vector2(180f, 0f);
+                        rRt.sizeDelta = new Vector2(38f, 38f);
+                    }
+                    CartoonUITheme.EnsurePreserveAspect(cc.buttonRight.GetComponent<Image>());
                     CartoonUITheme.AttachButtonJuice(cc.buttonRight.gameObject, 1.15f);
                     Shadow s = cc.buttonRight.GetComponent<Shadow>() ?? cc.buttonRight.gameObject.AddComponent<Shadow>();
+                    s.enabled = true;
                     s.effectColor = CartoonUITheme.InkShadow;
                     s.effectDistance = new Vector2(0f, -4f);
                 }
             }
 
-            // 5. Polish the 4 bottom READY / PRESS START buttons (preserving their scene scale cleanly!)
+            // 5. Normalize all 4 bottom READY / PRESS START buttons (eliminating 0.91x1.65 stretch & footer overlap!)
+            DoneButtonManager doneMgr = Object.FindObjectOfType<DoneButtonManager>(true);
             DoneButtonScript[] doneBtns = Object.FindObjectsOfType<DoneButtonScript>(true);
             for (int i = 0; i < doneBtns.Length; i++)
             {
                 DoneButtonScript db = doneBtns[i];
                 if (db == null) continue;
 
+                int slotIdx = ResolveDoneButtonSlot(db, doneMgr, i);
                 RectTransform rt = db.GetComponent<RectTransform>();
-                if (rt != null && rt.anchoredPosition.y < -375f)
-                    rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, -365f);
+                Transform parentT = db.transform.parent;
+                float pScaleX = (parentT != null && Mathf.Abs(parentT.localScale.x) > 0.01f) ? parentT.localScale.x : 1f;
+                float pScaleY = (parentT != null && Mathf.Abs(parentT.localScale.y) > 0.01f) ? parentT.localScale.y : 1f;
+                Vector2 parentAp = Vector2.zero;
+                RectTransform pRt = parentT != null ? parentT.GetComponent<RectTransform>() : null;
+                if (pRt != null) parentAp = pRt.anchoredPosition;
+
+                if (rt != null && slotIdx >= 0 && slotIdx < bayCentersX.Length)
+                {
+                    // Place dead-center in each bay at canvasY=-414 (36px clean gap above CosmeticsFooter at -478!)
+                    rt.anchorMin = new Vector2(0.5f, 0.5f);
+                    rt.anchorMax = new Vector2(0.5f, 0.5f);
+                    rt.pivot = new Vector2(0.5f, 0.5f);
+                    rt.localScale = new Vector3(1f / pScaleX, 1f / pScaleY, 1f);
+                    rt.sizeDelta = new Vector2(396f, 64f);
+                    float targetCanvasY = -414f;
+                    rt.anchoredPosition = new Vector2(
+                        (bayCentersX[slotIdx] - parentAp.x) / pScaleX,
+                        (targetCanvasY - parentAp.y) / pScaleY);
+                }
 
                 Image img = db.GetComponent<Image>();
                 if (img != null)
@@ -250,12 +507,16 @@ namespace MotorBrawl.Visuals
                 TextMeshProUGUI txt = db.GetComponentInChildren<TextMeshProUGUI>(true);
                 if (txt != null)
                 {
+                    RectTransform tRt = txt.rectTransform;
+                    tRt.anchorMin = Vector2.zero;
+                    tRt.anchorMax = Vector2.one;
+                    tRt.offsetMin = new Vector2(18f, 4f);
+                    tRt.offsetMax = new Vector2(-18f, -4f);
+                    tRt.localScale = Vector3.one;
                     txt.text = "PRESS START";
                     txt.alignment = TextAlignmentOptions.Center;
-                    txt.enableAutoSizing = true;
-                    txt.fontSizeMin = 8f;
-                    txt.fontSizeMax = 15f;
-                    CartoonUITheme.StyleComicText(txt, 14f, CartoonUITheme.InkNavy, bold: true, addShadow: false);
+                    txt.enableAutoSizing = false;
+                    CartoonUITheme.StyleComicText(txt, 24f, CartoonUITheme.InkNavy, bold: true, addShadow: false);
                 }
             }
 
@@ -275,71 +536,162 @@ namespace MotorBrawl.Visuals
             }
         }
 
+        private static int ResolveDoneButtonSlot(DoneButtonScript db, DoneButtonManager mgr, int fallback)
+        {
+            if (mgr != null)
+            {
+                for (int s = 0; s < 4; s++)
+                {
+                    if (mgr.GetButton(s) == db) return s;
+                }
+            }
+            string n = db.gameObject.name;
+            if (n.Contains("(1)")) return 1;
+            if (n.Contains("(2)")) return 2;
+            if (n.Contains("(3)")) return 3;
+            if (n == "DoneBttn") return 0;
+            return Mathf.Clamp(fallback, 0, 3);
+        }
+
         private static void BeautifyArenaHUD()
         {
             PlayersManager pm = Object.FindObjectOfType<PlayersManager>(true);
 
-            // 1. Compact, sleek cartoon PlayersHUD cards (Player_1..Player_4) — zero overlap, exact car colors!
+            // 1. Sleek cartoon PlayersHUD cards (Player_1..Player_4) — tucked cleanly inside right margin (zero clipping!)
+            //    with generous 28px vertical spacing so medallions never touch neighboring cards, and preserveAspect on every icon!
             PlayersHUD[] playerHuds = Object.FindObjectsOfType<PlayersHUD>(true);
-            float[] compactRowYs = { 445f, 322f, 199f, 76f };
+            float[] compactRowYs = { 442f, 316f, 190f, 64f };
 
             for (int i = 0; i < playerHuds.Length; i++)
             {
                 PlayersHUD hud = playerHuds[i];
                 if (hud == null || hud.transform.childCount < 4) continue;
 
-                // Place cards cleanly down the upper-right margin with generous vertical spacing
+                // Right edge = 588 + 142 + 204 = 934 -> clean 26px right margin inside 1920/2 = 960!
                 RectTransform hudRt = hud.GetComponent<RectTransform>();
                 if (hudRt != null && hud.id >= 0 && hud.id < compactRowYs.Length)
                 {
-                    hudRt.anchoredPosition = new Vector2(636f, compactRowYs[hud.id]);
+                    hudRt.anchoredPosition = new Vector2(588f, compactRowYs[hud.id]);
                 }
 
-                // Resolve exact live car color
                 Color playerCol = ResolvePlayerCarColor(pm, hud);
 
-                // Child 0: PlayersHUD_Background — trim original 378px transparent padding down to crisp 106px comic bar!
+                // Child 0: PlayersHUD_Background -> crisp 408x98 cream comic pill
                 Transform bgT = hud.transform.GetChild(0);
                 RectTransform bgRt = bgT.GetComponent<RectTransform>();
                 if (bgRt != null)
                 {
-                    bgRt.sizeDelta = new Vector2(408f, 106f);
+                    bgRt.localScale = Vector3.one;
+                    bgRt.sizeDelta = new Vector2(408f, 98f);
                     bgRt.anchoredPosition = new Vector2(142f, 0f);
                 }
                 Image bgImg = bgT.GetComponent<Image>();
                 if (bgImg != null)
-                {
-                    CartoonUITheme.StyleComicBox(bgImg, new Color(1f, 0.97f, 0.91f, 0.95f), pill: true, shadowOffsetY: -6f, addInkBorder: true);
-                }
+                    CartoonUITheme.StyleComicBox(bgImg, new Color(1f, 0.973f, 0.91f, 0.96f), pill: true, shadowOffsetY: -6f, addInkBorder: true);
 
-                // Child 2: CurrentModifier container — trim original 322px padding down to crisp 82x82 square item slot!
+                // Child 2: CurrentModifier container -> crisp 80x80 colored square item badge + preserveAspect item glyph!
                 Transform modBoxT = hud.transform.GetChild(2);
                 RectTransform modRt = modBoxT.GetComponent<RectTransform>();
                 if (modRt != null)
                 {
-                    modRt.sizeDelta = new Vector2(82f, 82f);
-                    modRt.anchoredPosition = new Vector2(0f, 0f);
+                    modRt.localScale = Vector3.one;
+                    modRt.sizeDelta = new Vector2(80f, 80f);
+                    modRt.anchoredPosition = Vector2.zero;
                 }
                 Image modBg = modBoxT.GetComponent<Image>();
                 if (modBg != null)
-                {
                     CartoonUITheme.StyleComicBox(modBg, playerCol, pill: false, shadowOffsetY: -4f, addInkBorder: true);
+
+                if (modBoxT.childCount > 0)
+                {
+                    Transform iconT = modBoxT.GetChild(0);
+                    RectTransform icRt = iconT.GetComponent<RectTransform>();
+                    if (icRt != null)
+                    {
+                        icRt.localScale = Vector3.one;
+                        icRt.anchoredPosition = Vector2.zero;
+                        icRt.sizeDelta = new Vector2(58f, 58f);
+                    }
+                    Image icImg = iconT.GetComponent<Image>();
+                    if (icImg != null)
+                        CartoonUITheme.EnsurePreserveAspect(icImg);
                 }
 
-                // Child 1: Health car life icons -> add subtle dark drop-shadow for crispness
+                // Child 1: Health car life icons (White_car.PNG 692x639 = 1.08:1) -> enforce preserveAspect (no squash!)
                 Transform healthT = hud.transform.GetChild(1);
+                float[] lifeXs = { 104f, 186f, 268f };
                 for (int h = 0; h < healthT.childCount; h++)
                 {
-                    Image lifeImg = healthT.GetChild(h).GetComponent<Image>();
+                    Transform lifeT = healthT.GetChild(h);
+                    RectTransform lRt = lifeT.GetComponent<RectTransform>();
+                    if (lRt != null)
+                    {
+                        lRt.localScale = Vector3.one;
+                        lRt.sizeDelta = new Vector2(78f, 72f);
+                        if (h < lifeXs.Length)
+                            lRt.anchoredPosition = new Vector2(lifeXs[h], 0f);
+                    }
+
+                    Image lifeImg = lifeT.GetComponent<Image>();
                     if (lifeImg != null)
                     {
+                        CartoonUITheme.EnsurePreserveAspect(lifeImg);
                         Shadow lsh = lifeImg.GetComponent<Shadow>() ?? lifeImg.gameObject.AddComponent<Shadow>();
-                        lsh.effectColor = new Color(0.05f, 0.07f, 0.14f, 0.72f);
+                        lsh.enabled = true;
+                        lsh.effectColor = new Color(0.05f, 0.07f, 0.14f, 0.65f);
                         lsh.effectDistance = new Vector2(1.5f, -2.5f);
+                    }
+
+                    // Inner Bg car silhouette child
+                    if (lifeT.childCount > 0)
+                    {
+                        RectTransform innerBgRt = lifeT.GetChild(0).GetComponent<RectTransform>();
+                        if (innerBgRt != null)
+                        {
+                            innerBgRt.localScale = Vector3.one;
+                            innerBgRt.sizeDelta = new Vector2(78f, 72f);
+                            innerBgRt.anchoredPosition = Vector2.zero;
+                        }
+                        CartoonUITheme.EnsurePreserveAspect(lifeT.GetChild(0).GetComponent<Image>());
                     }
                 }
 
-                // Append crisp circular Player Medallion (P1..P4) perched on top-left corner of the card (last child!)
+                // Child 3: DeadHUD overlay -> trim legacy 408x378.1 (-1,-1) box down to sleek 408x98 dark KO banner + crisp skull!
+                Transform deadT = hud.transform.GetChild(3);
+                for (int d = 0; d < deadT.childCount; d++)
+                {
+                    Transform dc = deadT.GetChild(d);
+                    string dn = dc.name.ToLowerInvariant();
+                    RectTransform dRt = dc.GetComponent<RectTransform>();
+                    Image dImg = dc.GetComponent<Image>();
+                    if (dn.Contains("dead") && !dn.Contains("line"))
+                    {
+                        if (dRt != null)
+                        {
+                            dRt.localScale = Vector3.one;
+                            dRt.sizeDelta = new Vector2(408f, 98f);
+                            dRt.anchoredPosition = new Vector2(142f, 0f);
+                        }
+                        if (dImg != null)
+                            CartoonUITheme.StyleComicBox(dImg, new Color(0.10f, 0.12f, 0.20f, 0.88f), pill: true, shadowOffsetY: 0f, addInkBorder: true, borderColor: CartoonUITheme.CoralRed);
+                    }
+                    else if (dn.Contains("deadline") || (dImg != null && dImg.sprite != null && dImg.sprite.name.ToLowerInvariant().Contains("skull")))
+                    {
+                        if (dRt != null)
+                        {
+                            dRt.localScale = Vector3.one;
+                            dRt.sizeDelta = new Vector2(60f, 60f);
+                            dRt.anchoredPosition = new Vector2(142f, 0f);
+                        }
+                        if (dImg != null)
+                        {
+                            CartoonUITheme.EnsurePreserveAspect(dImg);
+                            dImg.color = CartoonUITheme.CoralRed;
+                        }
+                    }
+                }
+
+                // Circular Player Medallion (P1..P4) tucked cleanly on top-left corner of the card (last child!)
                 Transform existingBadge = hud.transform.Find("MB_PlayerMedallion");
                 if (existingBadge == null)
                 {
@@ -350,15 +702,15 @@ namespace MotorBrawl.Visuals
                     bRt.anchorMin = new Vector2(0.5f, 0.5f);
                     bRt.anchorMax = new Vector2(0.5f, 0.5f);
                     bRt.pivot = new Vector2(0.5f, 0.5f);
-                    bRt.anchoredPosition = new Vector2(-46f, 40f);
-                    bRt.sizeDelta = new Vector2(44f, 44f);
+                    bRt.anchoredPosition = new Vector2(-42f, 36f);
+                    bRt.sizeDelta = new Vector2(42f, 42f);
                     Image bImg = badge.AddComponent<Image>();
                     bImg.raycastTarget = false;
                     CartoonUITheme.StyleComicCircle(bImg, playerCol, -3f, true);
 
                     CartoonUITheme.CreateComicText("PNum", badge.transform,
                         Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
-                        $"P{hud.id + 1}", 18f, Color.white, TextAlignmentOptions.Center, true, true);
+                        $"P{hud.id + 1}", 17f, Color.white, TextAlignmentOptions.Center, true, true);
                 }
             }
 
@@ -373,91 +725,210 @@ namespace MotorBrawl.Visuals
                 }
             }
 
-            // 3. Tutorial Window: add golden prompt pill that auto-hides the instant TutorialWindow dismisses!
+            // 3. Tutorial Window (disable legacy Normal-time Animator that freezes mid-popup when timeScale->1e-6,
+            //    display redesigned 1920x1080 cartoon card at crisp full scale, and nest prompt pill cleanly in bottom band!)
             TutorialWindow tut = Object.FindObjectOfType<TutorialWindow>(true);
-            if (tut != null && tut.transform.Find("MB_TutPromptPill") == null)
+            if (tut != null)
             {
+                Animator tutAnim = tut.GetComponent<Animator>();
+                if (tutAnim != null) tutAnim.enabled = false;
+
+                RectTransform tutRt = tut.GetComponent<RectTransform>();
+                if (tutRt != null)
+                {
+                    tutRt.anchorMin = new Vector2(0.5f, 0.5f);
+                    tutRt.anchorMax = new Vector2(0.5f, 0.5f);
+                    tutRt.pivot = new Vector2(0.5f, 0.5f);
+                    tutRt.localScale = Vector3.one;
+                    tutRt.anchoredPosition = new Vector2(0f, -14f);
+                    tutRt.sizeDelta = new Vector2(1560f, 878f);
+                }
                 Image tutImg = tut.GetComponent<Image>();
                 if (tutImg != null && tutImg.enabled)
                 {
-                    Shadow sh = tutImg.GetComponent<Shadow>() ?? tutImg.gameObject.AddComponent<Shadow>();
-                    sh.effectColor = CartoonUITheme.InkShadow;
-                    sh.effectDistance = new Vector2(0f, -10f);
+                    CartoonUITheme.EnsurePreserveAspect(tutImg);
+                    Shadow sh = tutImg.GetComponent<Shadow>();
+                    if (sh != null) sh.enabled = false;
 
-                    GameObject pill = new GameObject("MB_TutPromptPill");
-                    pill.transform.SetParent(tut.transform, false);
-                    pill.transform.SetAsLastSibling();
-                    RectTransform pRt = pill.AddComponent<RectTransform>();
-                    pRt.anchorMin = new Vector2(0.5f, 0f);
-                    pRt.anchorMax = new Vector2(0.5f, 0f);
-                    pRt.pivot = new Vector2(0.5f, 0f);
-                    pRt.anchoredPosition = new Vector2(0f, 26f);
-                    pRt.sizeDelta = new Vector2(520f, 56f);
-                    Image pImg = pill.AddComponent<Image>();
-                    pImg.raycastTarget = false;
-                    CartoonUITheme.StyleComicBox(pImg, CartoonUITheme.SunGold, pill: true, shadowOffsetY: -6f, addInkBorder: true);
-                    CartoonUITheme.CreateComicText("PromptTxt", pill.transform,
-                        Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
-                        "PRESS ANY BUTTON TO START!", 24f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
+                    if (tut.transform.Find("MB_TutPromptPill") == null)
+                    {
+                        GameObject pill = new GameObject("MB_TutPromptPill");
+                        pill.transform.SetParent(tut.transform, false);
+                        pill.transform.SetAsLastSibling();
+                        RectTransform pRt = pill.AddComponent<RectTransform>();
+                        // Sits dead-center inside the reserved navy footer band (y=830..954 of 1080 -> 17.4% from bottom!)
+                        pRt.anchorMin = new Vector2(0.5f, 0.172f);
+                        pRt.anchorMax = new Vector2(0.5f, 0.172f);
+                        pRt.pivot = new Vector2(0.5f, 0.5f);
+                        pRt.anchoredPosition = Vector2.zero;
+                        pRt.sizeDelta = new Vector2(490f, 52f);
+                        Image pImg = pill.AddComponent<Image>();
+                        pImg.raycastTarget = false;
+                        CartoonUITheme.StyleComicBox(pImg, CartoonUITheme.SunGold, pill: true, shadowOffsetY: -5f, addInkBorder: true);
+                        CartoonUITheme.CreateComicText("PromptTxt", pill.transform,
+                            Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+                            "PRESS ANY BUTTON TO START!", 22f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
 
-                    SyncVisibilityWithGraphic sync = pill.AddComponent<SyncVisibilityWithGraphic>();
-                    sync.SourceGraphic = tutImg;
+                        SyncVisibilityWithGraphic sync = pill.AddComponent<SyncVisibilityWithGraphic>();
+                        sync.SourceGraphic = tutImg;
+                    }
                 }
             }
 
-            // 4. In-Game Pause Menu (MenuSet)
+            // 4. In-Game Pause Menu (MenuSet) — center parent InGameMenu (was off-center at -11, +226!),
+            //    keep Bg as clean full-screen dim, and frame the 4 pause buttons inside a centered NavyPanel card!
+            InGameMenu inGameMenu = Object.FindObjectOfType<InGameMenu>(true);
+            if (inGameMenu != null)
+            {
+                RectTransform igRt = inGameMenu.GetComponent<RectTransform>();
+                if (igRt != null)
+                {
+                    igRt.anchoredPosition = Vector2.zero;
+                    igRt.localScale = Vector3.one;
+                }
+            }
+
             GameObject menuSet = FindIncludingInactive("MenuSet");
             if (menuSet != null)
             {
                 Transform bgT = menuSet.transform.Find("Bg");
                 if (bgT != null)
                 {
+                    RectTransform bgRt = bgT.GetComponent<RectTransform>();
+                    if (bgRt != null)
+                        bgRt.anchoredPosition = Vector2.zero;
+
                     Image bg = bgT.GetComponent<Image>();
                     if (bg != null)
-                        CartoonUITheme.StyleComicBox(bg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -10f, addInkBorder: true);
+                    {
+                        bg.sprite = null;
+                        bg.type = Image.Type.Simple;
+                        bg.color = new Color(0.035f, 0.050f, 0.115f, 0.78f);
+                        Shadow oldSh = bg.GetComponent<Shadow>();
+                        if (oldSh != null) oldSh.enabled = false;
+                        Transform oldBorder = bgT.Find("MB_ComicBorder");
+                        if (oldBorder != null) oldBorder.gameObject.SetActive(false);
+                    }
+                }
+
+                // Centered cohesive Pause Card behind the 4 buttons
+                Transform pauseCardT = menuSet.transform.Find("MB_PauseCard");
+                if (pauseCardT == null)
+                {
+                    GameObject card = new GameObject("MB_PauseCard");
+                    card.transform.SetParent(menuSet.transform, false);
+                    card.transform.SetSiblingIndex(bgT != null ? bgT.GetSiblingIndex() + 1 : 0);
+                    RectTransform cRt = card.AddComponent<RectTransform>();
+                    cRt.anchorMin = new Vector2(0.5f, 0.5f);
+                    cRt.anchorMax = new Vector2(0.5f, 0.5f);
+                    cRt.pivot = new Vector2(0.5f, 0.5f);
+                    cRt.anchoredPosition = Vector2.zero;
+                    cRt.sizeDelta = new Vector2(540f, 468f);
+                    Image cImg = card.AddComponent<Image>();
+                    cImg.raycastTarget = false;
+                    CartoonUITheme.StyleComicBox(cImg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -12f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
+                    EnsureModalHeaderRibbon(card.transform, "MB_PauseRibbon", "PAUSED", 300f);
                 }
 
                 string[] pauseBtns = { "Continue Button", "Replay Button", "Settings Button", "Exit Button" };
+                float[] pauseYs = { 120f, 34f, -52f, -138f };
                 for (int i = 0; i < pauseBtns.Length; i++)
                 {
                     Transform bt = menuSet.transform.Find(pauseBtns[i]);
                     if (bt == null) continue;
+
+                    RectTransform bRt = bt.GetComponent<RectTransform>();
+                    if (bRt != null)
+                    {
+                        bRt.localScale = Vector3.one;
+                        bRt.sizeDelta = new Vector2(420f, 68f);
+                        bRt.anchoredPosition = new Vector2(0f, pauseYs[i]);
+                    }
+
                     Image bImg = bt.GetComponent<Image>();
                     if (bImg != null)
-                        CartoonUITheme.StyleComicBox(bImg, i == 3 ? CartoonUITheme.CoralRed : CartoonUITheme.CreamCard,
-                            pill: true, shadowOffsetY: -6f, addInkBorder: true);
-                    CartoonUITheme.AttachButtonJuice(bt.gameObject, 1.06f);
+                        CartoonUITheme.StyleComicBox(bImg, CartoonUITheme.CreamCard, pill: true, shadowOffsetY: -5f, addInkBorder: true);
+                    CartoonUITheme.AttachButtonJuice(bt.gameObject, 1.055f);
 
                     TextMeshProUGUI lbl = bt.GetComponentInChildren<TextMeshProUGUI>(true);
                     if (lbl != null)
-                        CartoonUITheme.StyleComicText(lbl, 34f, i == 3 ? Color.white : CartoonUITheme.InkNavy, true, i == 3);
+                    {
+                        RectTransform lRt = lbl.rectTransform;
+                        lRt.anchorMin = Vector2.zero;
+                        lRt.anchorMax = Vector2.one;
+                        lRt.offsetMin = new Vector2(20f, 4f);
+                        lRt.offsetMax = new Vector2(-20f, -4f);
+                        lRt.localScale = Vector3.one;
+                        lbl.alignment = TextAlignmentOptions.Center;
+                        CartoonUITheme.StyleComicText(lbl, 29f, CartoonUITheme.InkNavy, bold: true, addShadow: false);
+                    }
                 }
             }
 
-            // 5. Finish Round / Victory Screen (preserving original button scales cleanly!)
+            // 5. Finish Round / Victory Screen — disable legacy Animator that resets BG to bloated 1000x800,
+            //    normalize crushed 160x30 (sc=2.53) buttons, fix trophy overlap, and leave generous clearance above League card!
             FinishRoundMenu finishMenu = Object.FindObjectOfType<FinishRoundMenu>(true);
             if (finishMenu != null && finishMenu.transform.childCount > 0)
             {
+                Animator finAnim = finishMenu.GetComponent<Animator>();
+                if (finAnim != null) finAnim.enabled = false;
+
                 Transform bgT = finishMenu.transform.GetChild(0);
+                RectTransform bgRt = bgT.GetComponent<RectTransform>();
+                if (bgRt != null)
+                {
+                    bgRt.localScale = Vector3.one;
+                    bgRt.anchoredPosition = new Vector2(0f, 68f);
+                    bgRt.sizeDelta = new Vector2(780f, 524f);
+                }
+
                 Image bgImg = bgT.GetComponent<Image>();
                 if (bgImg != null)
                     CartoonUITheme.StyleComicBox(bgImg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -12f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
 
+                EnsureModalHeaderRibbon(bgT, "MB_VictoryRibbon", "MATCH COMPLETE", 380f);
+
+                Transform trophyT = bgT.Find("trophy");
+                if (trophyT != null)
+                {
+                    RectTransform trRt = trophyT.GetComponent<RectTransform>();
+                    if (trRt != null)
+                    {
+                        trRt.localScale = Vector3.one;
+                        trRt.anchoredPosition = new Vector2(0f, 146f);
+                        trRt.sizeDelta = new Vector2(180f, 132f);
+                    }
+                    CartoonUITheme.EnsurePreserveAspect(trophyT.GetComponent<Image>());
+                }
+
                 Transform winTxtT = bgT.Find("WinText");
                 if (winTxtT != null)
                 {
+                    RectTransform wRt = winTxtT.GetComponent<RectTransform>();
+                    if (wRt != null)
+                    {
+                        wRt.localScale = Vector3.one;
+                        wRt.anchoredPosition = new Vector2(0f, 22f);
+                        wRt.sizeDelta = new Vector2(700f, 102f);
+                    }
                     TextMeshProUGUI wt = winTxtT.GetComponent<TextMeshProUGUI>();
                     if (wt != null)
-                        CartoonUITheme.StyleComicText(wt, wt.fontSize > 10f ? wt.fontSize : 60f, CartoonUITheme.SunGold, true, true);
+                    {
+                        wt.alignment = TextAlignmentOptions.Center;
+                        wt.enableAutoSizing = true;
+                        wt.fontSizeMin = 30f;
+                        wt.fontSizeMax = 48f;
+                        CartoonUITheme.StyleComicText(wt, 46f, CartoonUITheme.SunGold, bold: true, addShadow: true);
+                    }
                 }
 
                 Transform nextBtnT = bgT.Find("NextRoundButton");
                 if (nextBtnT != null)
-                    StyleActionButtonPreservingScale(nextBtnT.gameObject, CartoonUITheme.SunGold, CartoonUITheme.InkNavy);
+                    StyleNormalizedActionButton(nextBtnT.gameObject, new Vector2(0f, -92f), new Vector2(380f, 64f), CartoonUITheme.SunGold, CartoonUITheme.InkNavy, 28f);
 
                 Transform exitBtnT = bgT.Find("ExitButton");
                 if (exitBtnT != null)
-                    StyleActionButtonPreservingScale(exitBtnT.gameObject, CartoonUITheme.CreamCard, CartoonUITheme.InkNavy);
+                    StyleNormalizedActionButton(exitBtnT.gameObject, new Vector2(0f, -174f), new Vector2(380f, 64f), CartoonUITheme.CreamCard, CartoonUITheme.InkNavy, 28f);
             }
 
             BeautifySettingsPanels();
@@ -497,48 +968,290 @@ namespace MotorBrawl.Visuals
             {
                 SettingsMenuScript s = settingsList[i];
                 if (s == null) continue;
+
+                bool hasDisplayRows = s.transform.Find("Windowed") != null || s.transform.Find("Resolution") != null;
+
+                // Normalize panel size & center at (0,0) so In-Game Settings never clips off bottom of screen!
+                RectTransform sRt = s.GetComponent<RectTransform>();
+                if (sRt != null)
+                {
+                    sRt.localScale = Vector3.one;
+                    sRt.anchoredPosition = Vector2.zero;
+                    sRt.sizeDelta = hasDisplayRows ? new Vector2(860f, 680f) : new Vector2(840f, 520f);
+                }
+
                 Image bg = s.GetComponent<Image>();
                 if (bg != null)
-                    CartoonUITheme.StyleComicBox(bg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -10f, addInkBorder: true);
+                    CartoonUITheme.StyleComicBox(bg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -12f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
+
+                EnsureModalHeaderRibbon(s.transform, "MB_SettingsRibbon", "SETTINGS", 360f);
 
                 Transform headerT = s.transform.Find("settingsText");
                 if (headerT != null)
-                {
-                    TextMeshProUGUI ht = headerT.GetComponent<TextMeshProUGUI>();
-                    if (ht != null) CartoonUITheme.StyleComicText(ht, 46f, CartoonUITheme.SunGold, true, true);
-                }
+                    headerT.gameObject.SetActive(false);
 
                 Transform closeT = s.transform.Find("closeButton");
                 if (closeT != null)
-                    StyleActionButtonPreservingScale(closeT.gameObject, CartoonUITheme.CoralRed, Color.white);
+                    StyleModalCloseXButton(closeT);
 
-                foreach (Slider sl in s.GetComponentsInChildren<Slider>(true))
+                // Normalize all 3 Volume Sliders identically (eliminating uneven scales 1.0 vs 0.85 & X offsets!)
+                string[] sliderNames = { "Global Volume Slider", "OST Volume Slider", "SFX Volume Slider" };
+                float[] sliderYs = hasDisplayRows ? new[] { 200f, 92f, -16f } : new[] { 126f, 0f, -126f };
+                for (int k = 0; k < sliderNames.Length; k++)
                 {
-                    if (sl == null) continue;
-                    if (sl.fillRect != null)
+                    Transform rowT = s.transform.Find(sliderNames[k]);
+                    if (rowT == null) continue;
+
+                    RectTransform rRt = rowT.GetComponent<RectTransform>();
+                    if (rRt != null)
                     {
-                        Image fImg = sl.fillRect.GetComponent<Image>();
-                        if (fImg != null) fImg.color = CartoonUITheme.SunGold;
+                        rRt.localScale = Vector3.one;
+                        rRt.anchoredPosition = new Vector2(0f, sliderYs[k]);
+                        rRt.sizeDelta = new Vector2(740f, 84f);
                     }
-                    if (sl.handleRect != null)
+
+                    Transform labelT = rowT.Find("volumeText");
+                    if (labelT != null)
                     {
-                        Image hImg = sl.handleRect.GetComponent<Image>();
-                        if (hImg != null) CartoonUITheme.StyleComicCircle(hImg, CartoonUITheme.CreamCard, -2f, true);
+                        RectTransform lRt = labelT.GetComponent<RectTransform>();
+                        if (lRt != null)
+                        {
+                            lRt.localScale = Vector3.one;
+                            lRt.anchoredPosition = new Vector2(-210f, 28f);
+                            lRt.sizeDelta = new Vector2(320f, 36f);
+                        }
+                        TextMeshProUGUI lt = labelT.GetComponent<TextMeshProUGUI>();
+                        if (lt != null)
+                        {
+                            lt.margin = Vector4.zero;
+                            lt.alignment = TextAlignmentOptions.MidlineLeft;
+                            CartoonUITheme.StyleComicText(lt, 24f, CartoonUITheme.SunGold, bold: true, addShadow: false);
+                        }
                     }
+
+                    Slider sl = rowT.GetComponentInChildren<Slider>(true);
+                    if (sl != null)
+                    {
+                        RectTransform slRt = sl.GetComponent<RectTransform>();
+                        if (slRt != null)
+                        {
+                            slRt.localScale = Vector3.one;
+                            slRt.anchoredPosition = new Vector2(0f, -14f);
+                            slRt.sizeDelta = new Vector2(720f, 36f);
+                        }
+
+                        Transform trackBgT = sl.transform.Find("Background");
+                        Image trackBgImg = trackBgT != null ? trackBgT.GetComponent<Image>() : null;
+                        Image fillImg = sl.fillRect != null ? sl.fillRect.GetComponent<Image>() : null;
+                        CartoonUITheme.StyleProgressBar(trackBgImg, fillImg, CartoonUITheme.NavyDeep, CartoonUITheme.SunGold, 22f);
+
+                        // KEEP MotorBrawl's spinning gear icon (settingsButton.png) on slider handles with preserveAspect!
+                        if (sl.handleRect != null)
+                        {
+                            sl.handleRect.localScale = Vector3.one;
+                            sl.handleRect.sizeDelta = new Vector2(46f, 0f);
+                            Image hImg = sl.handleRect.GetComponent<Image>();
+                            if (hImg != null)
+                            {
+                                CartoonUITheme.EnsurePreserveAspect(hImg);
+                                hImg.color = CartoonUITheme.CreamCard;
+                                Shadow hsh = hImg.GetComponent<Shadow>() ?? hImg.gameObject.AddComponent<Shadow>();
+                                hsh.enabled = true;
+                                hsh.effectColor = CartoonUITheme.InkShadow;
+                                hsh.effectDistance = new Vector2(0f, -3f);
+                            }
+                        }
+                    }
+                }
+
+                // Normalize Display rows in Main Menu Settings (Windowed & Resolution — fixing 1.86x2.98 stretched text!)
+                StyleSettingsOptionRow(s.transform.Find("Windowed"), -140f, "Screen Mode Text", "Window Changer", "ScreenMode Text");
+                StyleSettingsOptionRow(s.transform.Find("Resolution"), -226f, "Resolution Text", "Resolution Changer", "Current Resolution Text");
+            }
+        }
+
+        private static void StyleSettingsOptionRow(Transform rowT, float rowY, string titleChildName, string changerChildName, string valueTextName)
+        {
+            if (rowT == null) return;
+            RectTransform rRt = rowT.GetComponent<RectTransform>();
+            if (rRt != null)
+            {
+                rRt.anchorMin = new Vector2(0.5f, 0.5f);
+                rRt.anchorMax = new Vector2(0.5f, 0.5f);
+                rRt.pivot = new Vector2(0.5f, 0.5f);
+                rRt.localScale = Vector3.one;
+                rRt.anchoredPosition = new Vector2(0f, rowY);
+                rRt.sizeDelta = new Vector2(740f, 64f);
+            }
+
+            Transform titleT = rowT.Find(titleChildName);
+            if (titleT != null)
+            {
+                RectTransform tRt = titleT.GetComponent<RectTransform>();
+                if (tRt != null)
+                {
+                    tRt.anchorMin = new Vector2(0.5f, 0.5f);
+                    tRt.anchorMax = new Vector2(0.5f, 0.5f);
+                    tRt.pivot = new Vector2(0.5f, 0.5f);
+                    tRt.localScale = Vector3.one;
+                    tRt.anchoredPosition = new Vector2(-210f, 0f);
+                    tRt.sizeDelta = new Vector2(300f, 52f);
+                }
+                TextMeshProUGUI tmp = titleT.GetComponent<TextMeshProUGUI>();
+                if (tmp != null)
+                {
+                    tmp.margin = Vector4.zero;
+                    tmp.alignment = TextAlignmentOptions.MidlineLeft;
+                    CartoonUITheme.StyleComicText(tmp, 24f, CartoonUITheme.CreamCard, bold: true, addShadow: false);
+                }
+            }
+
+            Transform changerT = rowT.Find(changerChildName);
+            if (changerT != null)
+            {
+                RectTransform cRt = changerT.GetComponent<RectTransform>();
+                if (cRt != null)
+                {
+                    cRt.anchorMin = new Vector2(0.5f, 0.5f);
+                    cRt.anchorMax = new Vector2(0.5f, 0.5f);
+                    cRt.pivot = new Vector2(0.5f, 0.5f);
+                    cRt.localScale = Vector3.one;
+                    cRt.anchoredPosition = new Vector2(165f, 0f);
+                    cRt.sizeDelta = new Vector2(390f, 54f);
+                }
+
+                Transform valT = changerT.Find(valueTextName);
+                if (valT != null)
+                {
+                    RectTransform vRt = valT.GetComponent<RectTransform>();
+                    if (vRt != null)
+                    {
+                        vRt.anchorMin = new Vector2(0.5f, 0.5f);
+                        vRt.anchorMax = new Vector2(0.5f, 0.5f);
+                        vRt.pivot = new Vector2(0.5f, 0.5f);
+                        vRt.localScale = Vector3.one;
+                        vRt.anchoredPosition = Vector2.zero;
+                        vRt.sizeDelta = new Vector2(270f, 44f);
+                    }
+                    TextMeshProUGUI vTmp = valT.GetComponent<TextMeshProUGUI>();
+                    if (vTmp != null)
+                    {
+                        vTmp.alignment = TextAlignmentOptions.Center;
+                        vTmp.enableAutoSizing = true;
+                        vTmp.fontSizeMin = 15f;
+                        vTmp.fontSizeMax = 22f;
+                        CartoonUITheme.StyleComicText(vTmp, 21f, CartoonUITheme.SunGold, bold: true, addShadow: false);
+                    }
+                }
+
+                Transform leftA = changerT.Find("LeftArrow");
+                if (leftA != null)
+                {
+                    RectTransform lRt = leftA.GetComponent<RectTransform>();
+                    if (lRt != null)
+                    {
+                        lRt.anchorMin = new Vector2(0.5f, 0.5f);
+                        lRt.anchorMax = new Vector2(0.5f, 0.5f);
+                        lRt.pivot = new Vector2(0.5f, 0.5f);
+                        lRt.localScale = new Vector3(-1f, 1f, 1f);
+                        lRt.anchoredPosition = new Vector2(-162f, 0f);
+                        lRt.sizeDelta = new Vector2(36f, 36f);
+                    }
+                    CartoonUITheme.EnsurePreserveAspect(leftA.GetComponent<Image>());
+                    CartoonUITheme.AttachButtonJuice(leftA.gameObject, 1.15f);
+                }
+
+                Transform rightA = changerT.Find("RightArrow");
+                if (rightA != null)
+                {
+                    RectTransform riRt = rightA.GetComponent<RectTransform>();
+                    if (riRt != null)
+                    {
+                        riRt.anchorMin = new Vector2(0.5f, 0.5f);
+                        riRt.anchorMax = new Vector2(0.5f, 0.5f);
+                        riRt.pivot = new Vector2(0.5f, 0.5f);
+                        riRt.localScale = Vector3.one;
+                        riRt.anchoredPosition = new Vector2(162f, 0f);
+                        riRt.sizeDelta = new Vector2(36f, 36f);
+                    }
+                    CartoonUITheme.EnsurePreserveAspect(rightA.GetComponent<Image>());
+                    CartoonUITheme.AttachButtonJuice(rightA.gameObject, 1.15f);
                 }
             }
         }
 
-        private static void StyleActionButtonPreservingScale(GameObject btnObj, Color fill, Color textCol)
+        private static void EnsureModalHeaderRibbon(Transform modalPanel, string ribbonName, string titleText, float widthPx)
+        {
+            if (modalPanel == null) return;
+            Transform existing = modalPanel.Find(ribbonName);
+            GameObject ribbonObj;
+            if (existing == null)
+            {
+                ribbonObj = new GameObject(ribbonName);
+                ribbonObj.transform.SetParent(modalPanel, false);
+                RectTransform rt = ribbonObj.AddComponent<RectTransform>();
+                rt.anchorMin = new Vector2(0.5f, 1f);
+                rt.anchorMax = new Vector2(0.5f, 1f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.anchoredPosition = new Vector2(0f, 2f);
+                rt.sizeDelta = new Vector2(widthPx, 54f);
+                Image rImg = ribbonObj.AddComponent<Image>();
+                rImg.raycastTarget = false;
+                CartoonUITheme.StyleComicBox(rImg, CartoonUITheme.SunGold, pill: true, shadowOffsetY: -5f, addInkBorder: true);
+                CartoonUITheme.CreateComicText("RibbonTitle", ribbonObj.transform,
+                    Vector2.zero, Vector2.one, new Vector2(16f, 0f), new Vector2(-16f, 0f),
+                    titleText, 27f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, bold: true, addShadow: false);
+            }
+            else
+            {
+                ribbonObj = existing.gameObject;
+            }
+            ribbonObj.transform.SetAsLastSibling();
+        }
+
+        private static void StyleModalCloseXButton(Transform closeT)
+        {
+            if (closeT == null) return;
+            RectTransform cRt = closeT.GetComponent<RectTransform>();
+            if (cRt != null)
+            {
+                cRt.anchorMin = new Vector2(1f, 1f);
+                cRt.anchorMax = new Vector2(1f, 1f);
+                cRt.pivot = new Vector2(1f, 1f);
+                cRt.anchoredPosition = new Vector2(-18f, -18f);
+            }
+            Sprite exitIcon = Resources.Load<Sprite>("Sprites/UIImages/HUD/exitButton");
+            CartoonUITheme.StyleCircularIconButton(closeT.gameObject, CartoonUITheme.CoralRed, exitIcon, Color.white, 58f, 11f);
+            closeT.SetAsLastSibling();
+        }
+
+        private static void StyleNormalizedActionButton(GameObject btnObj, Vector2 anchoredPos, Vector2 size, Color fill, Color textCol, float fontSize)
         {
             if (btnObj == null) return;
+            RectTransform rt = btnObj.GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                rt.localScale = Vector3.one;
+                rt.anchoredPosition = anchoredPos;
+                rt.sizeDelta = size;
+            }
             Image img = btnObj.GetComponent<Image>();
             if (img != null)
-                CartoonUITheme.StyleComicBox(img, fill, pill: true, shadowOffsetY: -4f, addInkBorder: true);
-            CartoonUITheme.AttachButtonJuice(btnObj, 1.06f);
+                CartoonUITheme.StyleComicBox(img, fill, pill: true, shadowOffsetY: -5f, addInkBorder: true);
+            CartoonUITheme.AttachButtonJuice(btnObj, 1.055f);
+
             TextMeshProUGUI lbl = btnObj.GetComponentInChildren<TextMeshProUGUI>(true);
             if (lbl != null)
-                CartoonUITheme.StyleComicText(lbl, lbl.fontSize, textCol, true, textCol.r + textCol.g + textCol.b > 1.2f);
+            {
+                RectTransform lRt = lbl.rectTransform;
+                lRt.anchorMin = Vector2.zero;
+                lRt.anchorMax = Vector2.one;
+                lRt.offsetMin = new Vector2(20f, 4f);
+                lRt.offsetMax = new Vector2(-20f, -4f);
+                lRt.localScale = Vector3.one;
+                lbl.alignment = TextAlignmentOptions.Center;
+                CartoonUITheme.StyleComicText(lbl, fontSize, textCol, bold: true, addShadow: textCol.r + textCol.g + textCol.b > 1.4f);
+            }
         }
 
         private static GameObject FindIncludingInactive(string targetName)
@@ -554,7 +1267,7 @@ namespace MotorBrawl.Visuals
     }
 
     /// <summary>
-    /// Hides/destroys a decorative overlay child the instant its source Graphic (e.g. TutorialWindow Image) disables.
+    /// Hides a decorative overlay child the instant its source Graphic (e.g. TutorialWindow Image) disables.
     /// </summary>
     public class SyncVisibilityWithGraphic : MonoBehaviour
     {

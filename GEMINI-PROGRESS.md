@@ -587,3 +587,24 @@
   - EditMode tests: **33/33 passed** (aligned CrownRush target test with `150` and added `DerbyArenaEngine_DynamicCameraFollowsPlayerCentroid_ZoomsWithSpread_AndExaggeratedMultipliersApply`).
   - PlayMode tests: **37/37 passed** (added dynamic centroid/zoom/stadium/Chaos Event test and Derby-vs-Road isolation test; `MemoryBudgetPlayModeTests` confirmed **0 leaked materials** `266 -> 266`).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-07/MotorBrawl.app`): **Succeeded** (0 errors), live RSS `412.8 -> 464.1 MB`, zero errors in `Player.log`, exited cleanly.
+
+
+
+---
+
+## Fix F-013: Cohesive UI & Visual Asset Refinement (Proportions, Style Unification & Layout)
+- **Replaced Clashing UI Artwork to Match MotorBrawl's Existing Artistic Direction**:
+  - `Shockwave_Icon.png` & `GravityChaos_Icon.png`: Replaced blurred neon gradient orbs with crisp 512×512 pure-white monochrome cartoon line-art icons (`textureType: Sprite`, mipmaps disabled) matching MotorBrawl's 6 original modifier icons (`SaltoBomba`, `boost`, `whiteOilGunIcon`, `whitePaintGunIcon`, `whitePlungerIcon`, `spatulaIcon`).
+  - `exitButton.png`: Upgraded jagged 200×200 icon to razor-sharp 512×512 antialiased X ring and framed modal close buttons as crisp `CoralRed` circular comic badges (`StyleCircularIconButton`) instead of erasing the icon.
+  - `Tutorial.png`: Replaced harsh pitch-black placeholder with a cohesive 1920×1080 MotorBrawl Cartoon Arcade controls card featuring `MODERNA_` headers, cream keycap/controller sub-cards, directional chevrons, power-up icon badges, and a reserved bottom slot for the golden start prompt pill.
+- **Proportion-Aware Core UI Kit (`CartoonUITheme.cs`)**:
+  - Added dedicated `CompactBarFillSprite` / `CompactBarBorderSprite`, dynamic `ResolveBoxSpritesAndPpu` 9-slice PPU scaling (eliminating crushed borders and blobby progress bars), `StyleProgressBar`, `EnsurePreserveAspect`, `NormalizeCanvasScaler` (`matchWidthOrHeight = 0.5f` unified across all root & overlay canvases), `StyleCircularIconButton`, crisp small-text shadow thresholds, and `CartoonButtonJuice.RefreshBaseScale()`.
+- **Screen-by-Screen Proportion, Alignment & Coherence Fixes (`SceneUIBeautifier.cs`, `PlayersHUD.cs`, `MainMenuModeSelectorUI.cs`, `HatPickerLobbyUI.cs`, `OnlineMenuUI.cs`, `HotPotatoManager.cs`, `CrownRushManager.cs`, `DerbyArenaManager.cs`)**:
+  - **Main Menu**: Normalized `gameTitle BgImage` (`preserveAspect`, uniform scale) and `MainMenuButtons` (`Menu_Button.png` true 3.31:1 proportion, centered labels, even spacing); unified **Settings** (aligned Volume/OST/SFX sliders with spinning gear handles, uniform `SCREEN MODE` & `RESOLUTION` rows with `margin = Vector4.zero`, zero bottom clipping) and **Credits** (centered text, floating golden header ribbon, crisp circular X close).
+  - **Mode Select Modal**: Widened single-line `PLAY ... >` button, golden active map border, crisp `MiniRankFill` progress bar, and balanced symmetric Lobby header sub-rows.
+  - **Garage Lobby**: Normalized top-left `Back Button` (`166×58` aligned at `y=-14` mirroring `ONLINE PLAY`), aligned all 4 `PRESS START OR CLICK` pills dead-level, fixed 3:1 `ChangeColor` (`PLAYER 1..4`) & 2:1 `DoneBttn` (`PRESS START`) non-uniform scale distortion and footer overlap, and fixed `OnlineMenuUI` `BACK` button gutter clearance & unified golden modal borders.
+  - **Arena HUD, Tutorial, Pause & Victory**: Moved `PlayersHUD` inside right margin (zero edge clipping), enforced `preserveAspect` on all item & car life icons and trimmed `DeadHUD` to `408×98` + crisp skull; disabled frozen legacy `Normal`-time Animators on `GameStartTutorial` and `FinishRoundMenu`; centered `InGameMenu` inside a golden-framed `PAUSED` card with clean dark dim backdrop; normalized Victory `Next Game`/`Exit` buttons and trophy spacing above `WinText` & Crown Rush League card; auto-hid top mode dashboards while Tutorial, Pause, or Victory modals are active.
+- **Verification Results**:
+  - Visually inspected 14 live Metal-rendered UI screenshots before & after across every screen and modal.
+  - EditMode tests: **33/33 passed**.
+  - PlayMode tests: **38/38 passed** (added `VisualCoherenceAndProportions_EnforcesAspectRatiosUniformScalesAndCohesiveIcons`; `MemoryBudgetPlayModeTests` confirmed **0 leaked materials** `268 -> 268`).

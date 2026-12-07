@@ -346,9 +346,9 @@ namespace MotorBrawl.Cosmetics
             _canvasObj.AddComponent<GraphicRaycaster>();
 
             // Align dead-center inside the 4 VERTICAL car columns (0..25%, 25..50%, 50..75%, 75..100%)
-            // Sitting snugly below < PLAYER 1..4 > color bars and cleanly above READY buttons!
+            // Balanced vertically between < PLAYER 1..4 > color bar (y=-74) and PRESS START button (y=-414)!
             float[] columnCentersX = { 0.125f, 0.375f, 0.625f, 0.875f };
-            const float hatRowAnchorY = 0.305f;
+            const float hatRowAnchorY = 0.295f;
 
             for (int i = 0; i < 4; i++)
             {
@@ -460,7 +460,7 @@ namespace MotorBrawl.Cosmetics
             wRt.pivot = new Vector2(0.5f, 0.5f);
             wRt.sizeDelta = new Vector2(920f, 600f);
             Image wBg = window.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(wBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -10f, addInkBorder: true);
+            CartoonUITheme.StyleComicBox(wBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -12f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
 
             // Golden top ribbon header
             GameObject headerBar = new GameObject("HeaderRibbon");
@@ -591,9 +591,9 @@ namespace MotorBrawl.Cosmetics
                 CartoonUITheme.CreateComicText("HatHint", card.transform,
                     new Vector2(0f, 0f), new Vector2(0.75f, 0.5f),
                     new Vector2(80f, 8f), new Vector2(-4f, 2f),
-                    hintStr, 14f,
-                    unlocked ? CartoonUITheme.NavyPanelMid : CartoonUITheme.SoftSlate,
-                    TextAlignmentOptions.TopLeft, bold: false, addShadow: false);
+                    hintStr, 15f,
+                    unlocked ? new Color(0.18f, 0.23f, 0.38f, 1f) : CartoonUITheme.CreamCard,
+                    TextAlignmentOptions.TopLeft, bold: true, addShadow: false);
 
                 // Status pill on right
                 GameObject pill = new GameObject("StatusPill");
