@@ -6,7 +6,7 @@ public class RandomModifierGet : MonoBehaviour
 {
     const float INIT_TIMER_MODIFIER = 5.0f;
 
-    public enum ModifierTypes { PLUNGER, SPATULA, OIL, PAINT_GUN, SALTO_BOMBA, BOOST, SHOCKWAVE, GRAVITY_CHAOS, COUNT, NONE };
+    public enum ModifierTypes { PLUNGER, SPATULA, OIL, PAINT_GUN, SALTO_BOMBA, BOOST, SHOCKWAVE, GRAVITY_CHAOS, HOT_POTATO_BOMB, COUNT, NONE };
 
     public GameObject[] modifiers;
     GameObject showModifierInstance;
@@ -32,6 +32,8 @@ public class RandomModifierGet : MonoBehaviour
             gameObject.AddComponent<MotorBrawl.Modifiers.ShockwaveModifier>();
         if (GetComponent<MotorBrawl.Modifiers.GravityChaosModifier>() == null)
             gameObject.AddComponent<MotorBrawl.Modifiers.GravityChaosModifier>();
+        if (GetComponent<MotorBrawl.Modifiers.HotPotatoBombModifier>() == null)
+            gameObject.AddComponent<MotorBrawl.Modifiers.HotPotatoBombModifier>();
         ResetModifiers();
     }
 
@@ -180,6 +182,13 @@ public class RandomModifierGet : MonoBehaviour
                     var gravityChaos = GetComponent<MotorBrawl.Modifiers.GravityChaosModifier>()
                         ?? gameObject.AddComponent<MotorBrawl.Modifiers.GravityChaosModifier>();
                     gravityChaos.Activate();
+                    timerModifier = INIT_TIMER_MODIFIER;
+                    break;
+
+                case ModifierTypes.HOT_POTATO_BOMB:
+                    var hpBomb = GetComponent<MotorBrawl.Modifiers.HotPotatoBombModifier>()
+                        ?? gameObject.AddComponent<MotorBrawl.Modifiers.HotPotatoBombModifier>();
+                    hpBomb.Activate();
                     timerModifier = INIT_TIMER_MODIFIER;
                     break;
 

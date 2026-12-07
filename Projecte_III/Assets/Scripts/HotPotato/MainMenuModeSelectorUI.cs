@@ -335,17 +335,15 @@ namespace MotorBrawl.HotPotato
                 CartoonUITheme.SunGold, "AI BOTS: 3", 18f, CartoonUITheme.InkNavy,
                 OnCycleAiCountClicked, out _modalAiCountBg, out _modalAiCountText, pill: true, shadowY: -4f);
 
-            // 3 Mode Cards side by side
+            // 2 Mode Cards side by side (F-024: Hot Potato is now an item-box pickup!)
             _modeCardRects = new RectTransform[3];
             _modeCardBgs = new Image[3];
             _modeCardHeaderBgs = new Image[3];
             _modeCardSelectPills = new Image[3];
             _modeCardSelectLabels = new TextMeshProUGUI[3];
 
-            float[] cardX = { -456f, 0f, 456f };
-            BuildDeathmatchCard(window.transform, cardX[0]);
-            BuildHotPotatoCard(window.transform, cardX[1]);
-            BuildCrownRushCard(window.transform, cardX[2]);
+            BuildDeathmatchCard(window.transform, -256f);
+            BuildCrownRushCard(window.transform, 256f);
 
             // Bottom Action Bar: BACK | Controls Legend | START MATCH
             CartoonUITheme.CreateComicButton(
@@ -403,7 +401,7 @@ namespace MotorBrawl.HotPotato
             rt.anchorMax = new Vector2(0.5f, 0.5f);
             rt.pivot = new Vector2(0.5f, 0.5f);
             rt.anchoredPosition = new Vector2(centerX, -22f);
-            rt.sizeDelta = new Vector2(426f, 480f);
+            rt.sizeDelta = new Vector2(468f, 480f);
             _modeCardRects[modeIndex] = rt;
 
             Image bg = card.AddComponent<Image>();
@@ -499,7 +497,7 @@ namespace MotorBrawl.HotPotato
                 new[]
                 {
                     "Every racer starts with 3 lives.",
-                    "Grab item boxes: Shockwave, Black Hole, Oil, Plunger & more!",
+                    "Grab item boxes: Hot Potato Bomb, Shockwave, Black Hole & more!",
                     "Knock rivals off the track or out of camera bounds!"
                 });
 
@@ -918,7 +916,7 @@ namespace MotorBrawl.HotPotato
                 }
 
                 if (_hotPotatoSettingsGroup != null)
-                    _hotPotatoSettingsGroup.SetActive(isHotPotato);
+                    _hotPotatoSettingsGroup.SetActive(false);
 
                 if (_crownRushSettingsGroup != null)
                     _crownRushSettingsGroup.SetActive(isCrownRush);

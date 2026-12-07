@@ -318,13 +318,26 @@ namespace MotorBrawl.Tests.PlayMode
                 Component derby = UnityEngine.Object.FindObjectOfType(derbyType, true) as Component;
                 Assert.IsNotNull(derby);
 
-                // 1. Verify spectacular stadium landmarks exist (neon rim, thruster halo, boost pads, corner bumpers, spotlights, sweeper)
+                // 1. Verify spectacular stadium landmarks exist & F-025 floor boost pads are removed + 4 players spawn at all 4 diagonal corners!
                 Assert.IsNotNull(GameObject.Find("DerbyRimEnergyRing"), "Glowing cliff rim energy ring must exist.");
                 Assert.IsNotNull(GameObject.Find("DerbyThrusterHalo"), "Floating under-stadium thruster halo must exist.");
-                Assert.IsNotNull(GameObject.Find("DerbyBoostPad_0"), "Permanent Derby Turbo Boost Pads must exist.");
-                Assert.IsNotNull(GameObject.Find("DerbyCornerBumper_0"), "Permanent Derby Corner Super Bumpers must exist.");
+                Assert.IsNull(GameObject.Find("DerbyBoostPad_0"), "F-025: Annoying floor turbo boost pads must be removed from Derby Arena.");
+                Assert.IsNotNull(GameObject.Find("DerbyCornerBumper_0"), "Permanent Derby Cardinal Tire Barriers must exist.");
                 Assert.IsNotNull(GameObject.Find("DerbySpotlightCone_0"), "Sweeping stadium floodlight cones must exist.");
                 Assert.IsNotNull(GameObject.Find("DerbySweeperPivot"), "Retractable Spinning Sweeper rig must exist.");
+
+                // F-025: Verify all 4 players spawned in the 4 distinct diagonal corners of the Derby map!
+                var quadrants = new System.Collections.Generic.HashSet<int>();
+                for (int i = 0; i < 4; i++)
+                {
+                    Transform p = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { i });
+                    float distFromCenter = DerbyArenaEngine.DistanceFromCenterXZ(p.position, Vector3.zero);
+                    Assert.GreaterOrEqual(distFromCenter, 20f,
+                        $"F-025: Player {i} must spawn out in a Derby corner (dist={distFromCenter:F1}).");
+                    int q = (p.position.x >= 0f ? 1 : 0) + (p.position.z >= 0f ? 2 : 0);
+                    quadrants.Add(q);
+                }
+                Assert.AreEqual(4, quadrants.Count, "F-025: All 4 players must occupy all 4 distinct diagonal corners on first spawn.");
 
                 // Freeze car physics briefly so we can deterministically verify dynamic centroid + auto-zoom camera
                 for (int i = 0; i < 4; i++)

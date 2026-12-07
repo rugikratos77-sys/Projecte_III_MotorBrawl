@@ -95,12 +95,114 @@ public class PlayersHUD : MonoBehaviour
 
         int shockIdx = (int)RandomModifierGet.ModifierTypes.SHOCKWAVE;
         int gravIdx = (int)RandomModifierGet.ModifierTypes.GRAVITY_CHAOS;
+        int hpBombIdx = (int)RandomModifierGet.ModifierTypes.HOT_POTATO_BOMB;
         if (shockIdx < expectedCount && expanded[shockIdx] == null)
             expanded[shockIdx] = LoadOrCreateModifierSprite("Sprites/UIImages/Shockwave_Icon", new Color(0.2f, 0.9f, 1f, 1f));
         if (gravIdx < expectedCount && expanded[gravIdx] == null)
             expanded[gravIdx] = LoadOrCreateModifierSprite("Sprites/UIImages/GravityChaos_Icon", new Color(0.75f, 0.25f, 1f, 1f));
+        if (hpBombIdx < expectedCount && expanded[hpBombIdx] == null)
+            expanded[hpBombIdx] = GetOrCreateHotPotatoBombSprite();
 
         possibleModifiers = expanded;
+    }
+
+    private static Sprite _cachedHotPotatoBombSprite;
+
+    private static Sprite GetOrCreateHotPotatoBombSprite()
+    {
+        if (_cachedHotPotatoBombSprite != null) return _cachedHotPotatoBombSprite;
+
+        Sprite res = Resources.Load<Sprite>("Sprites/UIImages/HotPotatoBomb_Icon");
+        if (res != null)
+        {
+            _cachedHotPotatoBombSprite = res;
+            return _cachedHotPotatoBombSprite;
+        }
+
+        const int sz = 128;
+        Texture2D tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+        tex.name = "MB_HotPotatoBombIconTex";
+        tex.hideFlags = HideFlags.HideAndDontSave;
+        Color[] px = new Color[sz * sz];
+
+        Color ink = new Color(0.08f, 0.08f, 0.14f, 1f);
+        Color bombBody = new Color(0.18f, 0.19f, 0.26f, 1f);
+        Color bombSpec = new Color(0.45f, 0.50f, 0.64f, 1f);
+        Color capCol = new Color(0.62f, 0.66f, 0.74f, 1f);
+        Color ropeCol = new Color(0.92f, 0.76f, 0.42f, 1f);
+        Color sparkOuter = new Color(1.0f, 0.34f, 0.06f, 1f);
+        Color sparkCore = new Color(1.0f, 0.94f, 0.35f, 1f);
+
+        Vector2 bombCenter = new Vector2(56f, 48f);
+        float bombR = 36f;
+        Vector2 sparkCenter = new Vector2(96f, 98f);
+
+        for (int y = 0; y < sz; y++)
+        {
+            for (int x = 0; x < sz; x++)
+            {
+                Vector2 p = new Vector2(x, y);
+                Color c = Color.clear;
+
+                // Subtle fiery radial halo behind bomb
+                float haloDist = Vector2.Distance(p, bombCenter) / 56f;
+                if (haloDist < 1f)
+                {
+                    float a = Mathf.Clamp01((1f - haloDist) * 0.42f);
+                    c = new Color(1f, 0.42f, 0.08f, a);
+                }
+
+                // Metallic fuse collar on top-right of bomb
+                Vector2 collarP = p - new Vector2(68f, 82f);
+                if (Mathf.Abs(collarP.x) <= 10f && Mathf.Abs(collarP.y) <= 7f)
+                    c = (Mathf.Abs(collarP.x) >= 7.5f || Mathf.Abs(collarP.y) >= 4.5f) ? ink : capCol;
+
+                // Curved rope fuse from collar to spark
+                for (float t = 0f; t <= 1f; t += 0.05f)
+                {
+                    Vector2 fp = Vector2.Lerp(new Vector2(69f, 86f), sparkCenter, t) + new Vector2(0f, Mathf.Sin(t * Mathf.PI) * 10f);
+                    float fd = Vector2.Distance(p, fp);
+                    if (fd <= 5.5f) c = fd > 3.2f ? ink : ropeCol;
+                }
+
+                // Main cartoon round bomb body with bold ink border & crescent highlight
+                float d = Vector2.Distance(p, bombCenter);
+                if (d <= bombR + 4.5f)
+                {
+                    if (d >= bombR)
+                    {
+                        c = ink;
+                    }
+                    else
+                    {
+                        float specD = Vector2.Distance(p, bombCenter + new Vector2(-12f, 12f));
+                        c = specD < 11f ? bombSpec : bombBody;
+                        // Red hot warning stripe across bomb center
+                        if (Mathf.Abs(p.y - (bombCenter.y - 4f)) < 5f && d < bombR - 4f)
+                            c = new Color(0.95f, 0.22f, 0.14f, 1f);
+                    }
+                }
+
+                // 8-point cartoon starburst fuse spark
+                Vector2 sp = p - sparkCenter;
+                float sd = sp.magnitude;
+                float ang = Mathf.Atan2(sp.y, sp.x);
+                float starR = 13f + 8f * Mathf.Cos(ang * 8f);
+                if (sd <= starR + 2.5f)
+                {
+                    if (sd >= starR) c = ink;
+                    else c = sd < 9f ? sparkCore : sparkOuter;
+                }
+
+                px[y * sz + x] = c;
+            }
+        }
+
+        tex.SetPixels(px);
+        tex.Apply(false, false);
+        _cachedHotPotatoBombSprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f), 100f);
+        _cachedHotPotatoBombSprite.hideFlags = HideFlags.HideAndDontSave;
+        return _cachedHotPotatoBombSprite;
     }
 
     private static Sprite LoadOrCreateModifierSprite(string resourcePath, Color fallbackColor)

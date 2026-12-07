@@ -197,10 +197,11 @@ namespace MotorBrawl.Tests.PlayMode
                 var rmgType = GetGameType("RandomModifierGet");
                 var enumType = rmgType.GetNestedType("ModifierTypes", AllFlags);
                 int count = (int)Enum.Parse(enumType, "COUNT");
-                Assert.AreEqual(8, count, "ModifierTypes.COUNT should include 6 existing + Shockwave + Gravity Chaos.");
-                Assert.GreaterOrEqual(sprites.Length, 8, "PlayersHUD.possibleModifiers should be auto-populated for all 8 modifiers.");
+                Assert.AreEqual(9, count, "ModifierTypes.COUNT should include 6 existing + Shockwave + Gravity Chaos + Hot Potato Bomb.");
+                Assert.GreaterOrEqual(sprites.Length, 9, "PlayersHUD.possibleModifiers should be auto-populated for all 9 modifiers.");
                 Assert.IsNotNull(sprites[(int)Enum.Parse(enumType, "SHOCKWAVE")], "Shockwave HUD sprite should be loaded.");
                 Assert.IsNotNull(sprites[(int)Enum.Parse(enumType, "GRAVITY_CHAOS")], "Gravity Chaos HUD sprite should be loaded.");
+                Assert.IsNotNull(sprites[(int)Enum.Parse(enumType, "HOT_POTATO_BOMB")], "Hot Potato Bomb HUD sprite should be loaded.");
 
                 // Verify Shockwave & Gravity Chaos shaders compiled cleanly
                 Assert.IsNotNull(Shader.Find("MotorBrawl/URP/ShockwaveDistortion"), "ShockwaveDistortion shader should load.");

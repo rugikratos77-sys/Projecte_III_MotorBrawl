@@ -34,6 +34,7 @@ namespace MotorBrawl.Core
         public const int ModBoost = 5;
         public const int ModShockwave = 6;
         public const int ModGravityChaos = 7;
+        public const int ModHotPotatoBomb = 8;
 
         public static readonly float[] DefaultProbeAnglesDeg = { -45f, -22f, 0f, 22f, 45f };
 
@@ -197,6 +198,12 @@ namespace MotorBrawl.Core
                     if (!hasRival || nearestRivalDist > 15f)
                         return none;
                     return AimCardinallyAtLocalTarget(nearestRivalLocalPos);
+
+                case ModHotPotatoBomb:
+                    // F-024: Trigger bomb tag when a rival is close enough to chase & pass it!
+                    if (hasRival && nearestRivalDist < 14f && !isHotPotatoBombHolder)
+                        return new AiItemDecision { ShouldTrigger = true, Up = true };
+                    return none;
 
                 default:
                     return none;

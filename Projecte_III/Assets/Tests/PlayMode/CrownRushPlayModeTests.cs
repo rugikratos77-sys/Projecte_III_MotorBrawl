@@ -57,10 +57,7 @@ namespace MotorBrawl.Tests.PlayMode
             Assert.IsTrue((bool)isOpenProp.GetValue(selector), "Pressing Play must open the Game Mode Selection Menu.");
 
             MethodInfo toggleMode = selector.GetType().GetMethod("OnToggleModeClicked", AllFlags);
-            toggleMode.Invoke(selector, null); // Deathmatch -> HotPotato
-            Assert.AreEqual(MatchMode.HotPotato, GameModeConfig.CurrentMode);
-
-            toggleMode.Invoke(selector, null); // HotPotato -> CrownRush
+            toggleMode.Invoke(selector, null); // Deathmatch -> CrownRush (F-024: Hot Potato mode disabled)
             Assert.AreEqual(MatchMode.CrownRush, GameModeConfig.CurrentMode);
 
             GameObject rankPill = GameObject.Find("CompetitiveRankPill");

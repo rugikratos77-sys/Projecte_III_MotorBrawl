@@ -508,6 +508,7 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             {
                 MotorBrawl.HotPotato.HotPotatoManager.Instance.NotifyPlayerCollision(player.playerNum, otherPlayer.playerNum);
             }
+            MotorBrawl.Modifiers.HotPotatoBombModifier.NotifyCarCollision(player.playerNum, otherPlayer.playerNum);
             if (MotorBrawl.CrownRush.CrownRushManager.Instance != null)
             {
                 MotorBrawl.CrownRush.CrownRushManager.Instance.NotifyPlayerCollision(player.playerNum, otherPlayer.playerNum);

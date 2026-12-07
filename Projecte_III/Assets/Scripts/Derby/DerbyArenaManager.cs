@@ -303,10 +303,10 @@ namespace MotorBrawl.Derby
             // 5. Scenic Mediterranean Coastal Village Rim: real LowPolyMegapolis houses, cartoon trees, retro lamps, planters & bunting!
             BuildMediterraneanVillageRim();
 
-            // 6. Four flush-mounted Grand Prix Asphalt Chevron Boost Strips
-            BuildPermanentTurboBoostPads();
+            // 6. F-025: Floor turbo boost pads removed cleanly so Derby driving stays pure & controllable!
+            _boostPads.Clear();
 
-            // 7. Four permanent Corner Motorsport Stacked Tire Barriers
+            // 7. Four permanent Cardinal-Rim Motorsport Stacked Tire Barriers (leaving all 4 diagonal corner spawns wide open!)
             BuildPermanentCornerBumpers();
 
             // 8. Retractable Center Racing Crossing-Gate Sweeper Barrier (rises during SpinningSweeper Chaos Event)
@@ -753,10 +753,12 @@ namespace MotorBrawl.Derby
 
         private void BuildPermanentCornerBumpers()
         {
-            float bumperRadius = 26.5f;
+            // F-025: Placed on cardinal rim edges (0°, 90°, 180°, 270°) so the 4 diagonal corner player spawns
+            // (45°, 135°, 225°, 315°) have completely unobstructed runways toward center!
+            float bumperRadius = 27.5f;
             for (int i = 0; i < 4; i++)
             {
-                float rad = (45f + i * 90f) * Mathf.Deg2Rad;
+                float rad = (i * 90f) * Mathf.Deg2Rad;
                 Vector3 pos = new Vector3(Mathf.Cos(rad) * bumperRadius, 0f, Mathf.Sin(rad) * bumperRadius);
                 GameObject bumper = CreateBumperPillar(pos, $"DerbyCornerBumper_{i}", scaleMultiplier: 1.15f);
                 bumper.GetComponent<DerbyBumperBehaviour>().BounceForce = 14.5f;
@@ -938,16 +940,37 @@ namespace MotorBrawl.Derby
                 Transform car = _playersManager.GetPlayer(i);
                 if (car == null) continue;
 
+                Quaternion spawnRot = DerbyArenaEngine.ComputeInwardFacingRotation(spawns[i], _arenaCenter);
+                if (car.parent != null)
+                {
+                    car.parent.position = spawns[i];
+                    car.parent.rotation = spawnRot;
+                    car.localPosition = Vector3.zero;
+                    car.localRotation = Quaternion.identity;
+
+                    if (car.parent.childCount > 1)
+                    {
+                        Transform wheelsRoot = car.parent.GetChild(1);
+                        wheelsRoot.localPosition = Vector3.zero;
+                        wheelsRoot.localRotation = Quaternion.identity;
+                    }
+                }
                 car.position = spawns[i];
-                car.rotation = DerbyArenaEngine.ComputeInwardFacingRotation(spawns[i], _arenaCenter);
+                car.rotation = spawnRot;
 
                 Rigidbody rb = car.GetComponent<Rigidbody>();
-                if (rb != null && !rb.isKinematic)
+                if (rb != null)
                 {
-                    rb.velocity = Vector3.zero;
-                    rb.angularVelocity = Vector3.zero;
+                    if (!rb.isKinematic)
+                    {
+                        rb.velocity = Vector3.zero;
+                        rb.angularVelocity = Vector3.zero;
+                    }
+                    rb.position = spawns[i];
+                    rb.rotation = spawnRot;
                 }
             }
+            Physics.SyncTransforms();
             _carsPositioned = true;
         }
 

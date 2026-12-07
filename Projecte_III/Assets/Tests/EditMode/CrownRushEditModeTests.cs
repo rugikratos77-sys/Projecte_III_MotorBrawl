@@ -170,14 +170,12 @@ namespace MotorBrawl.Tests.EditMode
         }
 
         [Test]
-        public void GameModeConfig_CyclesAllThreeModes_AndCrownTargetScores()
+        public void GameModeConfig_CyclesActiveModes_AndCrownTargetScores()
         {
             GameModeConfig.ResetToDefaults();
             Assert.AreEqual(MatchMode.Deathmatch, GameModeConfig.CurrentMode);
 
-            GameModeConfig.CycleMatchMode(1);
-            Assert.AreEqual(MatchMode.HotPotato, GameModeConfig.CurrentMode);
-
+            // F-024: Hot Potato is now an item-box pickup; mode cycling switches cleanly between Deathmatch & Crown Rush!
             GameModeConfig.CycleMatchMode(1);
             Assert.AreEqual(MatchMode.CrownRush, GameModeConfig.CurrentMode);
             Assert.IsTrue(GameModeConfig.IsCrownRush);

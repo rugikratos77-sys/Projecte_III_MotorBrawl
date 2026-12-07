@@ -707,3 +707,23 @@
   - EditMode tests: **35/35 passed** (added AI count clamping/cycling/serialization tests + camera-relative throw math tests).
   - PlayMode tests: **46/46 passed** (added sculpted-hat mesh/zero-primitive/zero-collider test, 0–3 AI UI & active slot count test, and Derby camera-relative Plunger/Boost + vertical Bomb Jump tests; `MemoryBudgetPlayModeTests` confirmed **0 leaked materials**).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-07/MotorBrawl.app`): **Succeeded** (0 errors, 7.3s).
+
+
+
+---
+
+## Fix F-024 (Hot Potato Bomb Box Item & Mode Disabled) & F-025 (Remove Derby Floor Boost Pads & 4-Corner First Spawns)
+- **F-024 (Disable Hot Potato Mode & Convert Hot Potato Bomb into an Item-Box Pickup — `HotPotatoBombModifier.cs`, `GameModeConfig.cs`, `MainMenuModeSelectorUI.cs`, `RandomModifierGet.cs`, `PlayersHUD.cs`, `VehicleTriggerAndCollisionEvents.cs`, `SmartAiPlanner.cs`, `IA.cs`)**:
+  - Disabled Hot Potato as a selectable game mode (`GameModeConfig.CycleMatchMode` cycles strictly `Deathmatch <-> CrownRush`, `EnsureLoaded()` upgrades any saved `HotPotato` preference to `Deathmatch`, and `MainMenuModeSelectorUI` displays ONLY the 2 wide centered Deathmatch & Crown Rush cards with Hot Potato settings hidden).
+  - Added `RandomModifierGet.ModifierTypes.HOT_POTATO_BOMB` (`COUNT == 9`) with a cached procedural 128×128 cartoon bomb icon in `PlayersHUD` so it rolls directly out of item boxes in both Road Mode and Derby Arena.
+  - Built `HotPotatoBombModifier`: activating it mounts a ticking 3D `HotPotatoBombVisual` (`10s` fuse, warning beeps, glowing danger aura, world-space countdown) directly onto the activating player's car; ramming any rival (or tight bumper contact) passes the bomb tag with a `0.55s` bounce cooldown; detonation launches the holder with a huge Derby Smash blast / deducts 1 life in Deathmatch (or drops the Crown in Crown Rush) and cleans up all visuals with 0 leaked materials.
+  - Wired `SmartAiPlanner` & `IA.cs` so AI bots trigger `HOT_POTATO_BOMB` near rivals, chase rivals to pass an active bomb tag, and evade bomb carriers.
+- **F-025 (Remove Derby Floor Boost Pads & 4-Corner Initial Spawns — `DerbyArenaEngine.cs`, `DerbyArenaManager.cs`, `InitPlayerManager.cs`)**:
+  - Removed `BuildPermanentTurboBoostPads()` from `DerbyArenaManager.BuildDerbyArena()` so zero floor boost strips spawn in Derby Arena.
+  - Expanded `DerbyArenaEngine.CarSpawnRingRadius` to `24.5f` with fixed diagonal corner angles `{ 45°, 225°, 135°, 315° }` (all 4 corners occupied for 4 players; opposite diagonal corners for 2 players) and relocated the 4 rim tire barriers to cardinal edges (`0°, 90°, 180°, 270°`, `27.5m`) so corner spawn runways are wide open.
+  - Fixed `InitPlayerManager.SetInitPoses()` (which previously overwrote Derby spawns with Road Mode's tight grid) and `DerbyArenaManager.PositionCarsInDerbyRing()` to sync `parent`, `localPosition`, `Rigidbody.position/rotation`, `wheelsRoot`, and `Physics.SyncTransforms()` cleanly on frame 1.
+- **Verification Results**:
+  - Headless compile check: **0 compile errors**.
+  - EditMode tests: **35/35 passed**.
+  - PlayMode tests: **47/47 passed** (added `HotPotatoBombItem_SpawnsOnActivator_PassesToRivalOnCollision_AndDetonatesOnHolder`, verified `ModeCard_HotPotato` removed, `DerbyBoostPad_0 == null`, all 4 players spawn across all 4 distinct diagonal corners at `dist >= 20m`, and `MemoryBudgetPlayModeTests` confirmed **0 leaked materials**).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-07/MotorBrawl.app`): **Succeeded** (0 errors).

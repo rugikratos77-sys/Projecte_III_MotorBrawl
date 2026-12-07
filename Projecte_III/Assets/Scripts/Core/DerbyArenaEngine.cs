@@ -33,7 +33,8 @@ namespace MotorBrawl.Core
         public const float DefaultArenaRadius = 35f;
         public const float EdgeWarningInnerRadius = 29.5f;
         public const float SafeInteriorSpawnRadius = 24.5f;
-        public const float CarSpawnRingRadius = 14.0f;
+        // F-025: Place players right out in the 4 diagonal corners of the Derby Arena on first spawn!
+        public const float CarSpawnRingRadius = 24.5f;
         public const float FallDeathHeightY = -6.5f;
 
         // Abundant, well-spaced item box spawning in Derby Arena (F-014 / F-017)
@@ -116,16 +117,21 @@ namespace MotorBrawl.Core
         public const float DerbyPaintForceMultiplier = 1.22f;
         public const float DerbyPaintScaleMultiplier = 1.35f;
 
+        private static readonly float[] CornerSpawnAnglesDeg = { 45f, 225f, 135f, 315f };
+
         public static Vector3[] ComputeCarSpawnPositions(int count, Vector3 center, float spawnRadius = CarSpawnRingRadius, float spawnY = 1.25f)
         {
             int n = Mathf.Clamp(count, 1, 8);
             var positions = new Vector3[n];
-            float startAngleDeg = 45f;
-            float stepDeg = 360f / n;
 
+            // F-025: First 4 slots always occupy the 4 diagonal corners (NE 45°, SW 225°, NW 135°, SE 315°)
+            // so 4 players fill every corner and 2 players face off across opposite corners!
             for (int i = 0; i < n; i++)
             {
-                float rad = (startAngleDeg + i * stepDeg) * Mathf.Deg2Rad;
+                float angleDeg = i < CornerSpawnAnglesDeg.Length
+                    ? CornerSpawnAnglesDeg[i]
+                    : (45f + i * (360f / n));
+                float rad = angleDeg * Mathf.Deg2Rad;
                 positions[i] = new Vector3(
                     center.x + Mathf.Cos(rad) * spawnRadius,
                     center.y + spawnY,

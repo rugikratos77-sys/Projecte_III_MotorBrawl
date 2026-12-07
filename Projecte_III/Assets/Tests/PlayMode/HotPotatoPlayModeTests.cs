@@ -88,7 +88,7 @@ namespace MotorBrawl.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator MainMenu_HasModeSelectorAndSwitchesToHotPotato()
+        public IEnumerator MainMenu_HasModeSelectorAndDisablesHotPotatoModeInFavorOfItemPickup()
         {
             GameModeConfig.ResetToDefaults();
             SceneManager.LoadScene("Menu");
@@ -98,13 +98,95 @@ namespace MotorBrawl.Tests.PlayMode
             var selector = FindComponentByTypeName("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
             Assert.IsNotNull(selector, "MainMenuModeSelectorUI should auto-spawn on Menu scene.");
 
+            // F-024: Hot Potato mode card is disabled; mode selector toggles strictly Deathmatch <-> Crown Rush
+            Assert.IsNull(GameObject.Find("ModeCard_HotPotato"), "ModeCard_HotPotato must not exist when Hot Potato mode is disabled.");
             Assert.AreEqual(MatchMode.Deathmatch, GameModeConfig.CurrentMode);
             selector.GetType().GetMethod("OnToggleModeClicked", AllFlags).Invoke(selector, null);
-            Assert.AreEqual(MatchMode.HotPotato, GameModeConfig.CurrentMode);
+            Assert.AreEqual(MatchMode.CrownRush, GameModeConfig.CurrentMode);
+            selector.GetType().GetMethod("OnToggleModeClicked", AllFlags).Invoke(selector, null);
+            Assert.AreEqual(MatchMode.Deathmatch, GameModeConfig.CurrentMode);
+        }
 
-            Assert.AreEqual(HotPotatoExplosionRule.EliminateHolder, GameModeConfig.HotPotatoRule);
-            selector.GetType().GetMethod("OnToggleRuleClicked", AllFlags).Invoke(selector, null);
-            Assert.AreEqual(HotPotatoExplosionRule.LoseLife, GameModeConfig.HotPotatoRule);
+        [UnityTest]
+        public IEnumerator HotPotatoBombItem_SpawnsOnActivator_PassesToRivalOnCollision_AndDetonatesOnHolder()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var playersManager = FindComponentByTypeName("PlayersManager");
+                playersManager.GetType().GetField("numOfPlayers", AllFlags).SetValue(playersManager, 2);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+
+                var getPlayerMethod = playersManager.GetType().GetMethod("GetPlayer", AllFlags);
+                Transform p0 = (Transform)getPlayerMethod.Invoke(playersManager, new object[] { 0 });
+                Transform p1 = (Transform)getPlayerMethod.Invoke(playersManager, new object[] { 1 });
+
+                // Verify HUD has a valid Hot Potato Bomb sprite ready for box rolls!
+                var hudType = GetGameType("PlayersHUD");
+                Component hud0 = UnityEngine.Object.FindObjectOfType(hudType, false) as Component;
+                Assert.IsNotNull(hud0);
+                Sprite[] sprites = (Sprite[])hudType.GetField("possibleModifiers", AllFlags).GetValue(hud0);
+                var modEnumType = GetGameType("RandomModifierGet").GetNestedType("ModifierTypes", AllFlags);
+                int bombIdx = (int)Enum.Parse(modEnumType, "HOT_POTATO_BOMB");
+                Assert.Greater(sprites.Length, bombIdx);
+                Assert.IsNotNull(sprites[bombIdx], "HUD must have a valid cartoon Hot Potato Bomb icon sprite.");
+
+                // Activate HotPotatoBombModifier on Player 0 -> bomb tag spawns onto Player 0!
+                var bombModType = GetGameType("MotorBrawl.Modifiers.HotPotatoBombModifier");
+                Component p0Bomb = p0.GetComponent(bombModType) ?? p0.gameObject.AddComponent(bombModType);
+                bombModType.GetMethod("Activate", AllFlags).Invoke(p0Bomb, new object[] { 3.0f });
+
+                Assert.IsTrue((bool)bombModType.GetMethod("IsPlayerHoldingBomb", AllFlags).Invoke(null, new object[] { 0 }),
+                    "Activating Hot Potato Bomb item must attach the bomb tag onto the activating player first.");
+                var bombVis = FindComponentByTypeName("MotorBrawl.HotPotato.HotPotatoBombVisual");
+                Assert.IsNotNull(bombVis, "3D Hot Potato Bomb visual must spawn on activator.");
+                Assert.IsTrue(bombVis.transform.IsChildOf(p0), "Bomb visual must be attached to Player 0.");
+
+                // Collide Player 0 with Player 1 -> bomb passes to Player 1!
+                bool passed = (bool)bombModType.GetMethod("NotifyCarCollision", AllFlags).Invoke(null, new object[] { 0, 1 });
+                Assert.IsTrue(passed, "Car-on-car collision must pass the Hot Potato Bomb tag to the rival.");
+                Assert.IsFalse((bool)bombModType.GetMethod("IsPlayerHoldingBomb", AllFlags).Invoke(null, new object[] { 0 }));
+                Assert.IsTrue((bool)bombModType.GetMethod("IsPlayerHoldingBomb", AllFlags).Invoke(null, new object[] { 1 }));
+                Assert.IsTrue(bombVis.transform.IsChildOf(p1), "Bomb visual must transfer onto Player 1.");
+
+                // Immediate bounce-back blocked by pass cooldown
+                bool bounced = (bool)bombModType.GetMethod("NotifyCarCollision", AllFlags).Invoke(null, new object[] { 1, 0 });
+                Assert.IsFalse(bounced, "Pass cooldown must block instant boomerang back to Player 0.");
+
+                // Detonate on Player 1 -> deducts 1 life & cleans up active bomb
+                var pvType = GetGameType("PlayerVehicleScript");
+                Component p1Pv = p1.GetComponent(pvType);
+                int livesBefore = (int)pvType.GetField("lifes", AllFlags).GetValue(p1Pv);
+                bombModType.GetMethod("TickActiveBombs", AllFlags).Invoke(null, new object[] { 3.5f });
+                yield return null;
+
+                int livesAfter = (int)pvType.GetField("lifes", AllFlags).GetValue(p1Pv);
+                Assert.AreEqual(livesBefore - 1, livesAfter, "Detonating Hot Potato Bomb must deduct 1 life from the holder in Deathmatch.");
+                Assert.AreEqual(0, (int)bombModType.GetProperty("ActiveBombCount", AllFlags).GetValue(null),
+                    "Active bomb must clean up cleanly after detonation.");
+            }
+            finally
+            {
+                var bombModType = GetGameType("MotorBrawl.Modifiers.HotPotatoBombModifier");
+                bombModType?.GetMethod("ClearAllActiveBombs", AllFlags)?.Invoke(null, null);
+                LogAssert.ignoreFailingMessages = false;
+            }
         }
 
         [UnityTest]

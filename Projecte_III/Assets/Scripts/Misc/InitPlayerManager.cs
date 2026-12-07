@@ -31,13 +31,25 @@ public class InitPlayerManager : MonoBehaviour
 
     void SetInitPoses()
     {
+        bool isDerby = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
+        Vector3[] derbySpawns = isDerby
+            ? MotorBrawl.Core.DerbyArenaEngine.ComputeCarSpawnPositions(
+                Mathf.Clamp(playersManager.numOfPlayers, 1, playersManager.players.Length),
+                Vector3.zero,
+                MotorBrawl.Core.DerbyArenaEngine.CarSpawnRingRadius,
+                1.35f)
+            : null;
+
         for (int i = 0; i < playersManager.numOfPlayers; i++)
         {
             Transform currPlayer = playersManager.GetPlayer(i);
-            if (currPlayer == null || i >= initPoses.Length || initPoses[i] == null) continue;
+            if (currPlayer == null) continue;
+            if (!isDerby && (i >= initPoses.Length || initPoses[i] == null)) continue;
 
-            Vector3 spawnPos = initPoses[i].position;
-            Quaternion spawnRot = transform.rotation;
+            Vector3 spawnPos = isDerby ? derbySpawns[i] : initPoses[i].position;
+            Quaternion spawnRot = isDerby
+                ? MotorBrawl.Core.DerbyArenaEngine.ComputeInwardFacingRotation(spawnPos, Vector3.zero)
+                : transform.rotation;
 
             currPlayer.parent.position = spawnPos;
             currPlayer.parent.rotation = spawnRot;

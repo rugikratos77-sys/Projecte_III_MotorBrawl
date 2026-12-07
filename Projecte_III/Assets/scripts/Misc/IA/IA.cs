@@ -214,10 +214,12 @@ public class IA : MonoBehaviour
             }
         }
 
-        // 3. Mode-aware tactical goal selection (Hot Potato vs Crown Rush vs Deathmatch + Item Box / Boost Pad hunting)
+        // 3. Mode-aware tactical goal selection (Hot Potato item/mode vs Crown Rush vs Deathmatch + Item Box hunting)
         var hotPotato = MotorBrawl.HotPotato.HotPotatoManager.Instance;
         bool inHotPotato = hotPotato != null && hotPotato.IsActive;
-        bool isBombHolder = inHotPotato && hotPotato.CurrentHolderId == playerNum;
+        bool hasBombItemTag = MotorBrawl.Modifiers.HotPotatoBombModifier.ActiveBombCount > 0;
+        bool isBombHolder = (inHotPotato && hotPotato.CurrentHolderId == playerNum)
+            || MotorBrawl.Modifiers.HotPotatoBombModifier.IsPlayerHoldingBomb(playerNum);
         bool evadingBombHolder = false;
 
         var crownRush = MotorBrawl.CrownRush.CrownRushManager.Instance;
@@ -239,9 +241,13 @@ public class IA : MonoBehaviour
             {
                 primaryObj = nearestRival.position;
             }
-            else if (inHotPotato && !isBombHolder)
+            else if ((inHotPotato || hasBombItemTag) && !isBombHolder)
             {
-                Transform holderT = hotPotato.GetBombHolderTransform();
+                Transform holderT = inHotPotato
+                    ? hotPotato.GetBombHolderTransform()
+                    : (playersManager != null && MotorBrawl.Modifiers.HotPotatoBombModifier.GetFirstActiveBombHolderId() >= 0
+                        ? playersManager.GetPlayer(MotorBrawl.Modifiers.HotPotatoBombModifier.GetFirstActiveBombHolderId())
+                        : null);
                 if (holderT != null && Vector3.Distance(transform.position, holderT.position) < 15f)
                 {
                     evadingBombHolder = true;
