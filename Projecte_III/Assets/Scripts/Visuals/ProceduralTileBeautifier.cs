@@ -262,23 +262,15 @@ namespace MotorBrawl.Visuals
                 shape.shapeType = ParticleSystemShapeType.Box;
                 shape.scale = new Vector3(24f, 4.5f, 24f);
                 var psRenderer = moteObj.GetComponent<ParticleSystemRenderer>();
-                const string moteMatKey = "AmbientSunMotesParticle";
-                if (!SharedPalette.TryGetValue(moteMatKey, out Material pMat) || pMat == null)
-                {
-                    Shader pShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                        ?? Shader.Find("Universal Render Pipeline/Unlit")
-                        ?? Shader.Find("Sprites/Default");
-                    if (pShader != null)
-                    {
-                        pMat = new Material(pShader);
-                        pMat.name = "MB_Deco_" + moteMatKey;
-                        Color col = new Color(1f, 0.96f, 0.78f, 0.65f);
-                        pMat.color = col;
-                        if (pMat.HasProperty("_BaseColor")) pMat.SetColor("_BaseColor", col);
-                        SharedPalette[moteMatKey] = pMat;
-                    }
-                }
-                if (pMat != null) psRenderer.sharedMaterial = pMat;
+                psRenderer.sharedMaterial = CartoonParticleMaterials.GetSoftOrbMaterial(
+                    "AmbientSunMotes", new Color(1f, 0.96f, 0.78f, 0.85f), additive: true);
+                var colLife = ps.colorOverLifetime;
+                colLife.enabled = true;
+                var grad = new Gradient();
+                grad.SetKeys(
+                    new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                    new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.85f, 0.25f), new GradientAlphaKey(0.85f, 0.75f), new GradientAlphaKey(0f, 1f) });
+                colLife.color = new ParticleSystem.MinMaxGradient(grad);
                 ps.Play();
             }
         }
@@ -1044,24 +1036,15 @@ namespace MotorBrawl.Visuals
             shape.scale = new Vector3(26f, 5f, 26f);
 
             var psRenderer = moteObj.GetComponent<ParticleSystemRenderer>();
-            const string moteMatKey = "AmbientSunMotesParticle";
-            if (!SharedPalette.TryGetValue(moteMatKey, out Material pMat) || pMat == null)
-            {
-                Shader pShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                    ?? Shader.Find("Universal Render Pipeline/Unlit")
-                    ?? Shader.Find("Sprites/Default");
-                if (pShader != null)
-                {
-                    pMat = new Material(pShader);
-                    pMat.name = "MB_Deco_" + moteMatKey;
-                    Color col = new Color(1f, 0.96f, 0.78f, 0.65f);
-                    pMat.color = col;
-                    if (pMat.HasProperty("_BaseColor")) pMat.SetColor("_BaseColor", col);
-                    SharedPalette[moteMatKey] = pMat;
-                }
-            }
-            if (pMat != null)
-                psRenderer.sharedMaterial = pMat;
+            psRenderer.sharedMaterial = CartoonParticleMaterials.GetSoftOrbMaterial(
+                "AmbientSunMotes", new Color(1f, 0.96f, 0.78f, 0.85f), additive: true);
+            var colLife = ps.colorOverLifetime;
+            colLife.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.85f, 0.25f), new GradientAlphaKey(0.85f, 0.75f), new GradientAlphaKey(0f, 1f) });
+            colLife.color = new ParticleSystem.MinMaxGradient(grad);
 
             ps.Play();
         }

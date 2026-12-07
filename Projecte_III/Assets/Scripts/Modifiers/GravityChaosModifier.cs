@@ -512,21 +512,9 @@ namespace MotorBrawl.Modifiers
             vel.orbitalY = new ParticleSystem.MinMaxCurve(4.5f);
 
             var renderer = suctionObj.GetComponent<ParticleSystemRenderer>();
-            if (_sharedSuctionParticleMat == null)
-            {
-                Shader pShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                    ?? Shader.Find("Universal Render Pipeline/Unlit")
-                    ?? Shader.Find("Sprites/Default");
-                if (pShader != null)
-                {
-                    _sharedSuctionParticleMat = new Material(pShader);
-                    Color pCol = new Color(0.85f, 0.35f, 1f, 1f);
-                    _sharedSuctionParticleMat.color = pCol;
-                    if (_sharedSuctionParticleMat.HasProperty("_BaseColor")) _sharedSuctionParticleMat.SetColor("_BaseColor", pCol);
-                }
-            }
-            if (_sharedSuctionParticleMat != null)
-                renderer.sharedMaterial = _sharedSuctionParticleMat;
+            _sharedSuctionParticleMat = MotorBrawl.Visuals.CartoonParticleMaterials.GetSoftOrbMaterial(
+                "BlackHoleSuction", new Color(0.88f, 0.48f, 1f, 1f), additive: true);
+            renderer.sharedMaterial = _sharedSuctionParticleMat;
 
             _suctionParticles.Play();
         }
@@ -558,21 +546,9 @@ namespace MotorBrawl.Modifiers
             shape.radius = 0.8f;
 
             var renderer = burstObj.GetComponent<ParticleSystemRenderer>();
-            if (_sharedBurstParticleMat == null)
-            {
-                Shader pShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                    ?? Shader.Find("Universal Render Pipeline/Unlit")
-                    ?? Shader.Find("Sprites/Default");
-                if (pShader != null)
-                {
-                    _sharedBurstParticleMat = new Material(pShader);
-                    Color pCol = new Color(0.95f, 0.45f, 1f, 1f);
-                    _sharedBurstParticleMat.color = pCol;
-                    if (_sharedBurstParticleMat.HasProperty("_BaseColor")) _sharedBurstParticleMat.SetColor("_BaseColor", pCol);
-                }
-            }
-            if (_sharedBurstParticleMat != null)
-                renderer.sharedMaterial = _sharedBurstParticleMat;
+            _sharedBurstParticleMat = MotorBrawl.Visuals.CartoonParticleMaterials.GetSparkBurstMaterial(
+                "BlackHoleBurst", new Color(0.95f, 0.55f, 1f, 1f), additive: true);
+            renderer.sharedMaterial = _sharedBurstParticleMat;
 
             ps.Play();
             Destroy(burstObj, 2.2f);

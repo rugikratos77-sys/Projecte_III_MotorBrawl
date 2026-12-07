@@ -408,6 +408,16 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsNull(GameObject.Find("MenuArchBeam"),
                     "F-036: Static overhead gantry bar must not cross the scrolling Main Menu highway.");
 
+                // F-037: Procedural particles (sun-motes, sparks, explosions) must use soft textured transparent materials (never opaque squares!)
+                GameObject sunMotes = GameObject.Find("AmbientSunMotes");
+                Assert.IsNotNull(sunMotes, "AmbientSunMotes should exist in Menu.");
+                ParticleSystemRenderer motePsr = sunMotes.GetComponent<ParticleSystemRenderer>();
+                Assert.IsNotNull(motePsr.sharedMaterial);
+                Assert.IsNotNull(motePsr.sharedMaterial.mainTexture,
+                    "F-037: Procedural particle materials must have a soft radial texture instead of untextured square debug quads.");
+                Assert.GreaterOrEqual(motePsr.sharedMaterial.renderQueue, 3000,
+                    "F-037: Procedural particle materials must render transparently.");
+
                 var selectorType = GetGameType("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
                 Component selector = UnityEngine.Object.FindObjectOfType(selectorType, true) as Component;
                 Assert.IsNotNull(selector, "MainMenuModeSelectorUI should exist in Menu scene.");

@@ -257,21 +257,9 @@ namespace MotorBrawl.HotPotato
             shape.radius = 0.6f;
 
             var renderer = fxObj.GetComponent<ParticleSystemRenderer>();
-            if (_sharedBurstParticleMat == null)
-            {
-                Shader particleShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                    ?? Shader.Find("Universal Render Pipeline/Unlit")
-                    ?? Shader.Find("Sprites/Default");
-                if (particleShader != null)
-                {
-                    _sharedBurstParticleMat = new Material(particleShader);
-                    Color pCol = new Color(1f, 0.45f, 0.1f, 1f);
-                    _sharedBurstParticleMat.color = pCol;
-                    if (_sharedBurstParticleMat.HasProperty("_BaseColor")) _sharedBurstParticleMat.SetColor("_BaseColor", pCol);
-                }
-            }
-            if (_sharedBurstParticleMat != null)
-                renderer.sharedMaterial = _sharedBurstParticleMat;
+            _sharedBurstParticleMat = MotorBrawl.Visuals.CartoonParticleMaterials.GetSparkBurstMaterial(
+                "HotPotatoExplosion", new Color(1f, 0.75f, 0.35f, 1f), additive: true);
+            renderer.sharedMaterial = _sharedBurstParticleMat;
 
             ps.Play();
             Destroy(fxObj, 2.5f);

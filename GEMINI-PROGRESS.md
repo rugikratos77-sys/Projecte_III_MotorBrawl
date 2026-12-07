@@ -815,3 +815,12 @@
 - **F-035 (`PlayerVehicleScript.cs`, `RoadStartBoostFeedback.cs`)**: Restricted Road Mode 3-2-1 start-boost countdown & `RoadStartBoostFeedback` strictly to `ProceduralMapSceneTest` (`SceneManager.GetActiveScene().name.Contains("ProceduralMap")`) so the engine-heat turbo bar never appears in `Current Building Scene` (Player Selector lobby) or `Menu`.
 - **F-036 (`ProceduralTileBeautifier.cs`)**: Removed the static overhead gantry arch (`MenuArchPillar`, `MenuArchBase`, `MenuArchBeam`, `MenuArchTrim`, `MenuPennant_*`) from `BeautifyMenuScene()` so the scrolling Main Menu highway glides cleanly into the horizon with seamless motion.
 - **Verification Results**: `36/36` EditMode passed, `48/48` PlayMode passed (verified `RoadStartBoostGauge == null` in `Current Building Scene`, `MenuArchBeam == null` in `Menu`, and 0 leaked materials), macOS Universal build succeeded with 0 errors.
+
+
+
+---
+
+## Fix F-037: Replace Square Debug Particles with Soft Glowing Orbs & Cartoon Sparks
+- Created shared zero-leak `CartoonParticleMaterials.cs` generating cached `64x64` radial soft-orb and 4-ray spark-star alpha textures on properly configured transparent/additive URP `Particles/Unlit` materials (`_Surface = 1`, `SrcAlpha`/`One`, `_ZWrite = 0`, `renderQueue = 3100`).
+- Wired all 7 procedural particle systems (`ProceduralTileBeautifier` Menu & Arena `AmbientSunMotes` with smooth alpha fade-in/out, `DerbyArenaManager.SpawnDerbySparkBurst`, `HotPotatoBombVisual.SpawnExplosionBurst`, `ShockwaveModifier`, `GravityChaosModifier` suction & burst, and `CrownRushVisual`) so zero square debug particle quads render anywhere in the game.
+- **Verification Results**: `36/36` EditMode passed, `48/48` PlayMode passed (asserted `AmbientSunMotes` has a valid radial texture and transparent renderQueue >= 3000; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build succeeded with 0 errors.

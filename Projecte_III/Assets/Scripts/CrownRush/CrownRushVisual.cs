@@ -334,20 +334,9 @@ namespace MotorBrawl.CrownRush
             shape.radius = 0.5f;
 
             var renderer = fxObj.GetComponent<ParticleSystemRenderer>();
-            if (_sharedCrownBurstMat == null)
-            {
-                Shader particleShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                    ?? Shader.Find("Universal Render Pipeline/Unlit")
-                    ?? Shader.Find("Sprites/Default");
-                if (particleShader != null)
-                {
-                    _sharedCrownBurstMat = new Material(particleShader);
-                    _sharedCrownBurstMat.color = Color.white;
-                    if (_sharedCrownBurstMat.HasProperty("_BaseColor")) _sharedCrownBurstMat.SetColor("_BaseColor", Color.white);
-                }
-            }
-            if (_sharedCrownBurstMat != null)
-                renderer.sharedMaterial = _sharedCrownBurstMat;
+            _sharedCrownBurstMat = MotorBrawl.Visuals.CartoonParticleMaterials.GetSparkBurstMaterial(
+                "CrownBurst", Color.white, additive: true);
+            renderer.sharedMaterial = _sharedCrownBurstMat;
 
             ps.Play();
             Destroy(fxObj, 2.0f);

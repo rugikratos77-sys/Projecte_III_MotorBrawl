@@ -1573,20 +1573,8 @@ namespace MotorBrawl.Derby
             shape.radius = 0.45f;
 
             var renderer = fxObj.GetComponent<ParticleSystemRenderer>();
-            if (_sharedSparkParticleMat == null)
-            {
-                Shader pShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                    ?? Shader.Find("Universal Render Pipeline/Unlit")
-                    ?? Shader.Find("Sprites/Default");
-                if (pShader != null)
-                {
-                    _sharedSparkParticleMat = new Material(pShader);
-                    _sharedSparkParticleMat.color = Color.white;
-                    if (_sharedSparkParticleMat.HasProperty("_BaseColor")) _sharedSparkParticleMat.SetColor("_BaseColor", Color.white);
-                }
-            }
-            if (_sharedSparkParticleMat != null)
-                renderer.sharedMaterial = _sharedSparkParticleMat;
+            _sharedSparkParticleMat = CartoonParticleMaterials.GetSparkBurstMaterial("DerbySpark", Color.white, additive: true);
+            renderer.sharedMaterial = _sharedSparkParticleMat;
 
             ps.Play();
             Destroy(fxObj, 1.4f);
