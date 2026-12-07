@@ -90,6 +90,16 @@ public class PlayerVehicleScript : MonoBehaviour
     public float DerbyKnockbackStunRemaining => _derbyKnockbackStunTimer;
     public Vector3 PreCollisionVelocity { get; private set; }
 
+    private float _oilSlipTimer;
+    private float _oilSpinDirection = 1f;
+    private float _paintSlowTimer;
+    private int _paintColorIndex;
+
+    public bool IsOilSlipping => _oilSlipTimer > 0f;
+    public float OilSlipRemaining => _oilSlipTimer;
+    public bool IsPaintCoated => _paintSlowTimer > 0f;
+    public float PaintCoatedRemaining => _paintSlowTimer;
+
     /// <summary>
     /// Temporarily suspends ground steering/grip/speed-clamping during a Smash Bros-style Derby knockback launch
     /// so launched cars carry their full arc across the colosseum instead of getting braked on the next FixedUpdate.
@@ -101,6 +111,59 @@ public class PlayerVehicleScript : MonoBehaviour
         startAcceleration = true;
         if (vehicleRB != null)
             savedVelocity = vehicleRB.velocity;
+    }
+
+    /// <summary>
+    /// Triggers unmistakable oil-slick hydroplaning & spinout physics for both human players and AI bots (F-016).
+    /// </summary>
+    public void ApplyOilSlip(float duration, float forcedSpinDir = 0f)
+    {
+        if (duration <= 0f) return;
+        bool wasSlipping = _oilSlipTimer > 0f;
+        _oilSlipTimer = Mathf.Max(_oilSlipTimer, duration);
+
+        if (!wasSlipping)
+        {
+            if (Mathf.Abs(forcedSpinDir) > 0.01f)
+            {
+                _oilSpinDirection = Mathf.Sign(forcedSpinDir);
+            }
+            else if (vehicleRB != null && Mathf.Abs(vehicleRB.angularVelocity.y) > 0.35f)
+            {
+                _oilSpinDirection = Mathf.Sign(vehicleRB.angularVelocity.y);
+            }
+            else
+            {
+                _oilSpinDirection = ((playerNum + Time.frameCount) % 2 == 0) ? 1f : -1f;
+            }
+
+            if (vehicleRB != null && !vehicleRB.isKinematic)
+            {
+                bool isDerby = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
+                float spinRate = isDerby ? 8.2f : 6.2f;
+                Vector3 av = vehicleRB.angularVelocity;
+                vehicleRB.angularVelocity = new Vector3(av.x, _oilSpinDirection * spinRate, av.z);
+
+                // Add a crisp sideways hydroplane kick perpendicular to heading so even straight-driving cars visibly slide!
+                Vector3 sideDir = Vector3.Cross(Vector3.up, transform.forward).normalized;
+                vehicleRB.velocity += sideDir * (_oilSpinDirection * (isDerby ? 5.5f : 3.8f));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Coats the car in vivid cartoon paint splatters and applies sticky slow/heavy handling (F-016).
+    /// </summary>
+    public void ApplyPaintEffect(float duration, int colorIndex = 0)
+    {
+        if (duration <= 0f) return;
+        _paintSlowTimer = Mathf.Max(_paintSlowTimer, duration);
+        _paintColorIndex = Mathf.Abs(colorIndex) % MotorBrawl.Modifiers.ModifierSplatVisuals.PaintPalette.Length;
+
+        var coat = GetComponent<MotorBrawl.Modifiers.CarPaintCoatEffect>();
+        if (coat == null)
+            coat = gameObject.AddComponent<MotorBrawl.Modifiers.CarPaintCoatEffect>();
+        coat.ApplyCoat(_paintSlowTimer, _paintColorIndex);
     }
 
     private IA iaComponent;
@@ -156,6 +219,15 @@ public class PlayerVehicleScript : MonoBehaviour
         lifes = 3;
         timerStartRace = 7;
         raceStarted = false;
+        _oilSlipTimer = 0f;
+        _paintSlowTimer = 0f;
+        _derbyKnockbackStunTimer = 0f;
+        targetFloorTorque = -1f;
+        targetCarTorque = -1f;
+        reinitTorqueTimer = -1f;
+        votesForMaintingFloorTorque = 0f;
+        var existingCoat = GetComponent<MotorBrawl.Modifiers.CarPaintCoatEffect>();
+        if (existingCoat != null) existingCoat.ClearCoat();
 
         //controls = new QuadControlSystem();
 
@@ -278,6 +350,10 @@ public class PlayerVehicleScript : MonoBehaviour
 
         if (_derbyKnockbackStunTimer > 0f)
             _derbyKnockbackStunTimer = Mathf.Max(0f, _derbyKnockbackStunTimer - Time.fixedDeltaTime);
+        if (_oilSlipTimer > 0f)
+            _oilSlipTimer = Mathf.Max(0f, _oilSlipTimer - Time.fixedDeltaTime);
+        if (_paintSlowTimer > 0f)
+            _paintSlowTimer = Mathf.Max(0f, _paintSlowTimer - Time.fixedDeltaTime);
 
         //------Movement------
         if (raceStarted && !iaEnabled && !iaComponent.parsecEnabled)
@@ -356,28 +432,37 @@ public class PlayerVehicleScript : MonoBehaviour
             if (forwardHoriz.sqrMagnitude > 0.0001f) forwardHoriz.Normalize();
             else forwardHoriz = Vector3.forward;
 
+            bool slippingOnOil = _oilSlipTimer > 0f;
+            bool coatedInPaint = _paintSlowTimer > 0f;
+            float accelScale = slippingOnOil ? 0.30f : (coatedInPaint ? 0.68f : 1.0f);
+            float activeTorque = slippingOnOil
+                ? savedVehicleTorque * 1.45f
+                : (coatedInPaint ? savedVehicleTorque * 0.50f : vehicleTorque);
+
             //Main Movement Keys______________________________________________________________________________________________________________________
             //Forward
             if (forward && !backward)
             {
                 if (vehicleRB.velocity.y <= vehicleMaxSpeed / 2)
-                    vehicleRB.velocity += forwardHoriz * vehicleAcceleration;
+                    vehicleRB.velocity += forwardHoriz * (vehicleAcceleration * accelScale);
 
                 if (!right && left)
-                    vehicleRB.AddTorque(new Vector3(0, -vehicleTorque * leftStrength, 0));
+                    vehicleRB.AddTorque(new Vector3(0, -activeTorque * leftStrength, 0));
                 else if (right && !left)
-                    vehicleRB.AddTorque(new Vector3(0, vehicleTorque * rightStrength, 0));
+                    vehicleRB.AddTorque(new Vector3(0, activeTorque * rightStrength, 0));
 
                 // Gently redirect lateral slide along current car heading so turning maintains consistent speed.
-                // In Derby Arena, crank lateral grip dramatically higher for ultra-snappy exaggerated maneuverability!
+                // When slipping on oil, drop lateral grip to near zero so cars hydroplane uncontrollably!
                 Vector3 v = vehicleRB.velocity;
                 Vector3 flatV = new Vector3(v.x, 0f, v.z);
                 if (flatV.sqrMagnitude > 0.5f)
                 {
                     float spd = flatV.magnitude;
-                    float gripRate = MotorBrawl.Core.GameModeConfig.IsDerbyArena
-                        ? MotorBrawl.Core.DerbyArenaEngine.DerbyLateralGripRate
-                        : MotorBrawl.Core.DerbyArenaEngine.RoadLateralGripRate;
+                    float gripRate = slippingOnOil
+                        ? 0.16f
+                        : (MotorBrawl.Core.GameModeConfig.IsDerbyArena
+                            ? MotorBrawl.Core.DerbyArenaEngine.DerbyLateralGripRate
+                            : MotorBrawl.Core.DerbyArenaEngine.RoadLateralGripRate);
                     Vector3 aligned = Vector3.Lerp(flatV, forwardHoriz * spd, Mathf.Clamp01(Time.fixedDeltaTime * gripRate));
                     vehicleRB.velocity = new Vector3(aligned.x, v.y, aligned.z);
                 }
@@ -387,24 +472,34 @@ public class PlayerVehicleScript : MonoBehaviour
             {
                 //Left
                 if (left)
-                    vehicleRB.AddTorque(new Vector3(0, -vehicleTorque /** leftStrength*/, 0));
+                    vehicleRB.AddTorque(new Vector3(0, -activeTorque /** leftStrength*/, 0));
                 //Right
                 else if (right)
-                    vehicleRB.AddTorque(new Vector3(0, vehicleTorque /** rightStrength*/, 0));
+                    vehicleRB.AddTorque(new Vector3(0, activeTorque /** rightStrength*/, 0));
             }
 
             //Backwards
             if (backward && !forward && !disableReverse)
             {
                 if (vehicleRB.velocity.y > -minDriftSpeed / 2 && vehicleRB.velocity.y <= vehicleMaxSpeed / 2)
-                    vehicleRB.velocity -= forwardHoriz * vehicleAcceleration;
+                    vehicleRB.velocity -= forwardHoriz * (vehicleAcceleration * accelScale);
                 else if (vehicleRB.velocity.y <= vehicleMaxSpeed / 2)
-                    vehicleRB.velocity -= forwardHoriz * (vehicleAcceleration / 10f);
+                    vehicleRB.velocity -= forwardHoriz * ((vehicleAcceleration * accelScale) / 10f);
 
                 if (left && !right)
-                    vehicleRB.AddTorque(new Vector3(0, vehicleTorque * leftStrength, 0));
+                    vehicleRB.AddTorque(new Vector3(0, activeTorque * leftStrength, 0));
                 else if (!left && right)
-                    vehicleRB.AddTorque(new Vector3(0, -vehicleTorque * rightStrength, 0));
+                    vehicleRB.AddTorque(new Vector3(0, -activeTorque * rightStrength, 0));
+            }
+
+            // Continuous oil spinout yaw drive so both human players and AI bots visibly wipe out on oil!
+            if (slippingOnOil)
+            {
+                bool isDerby = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
+                float targetSpin = _oilSpinDirection * (isDerby ? 7.8f : 5.8f);
+                Vector3 av = vehicleRB.angularVelocity;
+                float blendedYaw = Mathf.Lerp(av.y, targetSpin, Mathf.Clamp01(Time.fixedDeltaTime * 5.5f));
+                vehicleRB.angularVelocity = new Vector3(av.x, blendedYaw, av.z);
             }
             //Main Movements Keys______________________________________________________________________________________________________________________
 
@@ -474,20 +569,24 @@ public class PlayerVehicleScript : MonoBehaviour
 
     void SpeedRegulation(bool left, bool right)
     {
-        if (!left && !right)
+        bool slippingOnOil = _oilSlipTimer > 0f;
+        float maxYaw = slippingOnOil ? Mathf.Max(vehicleMaxTorque * 2.4f, 9.0f) : vehicleMaxTorque;
+
+        if (!slippingOnOil && !left && !right)
             vehicleRB.angularVelocity = new Vector3(vehicleRB.angularVelocity.x, 0, vehicleRB.angularVelocity.z);
 
-        if (vehicleRB.angularVelocity.y > vehicleMaxTorque)
+        if (vehicleRB.angularVelocity.y > maxYaw)
         {
-            vehicleRB.angularVelocity = new Vector3(vehicleRB.angularVelocity.x, vehicleMaxTorque, vehicleRB.angularVelocity.z);
+            vehicleRB.angularVelocity = new Vector3(vehicleRB.angularVelocity.x, maxYaw, vehicleRB.angularVelocity.z);
         }
-        else if (vehicleRB.angularVelocity.y < -vehicleMaxTorque)
+        else if (vehicleRB.angularVelocity.y < -maxYaw)
         {
-            vehicleRB.angularVelocity = new Vector3(vehicleRB.angularVelocity.x, -vehicleMaxTorque, vehicleRB.angularVelocity.z);
+            vehicleRB.angularVelocity = new Vector3(vehicleRB.angularVelocity.x, -maxYaw, vehicleRB.angularVelocity.z);
         }
 
-        // Direction-invariant horizontal magnitude clamp (replaces old per-axis X/Z clamp that made diagonals 41% faster)
-        vehicleRB.velocity = ClampHorizontalVelocity(vehicleRB.velocity, vehicleMaxSpeed);
+        // Direction-invariant horizontal magnitude clamp (sticky paint slows max speed clearly)
+        float effectiveMaxSpeed = _paintSlowTimer > 0f ? vehicleMaxSpeed * 0.68f : vehicleMaxSpeed;
+        vehicleRB.velocity = ClampHorizontalVelocity(vehicleRB.velocity, effectiveMaxSpeed);
     }
 
 

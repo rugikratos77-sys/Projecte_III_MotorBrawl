@@ -6,9 +6,8 @@ public class PlayerThrowPlunger : MonoBehaviour
 {
     private Transform localTransform;
     private Vector3 savedDirection;
-    private int plungerBaseDisappearCooldown = 5;
+    private float plungerBaseDisappearCooldown = 4.2f;
     private float plungerDisappearCooldown;
-    private float timerPoint;
     private bool createMaterial;
     private Material _runtimeLineMat;
     private bool plunger;
@@ -20,6 +19,8 @@ public class PlayerThrowPlunger : MonoBehaviour
     Transform modifierTransform;
     public LineRenderer line;
 
+    public GameObject ActivePlungerInstance => plungerInstance;
+
     public void Init(Transform _modifier, bool _active)
     {
         hasPlunger = _active;
@@ -28,11 +29,20 @@ public class PlayerThrowPlunger : MonoBehaviour
 
     public void Activate(Vector3 dir)
     {
-        if (hasPlunger)
-        {
-            savedDirection = dir;
-            plungerEnabled = true;
-        }
+        if (!hasPlunger) return;
+
+        Vector3 horizDir = new Vector3(dir.x, 0f, dir.z);
+        if (horizDir.sqrMagnitude < 0.001f)
+            horizDir = new Vector3(transform.forward.x, 0f, transform.forward.z);
+        if (horizDir.sqrMagnitude < 0.001f)
+            horizDir = Vector3.forward;
+
+        savedDirection = horizDir.normalized;
+        plungerEnabled = true;
+
+        // Launch immediately inside Activate so FixedUpdate/Update ordering or leftover shrinking
+        // plungers never swallow a throw!
+        LaunchPlungerNow();
     }
 
     private void Start()
@@ -43,117 +53,99 @@ public class PlayerThrowPlunger : MonoBehaviour
 
     private void Update()
     {
-        if (hasPlunger)
-        {
-            //CheckPlungerThrow();
-            PlungerUpdate();
-        }
+        if (plungerEnabled && hasPlunger)
+            LaunchPlungerNow();
+
+        PlungerLifecycleUpdate();
     }
 
-    private void CheckPlungerThrow()
+    private void LaunchPlungerNow()
     {
-        RaycastHit hit;
-        if (Physics.SphereCast(modifierTransform.position, 10, modifierTransform.TransformDirection(Vector3.forward), out hit, 10))
+        plungerEnabled = false;
+        if (plungerPrefab == null) return;
+        if (player == null) player = GetComponent<PlayerVehicleScript>();
+
+        // Clean up any leftover/shrinking previous plunger instead of silently swallowing the new shot
+        if (plungerInstance != null)
         {
-            if ((hit.transform.tag.Contains("Player") || hit.transform.tag.Contains("Tree") || hit.transform.tag.Contains("Valla")) && (hit.transform.position - modifierTransform.position).magnitude > 5 && hit.transform != transform)
-                localTransform = hit.transform;
+            Destroy(plungerInstance);
+            plungerInstance = null;
+            plunger = false;
         }
 
-        if (localTransform != null)
-            savedDirection = (localTransform.position - modifierTransform.position).normalized;
-
-        line.SetPosition(0, Vector3.zero);
-        line.SetPosition(1, Vector3.zero);
-
-        bool isCorrect = transform.InverseTransformDirection(savedDirection).z > 0.75;
-
-        if (savedDirection != Vector3.zero /*&& desatascadorCooldown <= 0*/  )
+        if (!createMaterial && line != null && line.sharedMaterial != null)
         {
-            Vector3 sum = (modifierTransform.position + savedDirection * 3);
+            _runtimeLineMat = new Material(line.sharedMaterial);
+            line.sharedMaterial = _runtimeLineMat;
+            createMaterial = true;
+        }
 
-            if (isCorrect)
+        Vector3 aimDir = savedDirection.sqrMagnitude > 0.001f ? savedDirection.normalized : transform.forward;
+        aimDir.y = 0f;
+        if (aimDir.sqrMagnitude < 0.001f) aimDir = Vector3.forward;
+        aimDir.Normalize();
+
+        // Spawn cleanly outside the shooter's chassis in the exact aim direction (all 4 directions work identically!)
+        Vector3 spawnPos = transform.position + aimDir * 2.15f + Vector3.up * 0.70f;
+        Quaternion spawnRot = Quaternion.LookRotation(aimDir, Vector3.up);
+
+        plungerInstance = Instantiate(plungerPrefab, spawnPos, spawnRot);
+
+        // Ignore collisions between ALL plunger colliders and ALL shooter car colliders so it never hits itself on frame 1
+        Collider[] plungerCols = plungerInstance.GetComponentsInChildren<Collider>(true);
+        Transform shooterRoot = transform.parent != null ? transform.parent : transform;
+        Collider[] shooterCols = shooterRoot.GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < plungerCols.Length; i++)
+        {
+            if (plungerCols[i] == null) continue;
+            for (int j = 0; j < shooterCols.Length; j++)
             {
-                line.material.color = Color.green;
-                timerPoint = 2;
-                line.SetPosition(0, modifierTransform.position);
-                line.SetPosition(1, sum);
-            }
-            else if (timerPoint > 0)
-            {
-                line.material.color = Color.red;
-                line.SetPosition(0, modifierTransform.position);
-                line.SetPosition(1, sum);
-                timerPoint -= Time.deltaTime;
-            }
-            else
-            {
-                savedDirection = Vector3.zero;
+                if (shooterCols[j] == null) continue;
+                Physics.IgnoreCollision(plungerCols[i], shooterCols[j], true);
             }
         }
+
+        plungerInstance pi = plungerInstance.GetComponent<plungerInstance>();
+        if (pi != null)
+        {
+            pi.playerShotPlunger = this.gameObject;
+            pi.playerNum = player != null ? player.playerNum : 0;
+            pi.normalDir = aimDir;
+        }
+
+        plunger = true;
+        plungerDisappearCooldown = plungerBaseDisappearCooldown;
     }
 
-    public void PlungerUpdate()
+    public void PlungerLifecycleUpdate()
     {
-        if (plungerEnabled && !plunger /*&& desatascadorCooldown <= 0*/ && plungerInstance == null)
-        {
-            plungerEnabled = false;
-            if (!createMaterial && line != null && line.sharedMaterial != null)
-            {
-                _runtimeLineMat = new Material(line.sharedMaterial);
-                line.sharedMaterial = _runtimeLineMat;
-                createMaterial = true;
-            }
-
-            plungerInstance = Instantiate(plungerPrefab, transform.position, transform.rotation);
-            plungerInstance.transform.rotation *= Quaternion.FromToRotation(-plungerInstance.transform.forward, savedDirection);
-
-            if (transform.InverseTransformDirection(savedDirection).z < 0.5f)
-            {
-                Vector3 euler = plungerInstance.transform.GetChild(0).localRotation.eulerAngles;
-                plungerInstance.transform.GetChild(0).localRotation = Quaternion.Euler(euler.x, -euler.y, euler.z);
-                savedDirection = new Vector3(savedDirection.x, savedDirection.y - 2.5f, savedDirection.z);
-                plungerInstance.GetComponent<plungerInstance>().plungerVelocity /= 1.5f;
-            }
-
-            Physics.IgnoreCollision(plungerInstance.transform.GetChild(0).GetComponent<BoxCollider>(), transform.GetChild(0).GetComponent<BoxCollider>());
-            
-            plungerInstance.GetComponent<plungerInstance>().playerShotPlunger = this.gameObject;
-            plungerInstance.GetComponent<plungerInstance>().playerNum = player.playerNum;
-            plungerInstance.GetComponent<plungerInstance>().normalDir = savedDirection;
-            
-            plunger = true;
-            plungerDisappearCooldown = plungerBaseDisappearCooldown;
-        }
-        else
-            plungerEnabled = false;
-
-        if (plungerDisappearCooldown > 0)
+        if (plungerDisappearCooldown > 0f)
             plungerDisappearCooldown -= Time.deltaTime;
 
-        if (plunger)
+        if (!plunger) return;
+
+        if (plungerDisappearCooldown <= 0f && plungerInstance != null)
         {
-            if (plungerDisappearCooldown <= plungerBaseDisappearCooldown / 2 && plungerInstance != null)
-            {
-                savedDirection = Vector3.zero;
+            savedDirection = Vector3.zero;
+            if (player != null)
                 player.vehicleMaxSpeed = player.savedMaxSpeed;
-                plungerInstance.GetComponent<plungerInstance>().destroyPlunger = true;
-                plungerInstance = null;
-                plunger = false;
-                //plungerEnabled = false;
-            }
-            else if (plungerInstance == null)
-            {
-                savedDirection = Vector3.zero;
+            plungerInstance pi = plungerInstance.GetComponent<plungerInstance>();
+            if (pi != null) pi.destroyPlunger = true;
+            plungerInstance = null;
+            plunger = false;
+        }
+        else if (plungerInstance == null)
+        {
+            savedDirection = Vector3.zero;
+            if (player != null)
                 player.vehicleMaxSpeed = player.savedMaxSpeed;
-                plunger = false;
-            }
-            if (player.vehicleMaxSpeed > player.savedMaxSpeed)
-            {
-                player.vehicleMaxSpeed -= 0.5f;
-            }
+            plunger = false;
+        }
+        else if (player != null && player.vehicleMaxSpeed > player.savedMaxSpeed)
+        {
+            player.vehicleMaxSpeed = Mathf.Max(player.savedMaxSpeed, player.vehicleMaxSpeed - Time.deltaTime * 10f);
         }
     }
-
 
     private void OnDestroy()
     {
@@ -179,5 +171,4 @@ public class PlayerThrowPlunger : MonoBehaviour
         }
         catch { Debug.LogWarning("PlayersHUD not found"); }
     }
-
 }

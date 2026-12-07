@@ -1,5 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
+using MotorBrawl.Core;
+using MotorBrawl.Modifiers;
 using UnityEngine;
 
 public class FloorDecalScript : MonoBehaviour
@@ -7,100 +9,161 @@ public class FloorDecalScript : MonoBehaviour
     public enum DecalType { OIL, PAINT };
     [SerializeField] DecalType type;
     [SerializeField] Utils.MinMaxFloat despawnTime;
-    [SerializeField] float despawnSpeed = 0.003f;
-    [SerializeField] Utils.MinMaxFloat despawnSpeedDiff = new Utils.MinMaxFloat(-0.002f, 0.002f);
+    [SerializeField] float despawnSpeed = 0.8f;
+    [SerializeField] Utils.MinMaxFloat despawnSpeedDiff = new Utils.MinMaxFloat(-0.05f, 0.05f);
 
-    float finalDespawnTime;
-    float timer = 0;
+    public DecalType Type => type;
+
+    float finalDespawnTime = 8f;
+    float timer = 0f;
+    float popInTimer = 0f;
+    int paintColorIndex = 0;
+    Vector3 targetWorldScale = Vector3.one * 2.2f;
+    bool initializedVisuals = false;
+
+    private void Awake()
+    {
+        ApplyCartoonSplatVisual(paintColorIndex);
+    }
 
     private void OnEnable()
     {
-        finalDespawnTime = despawnTime.GetRndValue();
-        despawnSpeed += despawnSpeedDiff.GetRndValue();
+        float minT = despawnTime.min > 0.1f ? despawnTime.min : (type == DecalType.OIL ? 6.5f : 8.5f);
+        float maxT = despawnTime.max >= minT ? despawnTime.max : minT + 1.5f;
+        finalDespawnTime = Random.Range(minT, maxT);
+        despawnSpeed = Mathf.Max(0.45f, despawnSpeed + despawnSpeedDiff.GetRndValue());
+        popInTimer = 0f;
+        timer = 0f;
+
+        if (!initializedVisuals)
+            ApplyCartoonSplatVisual(paintColorIndex);
+    }
+
+    public void ConfigureFloorSplat(Vector3 worldPos, Vector3 surfaceNormal, float diameter, int colorIdx = 0)
+    {
+        paintColorIndex = colorIdx;
+        ApplyCartoonSplatVisual(paintColorIndex);
+
+        Vector3 up = surfaceNormal.sqrMagnitude > 0.01f ? surfaceNormal.normalized : Vector3.up;
+        if (up.y < 0.35f) up = Vector3.up;
+
+        // Place cleanly above both Road tarmac and DerbyArenaSurfaceOverlay (which sits at y=0.035)
+        transform.position = worldPos + up * 0.068f;
+        transform.rotation = Quaternion.FromToRotation(Vector3.up, up) * Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
+
+        float clampedDiameter = Mathf.Clamp(diameter, 1.35f, 4.2f);
+        targetWorldScale = new Vector3(clampedDiameter, 1f, clampedDiameter);
+
+        // Compensate for any parent non-uniform scale (e.g. Road tiles)
+        Vector3 parentScale = transform.parent != null ? transform.parent.lossyScale : Vector3.one;
+        transform.localScale = new Vector3(
+            targetWorldScale.x / Mathf.Max(0.01f, Mathf.Abs(parentScale.x)),
+            1f / Mathf.Max(0.01f, Mathf.Abs(parentScale.y)),
+            targetWorldScale.z / Mathf.Max(0.01f, Mathf.Abs(parentScale.z)));
+        targetWorldScale = transform.localScale;
+        popInTimer = 0f;
+
+        SphereCollider sc = GetComponent<SphereCollider>();
+        if (sc != null)
+        {
+            sc.isTrigger = true;
+            sc.radius = 0.58f;
+            sc.center = new Vector3(0f, 0.35f, 0f);
+            sc.enabled = true;
+        }
+    }
+
+    private void ApplyCartoonSplatVisual(int colorIdx)
+    {
+        initializedVisuals = true;
+        MeshFilter mf = GetComponent<MeshFilter>();
+        if (mf != null)
+            mf.sharedMesh = ModifierSplatVisuals.GetFlatSplatMesh();
+
+        MeshRenderer mr = GetComponent<MeshRenderer>();
+        if (mr != null)
+        {
+            mr.sharedMaterial = type == DecalType.OIL
+                ? ModifierSplatVisuals.GetOilFloorMaterial()
+                : ModifierSplatVisuals.GetPaintFloorMaterial(colorIdx);
+            mr.enabled = true;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+        }
+
+        // Preserve accurate tag for AI hazard probing (IA.EvaluateHazardsAt checks "Oil" / "Painting")
+        gameObject.tag = type == DecalType.OIL ? "Oil" : "Painting";
     }
 
     private void OnBecameVisible()
     {
-        GetComponent<MeshRenderer>().enabled = true;
-        GetComponent<Collider>().enabled = true;
+        MeshRenderer mr = GetComponent<MeshRenderer>();
+        if (mr != null) mr.enabled = true;
+        Collider col = GetComponent<Collider>();
+        if (col != null) col.enabled = true;
     }
-    //private void OnBecameInvisible()
-    //{
-    //    GetComponent<MeshRenderer>().enabled = false;
-    //    GetComponent<Collider>().enabled = false;
-    //}
 
     private void Update()
     {
+        if (popInTimer < 0.14f)
+        {
+            popInTimer += Time.deltaTime;
+            float t = Mathf.Clamp01(popInTimer / 0.14f);
+            float ease = 1f - (1f - t) * (1f - t);
+            transform.localScale = targetWorldScale * Mathf.Lerp(0.35f, 1f, ease);
+        }
+
         if (timer > finalDespawnTime)
         {
-            float actualSpeed = despawnSpeed * Time.deltaTime;
-            transform.localScale =
-                new Vector3(transform.localScale.x - actualSpeed, transform.localScale.y - actualSpeed, transform.localScale.z - actualSpeed);
+            float actualSpeed = Mathf.Max(0.8f, despawnSpeed) * Time.deltaTime;
+            Vector3 s = transform.localScale;
+            float nx = Mathf.Max(0f, s.x - actualSpeed);
+            float nz = Mathf.Max(0f, s.z - actualSpeed);
+            transform.localScale = new Vector3(nx, s.y, nz);
 
-            if (transform.localScale.x < 0.1f)
+            if (nx < 0.12f || nz < 0.12f)
                 Destroy(gameObject);
         }
         else
         {
             timer += Time.deltaTime;
         }
-
     }
 
-
-    float GetNewTorque(PlayerVehicleScript _player)
-    {
-        float newTorque = 0;
-        if (type == DecalType.OIL) newTorque = _player.savedVehicleTorque * 80000;
-        else if (type == DecalType.PAINT) newTorque = _player.savedVehicleTorque / 2;
-
-        return newTorque;
-    }
     public void DestroyDecal()
     {
-        GetComponent<Collider>().enabled = false;
-        Destroy(gameObject, 0.5f);
+        Collider col = GetComponent<Collider>();
+        if (col != null) col.enabled = false;
+        Destroy(gameObject, 0.35f);
     }
 
+    private void ApplySurfaceHazardToCollider(Collider other)
+    {
+        if (other == null) return;
+        if (!other.tag.Contains("Player") && !other.tag.Equals("vehicleElement"))
+            return;
+
+        PlayerVehicleScript player = Decals.ResolvePlayer(other);
+        if (player == null) return;
+
+        bool isDerby = GameModeConfig.IsDerbyArena;
+        if (type == DecalType.OIL)
+        {
+            player.ApplyOilSlip(isDerby ? 1.55f : 1.15f);
+        }
+        else if (type == DecalType.PAINT)
+        {
+            player.ApplyPaintEffect(isDerby ? 2.6f : 1.85f, paintColorIndex);
+        }
+    }
 
     private void OnTriggerEnter(Collider other)
     {
-        if (other.tag.Contains("Player") || other.tag.Equals("vehicleElement"))
-        {
-            PlayerVehicleScript player = other.GetComponentInParent<PlayerVehicleScript>();
-            if (player == null)
-            {
-                player = other.GetComponent<PlayerVehicleScript>();
-                if (player == null)
-                {
-                    player = other.transform.parent.GetComponentInParent<PlayerVehicleScript>();
-                    if (player == null) return;
-                }
-            }
-            player.targetFloorTorque = GetNewTorque(player);
-            player.votesForMaintingFloorTorque++;
-        }
+        ApplySurfaceHazardToCollider(other);
     }
 
-    private void OnTriggerExit(Collider other)
+    private void OnTriggerStay(Collider other)
     {
-        if (other.tag.Contains("Player") || other.tag.Equals("vehicleElement"))
-        {
-            PlayerVehicleScript player = other.GetComponentInParent<PlayerVehicleScript>();
-            if (player == null)
-            {
-                player = other.GetComponent<PlayerVehicleScript>();
-                if (player == null)
-                {
-                    player = other.transform.parent.GetComponentInParent<PlayerVehicleScript>();
-                    if (player == null) return;
-                }
-            }
-            player.votesForMaintingFloorTorque--;
-            if(player.votesForMaintingFloorTorque <= 0)
-                player.targetFloorTorque = -1;
-        }
+        ApplySurfaceHazardToCollider(other);
     }
-
 }

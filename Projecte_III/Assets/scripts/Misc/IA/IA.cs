@@ -429,8 +429,17 @@ public class IA : MonoBehaviour
             unstuckReverseTimer > 0f,
             sharpTurnAhead);
 
-        aiSteer = ctrl.Steer;
-        aiThrottle = ctrl.Throttle;
+        if (vehicleScript.IsOilSlipping)
+        {
+            // While slipping on oil, AI loses precision counter-steer authority and visibly fishtails/slides!
+            aiSteer = Mathf.Clamp(ctrl.Steer * 0.25f, -0.35f, 0.35f);
+            aiThrottle = Mathf.Clamp(ctrl.Throttle, 0f, 0.55f);
+        }
+        else
+        {
+            aiSteer = ctrl.Steer;
+            aiThrottle = ctrl.Throttle;
+        }
         forward = aiThrottle > 0.1f;
         backward = aiThrottle < -0.1f;
         right = aiSteer > 0.08f;
@@ -605,7 +614,9 @@ public class IA : MonoBehaviour
             if (c.CompareTag("VoidObstacle") || c.CompareTag("Death Zone"))
                 return 0.0f;
 
-            if (c.CompareTag("Oil") || c.CompareTag("Painting") || c.CompareTag("Sand"))
+            if (c.CompareTag("Oil"))
+                safety = Mathf.Min(safety, 0.22f);
+            else if (c.CompareTag("Painting") || c.CompareTag("Sand"))
                 safety = Mathf.Min(safety, 0.35f);
             else if (c.GetComponent<ExplosionScript>() != null)
                 safety = Mathf.Min(safety, 0.18f);

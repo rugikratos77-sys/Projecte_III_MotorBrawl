@@ -14,14 +14,53 @@ public static class Decals
 
     public static bool TagToIgnore(string _tag)
     {
+        if (string.IsNullOrEmpty(_tag)) return false;
         return (_tag.Equals("Decal") || _tag.Equals("Painting") || _tag.Equals("Oil") || _tag.Equals("Respawn")
-            || _tag.Equals("CameraTrigger") || _tag.Equals("Untagged") || _tag.Equals("CameraObjective") || _tag.Equals("CamLimit")
+            || _tag.Equals("CameraTrigger") || _tag.Equals("CameraObjective") || _tag.Equals("CamLimit")
+            || _tag.Equals("TopCollider") || _tag.Equals("SlowSpeedCollider")
+            || _tag.Equals("VoidObstacle") || _tag.Equals("Death Zone")
+            || _tag.Equals("Boost Pad") || _tag.Equals("Plunger")
             || _tag.Contains("Player") || _tag.Equals("vehicleElement"));
     }
+
+    public static bool IsValidFloorSurface(Collider _other)
+    {
+        if (_other == null || _other.isTrigger) return false;
+        if (TagToIgnore(_other.tag)) return false;
+        return true;
+    }
+
+    public static PlayerVehicleScript ResolvePlayer(Collider _other)
+    {
+        if (_other == null) return null;
+        PlayerVehicleScript player = _other.GetComponentInParent<PlayerVehicleScript>();
+        if (player == null)
+            player = _other.GetComponent<PlayerVehicleScript>();
+        if (player == null && _other.transform.parent != null)
+            player = _other.transform.parent.GetComponentInParent<PlayerVehicleScript>();
+        return player;
+    }
+
     public static bool CollidingWithPlayer(Collider _other, Transform _originTransform)
     {
-        return (_other.tag.Contains("Player") || _other.tag.Equals("vehicleElement")) 
-            && _originTransform != _other.transform;
+        if (_other == null) return false;
+        if (!_other.tag.Contains("Player") && !_other.tag.Equals("vehicleElement"))
+            return false;
+
+        if (_originTransform == null)
+            return true;
+
+        if (_other.transform == _originTransform)
+            return false;
+
+        PlayerVehicleScript hitPlayer = ResolvePlayer(_other);
+        PlayerVehicleScript originPlayer = _originTransform.GetComponentInParent<PlayerVehicleScript>()
+            ?? _originTransform.GetComponent<PlayerVehicleScript>();
+
+        if (hitPlayer != null && originPlayer != null && hitPlayer == originPlayer)
+            return false;
+
+        return true;
     }
 
 

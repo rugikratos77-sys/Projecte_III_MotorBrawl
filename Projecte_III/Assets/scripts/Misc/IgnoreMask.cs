@@ -4,15 +4,10 @@ using UnityEngine;
 
 public class IgnoreMask : MonoBehaviour
 {
-    // Start is called before the first frame update
     void Start()
     {
-        MeshRenderer mesh = GetComponent<MeshRenderer>();
-        if (mesh != null) mesh.material.renderQueue = 4000;
-
-        SpriteRenderer sprite = GetComponent<SpriteRenderer>();
-        if (sprite != null) sprite.material.renderQueue = 4000;
-
+        // Avoid cloning materials per instance via .material (which leaked native Materials on every droplet).
+        // Floor/car splats now use shared cached Materials in ModifierSplatVisuals with renderQueue already set.
         Destroy(this);
     }
 }

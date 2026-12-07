@@ -30,7 +30,7 @@ public class PlayerOilGun : MonoBehaviour
 
     public void Activate()
     {
-        if (hasOilGun)
+        if (hasOilGun && oilGun != null)
             oilGun.Activate();
     }
 

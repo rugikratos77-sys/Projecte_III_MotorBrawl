@@ -34,8 +34,7 @@ public class PlayerPaintGun : MonoBehaviour
 
     public void Activate(Quaternion _gunRot)
     {
-        //Debug.Log("in paint gun, " + hasPaintGun.ToString());
-        if (hasPaintGun)
+        if (hasPaintGun && paintGun != null)
         {
             paintGun.transform.localRotation = _gunRot;
             paintGun.Activate();

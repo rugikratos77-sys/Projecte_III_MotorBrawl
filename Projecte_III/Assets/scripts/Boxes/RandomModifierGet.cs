@@ -65,16 +65,21 @@ public class RandomModifierGet : MonoBehaviour
             {
                 case ModifierTypes.PLUNGER:
                     PlayerThrowPlunger plunger = GetComponent<PlayerThrowPlunger>();
-                    if (inputs.ShootForward || IAUp)
-                        plunger.Activate(transform.TransformDirection(0, 0, 1));
-                    else if (inputs.ShootBackwards || IADown)
-                        plunger.Activate(transform.TransformDirection(0, 0, -1));
-                    else if (inputs.ShootLeft || IALeft)
-                        plunger.Activate(transform.TransformDirection(-1, 0, 0));
-                    else if (inputs.ShootRight || IARight)
-                        plunger.Activate(transform.TransformDirection(1, 0, 0));
+                    if (plunger != null)
+                    {
+                        plunger.hasPlunger = true;
+                        if (inputs.ShootForward || IAUp)
+                            plunger.Activate(transform.TransformDirection(0, 0, 1));
+                        else if (inputs.ShootBackwards || IADown)
+                            plunger.Activate(transform.TransformDirection(0, 0, -1));
+                        else if (inputs.ShootLeft || IALeft)
+                            plunger.Activate(transform.TransformDirection(-1, 0, 0));
+                        else if (inputs.ShootRight || IARight)
+                            plunger.Activate(transform.TransformDirection(1, 0, 0));
+                        else
+                            plunger.Activate(transform.forward);
+                    }
 
-                    //plunger.hasPlunger = false;
                     timerModifier = INIT_TIMER_MODIFIER;
                     break;
 
@@ -86,21 +91,31 @@ public class RandomModifierGet : MonoBehaviour
 
                 case ModifierTypes.OIL:
                     PlayerOilGun oilGun = GetComponent<PlayerOilGun>();
-                    oilGun.Activate();
+                    if (oilGun != null)
+                    {
+                        oilGun.hasOilGun = true;
+                        oilGun.Activate();
+                    }
 
                     timerModifier = INIT_TIMER_MODIFIER;
                     break;
 
                 case ModifierTypes.PAINT_GUN:
                     PlayerPaintGun paintGun = GetComponent<PlayerPaintGun>();
-                    if (inputs.ShootForward || IAUp)
-                        paintGun.Activate(Quaternion.Euler(0, 180, 0));
-                    else if (inputs.ShootBackwards || IADown)
-                        paintGun.Activate(Quaternion.Euler(0, 0, 0));
-                    else if (inputs.ShootLeft || IALeft)
-                        paintGun.Activate(Quaternion.Euler(0, 90, 0));
-                    else if (inputs.ShootRight || IARight)
-                        paintGun.Activate(Quaternion.Euler(0, -90, 0));
+                    if (paintGun != null)
+                    {
+                        paintGun.hasPaintGun = true;
+                        if (inputs.ShootForward || IAUp)
+                            paintGun.Activate(Quaternion.Euler(0, 180, 0));
+                        else if (inputs.ShootBackwards || IADown)
+                            paintGun.Activate(Quaternion.Euler(0, 0, 0));
+                        else if (inputs.ShootLeft || IALeft)
+                            paintGun.Activate(Quaternion.Euler(0, 90, 0));
+                        else if (inputs.ShootRight || IARight)
+                            paintGun.Activate(Quaternion.Euler(0, -90, 0));
+                        else
+                            paintGun.Activate(Quaternion.Euler(0, 180, 0));
+                    }
 
                     timerModifier = INIT_TIMER_MODIFIER;
                     break;

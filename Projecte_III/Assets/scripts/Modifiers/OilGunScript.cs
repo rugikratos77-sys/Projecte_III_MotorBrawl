@@ -1,65 +1,79 @@
 using System.Collections;
 using System.Collections.Generic;
+using MotorBrawl.Core;
+using MotorBrawl.Modifiers;
 using UnityEngine;
 
 public class OilGunScript : MonoBehaviour
 {
     [SerializeField] GameObject prefab;
-    [SerializeField] int dropsAmount = 30;
+    [SerializeField] int dropsAmount = 20;
     [SerializeField] float disableTime = 5.0f;
-    [SerializeField] Utils.MinMaxFloat force = new Utils.MinMaxFloat(4, 6);
-    [SerializeField] Utils.MinMaxFloat size = new Utils.MinMaxFloat(0.01f, 0.1f);
+    [SerializeField] Utils.MinMaxFloat force = new Utils.MinMaxFloat(6, 9);
+    [SerializeField] Utils.MinMaxFloat size = new Utils.MinMaxFloat(0.45f, 0.85f);
     [SerializeField] Utils.MinMaxVec3 dirDiff = new Utils.MinMaxVec3(-Vector3.one, Vector3.one);
 
     internal Transform originTransform;
 
-    //bool gunUsable = true;
-
-    // Start is called before the first frame update
-    void Start()
-    {
-
-    }
-
-    // Update is called once per frame
-    void Update()
-    {
-        //if (Input.GetKeyDown(KeyCode.Backspace) && gunUsable)
-        //    Activate();
-    }
-
-
     public void Activate()
     {
-        AudioManager.Instance.Play_SFX("OilPuddle_SFX");
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("OilPuddle_SFX");
 
-        bool isDerby = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
-        int count = isDerby ? Mathf.RoundToInt(dropsAmount * MotorBrawl.Core.DerbyArenaEngine.DerbyOilDropsMultiplier) : dropsAmount;
-        float forceMult = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyOilForceMultiplier : 1f;
-        float scaleMult = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyOilScaleMultiplier : 1f;
+        if (prefab == null) return;
+
+        bool isDerby = GameModeConfig.IsDerbyArena;
+        int count = isDerby ? Mathf.RoundToInt(dropsAmount * DerbyArenaEngine.DerbyOilDropsMultiplier) : dropsAmount;
+        count = Mathf.Clamp(count, 10, 28);
+        float forceMult = isDerby ? DerbyArenaEngine.DerbyOilForceMultiplier : 1f;
+        float scaleMult = isDerby ? DerbyArenaEngine.DerbyOilScaleMultiplier : 1f;
+
+        PlayerVehicleScript ownerCar = originTransform != null
+            ? (originTransform.GetComponentInParent<PlayerVehicleScript>() ?? originTransform.GetComponent<PlayerVehicleScript>())
+            : GetComponentInParent<PlayerVehicleScript>();
+
+        // Oil sprays out behind the car regardless of car heading (fixes broken world-space dirDiff)
+        Vector3 sprayForward = ownerCar != null ? -ownerCar.transform.forward : transform.forward;
+        sprayForward.y = 0f;
+        if (sprayForward.sqrMagnitude < 0.001f) sprayForward = Vector3.back;
+        sprayForward.Normalize();
+        Vector3 sprayRight = Vector3.Cross(Vector3.up, sprayForward).normalized;
+
+        Vector3 baseSpawnPos = ownerCar != null
+            ? ownerCar.transform.position + sprayForward * 2.1f + Vector3.up * 0.65f
+            : transform.position + Vector3.up * 0.55f;
+
+        Material oilBulletMat = ModifierSplatVisuals.GetOilBulletMaterial();
 
         for (int i = 0; i < count; i++)
         {
-            GameObject currBullet = GameObject.Instantiate(prefab, transform.position, prefab.transform.rotation);
-            currBullet.GetComponent<OilBulletScript>().SetOriginTransform(originTransform);
-            float newScale = size.GetRndValue() * scaleMult;
+            Vector3 jitter = sprayRight * Random.Range(-0.55f, 0.55f) + sprayForward * Random.Range(-0.25f, 0.35f);
+            GameObject currBullet = GameObject.Instantiate(prefab, baseSpawnPos + jitter, Quaternion.identity);
+
+            OilBulletScript obs = currBullet.GetComponent<OilBulletScript>();
+            if (obs != null)
+                obs.SetOriginTransform(originTransform != null ? originTransform : (ownerCar != null ? ownerCar.transform : transform));
+
+            float newScale = Mathf.Clamp(size.GetRndValue(), 0.40f, 0.80f) * scaleMult;
             currBullet.transform.localScale = new Vector3(newScale, newScale, newScale);
-            currBullet.GetComponent<Rigidbody>().AddForce((transform.forward + dirDiff.GetRndValue().normalized) * (force.GetRndValue() * forceMult), ForceMode.Impulse);
+
+            MeshRenderer bulletMr = currBullet.GetComponent<MeshRenderer>();
+            if (bulletMr != null)
+                bulletMr.sharedMaterial = oilBulletMat;
+
+            // Fan-shaped rear splash arc so oil forms a wide, unmistakable slick puddle behind the car
+            float sideSpread = Random.Range(-0.75f, 0.75f);
+            float forwardSpread = Random.Range(0.45f, 1.15f);
+            float upArc = Random.Range(0.35f, 0.85f);
+            Vector3 launchDir = (sprayForward * forwardSpread + sprayRight * sideSpread + Vector3.up * upArc).normalized;
+            float launchSpeed = Mathf.Clamp(force.GetRndValue(), 5.5f, 9.5f) * forceMult;
+
+            Rigidbody rb = currBullet.GetComponent<Rigidbody>();
+            if (rb != null)
+            {
+                rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+                rb.velocity = launchDir * launchSpeed;
+            }
         }
     }
-
-
-    //IEnumerator RechargeGun()
-    //{
-    //    float currTime = 0.0f;
-    //    while (currTime < disableTime)
-    //    {
-    //        yield return new WaitForEndOfFrame();
-    //        currTime += Time.deltaTime;
-    //    }
-
-
-    //    gunUsable = true;
-    //    Debug.Log("Out");
-    //}
 }

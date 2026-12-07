@@ -625,3 +625,23 @@
   - EditMode tests: **33/33 passed** (added F-014 box abundance & F-015 directional Smash knockback/recoil assertions in `DerbyArenaEditModeTests`).
   - PlayMode tests: **39/39 passed** (added `DerbyArena_SpawnsAbundantFrequentBoxes_AndAppliesSmashBrosCarKnockback`; `MemoryBudgetPlayModeTests` confirmed **0 leaked materials** `272 -> 272`).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-07/MotorBrawl.app`): **Succeeded** (0 errors, 11.0s), live RSS `458.5 -> 462.8 MB`, 0 running processes left after verification.
+
+
+---
+
+## Fix F-016: Plunger Throw Reliability, Visible Paint Pistol & Oil Slicks, Car Paint Coating & AI Oil Slipping
+- **Plunger Throw & Tether Reliability (`PlayerThrowPlunger.cs`, `plungerInstance.cs`, `RandomModifierGet.cs`)**:
+  - Replaced the broken `FromToRotation(-forward, dir)` 180-degree singularity and sideways/rear `-2.5f` downward Y slam with clean horizontal `Quaternion.LookRotation(aimDir, Vector3.up)` launches outside the shooter's car (`+aimDir * 2.15f + Vector3.up * 0.70f`).
+  - Ignored collisions against ALL colliders in the shooter's hierarchy (not just `GetChild(0)`), cleaned up any leftover shrinking plunger on new throws so shots are never silently swallowed, enabled `CollisionDetectionMode.ContinuousDynamic` + brief level flight + forward `SphereCast` rival-latch assist, and made tether yank & shrink framerate-independent and null-safe.
+- **Visible Cartoon Paint Splats & Oil Slicks + Car Paint Effect (`ModifierSplatVisuals.cs`, `FloorDecalScript.cs`, `PaintGunScript.cs`, `PaintBulletScript.cs`, `OilGunScript.cs`, `OilBulletScript.cs`, `Decals.cs`, `IgnoreMask.cs`)**:
+  - Replaced the broken URP-10 depth-projection `Decals.shadergraph` spheres (which clipped to invisible under URP 14 and leaked native Materials via `IgnoreMask.cs`) with a zero-leak shared cartoon splat visual kit (`ModifierSplatVisuals`, 1 shared Oil slick material + 4 vibrant arcade Paint splat materials on a shared flat quad mesh, `Universal Render Pipeline/Unlit` transparent `renderQueue = 3050..3055`).
+  - Fixed `Decals.IsValidFloorSurface` (no longer rejecting solid untagged road surfaces), fixed `Decals.CollidingWithPlayer` (comparing `PlayerVehicleScript` roots so bullets never self-hit), fixed broken world-space `dirDiff` in both `PaintGunScript` and `OilGunScript`, tuned Paint Pistol spray arc/speed so droplets coat both rival cars and the floor `3m..16m` ahead instead of overshooting off the Derby cliff, and snapped floor splats cleanly onto `groundY + 0.068f` (above `DerbyArenaSurfaceOverlay`).
+  - Added `CarPaintCoatEffect` + `PlayerVehicleScript.ApplyPaintEffect(...)` so cars hit by Paint Pistol (or driving through floor paint) get visibly covered in 4 cartoon paint splatters on their hood/roof/sides plus sticky speed (`0.68x`) & steering (`0.50x`) drag, plus a ground splash under hit cars.
+- **Real Oil Slipping & Spinout Physics for Both Players and AI Bots (`PlayerVehicleScript.cs`, `FloorDecalScript.cs`, `PuddleObstacleScript.cs`, `IA.cs`)**:
+  - Added `PlayerVehicleScript.ApplyOilSlip(...)` applying genuine hydroplaning (`gripRate = 0.16f`, reduced traction `0.30x`) and continuous yaw spinout (not cancelled by `SpeedRegulation`'s `!left && !right` zero-yaw clamp or normal `vehicleMaxTorque` cap) for both human players and AI bots across Oil slicks and arena Puddles.
+  - Updated `IA.cs` to lose precision counter-steer authority while `IsOilSlipping` (visibly fishtailing/spinning out on oil) while actively probing and steering around `"Oil"` slicks when detected ahead.
+- **Verification Results**:
+  - Headless compile check: **0 compile errors**.
+  - EditMode tests: **33/33 passed**.
+  - PlayMode tests: **42/42 passed** (added `ClassicItemsRegressionPlayModeTests`: 4-direction Plunger throw & rival latch/yank, Paint Pistol visible floor splats + car coating/slow, and Oil Gun visible slicks + AI bot spinout; `MemoryBudgetPlayModeTests` confirmed **0 leaked materials**).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-07/MotorBrawl.app`): **Succeeded** (0 errors, 7.2s).

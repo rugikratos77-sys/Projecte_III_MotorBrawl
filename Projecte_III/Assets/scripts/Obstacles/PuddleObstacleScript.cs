@@ -41,40 +41,43 @@ public class PuddleObstacleScript : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
-        if (other.CompareTag("PlayerVehicle"))
+        if (other.CompareTag("PlayerVehicle") || other.CompareTag("vehicleElement"))
         {
-            PlayerVehicleScript playerScript = other.transform.parent.GetComponent<PlayerVehicleScript>();
-            playerScript.speedIncrementEnabled = true;
-            //initMaxSpeed = playerScript.vehicleMaxSpeed;
-            //initMaxAngularSpeed = playerScript.vehicleMaxTorque;
-            playerScript.vehicleMaxSpeed = playerScript.savedMaxSpeed * maxSpeedIncrease;
-            playerScript.vehicleMaxTorque = playerScript.savedVehicleTorque * maxSpeedIncrease;
-
-            Rigidbody playerRB = playerScript.GetComponent<Rigidbody>();
-            playerRB.angularDrag *= angularDragIncrease;
-            //playersRB.Add(playerRB);
-            //playersData.Add(new PlayerData(playerRB));
+            PlayerVehicleScript playerScript = Decals.ResolvePlayer(other);
+            if (playerScript != null)
+            {
+                playerScript.ApplyOilSlip(MotorBrawl.Core.GameModeConfig.IsDerbyArena ? 1.5f : 1.1f);
+            }
         }
-        if (other.CompareTag("VoidObstacle"))
+        if (other.CompareTag("VoidObstacle") && transform.parent != null)
         {
-            //Debug.Log("Water destroyed");
             Destroy(transform.parent.gameObject);
         }
     }
+
+    private void OnTriggerStay(Collider other)
+    {
+        if (other.CompareTag("PlayerVehicle") || other.CompareTag("vehicleElement"))
+        {
+            PlayerVehicleScript playerScript = Decals.ResolvePlayer(other);
+            if (playerScript != null)
+            {
+                playerScript.ApplyOilSlip(MotorBrawl.Core.GameModeConfig.IsDerbyArena ? 1.35f : 0.95f);
+            }
+        }
+    }
+
     private void OnTriggerExit(Collider other)
     {
-        if (other.CompareTag("PlayerVehicle"))
+        if (other.CompareTag("PlayerVehicle") || other.CompareTag("vehicleElement"))
         {
-            PlayerVehicleScript playerScript = other.transform.parent.GetComponent<PlayerVehicleScript>();
-            playerScript.vehicleMaxSpeed = playerScript.savedMaxSpeed;
-            playerScript.vehicleMaxTorque = playerScript.savedVehicleTorque;
-            playerScript.speedIncrementEnabled = false;
-
-            Rigidbody playerRB = playerScript.GetComponent<Rigidbody>();
-            playerRB.angularDrag = playerScript.savedAngularDrag;
-            //playersRB.Remove(playerRB);
-            //int playerIdx = playersData.FindIndex(_players => _players.rb == playerRB);
-            //playersData.RemoveAt(playerIdx);
+            PlayerVehicleScript playerScript = Decals.ResolvePlayer(other);
+            if (playerScript != null)
+            {
+                Rigidbody playerRB = playerScript.GetComponent<Rigidbody>();
+                if (playerRB != null)
+                    playerRB.angularDrag = playerScript.savedAngularDrag;
+            }
         }
     }
 }
