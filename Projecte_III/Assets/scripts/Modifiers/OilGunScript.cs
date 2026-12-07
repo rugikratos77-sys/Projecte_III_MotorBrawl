@@ -17,6 +17,16 @@ public class OilGunScript : MonoBehaviour
 
     public void Activate()
     {
+        ActivateInternal(null);
+    }
+
+    public void ActivateInDirection(Vector3 worldDir)
+    {
+        ActivateInternal(worldDir);
+    }
+
+    private void ActivateInternal(Vector3? overrideWorldDir)
+    {
         if (AudioManager.Instance != null)
             AudioManager.Instance.Play_SFX("OilPuddle_SFX");
 
@@ -32,8 +42,13 @@ public class OilGunScript : MonoBehaviour
             ? (originTransform.GetComponentInParent<PlayerVehicleScript>() ?? originTransform.GetComponent<PlayerVehicleScript>())
             : GetComponentInParent<PlayerVehicleScript>();
 
-        // Oil sprays out behind the car regardless of car heading (fixes broken world-space dirDiff)
-        Vector3 sprayForward = ownerCar != null ? -ownerCar.transform.forward : transform.forward;
+        // F-022: In Derby Mode human directional throws can aim Oil along the camera looking direction;
+        // Road Mode and AI bots keep spraying behind the car.
+        Vector3 sprayForward;
+        if (overrideWorldDir.HasValue && new Vector3(overrideWorldDir.Value.x, 0f, overrideWorldDir.Value.z).sqrMagnitude > 0.0001f)
+            sprayForward = new Vector3(overrideWorldDir.Value.x, 0f, overrideWorldDir.Value.z);
+        else
+            sprayForward = ownerCar != null ? -ownerCar.transform.forward : transform.forward;
         sprayForward.y = 0f;
         if (sprayForward.sqrMagnitude < 0.001f) sprayForward = Vector3.back;
         sprayForward.Normalize();

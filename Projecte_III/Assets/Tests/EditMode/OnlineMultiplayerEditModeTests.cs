@@ -217,5 +217,61 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual(1337, decEv.Seed);
             Assert.AreEqual(-8f, decEv.Origin.z, 0.001f);
         }
+
+        [Test]
+        public void AiPlayerCountConfig_ClampsCyclesComputesActiveTotals_AndRoundTripsOnlineLobbyState()
+        {
+            GameModeConfig.ResetToDefaults();
+            try
+            {
+                Assert.AreEqual(GameModeConfig.MaxAiPlayers, GameModeConfig.AiPlayerCount);
+                Assert.AreEqual(3, GameModeConfig.AiPlayerCount);
+
+                // Clamp bounds 0..3
+                GameModeConfig.AiPlayerCount = -5;
+                Assert.AreEqual(0, GameModeConfig.AiPlayerCount);
+                Assert.AreEqual("AI BOTS: OFF (0)", GameModeConfig.GetAiCountDisplayLabel(0));
+
+                GameModeConfig.AiPlayerCount = 99;
+                Assert.AreEqual(3, GameModeConfig.AiPlayerCount);
+
+                // Cycle 3 -> 0 -> 1 -> 2 -> 3
+                GameModeConfig.CycleAiPlayerCount(1);
+                Assert.AreEqual(0, GameModeConfig.AiPlayerCount);
+                GameModeConfig.CycleAiPlayerCount(1);
+                Assert.AreEqual(1, GameModeConfig.AiPlayerCount);
+                GameModeConfig.CycleAiPlayerCount(1);
+                Assert.AreEqual(2, GameModeConfig.AiPlayerCount);
+                GameModeConfig.CycleAiPlayerCount(1);
+                Assert.AreEqual(3, GameModeConfig.AiPlayerCount);
+
+                // Total active players never exceeds 4 and respects 0..3 AI bots
+                Assert.AreEqual(1, GameModeConfig.ComputeTotalActivePlayers(1, 0));
+                Assert.AreEqual(2, GameModeConfig.ComputeTotalActivePlayers(1, 1));
+                Assert.AreEqual(3, GameModeConfig.ComputeTotalActivePlayers(1, 2));
+                Assert.AreEqual(4, GameModeConfig.ComputeTotalActivePlayers(1, 3));
+                Assert.AreEqual(2, GameModeConfig.ComputeTotalActivePlayers(2, 0));
+                Assert.AreEqual(4, GameModeConfig.ComputeTotalActivePlayers(2, 3));
+                Assert.AreEqual(4, GameModeConfig.ComputeTotalActivePlayers(4, 3));
+
+                // OnlineLobbyState serializes & deserializes AiPlayerCount cleanly
+                for (byte ai = 0; ai <= 3; ai++)
+                {
+                    var lobby = new OnlineLobbyState
+                    {
+                        RoomName = "AI Test Room",
+                        Mode = MatchMode.Deathmatch,
+                        MapType = ArenaMapType.DerbyArena,
+                        AiPlayerCount = ai
+                    };
+                    var wire = OnlineLobbyState.Deserialize(lobby.Serialize());
+                    Assert.AreEqual(ai, wire.AiPlayerCount, $"OnlineLobbyState must round-trip AiPlayerCount={ai}.");
+                }
+            }
+            finally
+            {
+                GameModeConfig.ResetToDefaults();
+            }
+        }
     }
 }

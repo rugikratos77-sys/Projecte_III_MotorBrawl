@@ -154,6 +154,7 @@ namespace MotorBrawl.Core
         public HotPotatoExplosionRule HotPotatoRule = HotPotatoExplosionRule.EliminateHolder;
         public float BombDuration = GameModeConfig.DefaultBombDuration;
         public ushort CrownRushTargetScore = GameModeConfig.DefaultCrownRushTarget;
+        public byte AiPlayerCount = (byte)GameModeConfig.DefaultAiPlayers;
         public OnlineSlotInfo[] Slots = new OnlineSlotInfo[MaxSlots];
 
         public OnlineLobbyState()
@@ -277,6 +278,7 @@ namespace MotorBrawl.Core
                 }
                 w.Write(CrownRushTargetScore);
                 w.Write((byte)MapType);
+                w.Write(AiPlayerCount);
                 return ms.ToArray();
             }
         }
@@ -309,6 +311,8 @@ namespace MotorBrawl.Core
                     state.CrownRushTargetScore = r.ReadUInt16();
                 if (ms.Position + 1 <= ms.Length)
                     state.MapType = (ArenaMapType)Mathf.Clamp(r.ReadByte(), 0, 1);
+                if (ms.Position + 1 <= ms.Length)
+                    state.AiPlayerCount = (byte)Mathf.Clamp(r.ReadByte(), GameModeConfig.MinAiPlayers, GameModeConfig.MaxAiPlayers);
             }
             return state;
         }

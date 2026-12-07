@@ -155,5 +155,31 @@ namespace MotorBrawl.Tests.EditMode
                 $"Stationary victim must NOT knock fast rammer back equally (victim={launchOnVictim.x:F1}, recoil={Mathf.Abs(recoilOnAttacker.x):F1}).");
             Assert.AreEqual(0f, attackerStun, 0.001f, "Rammer should not be stunned when smashing a stationary opponent.");
         }
+
+        [Test]
+        public void DerbyArenaEngine_CameraRelativeThrowDirection_MatchesCameraScreenAxesAtAnyAngle()
+        {
+            // Typical Derby camera pitched down looking north (+Z)
+            Vector3 derbyCamFwd = new Vector3(0f, -0.75f, 0.66f).normalized;
+            Vector3 derbyCamUp = new Vector3(0f, 0.66f, 0.75f).normalized;
+
+            Vector3 up = DerbyArenaEngine.ComputeCameraRelativeThrowDirection(derbyCamFwd, derbyCamUp, true, false, false, false);
+            Vector3 down = DerbyArenaEngine.ComputeCameraRelativeThrowDirection(derbyCamFwd, derbyCamUp, false, true, false, false);
+            Vector3 left = DerbyArenaEngine.ComputeCameraRelativeThrowDirection(derbyCamFwd, derbyCamUp, false, false, true, false);
+            Vector3 right = DerbyArenaEngine.ComputeCameraRelativeThrowDirection(derbyCamFwd, derbyCamUp, false, false, false, true);
+
+            Assert.Greater(Vector3.Dot(up, Vector3.forward), 0.999f, "Up must aim +Z (camera forward).");
+            Assert.Greater(Vector3.Dot(down, Vector3.back), 0.999f, "Down must aim -Z (toward camera).");
+            Assert.Greater(Vector3.Dot(left, Vector3.left), 0.999f, "Left must aim -X (camera left).");
+            Assert.Greater(Vector3.Dot(right, Vector3.right), 0.999f, "Right must aim +X (camera right).");
+
+            // Rotated camera looking east (+X) -> Up = +X, Right = -Z
+            Vector3 eastFwd = new Vector3(0.7f, -0.7f, 0f).normalized;
+            Vector3 eastUp = new Vector3(0.7f, 0.7f, 0f).normalized;
+            Vector3 eastThrowUp = DerbyArenaEngine.ComputeCameraRelativeThrowDirection(eastFwd, eastUp, true, false, false, false);
+            Vector3 eastThrowRight = DerbyArenaEngine.ComputeCameraRelativeThrowDirection(eastFwd, eastUp, false, false, false, true);
+            Assert.Greater(Vector3.Dot(eastThrowUp, Vector3.right), 0.999f, "Rotated camera Up must aim +X.");
+            Assert.Greater(Vector3.Dot(eastThrowRight, Vector3.back), 0.999f, "Rotated camera Right must aim -Z.");
+        }
     }
 }

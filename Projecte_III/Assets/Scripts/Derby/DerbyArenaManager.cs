@@ -930,7 +930,7 @@ namespace MotorBrawl.Derby
         {
             if (_playersManager == null || _playersManager.players == null) return;
 
-            int count = Mathf.Min(4, _playersManager.players.Length);
+            int count = Mathf.Clamp(_playersManager.numOfPlayers, 1, _playersManager.players.Length);
             Vector3[] spawns = DerbyArenaEngine.ComputeCarSpawnPositions(count, _arenaCenter, DerbyArenaEngine.CarSpawnRingRadius, 1.35f);
 
             for (int i = 0; i < count; i++)

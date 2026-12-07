@@ -4,8 +4,8 @@ using UnityEngine;
 namespace MotorBrawl.Cosmetics
 {
     /// <summary>
-    /// Builds and mounts a primitive-based 3D cosmetic hat on a player's vehicle chassis.
-    /// Zero colliders so hats never interfere with vehicle physics.
+    /// Builds and mounts sculpted, cartoon-cel 3D cosmetic hats on a player's vehicle roof (F-020).
+    /// Uses cached custom meshes from CarHatMeshFactory (zero debug primitives, zero colliders, zero leaks).
     /// </summary>
     public class CarHatAttachment : MonoBehaviour
     {
@@ -43,7 +43,7 @@ namespace MotorBrawl.Cosmetics
                 _mountPoint = existing;
                 _mountPoint.localPosition = roofPos;
                 _mountPoint.localRotation = Quaternion.identity;
-                _mountPoint.localScale = Vector3.one * 1.12f;
+                _mountPoint.localScale = Vector3.one * 1.15f;
                 return;
             }
 
@@ -51,7 +51,7 @@ namespace MotorBrawl.Cosmetics
             mountObj.transform.SetParent(parent, false);
             mountObj.transform.localPosition = roofPos;
             mountObj.transform.localRotation = Quaternion.identity;
-            mountObj.transform.localScale = Vector3.one * 1.12f;
+            mountObj.transform.localScale = Vector3.one * 1.15f;
             _mountPoint = mountObj.transform;
         }
 
@@ -139,13 +139,13 @@ namespace MotorBrawl.Cosmetics
             _animTime += Time.deltaTime;
             if (_propellerSpinner != null)
             {
-                float speedBoost = _vehicleRb != null ? _vehicleRb.velocity.magnitude * 28f : 0f;
-                _propellerSpinner.Rotate(Vector3.up, (320f + speedBoost) * Time.deltaTime, Space.Self);
+                float speedBoost = _vehicleRb != null ? _vehicleRb.velocity.magnitude * 32f : 0f;
+                _propellerSpinner.Rotate(Vector3.up, (360f + speedBoost) * Time.deltaTime, Space.Self);
             }
             if (_haloFloatRoot != null)
             {
-                _haloFloatRoot.localPosition = new Vector3(0f, 0.42f + Mathf.Sin(_animTime * 3.5f) * 0.08f, 0f);
-                _haloFloatRoot.Rotate(Vector3.up, 55f * Time.deltaTime, Space.Self);
+                _haloFloatRoot.localPosition = new Vector3(0f, 0.44f + Mathf.Sin(_animTime * 3.5f) * 0.06f, 0f);
+                _haloFloatRoot.Rotate(Vector3.up, 52f * Time.deltaTime, Space.Self);
             }
         }
 
@@ -165,124 +165,363 @@ namespace MotorBrawl.Cosmetics
             Material mat = new Material(shader);
             mat.color = color;
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
-            if (mat.HasProperty("_OutlinePixels")) mat.SetFloat("_OutlinePixels", 2.4f);
-            if (mat.HasProperty("_OutlineWidth")) mat.SetFloat("_OutlineWidth", 0.018f);
+            if (mat.HasProperty("_OutlinePixels")) mat.SetFloat("_OutlinePixels", 2.3f);
+            if (mat.HasProperty("_OutlineWidth")) mat.SetFloat("_OutlineWidth", 0.016f);
             if (mat.HasProperty("_OutlineColor")) mat.SetColor("_OutlineColor", new Color(0.07f, 0.06f, 0.12f, 1f));
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.55f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.58f);
             SharedHatMaterials[key] = mat;
             return mat;
         }
 
-        private static GameObject CreatePart(PrimitiveType type, Transform parent, string name, Vector3 pos, Vector3 scale, Color color, Quaternion? rot = null, bool unlit = false)
+        private static GameObject CreateMeshPart(
+            Mesh mesh, Transform parent, string name, Vector3 pos, Color color,
+            Quaternion? rot = null, Vector3? scale = null, bool unlit = false)
         {
-            GameObject go = GameObject.CreatePrimitive(type);
-            go.name = name;
-            Collider col = go.GetComponent<Collider>();
-            if (col != null) DestroyImmediate(col);
-
+            GameObject go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.localPosition = pos;
             go.transform.localRotation = rot ?? Quaternion.identity;
-            go.transform.localScale = scale;
+            go.transform.localScale = scale ?? Vector3.one;
 
-            go.GetComponent<Renderer>().sharedMaterial = GetOrCreateHatMaterial(color, unlit);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            MeshRenderer mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = GetOrCreateHatMaterial(color, unlit);
             return go;
         }
 
+        // -------------------------------------------------------------------------
+        // 1. TRAFFIC CONE — Sculpted tapered road cone + beveled heavy rubber base + twin reflective collars
+        // -------------------------------------------------------------------------
         private static void BuildTrafficCone(Transform root)
         {
-            Color orange = new Color(1f, 0.38f, 0.04f, 1f);
-            Color white = new Color(0.96f, 0.96f, 0.98f, 1f);
-            CreatePart(PrimitiveType.Cube, root, "ConeBase", new Vector3(0f, 0.04f, 0f), new Vector3(0.75f, 0.08f, 0.75f), orange);
-            CreatePart(PrimitiveType.Cylinder, root, "ConeLower", new Vector3(0f, 0.22f, 0f), new Vector3(0.52f, 0.16f, 0.52f), orange);
-            CreatePart(PrimitiveType.Cylinder, root, "ConeStripe", new Vector3(0f, 0.44f, 0f), new Vector3(0.38f, 0.10f, 0.38f), white);
-            CreatePart(PrimitiveType.Cylinder, root, "ConeMid", new Vector3(0f, 0.62f, 0f), new Vector3(0.26f, 0.12f, 0.26f), orange);
-            CreatePart(PrimitiveType.Cylinder, root, "ConeTip", new Vector3(0f, 0.80f, 0f), new Vector3(0.14f, 0.10f, 0.14f), orange);
+            Color rubberDark = new Color(0.14f, 0.16f, 0.21f, 1f);
+            Color vividOrange = new Color(1.00f, 0.40f, 0.06f, 1f);
+            Color reflectiveCream = new Color(0.99f, 0.98f, 0.95f, 1f);
+
+            Mesh baseMesh = CarHatMeshFactory.BuildBeveledSquareBase("ConeRubberBase", 0.39f, 0.09f, 0.085f);
+            CreateMeshPart(baseMesh, root, "ConeRubberBase", Vector3.zero, rubberDark);
+
+            // Smooth tapered continuous cone body with flared skirt & rounded top lip
+            Mesh bodyMesh = CarHatMeshFactory.BuildLatheMesh("ConeBody", new[]
+            {
+                new Vector2(0.32f, 0.07f),
+                new Vector2(0.28f, 0.12f),
+                new Vector2(0.22f, 0.32f),
+                new Vector2(0.16f, 0.54f),
+                new Vector2(0.105f, 0.76f),
+                new Vector2(0.088f, 0.85f),
+                new Vector2(0.068f, 0.885f),
+                new Vector2(0.042f, 0.885f),
+            }, 24);
+            CreateMeshPart(bodyMesh, root, "ConeBody", Vector3.zero, vividOrange);
+
+            // Lower & upper sleek reflective white bands hugging the cone contour cleanly
+            Mesh stripeLow = CarHatMeshFactory.BuildLatheMesh("ConeStripeLow", new[]
+            {
+                new Vector2(0.236f, 0.29f),
+                new Vector2(0.202f, 0.42f),
+            }, 24, capBottom: false, capTop: false);
+            CreateMeshPart(stripeLow, root, "ConeStripeLower", Vector3.zero, reflectiveCream);
+
+            Mesh stripeHi = CarHatMeshFactory.BuildLatheMesh("ConeStripeHi", new[]
+            {
+                new Vector2(0.164f, 0.55f),
+                new Vector2(0.132f, 0.67f),
+            }, 24, capBottom: false, capTop: false);
+            CreateMeshPart(stripeHi, root, "ConeStripeUpper", Vector3.zero, reflectiveCream);
         }
 
+        // -------------------------------------------------------------------------
+        // 2. TOP HAT — Graceful curved upturned brim, flared magician crown, crimson satin ribbon & gold buckle
+        // -------------------------------------------------------------------------
         private static void BuildTopHat(Transform root)
         {
-            Color charcoal = new Color(0.10f, 0.10f, 0.14f, 1f);
-            Color ribbon = new Color(0.85f, 0.12f, 0.18f, 1f);
-            CreatePart(PrimitiveType.Cylinder, root, "Brim", new Vector3(0f, 0.04f, 0f), new Vector3(0.92f, 0.04f, 0.92f), charcoal);
-            CreatePart(PrimitiveType.Cylinder, root, "Ribbon", new Vector3(0f, 0.16f, 0f), new Vector3(0.60f, 0.08f, 0.60f), ribbon);
-            CreatePart(PrimitiveType.Cylinder, root, "Crown", new Vector3(0f, 0.46f, 0f), new Vector3(0.56f, 0.34f, 0.56f), charcoal);
+            Color velvetInk = new Color(0.12f, 0.12f, 0.17f, 1f);
+            Color crimsonSatin = new Color(0.90f, 0.15f, 0.22f, 1f);
+            Color brassGold = new Color(0.99f, 0.78f, 0.18f, 1f);
+
+            // Smooth curved upturned brim + elegantly flared concave crown
+            Mesh brimMesh = CarHatMeshFactory.BuildLatheMesh("TopHatBrim", new[]
+            {
+                new Vector2(0.28f, 0.01f),
+                new Vector2(0.42f, 0.02f),
+                new Vector2(0.51f, 0.075f),
+                new Vector2(0.52f, 0.115f),
+                new Vector2(0.48f, 0.115f),
+                new Vector2(0.39f, 0.062f),
+                new Vector2(0.29f, 0.055f),
+            }, 28);
+            CreateMeshPart(brimMesh, root, "TopHatBrim", Vector3.zero, velvetInk);
+
+            Mesh crownMesh = CarHatMeshFactory.BuildLatheMesh("TopHatCrown", new[]
+            {
+                new Vector2(0.305f, 0.04f),
+                new Vector2(0.292f, 0.22f),
+                new Vector2(0.306f, 0.44f),
+                new Vector2(0.342f, 0.66f),
+                new Vector2(0.352f, 0.74f),
+                new Vector2(0.328f, 0.78f),
+                new Vector2(0.240f, 0.785f),
+            }, 28);
+            CreateMeshPart(crownMesh, root, "TopHatCrown", Vector3.zero, velvetInk);
+
+            Mesh ribbonMesh = CarHatMeshFactory.BuildLatheMesh("TopHatRibbon", new[]
+            {
+                new Vector2(0.314f, 0.075f),
+                new Vector2(0.308f, 0.195f),
+            }, 28, capBottom: false, capTop: false);
+            CreateMeshPart(ribbonMesh, root, "TopHatRibbon", Vector3.zero, crimsonSatin);
+
+            // Sculpted golden front buckle frame on the satin band
+            Mesh buckleTorus = CarHatMeshFactory.BuildTorusMesh("TopHatBuckle", 0.068f, 0.018f, 16, 10);
+            CreateMeshPart(buckleTorus, root, "TopHatBuckle", new Vector3(0f, 0.135f, 0.315f), brassGold,
+                Quaternion.Euler(90f, 0f, 0f), new Vector3(1.25f, 1f, 0.92f));
         }
 
+        // -------------------------------------------------------------------------
+        // 3. VIKING HELMET — Smooth domed steel helm, riveted bronze brow band, noseguard & sweeping curved horns
+        // -------------------------------------------------------------------------
         private static void BuildVikingHelmet(Transform root)
         {
-            Color steel = new Color(0.58f, 0.62f, 0.68f, 1f);
-            Color bronze = new Color(0.82f, 0.58f, 0.20f, 1f);
-            Color ivory = new Color(0.96f, 0.92f, 0.80f, 1f);
+            Color steel = new Color(0.62f, 0.68f, 0.76f, 1f);
+            Color bronze = new Color(0.86f, 0.60f, 0.22f, 1f);
+            Color ivory = new Color(0.98f, 0.94f, 0.82f, 1f);
 
-            // All parts sit strictly >= y=0 so the helmet rests flush on top of the car roof
-            CreatePart(PrimitiveType.Sphere, root, "Dome", new Vector3(0f, 0.30f, 0f), new Vector3(0.78f, 0.58f, 0.78f), steel);
-            CreatePart(PrimitiveType.Cylinder, root, "Rim", new Vector3(0f, 0.07f, 0f), new Vector3(0.84f, 0.07f, 0.84f), bronze);
+            // Domed medieval steel helmet bowl
+            Mesh domeMesh = CarHatMeshFactory.BuildLatheMesh("VikingDome", new[]
+            {
+                new Vector2(0.38f, 0.04f),
+                new Vector2(0.39f, 0.14f),
+                new Vector2(0.36f, 0.28f),
+                new Vector2(0.29f, 0.41f),
+                new Vector2(0.18f, 0.50f),
+                new Vector2(0.06f, 0.545f),
+                new Vector2(0.001f, 0.555f),
+            }, 24);
+            CreateMeshPart(domeMesh, root, "VikingDome", Vector3.zero, steel);
 
-            // Left & right horns (angled base + upturned tip)
-            CreatePart(PrimitiveType.Cylinder, root, "HornL1", new Vector3(-0.48f, 0.34f, 0f), new Vector3(0.14f, 0.22f, 0.14f), ivory, Quaternion.Euler(0f, 0f, 65f));
-            CreatePart(PrimitiveType.Cylinder, root, "HornL2", new Vector3(-0.70f, 0.54f, 0f), new Vector3(0.09f, 0.18f, 0.09f), ivory, Quaternion.Euler(0f, 0f, 20f));
-            CreatePart(PrimitiveType.Cylinder, root, "HornR1", new Vector3(0.48f, 0.34f, 0f), new Vector3(0.14f, 0.22f, 0.14f), ivory, Quaternion.Euler(0f, 0f, -65f));
-            CreatePart(PrimitiveType.Cylinder, root, "HornR2", new Vector3(0.70f, 0.54f, 0f), new Vector3(0.09f, 0.18f, 0.09f), ivory, Quaternion.Euler(0f, 0f, -20f));
+            // Rolled bronze brow band + center ridge finial
+            Mesh rimMesh = CarHatMeshFactory.BuildLatheMesh("VikingRim", new[]
+            {
+                new Vector2(0.415f, 0.02f),
+                new Vector2(0.422f, 0.07f),
+                new Vector2(0.415f, 0.12f),
+                new Vector2(0.385f, 0.13f),
+            }, 24);
+            CreateMeshPart(rimMesh, root, "VikingRim", Vector3.zero, bronze);
+
+            Mesh crestArch = CarHatMeshFactory.BuildTorusMesh("VikingCrestArch", 0.385f, 0.032f, 24, 10);
+            CreateMeshPart(crestArch, root, "VikingCrest", new Vector3(0f, 0.16f, 0f), bronze,
+                Quaternion.Euler(0f, 90f, 90f), new Vector3(1.0f, 0.92f, 1.0f));
+
+            // Sculpted top bronze spike finial
+            Mesh finial = CarHatMeshFactory.BuildLatheMesh("VikingFinial", new[]
+            {
+                new Vector2(0.085f, 0.53f),
+                new Vector2(0.048f, 0.60f),
+                new Vector2(0.005f, 0.66f),
+            }, 16);
+            CreateMeshPart(finial, root, "VikingFinial", Vector3.zero, bronze);
+
+            // 6 decorative bronze rivets around brow band
+            Mesh rivetMesh = CarHatMeshFactory.BuildFacetedGem("VikingRivet");
+            for (int i = 0; i < 6; i++)
+            {
+                float a = (i / 6f) * Mathf.PI * 2f + Mathf.PI / 6f;
+                Vector3 rp = new Vector3(Mathf.Cos(a) * 0.422f, 0.075f, Mathf.Sin(a) * 0.422f);
+                CreateMeshPart(rivetMesh, root, $"Rivet_{i}", rp, bronze, Quaternion.identity, Vector3.one * 0.55f);
+            }
+
+            // Sculpted bronze horn sockets + smooth 14-segment sweeping curved ivory horns!
+            Mesh socketMesh = CarHatMeshFactory.BuildTorusMesh("VikingHornSocket", 0.115f, 0.032f, 16, 10);
+            CreateMeshPart(socketMesh, root, "HornSocketL", new Vector3(-0.36f, 0.25f, 0.03f), bronze, Quaternion.Euler(0f, 0f, 80f));
+            CreateMeshPart(socketMesh, root, "HornSocketR", new Vector3( 0.36f, 0.25f, 0.03f), bronze, Quaternion.Euler(0f, 0f, -80f));
+
+            Mesh hornL = CarHatMeshFactory.BuildCurvedVikingHorn("VikingHornL", mirrorX: true);
+            Mesh hornR = CarHatMeshFactory.BuildCurvedVikingHorn("VikingHornR", mirrorX: false);
+            CreateMeshPart(hornL, root, "VikingHornL", Vector3.zero, ivory);
+            CreateMeshPart(hornR, root, "VikingHornR", Vector3.zero, ivory);
         }
 
+        // -------------------------------------------------------------------------
+        // 4. PROPELLER CAP — 6 stitched colorful panels, curved sporty bill & twisted spinning airfoil blades
+        // -------------------------------------------------------------------------
         private void BuildPropellerCap(Transform root)
         {
-            Color blue = new Color(0.12f, 0.45f, 0.95f, 1f);
-            Color red = new Color(0.95f, 0.20f, 0.18f, 1f);
-            Color yellow = new Color(1f, 0.82f, 0.12f, 1f);
+            Color[] panelPalette =
+            {
+                new Color(0.95f, 0.24f, 0.24f, 1f), // Cherry Red
+                new Color(0.14f, 0.54f, 0.98f, 1f), // Arcade Blue
+                new Color(1.00f, 0.80f, 0.14f, 1f), // Sun Gold
+                new Color(0.20f, 0.82f, 0.42f, 1f), // Emerald
+                new Color(0.95f, 0.24f, 0.24f, 1f), // Cherry Red
+                new Color(0.14f, 0.54f, 0.98f, 1f), // Arcade Blue
+            };
+            Color visorRed = new Color(0.95f, 0.22f, 0.22f, 1f);
+            Color gold = new Color(1.00f, 0.82f, 0.16f, 1f);
+            Color white = new Color(0.99f, 0.98f, 0.95f, 1f);
 
-            // Dome & visor raised cleanly above y=0 so the entire cap sits prominently on top of the roof
-            CreatePart(PrimitiveType.Sphere, root, "CapDome", new Vector3(0f, 0.26f, 0f), new Vector3(0.78f, 0.52f, 0.78f), blue);
-            CreatePart(PrimitiveType.Cube, root, "CapVisor", new Vector3(0f, 0.09f, 0.44f), new Vector3(0.58f, 0.06f, 0.38f), red);
-            CreatePart(PrimitiveType.Cylinder, root, "PropStem", new Vector3(0f, 0.56f, 0f), new Vector3(0.08f, 0.10f, 0.08f), yellow);
+            // 6 stitched colorful cap panels forming a crisp rounded cartoon beanie dome
+            for (int i = 0; i < 6; i++)
+            {
+                Mesh wedge = CarHatMeshFactory.BuildCapDomeWedge($"CapWedge_{i}", i, 6, 0.39f, 0.36f);
+                CreateMeshPart(wedge, root, $"CapPanel_{i}", Vector3.zero, panelPalette[i]);
+            }
+
+            // Rolled cap rim cuff + curved sporty forward visor bill
+            Mesh cuff = CarHatMeshFactory.BuildTorusMesh("CapRimCuff", 0.388f, 0.028f, 24, 10);
+            CreateMeshPart(cuff, root, "CapCuff", new Vector3(0f, 0.045f, 0f), white);
+
+            Mesh visor = CarHatMeshFactory.BuildCurvedCapVisor("CapCurvedVisor");
+            CreateMeshPart(visor, root, "CapVisor", Vector3.zero, visorRed);
+
+            // Brass propeller button & spinning mast
+            Mesh mast = CarHatMeshFactory.BuildLatheMesh("PropMast", new[]
+            {
+                new Vector2(0.085f, 0.38f),
+                new Vector2(0.065f, 0.42f),
+                new Vector2(0.032f, 0.45f),
+                new Vector2(0.032f, 0.54f),
+            }, 16);
+            CreateMeshPart(mast, root, "PropStem", Vector3.zero, gold);
 
             GameObject spinner = new GameObject("PropellerSpinner");
             spinner.transform.SetParent(root, false);
-            spinner.transform.localPosition = new Vector3(0f, 0.66f, 0f);
-            CreatePart(PrimitiveType.Cube, spinner.transform, "BladeA", Vector3.zero, new Vector3(0.76f, 0.035f, 0.13f), yellow);
-            CreatePart(PrimitiveType.Cube, spinner.transform, "BladeB", Vector3.zero, new Vector3(0.13f, 0.035f, 0.76f), red);
-            CreatePart(PrimitiveType.Sphere, spinner.transform, "Hub", new Vector3(0f, 0.03f, 0f), Vector3.one * 0.15f, Color.white);
+            spinner.transform.localPosition = new Vector3(0f, 0.54f, 0f);
+
+            Mesh bladeMesh = CarHatMeshFactory.BuildPropellerBlade("PropAirfoilBlade");
+            for (int b = 0; b < 4; b++)
+            {
+                Color bCol = (b % 2 == 0) ? gold : visorRed;
+                CreateMeshPart(bladeMesh, spinner.transform, $"Blade_{b}", Vector3.zero, bCol, Quaternion.Euler(0f, b * 90f, 0f));
+            }
+
+            Mesh hubCap = CarHatMeshFactory.BuildLatheMesh("PropHubCap", new[]
+            {
+                new Vector2(0.075f, -0.01f),
+                new Vector2(0.072f, 0.035f),
+                new Vector2(0.042f, 0.072f),
+                new Vector2(0.002f, 0.082f),
+            }, 16);
+            CreateMeshPart(hubCap, spinner.transform, "PropHubCap", Vector3.zero, white);
             _propellerSpinner = spinner.transform;
         }
 
+        // -------------------------------------------------------------------------
+        // 5. ROYAL CROWN — Flared scalloped gold crown, velvet cushion, pearl tips & faceted rubies/sapphires
+        // -------------------------------------------------------------------------
         private static void BuildRoyalCrown(Transform root)
         {
-            Color gold = new Color(1f, 0.78f, 0.12f, 1f);
-            Color ruby = new Color(0.95f, 0.12f, 0.20f, 1f);
-            Color sapphire = new Color(0.12f, 0.55f, 1f, 1f);
-            Color velvet = new Color(0.58f, 0.06f, 0.16f, 1f);
+            Color royalGold = new Color(1.00f, 0.78f, 0.14f, 1f);
+            Color velvetCrimson = new Color(0.64f, 0.08f, 0.18f, 1f);
+            Color ruby = new Color(0.98f, 0.14f, 0.24f, 1f);
+            Color sapphire = new Color(0.14f, 0.60f, 1.00f, 1f);
+            Color emerald = new Color(0.18f, 0.88f, 0.44f, 1f);
+            Color pearl = new Color(0.99f, 0.97f, 0.92f, 1f);
 
-            CreatePart(PrimitiveType.Cylinder, root, "Circlet", new Vector3(0f, 0.14f, 0f), new Vector3(0.74f, 0.14f, 0.74f), gold);
-            CreatePart(PrimitiveType.Sphere, root, "VelvetInner", new Vector3(0f, 0.22f, 0f), new Vector3(0.58f, 0.34f, 0.58f), velvet);
+            const int spires = 6;
 
-            int points = 5;
-            for (int i = 0; i < points; i++)
+            // Flared ornate scalloped gold crown shell + rolled lower trim ring
+            Mesh crownMesh = CarHatMeshFactory.BuildScallopedCrown("RoyalCrownShell", spires);
+            CreateMeshPart(crownMesh, root, "CrownBody", Vector3.zero, royalGold);
+
+            Mesh baseTrim = CarHatMeshFactory.BuildTorusMesh("RoyalCrownBaseTrim", 0.362f, 0.036f, 28, 10);
+            CreateMeshPart(baseTrim, root, "CrownBaseTrim", new Vector3(0f, 0.04f, 0f), royalGold);
+
+            // Plush velvet inner cushion dome + royal gold orb on top
+            Mesh cushion = CarHatMeshFactory.BuildLatheMesh("RoyalVelvetCushion", new[]
             {
-                float angle = i * Mathf.PI * 2f / points;
-                Vector3 pos = new Vector3(Mathf.Cos(angle) * 0.32f, 0.36f, Mathf.Sin(angle) * 0.32f);
-                CreatePart(PrimitiveType.Cube, root, $"Spire_{i}", pos, new Vector3(0.12f, 0.24f, 0.12f), gold, Quaternion.Euler(0f, -angle * Mathf.Rad2Deg, 0f));
-                Color gemCol = (i % 2 == 0) ? ruby : sapphire;
-                CreatePart(PrimitiveType.Sphere, root, $"Gem_{i}", pos + Vector3.up * 0.15f, Vector3.one * 0.11f, gemCol, null, unlit: true);
+                new Vector2(0.32f, 0.05f),
+                new Vector2(0.36f, 0.24f),
+                new Vector2(0.32f, 0.38f),
+                new Vector2(0.20f, 0.45f),
+                new Vector2(0.05f, 0.475f),
+                new Vector2(0.002f, 0.48f),
+            }, 24);
+            CreateMeshPart(cushion, root, "VelvetCushion", Vector3.zero, velvetCrimson);
+
+            Mesh orb = CarHatMeshFactory.BuildLatheMesh("RoyalOrb", new[]
+            {
+                new Vector2(0.04f, 0.47f),
+                new Vector2(0.082f, 0.53f),
+                new Vector2(0.075f, 0.59f),
+                new Vector2(0.025f, 0.64f),
+                new Vector2(0.002f, 0.66f),
+            }, 16);
+            CreateMeshPart(orb, root, "RoyalOrb", Vector3.zero, royalGold);
+
+            // Faceted jewels around the circlet + glistening pearls crowning every spire tip!
+            Mesh gemMesh = CarHatMeshFactory.BuildFacetedGem("RoyalFacetGem");
+            Mesh pearlMesh = CarHatMeshFactory.BuildLatheMesh("RoyalPearl", new[]
+            {
+                new Vector2(0.002f, -0.045f),
+                new Vector2(0.044f, -0.02f),
+                new Vector2(0.048f,  0.00f),
+                new Vector2(0.040f,  0.028f),
+                new Vector2(0.002f,  0.048f),
+            }, 12);
+
+            Color[] gemColors = { ruby, sapphire, emerald };
+            for (int i = 0; i < spires; i++)
+            {
+                float ang = i * (Mathf.PI * 2f / spires);
+                float cs = Mathf.Cos(ang);
+                float sn = Mathf.Sin(ang);
+
+                // Pearl perched atop each golden spire tip
+                CreateMeshPart(pearlMesh, root, $"SpirePearl_{i}", new Vector3(cs * 0.455f, 0.545f, sn * 0.455f), pearl);
+
+                // Faceted gem inset on the golden band beneath each spire
+                Color gCol = gemColors[i % gemColors.Length];
+                CreateMeshPart(gemMesh, root, $"BandGem_{i}", new Vector3(cs * 0.405f, 0.165f, sn * 0.405f),
+                    gCol, Quaternion.Euler(0f, -ang * Mathf.Rad2Deg, 0f), Vector3.one * 1.15f, unlit: true);
             }
         }
 
+        // -------------------------------------------------------------------------
+        // 6. CHAMPION HALO — Smooth radiant golden torus + sculpted feathered angel wings + orbiting star gems
+        // -------------------------------------------------------------------------
         private void BuildChampionHalo(Transform root)
         {
             GameObject floatRoot = new GameObject("HaloFloatRoot");
             floatRoot.transform.SetParent(root, false);
-            floatRoot.transform.localPosition = new Vector3(0f, 0.42f, 0f);
+            floatRoot.transform.localPosition = new Vector3(0f, 0.44f, 0f);
             _haloFloatRoot = floatRoot.transform;
 
-            Color glowGold = new Color(1f, 0.90f, 0.25f, 1f);
-            int segments = 12;
-            float ringRadius = 0.42f;
-            for (int i = 0; i < segments; i++)
+            Color radiantGold = new Color(1.00f, 0.88f, 0.24f, 1f);
+            Color wingWhite = new Color(0.99f, 0.98f, 0.95f, 1f);
+            Color warmGold = new Color(1.00f, 0.76f, 0.14f, 1f);
+
+            // Smooth 32-segment sculpted golden halo ring + subtle inner gleam ring
+            Mesh haloRing = CarHatMeshFactory.BuildTorusMesh("ChampionHaloTorus", 0.39f, 0.056f, 32, 14);
+            CreateMeshPart(haloRing, floatRoot.transform, "HaloRing", Vector3.zero, radiantGold, unlit: true);
+
+            Mesh innerRing = CarHatMeshFactory.BuildTorusMesh("ChampionHaloInner", 0.39f, 0.068f, 32, 10);
+            CreateMeshPart(innerRing, floatRoot.transform, "HaloOutlineTrim", new Vector3(0f, -0.015f, 0f), warmGold, scale: new Vector3(1.01f, 0.55f, 1.01f));
+
+            // Pair of graceful layered cartoon angel wings flanking the halo!
+            float[] featherLens = { 0.34f, 0.29f, 0.23f };
+            float[] featherAngles = { 24f, 6f, -12f };
+            for (int side = -1; side <= 1; side += 2)
             {
-                float angle = i * Mathf.PI * 2f / segments;
-                Vector3 pos = new Vector3(Mathf.Cos(angle) * ringRadius, 0f, Mathf.Sin(angle) * ringRadius);
-                Quaternion rot = Quaternion.Euler(0f, -angle * Mathf.Rad2Deg, 0f);
-                CreatePart(PrimitiveType.Cube, floatRoot.transform, $"HaloSeg_{i}", pos, new Vector3(0.09f, 0.08f, 0.24f), glowGold, rot, unlit: true);
+                for (int f = 0; f < featherLens.Length; f++)
+                {
+                    Mesh fMesh = CarHatMeshFactory.BuildFeatherBlade($"HaloFeather_{f}", featherLens[f], 0.095f);
+                    Vector3 fPos = new Vector3(side * 0.41f, -0.02f - f * 0.045f, -0.04f * f);
+                    Quaternion fRot = side > 0
+                        ? Quaternion.Euler(0f, -12f, featherAngles[f])
+                        : Quaternion.Euler(0f, 192f, featherAngles[f]);
+                    CreateMeshPart(fMesh, floatRoot.transform, $"Wing_{(side > 0 ? "R" : "L")}_{f}", fPos, wingWhite, fRot);
+                }
+            }
+
+            // 4 sparkling golden diamond stars orbiting the halo
+            Mesh starGem = CarHatMeshFactory.BuildFacetedGem("HaloSparkleStar");
+            for (int i = 0; i < 4; i++)
+            {
+                float a = (i * 90f + 45f) * Mathf.Deg2Rad;
+                Vector3 sp = new Vector3(Mathf.Cos(a) * 0.52f, (i % 2 == 0 ? 0.10f : -0.07f), Mathf.Sin(a) * 0.52f);
+                CreateMeshPart(starGem, floatRoot.transform, $"HaloSparkle_{i}", sp, radiantGold, Quaternion.identity, Vector3.one * 0.72f, unlit: true);
             }
         }
     }

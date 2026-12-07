@@ -41,6 +41,18 @@ public class PlayerPaintGun : MonoBehaviour
         }
     }
 
+    public void ActivateInWorldDirection(Vector3 worldDir)
+    {
+        if (hasPaintGun && paintGun != null)
+        {
+            Vector3 flat = new Vector3(worldDir.x, 0f, worldDir.z);
+            if (flat.sqrMagnitude < 0.0001f) flat = transform.forward;
+            flat.Normalize();
+            paintGun.transform.rotation = Quaternion.LookRotation(flat, Vector3.up);
+            paintGun.ActivateInDirection(flat);
+        }
+    }
+
     [ContextMenu("SetPaintGunModifier")]
     public void SetPaintGunModifier()
     {

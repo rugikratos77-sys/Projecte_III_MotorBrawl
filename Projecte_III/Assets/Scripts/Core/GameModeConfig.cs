@@ -33,11 +33,15 @@ namespace MotorBrawl.Core
         private const string PrefHotPotatoDuration = "MotorBrawl_HotPotatoDuration";
         private const string PrefCrownRushTarget = "MotorBrawl_CrownRushTarget_v2";
         private const string PrefCrownRushDuration = "MotorBrawl_CrownRushDuration_v2";
+        private const string PrefAiPlayerCount = "MotorBrawl_AiPlayerCount";
 
         public const float DefaultBombDuration = 15f;
         public const float DefaultPassCooldown = 0.75f;
         public const int DefaultCrownRushTarget = CrownRushEngine.DefaultTargetScore;
         public const float DefaultCrownRushDuration = CrownRushEngine.DefaultMatchDuration;
+        public const int MinAiPlayers = 0;
+        public const int MaxAiPlayers = 3;
+        public const int DefaultAiPlayers = 3;
 
         private static bool _loaded;
         private static MatchMode _currentMode = MatchMode.Deathmatch;
@@ -47,6 +51,7 @@ namespace MotorBrawl.Core
         private static float _passCooldown = DefaultPassCooldown;
         private static int _crownRushTargetScore = DefaultCrownRushTarget;
         private static float _crownRushMatchDuration = DefaultCrownRushDuration;
+        private static int _aiPlayerCount = DefaultAiPlayers;
 
         public static event Action OnConfigChanged;
 
@@ -167,9 +172,52 @@ namespace MotorBrawl.Core
             }
         }
 
+        public static int AiPlayerCount
+        {
+            get
+            {
+                EnsureLoaded();
+                return _aiPlayerCount;
+            }
+            set
+            {
+                EnsureLoaded();
+                int clamped = Mathf.Clamp(value, MinAiPlayers, MaxAiPlayers);
+                if (_aiPlayerCount == clamped) return;
+                _aiPlayerCount = clamped;
+                PlayerPrefs.SetInt(PrefAiPlayerCount, _aiPlayerCount);
+                PlayerPrefs.Save();
+                OnConfigChanged?.Invoke();
+            }
+        }
+
         public static bool IsHotPotato => CurrentMode == MatchMode.HotPotato;
         public static bool IsCrownRush => CurrentMode == MatchMode.CrownRush;
         public static bool IsDerbyArena => CurrentMapType == ArenaMapType.DerbyArena;
+
+        public static void CycleAiPlayerCount(int direction = 1)
+        {
+            int range = MaxAiPlayers - MinAiPlayers + 1; // 4 values: 0, 1, 2, 3
+            int step = direction >= 0 ? 1 : -1;
+            int next = ((AiPlayerCount - MinAiPlayers + step) % range + range) % range + MinAiPlayers;
+            AiPlayerCount = next;
+        }
+
+        public static string GetAiCountDisplayLabel(int aiCount)
+        {
+            int clamped = Mathf.Clamp(aiCount, MinAiPlayers, MaxAiPlayers);
+            return clamped == 0 ? "AI BOTS: OFF (0)" : $"AI BOTS: {clamped}";
+        }
+
+        /// <summary>
+        /// Computes total active players (1..4) from joined human players and the configured AI bot count (0..3).
+        /// </summary>
+        public static int ComputeTotalActivePlayers(int humanCount, int aiCount)
+        {
+            int humans = Mathf.Clamp(humanCount, 1, 4);
+            int bots = Mathf.Clamp(aiCount, MinAiPlayers, Mathf.Min(MaxAiPlayers, 4 - humans));
+            return Mathf.Clamp(humans + bots, 1, 4);
+        }
 
         public static string GetMapDisplayName(ArenaMapType mapType)
         {
@@ -238,12 +286,14 @@ namespace MotorBrawl.Core
             _passCooldown = DefaultPassCooldown;
             _crownRushTargetScore = DefaultCrownRushTarget;
             _crownRushMatchDuration = DefaultCrownRushDuration;
+            _aiPlayerCount = DefaultAiPlayers;
             PlayerPrefs.SetInt(PrefMatchMode, (int)_currentMode);
             PlayerPrefs.SetInt(PrefMapType, (int)_currentMapType);
             PlayerPrefs.SetInt(PrefHotPotatoRule, (int)_hotPotatoRule);
             PlayerPrefs.SetFloat(PrefHotPotatoDuration, _bombDuration);
             PlayerPrefs.SetInt(PrefCrownRushTarget, _crownRushTargetScore);
             PlayerPrefs.SetFloat(PrefCrownRushDuration, _crownRushMatchDuration);
+            PlayerPrefs.SetInt(PrefAiPlayerCount, _aiPlayerCount);
             PlayerPrefs.Save();
             OnConfigChanged?.Invoke();
         }
@@ -259,6 +309,7 @@ namespace MotorBrawl.Core
             _bombDuration = Mathf.Clamp(PlayerPrefs.GetFloat(PrefHotPotatoDuration, DefaultBombDuration), 5f, 45f);
             _crownRushTargetScore = Mathf.Clamp(PlayerPrefs.GetInt(PrefCrownRushTarget, DefaultCrownRushTarget), 25, 1000);
             _crownRushMatchDuration = Mathf.Clamp(PlayerPrefs.GetFloat(PrefCrownRushDuration, DefaultCrownRushDuration), 30f, 360f);
+            _aiPlayerCount = Mathf.Clamp(PlayerPrefs.GetInt(PrefAiPlayerCount, DefaultAiPlayers), MinAiPlayers, MaxAiPlayers);
         }
     }
 }

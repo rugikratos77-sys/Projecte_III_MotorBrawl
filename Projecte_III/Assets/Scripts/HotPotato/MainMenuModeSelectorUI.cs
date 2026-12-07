@@ -37,6 +37,8 @@ namespace MotorBrawl.HotPotato
         private TextMeshProUGUI _modalRoadMapText;
         private Image _modalDerbyMapBg;
         private TextMeshProUGUI _modalDerbyMapText;
+        private Image _modalAiCountBg;
+        private TextMeshProUGUI _modalAiCountText;
 
         // Lobby top-center ribbon widgets
         private GameObject _panelRoot;
@@ -46,6 +48,8 @@ namespace MotorBrawl.HotPotato
         private Image _modeButtonBg;
         private TextMeshProUGUI _lobbyMapButtonText;
         private Image _lobbyMapButtonBg;
+        private TextMeshProUGUI _lobbyAiButtonText;
+        private Image _lobbyAiButtonBg;
         private GameObject _hotPotatoSettingsGroup;
         private GameObject _crownRushSettingsGroup;
 
@@ -309,20 +313,27 @@ namespace MotorBrawl.HotPotato
                 new Vector2(40f, -68f), new Vector2(-40f, -38f),
                 "Pick your rules and arena style before rolling into the Garage Lobby!", 18.5f, CartoonUITheme.CreamCard, TextAlignmentOptions.Center, true, false);
 
-            // Road Mode vs Circular Derby Arena selector pills (applies to ALL 3 game modes!)
+            // Road Mode vs Circular Derby Arena + AI Bots (0..3) selector pills (applies to ALL 3 game modes!)
             CartoonUITheme.CreateComicButton(
                 "MapRoadModeButton", window.transform,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(-162f, -74f), new Vector2(304f, 42f),
-                CartoonUITheme.ArcadeBlue, "ROAD MODE", 18.5f, Color.white,
+                new Vector2(-318f, -74f), new Vector2(286f, 42f),
+                CartoonUITheme.ArcadeBlue, "ROAD MODE", 18f, Color.white,
                 () => SelectMapType(ArenaMapType.Road), out _modalRoadMapBg, out _modalRoadMapText, pill: true, shadowY: -4f);
 
             CartoonUITheme.CreateComicButton(
                 "MapDerbyArenaButton", window.transform,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(162f, -74f), new Vector2(304f, 42f),
-                CartoonUITheme.NavyPanelMid, "DERBY ARENA", 18.5f, CartoonUITheme.SoftSlate,
+                new Vector2(-8f, -74f), new Vector2(286f, 42f),
+                CartoonUITheme.NavyPanelMid, "DERBY ARENA", 18f, CartoonUITheme.SoftSlate,
                 () => SelectMapType(ArenaMapType.DerbyArena), out _modalDerbyMapBg, out _modalDerbyMapText, pill: true, shadowY: -4f);
+
+            CartoonUITheme.CreateComicButton(
+                "AiBotCountButton", window.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(308f, -74f), new Vector2(286f, 42f),
+                CartoonUITheme.SunGold, "AI BOTS: 3", 18f, CartoonUITheme.InkNavy,
+                OnCycleAiCountClicked, out _modalAiCountBg, out _modalAiCountText, pill: true, shadowY: -4f);
 
             // 3 Mode Cards side by side
             _modeCardRects = new RectTransform[3];
@@ -669,17 +680,25 @@ namespace MotorBrawl.HotPotato
             CartoonUITheme.CreateComicButton(
                 "ModeToggleButton", _panelRoot.transform,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(102f, -12f), new Vector2(296f, 44f),
-                CartoonUITheme.ArcadeBlue, "<   DEATHMATCH   >", 19.5f, Color.white,
+                new Vector2(102f, -12f), new Vector2(236f, 44f),
+                CartoonUITheme.ArcadeBlue, "<  DEATHMATCH  >", 17.5f, Color.white,
                 OnToggleModeClicked, out _modeButtonBg, out _modeButtonText, pill: true, shadowY: -4f);
 
-            // Right map style toggle pill (Road Mode vs Derby Arena across all modes!)
+            // Center-right map style toggle pill
             CartoonUITheme.CreateComicButton(
                 "MapTypeToggleButton", _panelRoot.transform,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-12f, -12f), new Vector2(282f, 44f),
-                CartoonUITheme.Emerald, "MAP: ROAD MODE", 17.5f, Color.white,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(346f, -12f), new Vector2(194f, 44f),
+                CartoonUITheme.Emerald, "MAP: ROAD", 16f, Color.white,
                 OnToggleMapTypeClicked, out _lobbyMapButtonBg, out _lobbyMapButtonText, pill: true, shadowY: -4f);
+
+            // Far-right AI Bots (0..3) toggle pill (F-021)
+            CartoonUITheme.CreateComicButton(
+                "LobbyAiCountButton", _panelRoot.transform,
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-12f, -12f), new Vector2(146f, 44f),
+                CartoonUITheme.SunGold, "AI: 3", 16f, CartoonUITheme.InkNavy,
+                OnCycleAiCountClicked, out _lobbyAiButtonBg, out _lobbyAiButtonText, pill: true, shadowY: -4f);
 
             // 1. Hot Potato inline row
             _hotPotatoSettingsGroup = new GameObject("HotPotatoSettings");
@@ -755,6 +774,12 @@ namespace MotorBrawl.HotPotato
         public void SelectMapType(ArenaMapType mapType)
         {
             GameModeConfig.CurrentMapType = mapType;
+            PlayClickSfx();
+        }
+
+        public void OnCycleAiCountClicked()
+        {
+            GameModeConfig.CycleAiPlayerCount(1);
             PlayClickSfx();
         }
 
@@ -851,6 +876,13 @@ namespace MotorBrawl.HotPotato
                     if (db != null && db.GetComponent<Image>() != null)
                         db.GetComponent<Image>().color = isDerby ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
                 }
+                if (_modalAiCountBg != null && _modalAiCountText != null)
+                {
+                    int aiCount = GameModeConfig.AiPlayerCount;
+                    _modalAiCountBg.color = aiCount == 0 ? CartoonUITheme.CoralRed : CartoonUITheme.SunGold;
+                    _modalAiCountText.text = GameModeConfig.GetAiCountDisplayLabel(aiCount);
+                    _modalAiCountText.color = aiCount == 0 ? Color.white : CartoonUITheme.InkNavy;
+                }
             }
             else
             {
@@ -861,7 +893,15 @@ namespace MotorBrawl.HotPotato
                 {
                     bool isDerby = GameModeConfig.IsDerbyArena;
                     _lobbyMapButtonBg.color = isDerby ? CartoonUITheme.HotOrange : CartoonUITheme.Emerald;
-                    _lobbyMapButtonText.text = isDerby ? "MAP: DERBY ARENA" : "MAP: ROAD MODE";
+                    _lobbyMapButtonText.text = isDerby ? "MAP: DERBY" : "MAP: ROAD";
+                }
+
+                if (_lobbyAiButtonBg != null && _lobbyAiButtonText != null)
+                {
+                    int aiCount = GameModeConfig.AiPlayerCount;
+                    _lobbyAiButtonBg.color = aiCount == 0 ? CartoonUITheme.CoralRed : CartoonUITheme.SunGold;
+                    _lobbyAiButtonText.text = aiCount == 0 ? "AI: OFF" : $"AI: {aiCount}";
+                    _lobbyAiButtonText.color = aiCount == 0 ? Color.white : CartoonUITheme.InkNavy;
                 }
 
                 if (_modeButtonText != null)

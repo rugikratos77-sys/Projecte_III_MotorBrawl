@@ -414,5 +414,39 @@ namespace MotorBrawl.Core
             offset = offset * (maxRadius / mag);
             return new Vector3(center.x + offset.x, center.y, center.z + offset.z);
         }
+
+        /// <summary>
+        /// F-022: Translates directional item throw inputs (Up/Down/Left/Right) into a horizontal world direction
+        /// aligned with the active camera's looking direction (used in Derby Mode so throws match screen space
+        /// regardless of which way the car is facing).
+        /// </summary>
+        public static Vector3 ComputeCameraRelativeThrowDirection(
+            Vector3 cameraForward,
+            Vector3 cameraUp,
+            bool up,
+            bool down,
+            bool left,
+            bool right)
+        {
+            Vector3 camFwd = new Vector3(cameraForward.x, 0f, cameraForward.z);
+            if (camFwd.sqrMagnitude < 0.0001f)
+                camFwd = new Vector3(cameraUp.x, 0f, cameraUp.z);
+            if (camFwd.sqrMagnitude < 0.0001f)
+                camFwd = Vector3.forward;
+            camFwd.Normalize();
+
+            Vector3 camRight = Vector3.Cross(Vector3.up, camFwd);
+            if (camRight.sqrMagnitude < 0.0001f)
+                camRight = Vector3.right;
+            camRight.Normalize();
+
+            float vertical = (up ? 1f : 0f) - (down ? 1f : 0f);
+            float horizontal = (right ? 1f : 0f) - (left ? 1f : 0f);
+
+            Vector3 dir = camFwd * vertical + camRight * horizontal;
+            if (dir.sqrMagnitude < 0.0001f)
+                return camFwd;
+            return dir.normalized;
+        }
     }
 }

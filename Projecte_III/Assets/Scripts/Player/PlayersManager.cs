@@ -56,11 +56,10 @@ public class PlayersManager : MonoBehaviour
                     if (i < numOfPlayers)
                     {
                         player.SetActive(true);
-                        //player.GetComponentInChildren<VehicleTriggerAndCollisionEvents>().Init();
                     }
                     else
                     {
-                        //player.SetActive(false);
+                        player.SetActive(false);
                     }
                 }
             }

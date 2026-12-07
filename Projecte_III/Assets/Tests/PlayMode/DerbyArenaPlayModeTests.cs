@@ -691,5 +691,119 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator DerbyArena_DirectionalItemThrowsFollowCameraLookingDirection_EvenWhenCarFacesBackwards()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 2);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+
+                Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                var pvType = GetGameType("PlayerVehicleScript");
+                var rmgType = GetGameType("RandomModifierGet");
+                var plungerType = GetGameType("PlayerThrowPlunger");
+                var piType = GetGameType("plungerInstance");
+
+                Component pv = p0.GetComponent(pvType);
+                Component rmg = p0.GetComponent(rmgType);
+                Component plungerComp = p0.GetComponent(plungerType);
+
+                // Rotate human Player 0 to face SOUTH (-Z, directly opposite the Derby camera's +Z looking direction!)
+                pvType.GetField("timerStartRace", AllFlags).SetValue(pv, -1f);
+                pvType.GetField("raceStarted", AllFlags).SetValue(pv, true);
+                pvType.GetField("startAcceleration", AllFlags).SetValue(pv, true);
+                pvType.GetField("iaEnabled", AllFlags).SetValue(pv, false);
+                Rigidbody rb = p0.GetComponent<Rigidbody>();
+                p0.position = new Vector3(0f, 0.65f, 0f);
+                p0.rotation = Quaternion.Euler(0f, 180f, 0f);
+                rb.velocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+                // Wait for WheelColliders to settle firmly onto the Derby deck (deterministic real ground contact!)
+                yield return new WaitForSeconds(0.25f);
+                p0.rotation = Quaternion.Euler(0f, 180f, 0f);
+                rb.velocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+
+                // 1. Throw Plunger with UP input while car faces SOUTH -> must fly NORTH (+Z, camera forward), NOT south!
+                object plungerEnum = Enum.Parse(rmgType.GetNestedType("ModifierTypes", AllFlags), "PLUNGER");
+                rmgType.GetMethod("SetModifier", AllFlags).Invoke(rmg, new[] { plungerEnum });
+                rmgType.GetField("canUseModifier", AllFlags).SetValue(rmg, true);
+                rmgType.GetField("IAUp", AllFlags).SetValue(rmg, true);
+                rmgType.GetField("IADown", AllFlags).SetValue(rmg, false);
+                rmgType.GetField("IALeft", AllFlags).SetValue(rmg, false);
+                rmgType.GetField("IARight", AllFlags).SetValue(rmg, false);
+                rmgType.GetField("IAItemTrigger", AllFlags).SetValue(rmg, true);
+
+                yield return new WaitForFixedUpdate();
+                yield return new WaitForFixedUpdate();
+
+                GameObject activePlunger = (GameObject)plungerType.GetProperty("ActivePlungerInstance", AllFlags).GetValue(plungerComp);
+                Assert.IsNotNull(activePlunger, "Plunger must launch cleanly on directional input.");
+                Component pi = activePlunger.GetComponent(piType);
+                Vector3 plungerDir = (Vector3)piType.GetField("normalDir", AllFlags).GetValue(pi);
+                Assert.Greater(plungerDir.z, 0.85f,
+                    $"F-022: Pressing UP while car faces SOUTH (-Z) in Derby must throw Plunger NORTH (+Z along camera), got {plungerDir}.");
+
+                // 2. Activate Boost with RIGHT input while car faces SOUTH -> must dash EAST (+X, camera right), NOT west!
+                p0.rotation = Quaternion.Euler(0f, 180f, 0f);
+                rb.velocity = Vector3.zero;
+                object boostEnum = Enum.Parse(rmgType.GetNestedType("ModifierTypes", AllFlags), "BOOST");
+                rmgType.GetMethod("SetModifier", AllFlags).Invoke(rmg, new[] { boostEnum });
+                rmgType.GetField("canUseModifier", AllFlags).SetValue(rmg, true);
+                rmgType.GetField("IAUp", AllFlags).SetValue(rmg, false);
+                rmgType.GetField("IARight", AllFlags).SetValue(rmg, true);
+                rmgType.GetField("IAItemTrigger", AllFlags).SetValue(rmg, true);
+
+                yield return new WaitForFixedUpdate();
+                yield return new WaitForFixedUpdate();
+                Assert.Greater(rb.velocity.x, 12f,
+                    $"F-022: Pressing RIGHT while car faces SOUTH (-Z) in Derby must boost EAST (+X along camera right), got vel={rb.velocity}.");
+
+                // 3. F-023: Bomb Jump (SaltoBomba) in Derby Mode must jump straight UP without moving forward!
+                rmgType.GetField("IARight", AllFlags).SetValue(rmg, false);
+                rmgType.GetField("IAItemTrigger", AllFlags).SetValue(rmg, false);
+                p0.position = new Vector3(0f, 0.65f, 0f);
+                p0.rotation = Quaternion.identity;
+                rb.velocity = new Vector3(0f, 0f, 14f);
+                yield return new WaitForFixedUpdate();
+                var saltoType = GetGameType("SaltoBomba");
+                Component saltoComp = p0.GetComponent(saltoType);
+                Assert.IsNotNull(saltoComp);
+                saltoType.GetField("hasJumped", AllFlags).SetValue(saltoComp, true);
+                pvType.GetField("touchingGround", AllFlags).SetValue(pv, true);
+                saltoType.GetMethod("Activate", AllFlags).Invoke(saltoComp, null);
+
+                float startJumpZ = p0.position.z;
+                yield return new WaitForSeconds(0.35f);
+                Assert.Greater(p0.position.y, 2.2f, "F-023: Bomb Jump in Derby must still launch straight upward.");
+                Assert.Less(Mathf.Abs(p0.position.z - startJumpZ), 1.0f,
+                    $"F-023: Bomb Jump in Derby must NOT move forward (startZ={startJumpZ:F2}, curZ={p0.position.z:F2}).");
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }

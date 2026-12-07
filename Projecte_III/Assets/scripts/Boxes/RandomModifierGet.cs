@@ -61,6 +61,23 @@ public class RandomModifierGet : MonoBehaviour
             if (playerHud != null)
                 playerHud.ClearModifiers();
 
+            // F-022: In Derby Mode only, human players throw directional items relative to the camera's looking direction
+            // (so aiming Up/Down/Left/Right matches the screen even when the car faces away from the road axis).
+            bool useCameraRelative = MotorBrawl.Core.GameModeConfig.IsDerbyArena && !player.iaEnabled;
+            bool shootUp = inputs.ShootForward || IAUp;
+            bool shootDown = inputs.ShootBackwards || IADown;
+            bool shootLeft = inputs.ShootLeft || IALeft;
+            bool shootRight = inputs.ShootRight || IARight;
+            Vector3 cameraAimDir = Vector3.forward;
+            if (useCameraRelative)
+            {
+                Camera activeCam = Camera.main;
+                Vector3 camFwd = activeCam != null ? activeCam.transform.forward : Vector3.forward;
+                Vector3 camUp = activeCam != null ? activeCam.transform.up : Vector3.up;
+                cameraAimDir = MotorBrawl.Core.DerbyArenaEngine.ComputeCameraRelativeThrowDirection(
+                    camFwd, camUp, shootUp, shootDown, shootLeft, shootRight);
+            }
+
             switch (currentModifier)
             {
                 case ModifierTypes.PLUNGER:
@@ -68,13 +85,15 @@ public class RandomModifierGet : MonoBehaviour
                     if (plunger != null)
                     {
                         plunger.hasPlunger = true;
-                        if (inputs.ShootForward || IAUp)
+                        if (useCameraRelative)
+                            plunger.Activate(cameraAimDir);
+                        else if (shootUp)
                             plunger.Activate(transform.TransformDirection(0, 0, 1));
-                        else if (inputs.ShootBackwards || IADown)
+                        else if (shootDown)
                             plunger.Activate(transform.TransformDirection(0, 0, -1));
-                        else if (inputs.ShootLeft || IALeft)
+                        else if (shootLeft)
                             plunger.Activate(transform.TransformDirection(-1, 0, 0));
-                        else if (inputs.ShootRight || IARight)
+                        else if (shootRight)
                             plunger.Activate(transform.TransformDirection(1, 0, 0));
                         else
                             plunger.Activate(transform.forward);
@@ -94,7 +113,10 @@ public class RandomModifierGet : MonoBehaviour
                     if (oilGun != null)
                     {
                         oilGun.hasOilGun = true;
-                        oilGun.Activate();
+                        if (useCameraRelative)
+                            oilGun.ActivateInDirection(cameraAimDir);
+                        else
+                            oilGun.Activate();
                     }
 
                     timerModifier = INIT_TIMER_MODIFIER;
@@ -105,13 +127,15 @@ public class RandomModifierGet : MonoBehaviour
                     if (paintGun != null)
                     {
                         paintGun.hasPaintGun = true;
-                        if (inputs.ShootForward || IAUp)
+                        if (useCameraRelative)
+                            paintGun.ActivateInWorldDirection(cameraAimDir);
+                        else if (shootUp)
                             paintGun.Activate(Quaternion.Euler(0, 180, 0));
-                        else if (inputs.ShootBackwards || IADown)
+                        else if (shootDown)
                             paintGun.Activate(Quaternion.Euler(0, 0, 0));
-                        else if (inputs.ShootLeft || IALeft)
+                        else if (shootLeft)
                             paintGun.Activate(Quaternion.Euler(0, 90, 0));
-                        else if (inputs.ShootRight || IARight)
+                        else if (shootRight)
                             paintGun.Activate(Quaternion.Euler(0, -90, 0));
                         else
                             paintGun.Activate(Quaternion.Euler(0, 180, 0));
@@ -131,13 +155,15 @@ public class RandomModifierGet : MonoBehaviour
                 case ModifierTypes.BOOST:
                     BoostModifierScript boost = GetComponent<BoostModifierScript>();
 
-                    if (inputs.ShootForward || IAUp)
+                    if (useCameraRelative)
+                        boost.Active(cameraAimDir, 0.85f, 1.0f);
+                    else if (shootUp)
                         boost.Active(transform.forward, 1.0f, 1.0f);
-                    else if (inputs.ShootBackwards || IADown)
+                    else if (shootDown)
                         boost.Active(-transform.forward, 0.25f, 0.3f);
-                    else if (inputs.ShootLeft || IALeft)
+                    else if (shootLeft)
                         boost.Active(-transform.right, 0.5f, 1.0f);
-                    else if (inputs.ShootRight || IARight)
+                    else if (shootRight)
                         boost.Active(transform.right, 0.5f, 1.0f);
 
                     timerModifier = INIT_TIMER_MODIFIER;

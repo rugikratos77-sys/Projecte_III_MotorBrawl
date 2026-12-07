@@ -33,6 +33,8 @@ namespace MotorBrawl.Online
         private TextMeshProUGUI _hostIpHintText;
         private TextMeshProUGUI _hostModeButtonText;
         private Image _hostModeButtonBg;
+        private TextMeshProUGUI _hostAiButtonText;
+        private Image _hostAiButtonBg;
         private Transform _serverListContainer;
         private TextMeshProUGUI _emptyListLabel;
 
@@ -47,6 +49,8 @@ namespace MotorBrawl.Online
         private Image _lobbyModeButtonBg;
         private TextMeshProUGUI _lobbyMapButtonText;
         private Image _lobbyMapButtonBg;
+        private TextMeshProUGUI _lobbyAiButtonText;
+        private Image _lobbyAiButtonBg;
 
         private MainMenuManageInputs _mainMenuInputs;
         private bool _isMainMenu;
@@ -189,6 +193,15 @@ namespace MotorBrawl.Online
         public void OnToggleOnlineMapType()
         {
             GameModeConfig.ToggleMapType();
+            if (OnlineMultiplayerManager.Instance != null && OnlineMultiplayerManager.Instance.IsHost)
+                OnlineMultiplayerManager.Instance.UpdateHostMatchSettings();
+            PlayClickSfx();
+            RefreshView();
+        }
+
+        public void OnCycleOnlineAiCount()
+        {
+            GameModeConfig.CycleAiPlayerCount(1);
             if (OnlineMultiplayerManager.Instance != null && OnlineMultiplayerManager.Instance.IsHost)
                 OnlineMultiplayerManager.Instance.UpdateHostMatchSettings();
             PlayClickSfx();
@@ -362,9 +375,16 @@ namespace MotorBrawl.Online
             CartoonUITheme.CreateComicButton(
                 "HostModeBtn", col.transform,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(22f, -152f), new Vector2(430f, 46f),
-                CartoonUITheme.ArcadeBlue, "MODE: DEATHMATCH", 18f, Color.white,
+                new Vector2(22f, -152f), new Vector2(254f, 46f),
+                CartoonUITheme.ArcadeBlue, "MODE: DEATHMATCH", 15.5f, Color.white,
                 OnToggleOnlineMatchMode, out _hostModeButtonBg, out _hostModeButtonText, pill: true, shadowY: -4f);
+
+            CartoonUITheme.CreateComicButton(
+                "HostAiBtn", col.transform,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(284f, -152f), new Vector2(168f, 46f),
+                CartoonUITheme.SunGold, "AI BOTS: 3", 15.5f, CartoonUITheme.InkNavy,
+                OnCycleOnlineAiCount, out _hostAiButtonBg, out _hostAiButtonText, pill: true, shadowY: -4f);
 
             CartoonUITheme.CreateComicButton(
                 "HostStartBtn", col.transform,
@@ -546,6 +566,11 @@ namespace MotorBrawl.Online
                 new Vector2(-22f, 88f), new Vector2(248f, 46f), CartoonUITheme.ArcadeBlue, "MODE: DEATHMATCH", 16f, Color.white,
                 OnToggleOnlineMatchMode, out _lobbyModeButtonBg, out _lobbyModeButtonText, pill: true, shadowY: -4f);
 
+            CartoonUITheme.CreateComicButton("LobbyAiBtn", _hostControlsGroup.transform,
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(-572f, 20f), new Vector2(246f, 54f), CartoonUITheme.SunGold, "AI BOTS: 3", 17f, CartoonUITheme.InkNavy,
+                OnCycleOnlineAiCount, out _lobbyAiButtonBg, out _lobbyAiButtonText, pill: true, shadowY: -4f);
+
             CartoonUITheme.CreateComicButton("LobbyMapBtn", _hostControlsGroup.transform,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
                 new Vector2(-312f, 20f), new Vector2(246f, 54f), CartoonUITheme.Emerald, "MAP: ROAD MODE", 17f, Color.white,
@@ -627,6 +652,23 @@ namespace MotorBrawl.Online
                 _lobbyMapButtonBg.color = isDerby ? CartoonUITheme.HotOrange : CartoonUITheme.Emerald;
             }
 
+            int aiCount = (connected && net != null) ? net.LobbyState.AiPlayerCount : GameModeConfig.AiPlayerCount;
+            string aiLabel = GameModeConfig.GetAiCountDisplayLabel(aiCount);
+            Color aiBg = aiCount == 0 ? CartoonUITheme.CoralRed : CartoonUITheme.SunGold;
+            Color aiFg = aiCount == 0 ? Color.white : CartoonUITheme.InkNavy;
+            if (_hostAiButtonText != null && _hostAiButtonBg != null)
+            {
+                _hostAiButtonText.text = aiLabel;
+                _hostAiButtonBg.color = aiBg;
+                _hostAiButtonText.color = aiFg;
+            }
+            if (_lobbyAiButtonText != null && _lobbyAiButtonBg != null)
+            {
+                _lobbyAiButtonText.text = aiLabel;
+                _lobbyAiButtonBg.color = aiBg;
+                _lobbyAiButtonText.color = aiFg;
+            }
+
             if (net != null)
                 UpdateStatusText(net.StatusMessage);
 
@@ -651,7 +693,7 @@ namespace MotorBrawl.Online
             if (connected && net != null)
             {
                 if (_lobbyTitleText != null)
-                    _lobbyTitleText.text = $"ROOM: {net.LobbyState.RoomName.ToUpperInvariant()} ({net.LobbyState.OccupiedCount}/4) | {GameModeConfig.GetModeDisplayName(net.LobbyState.Mode)} | {GameModeConfig.GetMapDisplayName(net.LobbyState.MapType)}";
+                    _lobbyTitleText.text = $"ROOM: {net.LobbyState.RoomName.ToUpperInvariant()} ({net.LobbyState.OccupiedCount}/4) | {GameModeConfig.GetModeDisplayName(net.LobbyState.Mode)} | {GameModeConfig.GetMapDisplayName(net.LobbyState.MapType)} | {GameModeConfig.GetAiCountDisplayLabel(net.LobbyState.AiPlayerCount)}";
 
                 if (_hostControlsGroup != null)
                     _hostControlsGroup.SetActive(net.IsHost);
@@ -706,6 +748,9 @@ namespace MotorBrawl.Online
             if (_lobbySlotsContainer == null) return;
             for (int i = _lobbySlotsContainer.childCount - 1; i >= 0; i--)
                 Destroy(_lobbySlotsContainer.GetChild(i).gameObject);
+
+            int openBaysFilledByAi = Mathf.Clamp(net.LobbyState.AiPlayerCount, 0, OnlineLobbyState.MaxSlots - net.LobbyState.OccupiedCount);
+            int openBayCounter = 0;
 
             for (int i = 0; i < OnlineLobbyState.MaxSlots; i++)
             {
@@ -801,9 +846,14 @@ namespace MotorBrawl.Online
                 }
                 else
                 {
+                    bool willFillWithCpu = openBayCounter < openBaysFilledByAi;
+                    openBayCounter++;
+                    string openMsg = willFillWithCpu
+                        ? "OPEN BAY\n\n<size=15>Filled by Smart CPU\nif no player joins</size>"
+                        : "OPEN BAY\n\n<size=15>Empty slot\n(AI Bots off for this bay)</size>";
                     CartoonUITheme.CreateComicText("SlotInfo", card.transform,
                         new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(16f, 24f), new Vector2(-16f, -80f),
-                        "OPEN BAY\n\n<size=15>Filled by Smart CPU\nif no player joins</size>",
+                        openMsg,
                         18f, CartoonUITheme.SoftSlate, TextAlignmentOptions.Center, true, false);
                 }
 

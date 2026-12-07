@@ -70,7 +70,8 @@ public class RoundManager : MonoBehaviour
     int CheckPlayersAlive()
     {
         int carsAlive = 0;
-        for (int i = 0; i < playersManager.players.Length; i++)
+        int limit = Mathf.Min(playersManager.numOfPlayers, playersManager.players.Length);
+        for (int i = 0; i < limit; i++)
         {
             if (playersManager.GetPlayer(i).transform.parent.gameObject.activeSelf && playersManager.GetPlayer(i).GetComponent<PlayerVehicleScript>().lifes > 0)
                 carsAlive++;
@@ -80,7 +81,8 @@ public class RoundManager : MonoBehaviour
 
     int GetPlayerWinner()
     {
-        for (int i = 0; i < playersManager.players.Length; i++)
+        int limit = Mathf.Min(playersManager.numOfPlayers, playersManager.players.Length);
+        for (int i = 0; i < limit; i++)
         {
             if (playersManager.GetPlayer(i).transform.parent.gameObject.activeSelf && playersManager.GetPlayer(i).GetComponent<PlayerVehicleScript>().lifes > 0)
                 return i;

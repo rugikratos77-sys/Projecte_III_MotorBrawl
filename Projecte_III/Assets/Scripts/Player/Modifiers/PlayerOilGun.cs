@@ -34,6 +34,12 @@ public class PlayerOilGun : MonoBehaviour
             oilGun.Activate();
     }
 
+    public void ActivateInDirection(Vector3 worldDir)
+    {
+        if (hasOilGun && oilGun != null)
+            oilGun.ActivateInDirection(worldDir);
+    }
+
     [ContextMenu("SetOilGunModifier")]
     public void SetOilGunModifier()
     {

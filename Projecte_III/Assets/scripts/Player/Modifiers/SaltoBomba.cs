@@ -40,7 +40,12 @@ public class SaltoBomba : MonoBehaviour
             explosionDone = false;
             saltoEnabled = true;
             fallSoundPlayed = false;
-            player.vehicleRB.velocity = new Vector3(player.vehicleRB.velocity.x, 20f * jumpMult, player.vehicleRB.velocity.z);
+            // F-023: In Derby Mode only, Bomb Jump leaps straight upward in place with zero forward launch
+            // so players never sail off the arena edge; Road Mode keeps its forward momentum unchanged.
+            if (isDerby)
+                player.vehicleRB.velocity = new Vector3(0f, 20f * jumpMult, 0f);
+            else
+                player.vehicleRB.velocity = new Vector3(player.vehicleRB.velocity.x, 20f * jumpMult, player.vehicleRB.velocity.z);
 
             if (radius == null)
             {
@@ -154,8 +159,16 @@ public class SaltoBomba : MonoBehaviour
         }
         else if (!player.touchingGround)
         {
-            float airForwardSpeed = MotorBrawl.Core.GameModeConfig.IsDerbyArena ? 15f : 10f;
-            transform.position += transform.TransformDirection(Vector3.forward * Time.deltaTime * airForwardSpeed);
+            // F-023: Only push forward in mid-air in Road Mode; Derby Mode jumps straight up without going forward!
+            if (!MotorBrawl.Core.GameModeConfig.IsDerbyArena)
+            {
+                transform.position += transform.TransformDirection(Vector3.forward * Time.deltaTime * 10f);
+            }
+            else if (player != null && player.vehicleRB != null)
+            {
+                Vector3 v = player.vehicleRB.velocity;
+                player.vehicleRB.velocity = new Vector3(0f, v.y, 0f);
+            }
         }
 
         if (player.vehicleRB.velocity.y <= 1.2f && !fallSoundPlayed)

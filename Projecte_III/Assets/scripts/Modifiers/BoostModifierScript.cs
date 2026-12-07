@@ -48,10 +48,10 @@ public class BoostModifierScript : MonoBehaviour
 
         Vector3 dirLocal = transform.InverseTransformDirection(_direction);
 
-        if (dirLocal == Vector3.left || dirLocal == Vector3.right)
+        if (!isDerby && (dirLocal == Vector3.left || dirLocal == Vector3.right))
             playerRB.velocity = transform.TransformDirection(dirLocal.x * _speed, dirLocal.y * _speed, transform.InverseTransformDirection(playerRB.velocity).z);
         else
-            playerRB.velocity = _direction * _speed;
+            playerRB.velocity = _direction.normalized * _speed;
 
         initialDrag = playerRB.drag;
         playerRB.drag = 0;

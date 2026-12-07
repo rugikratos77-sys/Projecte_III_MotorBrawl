@@ -20,6 +20,7 @@ public class PaintGunScript : MonoBehaviour
     Vector3 originalModelSize = Vector3.one;
     internal Transform originTransform;
     private Coroutine _shootRoutine;
+    private Vector3? _overrideWorldAimDir;
 
     void Start()
     {
@@ -35,6 +36,19 @@ public class PaintGunScript : MonoBehaviour
 
     public void Activate()
     {
+        _overrideWorldAimDir = null;
+        if (_shootRoutine != null)
+            StopCoroutine(_shootRoutine);
+        _shootRoutine = StartCoroutine(ShootGun());
+    }
+
+    public void ActivateInDirection(Vector3 worldDir)
+    {
+        Vector3 flat = new Vector3(worldDir.x, 0f, worldDir.z);
+        _overrideWorldAimDir = flat.sqrMagnitude > 0.0001f ? flat.normalized : (Vector3?)null;
+        if (_overrideWorldAimDir.HasValue)
+            transform.rotation = Quaternion.LookRotation(_overrideWorldAimDir.Value, Vector3.up);
+
         if (_shootRoutine != null)
             StopCoroutine(_shootRoutine);
         _shootRoutine = StartCoroutine(ShootGun());
@@ -76,9 +90,18 @@ public class PaintGunScript : MonoBehaviour
         while (currTime < effectiveDuration && shotCount < 32)
         {
             shotCount++;
-            Vector3 aimForward = new Vector3(transform.forward.x, 0f, transform.forward.z);
-            if (aimForward.sqrMagnitude < 0.001f) aimForward = transform.forward;
-            aimForward.Normalize();
+            Vector3 aimForward;
+            if (_overrideWorldAimDir.HasValue)
+            {
+                aimForward = _overrideWorldAimDir.Value;
+                transform.rotation = Quaternion.LookRotation(aimForward, Vector3.up);
+            }
+            else
+            {
+                aimForward = new Vector3(transform.forward.x, 0f, transform.forward.z);
+                if (aimForward.sqrMagnitude < 0.001f) aimForward = transform.forward;
+                aimForward.Normalize();
+            }
             Vector3 aimRight = Vector3.Cross(Vector3.up, aimForward).normalized;
 
             Vector3 spawnPos = bulletOrigin != null

@@ -292,5 +292,135 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator SculptedHats_AllSixHatsUseCustomSculptedMeshesWithZeroDebugPrimitivesAndZeroColliders()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                var hatCompType = GetGameType("MotorBrawl.Cosmetics.CarHatAttachment");
+                Component hatComp = p0.GetComponent(hatCompType) ?? p0.gameObject.AddComponent(hatCompType);
+                MethodInfo equipMethod = hatCompType.GetMethod("EquipHat", AllFlags);
+
+                HatId[] allHats =
+                {
+                    HatId.TrafficCone,
+                    HatId.TopHat,
+                    HatId.VikingHelmet,
+                    HatId.PropellerCap,
+                    HatId.RoyalCrown,
+                    HatId.ChampionHalo
+                };
+
+                foreach (HatId hatId in allHats)
+                {
+                    equipMethod.Invoke(hatComp, new object[] { hatId });
+                    yield return null;
+
+                    Transform mount = p0.Find("vehicleChasis/CosmeticHatMount");
+                    Assert.IsNotNull(mount, $"Mount must exist for {hatId}.");
+                    Assert.AreEqual(0, mount.GetComponentsInChildren<Collider>(true).Length,
+                        $"Hat {hatId} must have zero colliders.");
+
+                    MeshFilter[] filters = mount.GetComponentsInChildren<MeshFilter>(true);
+                    Assert.GreaterOrEqual(filters.Length, 3, $"Sculpted hat {hatId} should have rich multi-part sculpted geometry.");
+
+                    int totalTris = 0;
+                    foreach (MeshFilter mf in filters)
+                    {
+                        Assert.IsNotNull(mf.sharedMesh, $"Hat {hatId} part {mf.name} must have a valid mesh.");
+                        string meshName = mf.sharedMesh.name ?? string.Empty;
+                        Assert.IsTrue(meshName.StartsWith("MB_HatMesh_"),
+                            $"Hat {hatId} part {mf.name} must use a custom sculpted MB_HatMesh_* mesh instead of debug primitive '{meshName}'.");
+                        totalTris += mf.sharedMesh.triangles.Length / 3;
+                    }
+
+                    Assert.GreaterOrEqual(totalTris, 120,
+                        $"Sculpted hat {hatId} should have detailed cartoon geometry (>= 120 triangles, got {totalTris}).");
+                }
+
+                // Unequipping clears mount cleanly
+                equipMethod.Invoke(hatComp, new object[] { HatId.None });
+                yield return null;
+                Transform clearedMount = p0.Find("vehicleChasis/CosmeticHatMount");
+                Assert.AreEqual(0, clearedMount.childCount, "Unequipping HatId.None must remove all hat children.");
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AiPlayerCountOption_CyclesZeroToThreeInMenuAndRespectsActivePlayerSlotsInArena()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            GameModeConfig.ResetToDefaults();
+            try
+            {
+                // 1. Verify Main Menu Mode Selector cycles AI Bots 3 -> 0 -> 1 -> 2 -> 3
+                SceneManager.LoadScene("Menu");
+                yield return null;
+                yield return null;
+
+                var selectorType = GetGameType("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
+                Component selector = UnityEngine.Object.FindObjectOfType(selectorType, true) as Component;
+                Assert.IsNotNull(selector, "MainMenuModeSelectorUI should exist in Menu scene.");
+                MethodInfo cycleAi = selectorType.GetMethod("OnCycleAiCountClicked", AllFlags);
+                Assert.IsNotNull(cycleAi, "MainMenuModeSelectorUI.OnCycleAiCountClicked should exist.");
+
+                Assert.AreEqual(3, GameModeConfig.AiPlayerCount);
+                cycleAi.Invoke(selector, null);
+                Assert.AreEqual(0, GameModeConfig.AiPlayerCount);
+                cycleAi.Invoke(selector, null);
+                Assert.AreEqual(1, GameModeConfig.AiPlayerCount);
+                cycleAi.Invoke(selector, null);
+                Assert.AreEqual(2, GameModeConfig.AiPlayerCount);
+                cycleAi.Invoke(selector, null);
+                Assert.AreEqual(3, GameModeConfig.AiPlayerCount);
+
+                // 2. Verify AiPlayerCount == 0 with 1 human leaves only Player 0 active in Arena (slots 1..3 disabled!)
+                GameModeConfig.AiPlayerCount = 0;
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                Assert.IsNotNull(pm);
+                int totalFor0Ai = GameModeConfig.ComputeTotalActivePlayers(1, GameModeConfig.AiPlayerCount);
+                Assert.AreEqual(1, totalFor0Ai);
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, totalFor0Ai);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+
+                Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                Transform p1 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 1 });
+                Transform p2 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 2 });
+                Transform p3 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 3 });
+                Assert.IsTrue(p0.parent.gameObject.activeSelf, "Player 0 must stay active when AiPlayerCount == 0.");
+                Assert.IsFalse(p1.parent.gameObject.activeSelf, "Slot 1 must be inactive when 1 human + 0 AI.");
+                Assert.IsFalse(p2.parent.gameObject.activeSelf, "Slot 2 must be inactive when 1 human + 0 AI.");
+                Assert.IsFalse(p3.parent.gameObject.activeSelf, "Slot 3 must be inactive when 1 human + 0 AI.");
+            }
+            finally
+            {
+                GameModeConfig.ResetToDefaults();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }

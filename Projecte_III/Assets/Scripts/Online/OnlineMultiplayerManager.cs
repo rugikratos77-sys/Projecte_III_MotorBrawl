@@ -146,7 +146,8 @@ namespace MotorBrawl.Online
                 MapType = GameModeConfig.CurrentMapType,
                 HotPotatoRule = GameModeConfig.HotPotatoRule,
                 BombDuration = GameModeConfig.HotPotatoBombDuration,
-                CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore
+                CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore,
+                AiPlayerCount = (byte)GameModeConfig.AiPlayerCount
             };
 
             MatchInProgress = false;
@@ -245,6 +246,7 @@ namespace MotorBrawl.Online
             LobbyState.HotPotatoRule = GameModeConfig.HotPotatoRule;
             LobbyState.BombDuration = GameModeConfig.HotPotatoBombDuration;
             LobbyState.CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore;
+            LobbyState.AiPlayerCount = (byte)GameModeConfig.AiPlayerCount;
             BroadcastLobbySnapshot();
             OnLobbyStateChanged?.Invoke();
         }
@@ -628,6 +630,7 @@ namespace MotorBrawl.Online
             GameModeConfig.HotPotatoBombDuration = LobbyState.BombDuration;
             if (LobbyState.CrownRushTargetScore >= 25)
                 GameModeConfig.CrownRushTargetScore = LobbyState.CrownRushTargetScore;
+            GameModeConfig.AiPlayerCount = LobbyState.AiPlayerCount;
 
             SetStatus($"Connected to '{LobbyState.RoomName}' as P{LocalSlotIndex + 1}");
             OnLobbyStateChanged?.Invoke();
@@ -646,6 +649,7 @@ namespace MotorBrawl.Online
             GameModeConfig.HotPotatoBombDuration = LobbyState.BombDuration;
             if (LobbyState.CrownRushTargetScore >= 25)
                 GameModeConfig.CrownRushTargetScore = LobbyState.CrownRushTargetScore;
+            GameModeConfig.AiPlayerCount = LobbyState.AiPlayerCount;
             MatchInProgress = true;
             _pendingClientTiles.Clear();
 
@@ -726,7 +730,11 @@ namespace MotorBrawl.Online
                 PlayersManager pm = pmObj.GetComponent<PlayersManager>();
                 if (pm != null)
                 {
-                    pm.numOfPlayers = OnlineLobbyState.MaxSlots;
+                    int humans = Mathf.Max(1, LobbyState.OccupiedCount);
+                    int botsAllowed = Mathf.Clamp(LobbyState.AiPlayerCount, GameModeConfig.MinAiPlayers, Mathf.Min(GameModeConfig.MaxAiPlayers, OnlineLobbyState.MaxSlots - humans));
+                    int botsAssigned = 0;
+                    int activeSlots = 0;
+
                     for (int i = 0; i < OnlineLobbyState.MaxSlots; i++)
                     {
                         Transform p = pm.GetPlayer(i);
@@ -735,21 +743,31 @@ namespace MotorBrawl.Online
                         PlayerVehicleScript v = p.GetComponent<PlayerVehicleScript>();
                         IA ia = p.GetComponent<IA>();
                         PlayerInputs pInputs = p.GetComponent<PlayerInputs>();
+                        GameObject slotRoot = p.parent != null ? p.parent.gameObject : p.gameObject;
 
+                        bool isHuman = slot.Occupied || i == 0;
+                        bool isBot = !isHuman && botsAssigned < botsAllowed;
+                        if (isBot) botsAssigned++;
+
+                        bool slotEnabled = isHuman || isBot;
+                        slotRoot.SetActive(slotEnabled);
+                        if (!slotEnabled)
+                        {
+                            if (v != null) v.iaEnabled = false;
+                            if (ia != null) ia.parsecEnabled = false;
+                            continue;
+                        }
+
+                        activeSlots++;
                         if (IsHost)
                         {
-                            // Slot 0 = Host local player; Occupied slots 1..3 = Remote clients; Empty slots = CPU AI
                             bool isRemoteHuman = i > 0 && slot.Occupied;
-                            bool isBot = !slot.Occupied;
                             if (v != null) v.iaEnabled = isBot;
-                            // If Host clicked Online -> Host -> Start Match without pressing Start on P1's bay,
-                            // let OnlineMatchSync drive P0 cleanly through parsecP!
                             bool hostNeedsFallbackDrive = (i == 0) && (pInputs == null || !pInputs.Inited());
                             if (ia != null) ia.parsecEnabled = isRemoteHuman || hostNeedsFallbackDrive;
                         }
                         else
                         {
-                            // Remote clients receive authoritative transforms from Host
                             if (v != null) v.iaEnabled = false;
                             if (ia != null) ia.parsecEnabled = false;
                         }
@@ -760,6 +778,8 @@ namespace MotorBrawl.Online
                             ?? p.gameObject.AddComponent<MotorBrawl.Cosmetics.CarHatAttachment>();
                         hat.EquipHat(slot.Hat);
                     }
+
+                    pm.numOfPlayers = Mathf.Clamp(activeSlots, 1, OnlineLobbyState.MaxSlots);
                 }
             }
 

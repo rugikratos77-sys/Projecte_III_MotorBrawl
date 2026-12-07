@@ -680,3 +680,30 @@
   - EditMode tests: **33/33 passed**.
   - PlayMode tests: **43/43 passed** (added `DerbyArena_ItemBoxesKeepSpawningContinuouslyAfterManyPickups_AndUsesRoadModeArtStyle` verifying >20 pickups keep spawning boxes continuously plus `WorldToonCel`, `StylizedGrass`, 48 curbs, and real village houses; `MemoryBudgetPlayModeTests` confirmed **0 leaked materials**).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-07/MotorBrawl.app`): **Succeeded** (0 errors, 6.8s).
+
+
+
+---
+
+## Fix F-020 (Sculpted 3D Cartoon Hats), F-021 (0–3 AI Bot Option), F-022 (Derby Camera-Relative Throws) & F-023 (Derby Vertical Bomb Jump)
+- **F-020 (Sculpted High-Detail Procedural Cartoon 3D Hats — `CarHatMeshFactory.cs`, `CarHatAttachment.cs`)**:
+  - Replaced all Unity debug primitive hats (`Cube`, `Cylinder`, `Sphere`, `Capsule`) with a cached zero-leak procedural 3D mesh sculptor (`CarHatMeshFactory`) using smooth lathe surfaces, swept curved tubes, stitched multi-panel domes, twisted airfoil blades, scalloped Gothic crown arches, beveled bases, and flat-shaded faceted gems, all shaded in `MotorBrawl/URP/CarToonOutline` with crisp ink outlines and zero colliders:
+    - **Traffic Cone**: curved-taper molded cone, beveled weighted rubber base with corner feet, and two snug reflective collars.
+    - **Top Hat**: gently flared stove-pipe crown with rolled curl brim, glossy crimson satin ribbon band, and sculpted gold buckle.
+    - **Viking Helmet**: riveted steel dome with raised brow rim, center crest ridge, nasal noseguard, brass horn sockets, and 14-segment sweeping curved ivory horns.
+    - **Propeller Cap**: stitched 6-panel color-blocked baseball dome, curved visor bill, top spinner button, brass spindle, and spinning twisted airfoil propeller blades.
+    - **Royal Crown**: flared 6-arch scalloped gold band, puffy crimson velvet cushion, cross-arches, orb finial, and faceted ruby/sapphire/emerald gems.
+    - **Champion Halo**: double-braided golden torus ring with floating angled angel-wing feather pairs and orbiting faceted diamond sparkles.
+- **F-021 (0–3 AI Players Option — `GameModeConfig.cs`, `OnlineProtocol.cs`, `DoneButtonManager.cs`, `PlayersManager.cs`, `RoundManager.cs`, `DerbyArenaManager.cs`, `OnlineMultiplayerManager.cs`, `MainMenuModeSelectorUI.cs`, `OnlineMenuUI.cs`)**:
+  - Added persisted & online-synced `GameModeConfig.AiPlayerCount` (`0..3`, default `3`) with `CycleAiPlayerCount`, `GetAiCountDisplayLabel`, and `ComputeTotalActivePlayers(humanCount, aiCount)`.
+  - Added `AI BOTS: 0..3` / `OFF (0)` selectors in the Main Menu Mode Selection Modal, Garage Lobby header ribbon, and Online Room (Host browser + connected lobby), updating open-bay labels and syncing `OnlineLobbyState.AiPlayerCount` across Host & Clients.
+  - Wired `DoneButtonManager`, `PlayersManager.OnSceneLoaded`, `RoundManager`, `DerbyArenaManager`, and `OnlineMultiplayerManager` so unused non-human slots beyond `AiPlayerCount` stay cleanly disabled (`SetActive(false)`, `iaEnabled = false`).
+- **F-022 (Derby Camera-Relative Directional Item Throws — `DerbyArenaEngine.cs`, `RandomModifierGet.cs`, `PaintGunScript.cs`, `PlayerPaintGun.cs`, `OilGunScript.cs`, `PlayerOilGun.cs`, `BoostModifierScript.cs`)**:
+  - Added `DerbyArenaEngine.ComputeCameraRelativeThrowDirection(...)` and routed human directional item throws (`PLUNGER`, `PAINT_GUN`, `OIL`, `BOOST`) through the active camera's horizontal looking direction in Derby Mode only (`GameModeConfig.IsDerbyArena && !player.iaEnabled`), leaving Road Mode and AI bot targeting completely unchanged.
+- **F-023 (Derby-Only Vertical Bomb Jump — `SaltoBomba.cs`)**:
+  - Updated `SaltoBomba` so in Derby Mode only (`GameModeConfig.IsDerbyArena`), activating Bomb Jump leaps straight upward in place with zero forward horizontal launch or mid-air forward drift; Road Mode keeps its original forward jump arc unchanged.
+- **Verification Results**:
+  - Headless compile check: **0 compile errors**.
+  - EditMode tests: **35/35 passed** (added AI count clamping/cycling/serialization tests + camera-relative throw math tests).
+  - PlayMode tests: **46/46 passed** (added sculpted-hat mesh/zero-primitive/zero-collider test, 0–3 AI UI & active slot count test, and Derby camera-relative Plunger/Boost + vertical Bomb Jump tests; `MemoryBudgetPlayModeTests` confirmed **0 leaked materials**).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-07/MotorBrawl.app`): **Succeeded** (0 errors, 7.3s).

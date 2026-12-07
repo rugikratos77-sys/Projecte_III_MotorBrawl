@@ -76,36 +76,56 @@ public class DoneButtonManager : MonoBehaviour
         }
         Debug.Log("Changing Scene");
 
-        playersManager.numOfPlayers = buttonsActive;
+        if (playersManager == null)
+            playersManager = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>();
 
-        for (int i = playersManager.numOfPlayers; i < playersManager.players.Length; i++)
+        int humanCount = Mathf.Clamp(buttonsActive, 1, playersManager.players.Length);
+        int totalPlayers = MotorBrawl.Core.GameModeConfig.ComputeTotalActivePlayers(
+            humanCount,
+            MotorBrawl.Core.GameModeConfig.AiPlayerCount);
+
+        for (int i = 0; i < playersManager.players.Length; i++)
         {
-            changeColorManager.GetChild(i).GetComponent<ChangeColor>().enabled = true;
             Transform playerTrans = playersManager.GetPlayer(i);
-            if (playerTrans == null)
-            {
-                playersManager = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>();
-                playersManager.GetPlayer(i).GetComponent<PlayerVehicleScript>().iaEnabled = true;
-                int id = i;
+            if (playerTrans == null) continue;
+            PlayerVehicleScript pv = playerTrans.GetComponent<PlayerVehicleScript>();
+            GameObject slotRoot = playerTrans.parent != null ? playerTrans.parent.gameObject : playerTrans.gameObject;
 
-                int debug = 0;
+            if (i < humanCount)
+            {
+                slotRoot.SetActive(true);
+                if (pv != null) pv.iaEnabled = false;
+            }
+            else if (i < totalPlayers)
+            {
+                slotRoot.SetActive(true);
+                if (changeColorManager != null && i < changeColorManager.childCount)
+                {
+                    ChangeColor cc = changeColorManager.GetChild(i).GetComponent<ChangeColor>();
+                    if (cc != null) cc.enabled = true;
+                }
+                if (pv != null) pv.iaEnabled = true;
+
+                Transform chasis = playerTrans.Find("vehicleChasis");
+                Transform numTxt = chasis != null ? chasis.Find("PlayerNumText") : null;
+                TextMeshPro tmPro = numTxt != null ? numTxt.GetComponent<TextMeshPro>() : null;
+                if (tmPro != null)
+                {
+                    tmPro.text = "CPU";
+                    tmPro.fontSize = 22;
+                    tmPro.transform.localPosition =
+                        new Vector3(tmPro.transform.localPosition.x, tmPro.transform.localPosition.y + 0.1f, tmPro.transform.localPosition.z - 0.1f);
+                }
             }
             else
             {
-                playersManager.GetPlayer(i).GetComponent<PlayerVehicleScript>().iaEnabled = true;
-
-                int debug = 0;
+                // F-021: Unused non-AI slots stay disabled cleanly when AiPlayerCount < (4 - humanCount)!
+                if (pv != null) pv.iaEnabled = false;
+                slotRoot.SetActive(false);
             }
-            TextMeshPro tmPro = playersManager.GetPlayer(i).Find("vehicleChasis").Find("PlayerNumText").GetComponent<TextMeshPro>();
-            tmPro.text = "CPU";
-            tmPro.fontSize = 22;
-            tmPro.transform.localPosition = 
-                new Vector3(tmPro.transform.localPosition.x, tmPro.transform.localPosition.y + 0.1f, tmPro.transform.localPosition.z - 0.1f);
-
-            //playersManager.numOfIAs++;
         }
-        
-        playersManager.numOfPlayers = 4;
+
+        playersManager.numOfPlayers = totalPlayers;
         LoadSceneManager sceneManager = GameObject.FindGameObjectWithTag("SceneManager").GetComponent<LoadSceneManager>();
         sceneManager.ChangeScene(goToScene);
     }
