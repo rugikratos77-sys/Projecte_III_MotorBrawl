@@ -851,6 +851,18 @@ namespace MotorBrawl.Tests.PlayMode
                 float shockHoriz = new Vector2(rb1.velocity.x, rb1.velocity.z).magnitude;
                 Assert.Greater(shockHoriz, 24f,
                     $"F-027: Amplified Derby Shockwave throw speed must exceed 24 m/s at close range (got {shockHoriz:F1}, vel={rb1.velocity}).");
+
+                // 6. F-029: Warning signs must NEVER spawn in Derby Mode!
+                var warnMgrType = GetGameType("MapWarningObstacle");
+                var warnInstType = GetGameType("MapWarningInstance");
+                Component warnMgr = UnityEngine.Object.FindObjectOfType(warnMgrType, true) as Component;
+                if (warnMgr != null)
+                {
+                    warnMgrType.GetMethod("InstantiateWarning", new[] { typeof(Vector3), typeof(float) })
+                        .Invoke(warnMgr, new object[] { Vector3.zero, 2f });
+                }
+                Assert.AreEqual(0, UnityEngine.Object.FindObjectsOfType(warnInstType, true).Length,
+                    "F-029: Warning signs must not spawn in Derby Mode.");
             }
             finally
             {

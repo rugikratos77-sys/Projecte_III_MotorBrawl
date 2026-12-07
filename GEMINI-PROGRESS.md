@@ -763,3 +763,11 @@
   - EditMode tests: **35/35 passed**.
   - PlayMode tests: **47/47 passed** (expanded `AiPlayerCountOption_CyclesZeroToThreeInMenuAndRespectsActivePlayerSlotsInArena` to dismiss `TutorialWindow`, assert `hud0.activeInHierarchy` and on-screen `anchoredPosition.x` for `AiPlayerCount == 0`, and assert `HotPotatoBomb_Icon` loads from `Resources`; `MemoryBudgetPlayModeTests` confirmed **0 leaked materials**).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-07/MotorBrawl.app`): **Succeeded** (0 errors).
+
+
+
+---
+
+## Fix F-029: Disable Warning Signs in Derby Mode
+- Guarded `MapWarningObstacle.InstantiateWarning(...)` to return immediately when `GameModeConfig.IsDerbyArena || DerbyArenaManager.IsDerbyActive`, and removed the Derby obstacle warning call in `DerbyArenaManager.SpawnDerbyObstacle()`, keeping Road Mode warning signs unchanged.
+- **Verification Results**: `35/35` EditMode passed, `47/47` PlayMode passed (asserted 0 `MapWarningInstance` spawned in Derby Mode), macOS Universal build succeeded with 0 errors.

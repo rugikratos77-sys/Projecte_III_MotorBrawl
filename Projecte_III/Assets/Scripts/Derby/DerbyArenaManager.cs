@@ -1393,12 +1393,6 @@ namespace MotorBrawl.Derby
             {
                 _activeObstacles.Add(new DerbyTimedObstacle { Obj = spawned, ExpireTime = Time.time + 14f });
                 SpawnedObstaclesCount++;
-
-                if (_warningSystem != null)
-                {
-                    float uiX = Mathf.Clamp((spawnPos.x / _arenaRadius) * 440f, -420f, 420f);
-                    _warningSystem.InstantiateWarning(new Vector3(uiX, 430f, 0f), 1.35f, warnLabel, warnColor);
-                }
             }
 
             return spawned;
