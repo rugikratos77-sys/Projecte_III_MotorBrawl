@@ -747,3 +747,19 @@
   - EditMode tests: **35/35 passed** (added F-026 random-angle blast & F-027 amplified multiplier assertions).
   - PlayMode tests: **47/47 passed** (verified F-026 Derby Bomb Jump blast speed/pop, F-027 amplified Derby Shockwave throw speed `> 24 m/s`, and `MemoryBudgetPlayModeTests` confirmed **0 leaked materials**).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-07/MotorBrawl.app`): **Succeeded** (0 errors).
+
+
+
+---
+
+## Fix F-028: Players HUD Visibility with < 3 AI Bots & Matching Monochrome Hot Potato Bomb Wheel Icon
+- **Players HUD Disappearing When `AiPlayerCount < 3` (`PlayersHUDManager.cs`, `SceneUIBeautifier.cs`)**:
+  - **Root Cause**: `TutorialWindow.Start()` hid `uiSet` on frame 0 until dismissed, so `PlayersHUDManager.Start()` ran AFTER `SceneUIBeautifier.BeautifyArenaHUD()` and executed legacy horizontal offsets (`position += new Vector3(700 / 500 / 200, 0, 0)`), shoving active player HUD cards (lives + item wheel) completely off the right edge of the screen whenever `numOfPlayers < 4`.
+  - **Fix**: Removed the legacy off-screen `+700/+500/+200` shifts in `PlayersHUDManager.Start()`, cleanly toggled `SetActive(i < playersNum)`, guarded `GetPlayerLifes()` for inactive slots, and invoked `SceneUIBeautifier.BeautifyArenaHUDNow()` using sibling row indices so 1, 2, 3, and 4 active HUD cards stay crisply visible on-screen in the top-right stack.
+- **Hot Potato Bomb Wheel Icon Art Style Match (`HotPotatoBomb_Icon.png`, `PlayersHUD.cs`)**:
+  - Replaced the colorful procedural icon with a crisp 512×512 pure-white hollow line-art `Assets/Resources/Sprites/UIImages/HotPotatoBomb_Icon.png` Sprite on transparent background matching the exact stroke weight and minimalist silhouette style of `whitePlungerIcon.png`, `spatulaIcon.png`, `Shockwave_Icon.png`, and `GravityChaos_Icon.png`.
+- **Verification Results**:
+  - Headless compile check: **0 compile errors**.
+  - EditMode tests: **35/35 passed**.
+  - PlayMode tests: **47/47 passed** (expanded `AiPlayerCountOption_CyclesZeroToThreeInMenuAndRespectsActivePlayerSlotsInArena` to dismiss `TutorialWindow`, assert `hud0.activeInHierarchy` and on-screen `anchoredPosition.x` for `AiPlayerCount == 0`, and assert `HotPotatoBomb_Icon` loads from `Resources`; `MemoryBudgetPlayModeTests` confirmed **0 leaked materials**).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-07/MotorBrawl.app`): **Succeeded** (0 errors).

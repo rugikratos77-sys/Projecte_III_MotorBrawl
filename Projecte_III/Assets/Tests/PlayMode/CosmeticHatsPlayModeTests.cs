@@ -415,6 +415,32 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsFalse(p1.parent.gameObject.activeSelf, "Slot 1 must be inactive when 1 human + 0 AI.");
                 Assert.IsFalse(p2.parent.gameObject.activeSelf, "Slot 2 must be inactive when 1 human + 0 AI.");
                 Assert.IsFalse(p3.parent.gameObject.activeSelf, "Slot 3 must be inactive when 1 human + 0 AI.");
+
+                // 3. F-028: Dismiss TutorialWindow so PlayersHUDManager.Start() runs -> Player 0's HUD card MUST stay
+                //    visible & on-screen (NOT shifted +700px off the right edge!) and HotPotatoBomb_Icon sprite must load!
+                var tutType = GetGameType("TutorialWindow");
+                Component tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                yield return null;
+                yield return null;
+
+                var hudMgrType = GetGameType("PlayersHUDManager");
+                Component hudMgr = UnityEngine.Object.FindObjectOfType(hudMgrType, true) as Component;
+                Assert.IsNotNull(hudMgr, "PlayersHUDManager must exist in Arena.");
+                Component hud0 = hudMgrType.GetMethod("GetPlayerHUD", AllFlags).Invoke(hudMgr, new object[] { 0 }) as Component;
+                Component hud1 = hudMgrType.GetMethod("GetPlayerHUD", AllFlags).Invoke(hudMgr, new object[] { 1 }) as Component;
+                Assert.IsNotNull(hud0);
+                Assert.IsTrue(hud0.gameObject.activeInHierarchy, "F-028: Player 0 HUD (lives + item wheel) must stay active when AiPlayerCount == 0.");
+                Assert.IsFalse(hud1.gameObject.activeSelf, "Unused Player 1 HUD should stay hidden when AiPlayerCount == 0.");
+
+                RectTransform hud0Rt = hud0.GetComponent<RectTransform>();
+                Assert.LessOrEqual(hud0Rt.anchoredPosition.x, 650f,
+                    $"F-028: Player 0 HUD must NOT shift off the right edge when playersNum < 4 (anchoredX={hud0Rt.anchoredPosition.x:F1}).");
+                Assert.GreaterOrEqual(hud0Rt.anchoredPosition.x, 450f,
+                    $"F-028: Player 0 HUD must stay docked cleanly in the right HUD column (anchoredX={hud0Rt.anchoredPosition.x:F1}).");
+
+                Sprite bombIcon = Resources.Load<Sprite>("Sprites/UIImages/HotPotatoBomb_Icon");
+                Assert.IsNotNull(bombIcon, "F-028: Monochrome matching HotPotatoBomb_Icon sprite must load from Resources.");
             }
             finally
             {

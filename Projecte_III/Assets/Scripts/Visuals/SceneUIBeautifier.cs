@@ -553,6 +553,11 @@ namespace MotorBrawl.Visuals
             return Mathf.Clamp(fallback, 0, 3);
         }
 
+        public static void BeautifyArenaHUDNow()
+        {
+            BeautifyArenaHUD();
+        }
+
         private static void BeautifyArenaHUD()
         {
             PlayersManager pm = Object.FindObjectOfType<PlayersManager>(true);
@@ -568,10 +573,18 @@ namespace MotorBrawl.Visuals
                 if (hud == null || hud.transform.childCount < 4) continue;
 
                 // Right edge = 588 + 142 + 204 = 934 -> clean 26px right margin inside 1920/2 = 960!
+                // F-028: Use sibling index when hud.id hasn't been assigned yet (before TutorialWindow unhides HUD)
+                // so P1..P4 never stack on row 0 or drift off-screen when playersNum < 4!
+                int rowIdx = hud.transform.GetSiblingIndex();
+                if (rowIdx < 0 || rowIdx >= compactRowYs.Length)
+                    rowIdx = Mathf.Clamp(hud.id, 0, compactRowYs.Length - 1);
+                if (hud.id != rowIdx)
+                    hud.id = rowIdx;
+
                 RectTransform hudRt = hud.GetComponent<RectTransform>();
-                if (hudRt != null && hud.id >= 0 && hud.id < compactRowYs.Length)
+                if (hudRt != null && rowIdx >= 0 && rowIdx < compactRowYs.Length)
                 {
-                    hudRt.anchoredPosition = new Vector2(588f, compactRowYs[hud.id]);
+                    hudRt.anchoredPosition = new Vector2(588f, compactRowYs[rowIdx]);
                 }
 
                 Color playerCol = ResolvePlayerCarColor(pm, hud);

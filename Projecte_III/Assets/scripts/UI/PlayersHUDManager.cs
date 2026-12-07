@@ -12,21 +12,22 @@ public class PlayersHUDManager : MonoBehaviour
     void Start()
     {
         playerHud = new PlayersHUD[transform.childCount];
-        int playersNum = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>().numOfPlayers;
+        GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+        int playersNum = pmObj != null ? pmObj.GetComponent<PlayersManager>().numOfPlayers : playerHud.Length;
+        playersNum = Mathf.Clamp(playersNum, 1, playerHud.Length);
+
         for (int i = 0; i < playerHud.Length; i++)
         {
             playerHud[i] = transform.GetChild(i).GetComponent<PlayersHUD>();
+            if (playerHud[i] == null) continue;
             playerHud[i].id = i;
-            if (i >= playersNum)
-                playerHud[i].gameObject.SetActive(false);
-            
-            if(playersNum == 1)
-                playerHud[i].GetComponent<RectTransform>().position += new Vector3(700, 0, 0);
-            else if (playersNum == 2)
-                playerHud[i].GetComponent<RectTransform>().position += new Vector3(500, 0, 0);
-            else if (playersNum == 3)
-                playerHud[i].GetComponent<RectTransform>().position += new Vector3(200, 0, 0);
+            // F-028: Show active slots (0..playersNum-1) and hide unused slots cleanly WITHOUT shifting
+            // active cards off-screen (old +700/+500/+200 horizontal shift pushed vertical right-side cards off-screen!).
+            playerHud[i].gameObject.SetActive(i < playersNum);
         }
+
+        // Re-apply clean cartoon Arena HUD positioning after TutorialWindow activates PlayersHUDManager
+        MotorBrawl.Visuals.SceneUIBeautifier.BeautifyArenaHUDNow();
     }
 
     public PlayersHUD GetPlayerHUD(int _idx)
@@ -46,11 +47,16 @@ public class PlayersHUDManager : MonoBehaviour
 
     public int[] GetPlayerLifes()
     {
+        if (playerHud == null || playerHud.Length == 0)
+            GetPlayerHUD(0);
+
         int[] lifes = new int[playerHud.Length];
 
         for (int i = 0; i < lifes.Length; i++)
         {
-            lifes[i] = playerHud[i].GetLifes();
+            lifes[i] = (playerHud[i] != null && playerHud[i].gameObject.activeSelf)
+                ? playerHud[i].GetLifes()
+                : 0;
         }
 
         return lifes;
