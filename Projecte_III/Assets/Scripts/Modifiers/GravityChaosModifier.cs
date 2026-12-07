@@ -85,8 +85,8 @@ namespace MotorBrawl.Modifiers
             float effPullSpeed = isDerby ? pullSpeed * DerbyArenaEngine.DerbyBlackHolePullSpeedMultiplier : pullSpeed;
             float effMinLaunch = isDerby ? minLaunchSpeed * DerbyArenaEngine.DerbyBlackHoleLaunchMultiplier : minLaunchSpeed;
             float effMaxLaunch = isDerby ? maxLaunchSpeed * DerbyArenaEngine.DerbyBlackHoleLaunchMultiplier : maxLaunchSpeed;
-            float effMinUp = isDerby ? minUpwardLaunch * 1.45f : minUpwardLaunch;
-            float effMaxUp = isDerby ? maxUpwardLaunch * 1.45f : maxUpwardLaunch;
+            float effMinUp = isDerby ? minUpwardLaunch * DerbyArenaEngine.DerbyBlackHoleUpwardMultiplier : minUpwardLaunch;
+            float effMaxUp = isDerby ? maxUpwardLaunch * DerbyArenaEngine.DerbyBlackHoleUpwardMultiplier : maxUpwardLaunch;
 
             GravityChaosSingularity singularity = host.AddComponent<GravityChaosSingularity>();
             singularity.Begin(
@@ -322,6 +322,7 @@ namespace MotorBrawl.Modifiers
                 _minUpwardLaunch,
                 _maxUpwardLaunch);
 
+            bool isDerby = GameModeConfig.IsDerbyArena;
             for (int i = 0; i < _caughtTargets.Count; i++)
             {
                 Rigidbody rb = _caughtTargets[i];
@@ -332,8 +333,17 @@ namespace MotorBrawl.Modifiers
                 if (v != null)
                 {
                     v.savedVelocity = launches[i];
+                    if (isDerby)
+                    {
+                        // F-027: Grant flight stun & spin in Derby so wheel grip does NOT dampen the amplified Black Hole throw!
+                        v.ApplyDerbyKnockbackStun(0.60f);
+                        rb.angularVelocity += new Vector3(0f, Random.Range(-11f, 11f), 0f);
+                    }
                 }
             }
+
+            if (isDerby && _caughtTargets.Count > 0)
+                MotorBrawl.Derby.DerbyArenaManager.TriggerCameraShake(1.25f, 0.34f);
 
             if (_suctionParticles != null)
                 _suctionParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);

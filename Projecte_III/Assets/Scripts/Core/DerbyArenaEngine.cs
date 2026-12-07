@@ -81,24 +81,25 @@ namespace MotorBrawl.Core
         public const float DerbySmashStunMaxDuration = 0.48f;
 
         // =========================================================================
-        // FUN, PLAYABLE DERBY-ONLY ITEM MULTIPLIERS (stronger than Road, never unplayable chaos — F-017!)
+        // AMPLIFIED DERBY-ONLY AREA EXPLOSION & ITEM MULTIPLIERS (Road Mode = 1.0x! — F-026 / F-027)
         // =========================================================================
-        public const float DerbyShockwaveRadiusMultiplier = 1.48f;
-        public const float DerbyShockwaveForceMultiplier = 1.32f;
-        public const float DerbyShockwaveUpwardMultiplier = 1.25f;
-        public const float DerbyShockwaveLockMultiplier = 1.18f;
+        public const float DerbyShockwaveRadiusMultiplier = 1.55f;
+        public const float DerbyShockwaveForceMultiplier = 1.95f;
+        public const float DerbyShockwaveUpwardMultiplier = 1.75f;
+        public const float DerbyShockwaveLockMultiplier = 1.55f;
 
         public const float DerbyBlackHoleRadiusMultiplier = 1.75f;
-        public const float DerbyBlackHolePullSpeedMultiplier = 1.28f;
+        public const float DerbyBlackHolePullSpeedMultiplier = 1.35f;
         public const float DerbyBlackHolePullDurationMultiplier = 1.20f;
-        public const float DerbyBlackHoleLaunchMultiplier = 1.25f;
+        public const float DerbyBlackHoleLaunchMultiplier = 1.90f;
+        public const float DerbyBlackHoleUpwardMultiplier = 1.80f;
 
         public const float DerbyBoostSpeedMultiplier = 1.26f;
         public const float DerbyBoostDurationMultiplier = 1.18f;
 
         public const float DerbySaltoJumpMultiplier = 1.22f;
-        public const float DerbySaltoRadiusMultiplier = 1.55f;
-        public const float DerbySaltoOutwardBlastSpeed = 16.5f;
+        public const float DerbySaltoRadiusMultiplier = 1.60f;
+        public const float DerbySaltoOutwardBlastSpeed = 22.0f;
 
         public const float DerbySpatulaReachMultiplier = 1.55f;
         public const float DerbySpatulaScaleMultiplier = 1.35f;
@@ -453,6 +454,26 @@ namespace MotorBrawl.Core
             if (dir.sqrMagnitude < 0.0001f)
                 return camFwd;
             return dir.normalized;
+        }
+
+        /// <summary>
+        /// F-026: Computes a wild random-direction horizontal + upward launch velocity for rivals hit by
+        /// Bomb Jump (SaltoBomba) in Derby Arena only.
+        /// </summary>
+        public static Vector3 ComputeDerbySaltoRandomBlastVelocity(
+            float explosionDistance,
+            float effectiveRange,
+            float randomAngleRad)
+        {
+            float safeRange = Mathf.Max(0.1f, effectiveRange);
+            float t = Mathf.Clamp01(explosionDistance / safeRange);
+            float falloff = Mathf.Lerp(1.0f, 0.60f, t);
+            float horizSpeed = DerbySaltoOutwardBlastSpeed * 1.25f * falloff;
+            float upSpeed = Mathf.Max(13.5f, (safeRange - explosionDistance) * 3.8f);
+            return new Vector3(
+                Mathf.Cos(randomAngleRad) * horizSpeed,
+                upSpeed,
+                Mathf.Sin(randomAngleRad) * horizSpeed);
         }
     }
 }

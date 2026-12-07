@@ -812,6 +812,45 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.Greater(p0.position.y, 2.2f, "F-023: Bomb Jump in Derby must still launch straight upward.");
                 Assert.Less(Mathf.Abs(p0.position.z - startJumpZ), 1.0f,
                     $"F-023: Bomb Jump in Derby must NOT move forward (startZ={startJumpZ:F2}, curZ={p0.position.z:F2}).");
+
+                // 4. F-026: Derby Bomb Jump landing blast must launch nearby rival strongly in a random direction with upward pop!
+                Transform p1 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 1 });
+                Component pv1 = p1.GetComponent(pvType);
+                pvType.GetField("timerStartRace", AllFlags).SetValue(pv1, -1f);
+                pvType.GetField("raceStarted", AllFlags).SetValue(pv1, true);
+                pvType.GetField("startAcceleration", AllFlags).SetValue(pv1, true);
+                Rigidbody rb1 = p1.GetComponent<Rigidbody>();
+                p1.position = new Vector3(3.0f, 0.7f, 0f);
+                rb1.position = p1.position;
+                rb1.velocity = Vector3.zero;
+                p0.position = new Vector3(0f, 0.65f, 0f);
+                rb.position = p0.position;
+                rb.velocity = Vector3.zero;
+                Physics.SyncTransforms();
+                pvType.GetField("touchingGround", AllFlags).SetValue(pv, true);
+                saltoType.GetField("saltoTimer", AllFlags).SetValue(saltoComp, 0.2f);
+                saltoType.GetField("explosionDone", AllFlags).SetValue(saltoComp, false);
+                saltoType.GetField("saltoEnabled", AllFlags).SetValue(saltoComp, true);
+                saltoType.GetMethod("SaltoUpdate", AllFlags).Invoke(saltoComp, null);
+
+                float p1HorizSpeed = new Vector2(rb1.velocity.x, rb1.velocity.z).magnitude;
+                Assert.Greater(p1HorizSpeed, 14f,
+                    $"F-026/F-027: Derby Bomb Jump blast must launch nearby rival strongly in a random horizontal direction (vel={rb1.velocity}).");
+                Assert.Greater(rb1.velocity.y, 10f,
+                    $"F-026/F-027: Derby Bomb Jump blast must pop nearby rival upward (vel={rb1.velocity}).");
+
+                // 5. F-027: Derby Shockwave (Force Field) must blast nearby rival with strongly amplified throw force!
+                p1.position = new Vector3(3.5f, 0.7f, 0f);
+                rb1.position = p1.position;
+                rb1.velocity = Vector3.zero;
+                Physics.SyncTransforms();
+                var shockType = GetGameType("MotorBrawl.Modifiers.ShockwaveModifier");
+                Component shockComp = p0.GetComponent(shockType) ?? p0.gameObject.AddComponent(shockType);
+                int pushed = (int)shockType.GetMethod("Activate", AllFlags).Invoke(shockComp, null);
+                Assert.GreaterOrEqual(pushed, 1, "F-027: Derby Shockwave must hit nearby rival.");
+                float shockHoriz = new Vector2(rb1.velocity.x, rb1.velocity.z).magnitude;
+                Assert.Greater(shockHoriz, 24f,
+                    $"F-027: Amplified Derby Shockwave throw speed must exceed 24 m/s at close range (got {shockHoriz:F1}, vel={rb1.velocity}).");
             }
             finally
             {

@@ -15,6 +15,7 @@ public class SaltoBomba : MonoBehaviour
     [SerializeField] private float saltoDuration = 5;
     [SerializeField] private float explosionRange = 5;
     [SerializeField] private float saltoTimer;
+    private float _activeJumpDuration;
 
     [SerializeField] GameObject explosionRadiusPrefab;
     RadiusBlink radius;
@@ -40,6 +41,9 @@ public class SaltoBomba : MonoBehaviour
             explosionDone = false;
             saltoEnabled = true;
             fallSoundPlayed = false;
+            // F-026: Ensure Derby's higher vertical jump never times out in mid-air before landing!
+            _activeJumpDuration = isDerby ? Mathf.Max(saltoDuration, 4.0f) : saltoDuration;
+            saltoTimer = _activeJumpDuration;
             // F-023: In Derby Mode only, Bomb Jump leaps straight upward in place with zero forward launch
             // so players never sail off the arena edge; Road Mode keeps its forward momentum unchanged.
             if (isDerby)
@@ -52,7 +56,7 @@ public class SaltoBomba : MonoBehaviour
                 radius = Instantiate(explosionRadiusPrefab).GetComponent<RadiusBlink>();
                 float ringScale = isDerby ? 2.0f * MotorBrawl.Core.DerbyArenaEngine.DerbySaltoRadiusMultiplier : 2.0f;
                 radius.transform.localScale = new Vector3(ringScale, ringScale, ringScale);
-                radius.SetBlink(true, saltoDuration);
+                radius.SetBlink(true, _activeJumpDuration);
             }
         }
     }
@@ -96,6 +100,8 @@ public class SaltoBomba : MonoBehaviour
     {
         transform.rotation = new Quaternion(savedRot.x, transform.rotation.y, savedRot.z, transform.rotation.w);
         saltoTimer -= Time.deltaTime;
+        float refDuration = _activeJumpDuration > 0f ? _activeJumpDuration : saltoDuration;
+        float minAirElapsed = MotorBrawl.Core.GameModeConfig.IsDerbyArena ? 0.45f : 1.2f;
         if (saltoTimer <= 0)
         {
             if (radius != null)
@@ -104,7 +110,7 @@ public class SaltoBomba : MonoBehaviour
             saltoTimer = saltoDuration;
             saltoEnabled = false;
         }
-        else if (!explosionDone && saltoTimer <= saltoDuration - 1.2f && player.touchingGround)
+        else if (!explosionDone && saltoTimer <= refDuration - minAirElapsed && player.touchingGround)
         {
             playersManager = GameObject.Find("PlayersManager").GetComponent<PlayersManager>();
             SaltoBombaPS.Play();
@@ -112,26 +118,38 @@ public class SaltoBomba : MonoBehaviour
             bool isDerby = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
             float effRange = isDerby ? explosionRange * MotorBrawl.Core.DerbyArenaEngine.DerbySaltoRadiusMultiplier : explosionRange;
 
-            for (int i = 0; i < playersManager.players.Length; i++)
+            int activeLimit = playersManager.players != null
+                ? Mathf.Min(playersManager.numOfPlayers, playersManager.players.Length)
+                : 0;
+            for (int i = 0; i < activeLimit; i++)
             {
                 Transform otherPlayer = playersManager.GetPlayer(i);
-                if (transform == null || otherPlayer == null) continue;
+                if (transform == null || otherPlayer == null || !otherPlayer.gameObject.activeInHierarchy) continue;
                 float explosionDistance = Vector3.Distance(transform.position, otherPlayer.position);
                 if (transform != otherPlayer && explosionDistance <= effRange)
                 {
-                    Rigidbody otherRb = otherPlayer.GetComponent<PlayerVehicleScript>()?.vehicleRB;
+                    PlayerVehicleScript otherPv = otherPlayer.GetComponent<PlayerVehicleScript>();
+                    Rigidbody otherRb = otherPv != null ? otherPv.vehicleRB : otherPlayer.GetComponent<Rigidbody>();
                     if (otherRb == null) continue;
 
                     if (isDerby)
                     {
-                        Vector3 outward = otherPlayer.position - transform.position;
-                        outward.y = 0f;
-                        if (outward.sqrMagnitude < 0.01f) outward = transform.forward;
-                        outward.Normalize();
-                        float falloff = Mathf.Lerp(1.0f, 0.55f, explosionDistance / Mathf.Max(0.1f, effRange));
-                        float horizSpeed = MotorBrawl.Core.DerbyArenaEngine.DerbySaltoOutwardBlastSpeed * falloff;
-                        float upSpeed = Mathf.Max(14f, (effRange - explosionDistance) * 4.2f);
-                        otherRb.velocity = new Vector3(outward.x * horizSpeed, upSpeed, outward.z * horizSpeed);
+                        // F-026: In Derby Mode only, Bomb Jump blasts hit rivals in wild random 360° directions
+                        // with flight stun, spin, and a fiery ignition burst!
+                        float randomAngleRad = Random.Range(0f, Mathf.PI * 2f);
+                        Vector3 launchVel = MotorBrawl.Core.DerbyArenaEngine.ComputeDerbySaltoRandomBlastVelocity(
+                            explosionDistance, effRange, randomAngleRad);
+                        otherRb.velocity = launchVel;
+                        otherRb.angularVelocity += new Vector3(0f, Random.Range(-11f, 11f), 0f);
+                        if (otherPv != null)
+                            otherPv.ApplyDerbyKnockbackStun(0.48f);
+
+                        MotorBrawl.Derby.DerbyArenaManager.SpawnDerbySparkBurst(
+                            otherPlayer.position + Vector3.up * 0.9f,
+                            MotorBrawl.Visuals.CartoonUITheme.HotCrimson,
+                            MotorBrawl.Visuals.CartoonUITheme.SunGold,
+                            28,
+                            16f);
                     }
                     else
                     {

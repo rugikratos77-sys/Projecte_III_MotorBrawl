@@ -140,6 +140,12 @@ namespace MotorBrawl.Modifiers
             {
                 rivalVehicle.dashCollided = true;
                 rivalVehicle.savedVelocity = pushVelocity;
+                if (GameModeConfig.IsDerbyArena)
+                {
+                    // F-027: Grant flight stun in Derby so wheel grip & speed clamp do NOT brake the amplified Force Field throw!
+                    rivalVehicle.ApplyDerbyKnockbackStun(Mathf.Max(0.55f, effectiveLock));
+                    rb.angularVelocity += new Vector3(0f, Random.Range(-9f, 9f), 0f);
+                }
                 StartCoroutine(ReleaseKnockbackLock(rivalVehicle, effectiveLock));
 
                 if (MotorBrawl.CrownRush.CrownRushManager.Instance != null)

@@ -727,3 +727,23 @@
   - EditMode tests: **35/35 passed**.
   - PlayMode tests: **47/47 passed** (added `HotPotatoBombItem_SpawnsOnActivator_PassesToRivalOnCollision_AndDetonatesOnHolder`, verified `ModeCard_HotPotato` removed, `DerbyBoostPad_0 == null`, all 4 players spawn across all 4 distinct diagonal corners at `dist >= 20m`, and `MemoryBudgetPlayModeTests` confirmed **0 leaked materials**).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-07/MotorBrawl.app`): **Succeeded** (0 errors).
+
+
+
+---
+
+## Fix F-026 (Derby Bomb Jump Random 360° Blast) & F-027 (Amplified Derby Area-Explosion Throw Force)
+- **F-026 (Derby-Only Bomb Jump Random 360° Blast & Hang-Time Fix — `DerbyArenaEngine.cs`, `SaltoBomba.cs`)**:
+  - Added `DerbyArenaEngine.ComputeDerbySaltoRandomBlastVelocity(...)` and updated `SaltoBomba.SaltoUpdate()` so in Derby Mode only (`GameModeConfig.IsDerbyArena`), landing blasts hit rivals into wild random 360° horizontal directions with upward launch, `0.48s` flight stun, yaw spin, and fiery crimson-gold spark bursts (Road Mode completely unchanged).
+  - Fixed a latent prefab timing bug where `Vehicle Set 1.prefab` serialized `saltoDuration: 1.5`, causing Derby's higher vertical jump to time out in mid-air before touching down (`_activeJumpDuration = Mathf.Max(saltoDuration, 4.0f)` in Derby Mode).
+- **F-027 (Amplified Derby Area-Explosion Throw Forces — `DerbyArenaEngine.cs`, `ShockwaveModifier.cs`, `GravityChaosModifier.cs`, `HotPotatoBombModifier.cs`)**:
+  - Strongly amplified Derby-only throw/knockback forces and granted Derby flight stun (`ApplyDerbyKnockbackStun`) + spin so Derby's lateral grip & speed clamp never brake explosion launches (Road Mode remains `1.0x` untouched):
+    - **Shockwave (Force Field)**: `DerbyShockwaveForceMultiplier 1.32 -> 1.95`, `DerbyShockwaveUpwardMultiplier 1.25 -> 1.75`, `DerbyShockwaveRadiusMultiplier 1.48 -> 1.55`, `DerbyShockwaveLockMultiplier 1.18 -> 1.55` + `0.55s` flight stun.
+    - **Gravity Chaos (Black Hole)**: `DerbyBlackHoleLaunchMultiplier 1.25 -> 1.90`, `DerbyBlackHoleUpwardMultiplier = 1.80`, `DerbyBlackHolePullSpeedMultiplier 1.28 -> 1.35` + `0.60s` flight stun + camera shake.
+    - **Bomb Jump (SaltoBomba)**: `DerbySaltoOutwardBlastSpeed 16.5 -> 22.0` (`1.25x` random launch velocity) + `DerbySaltoRadiusMultiplier 1.55 -> 1.60` + `0.48s` flight stun.
+    - **Hot Potato Bomb item**: Derby detonation blast amplified `25 -> 34 m/s` outward, `13.5 -> 15.5 m/s` upward, `0.60s` flight stun.
+- **Verification Results**:
+  - Headless compile check: **0 compile errors**.
+  - EditMode tests: **35/35 passed** (added F-026 random-angle blast & F-027 amplified multiplier assertions).
+  - PlayMode tests: **47/47 passed** (verified F-026 Derby Bomb Jump blast speed/pop, F-027 amplified Derby Shockwave throw speed `> 24 m/s`, and `MemoryBudgetPlayModeTests` confirmed **0 leaked materials**).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-07/MotorBrawl.app`): **Succeeded** (0 errors).

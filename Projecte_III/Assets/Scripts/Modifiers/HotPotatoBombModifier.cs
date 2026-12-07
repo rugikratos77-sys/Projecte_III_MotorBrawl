@@ -250,11 +250,12 @@ namespace MotorBrawl.Modifiers
 
                 if (rb != null && !rb.isKinematic)
                 {
-                    rb.velocity = new Vector3(outward.x * 25f, 13.5f, outward.z * 25f);
-                    rb.angularVelocity += new Vector3(0f, 10f, 0f);
+                    // F-027: Amplified Derby explosion throw force!
+                    rb.velocity = new Vector3(outward.x * 34f, 15.5f, outward.z * 34f);
+                    rb.angularVelocity += new Vector3(0f, 12f, 0f);
                 }
                 if (pv != null)
-                    pv.ApplyDerbyKnockbackStun(0.55f);
+                    pv.ApplyDerbyKnockbackStun(0.60f);
 
                 DerbyArenaManager.TriggerCameraShake(1.3f, 0.35f);
                 DerbyArenaManager.SpawnDerbySparkBurst(

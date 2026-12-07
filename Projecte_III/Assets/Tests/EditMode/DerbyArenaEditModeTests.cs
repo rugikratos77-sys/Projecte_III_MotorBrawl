@@ -128,8 +128,11 @@ namespace MotorBrawl.Tests.EditMode
             Assert.LessOrEqual(DerbyArenaEngine.MaxActiveObstacles, 4, "F-017: Derby obstacle density must stay clean and playable.");
             Assert.GreaterOrEqual(DerbyArenaEngine.ChaosEventCooldown, 20f, "F-017: Chaos events must leave breathing room between waves.");
             Assert.Greater(DerbyArenaEngine.DerbyShockwaveRadiusMultiplier, 1.35f);
+            Assert.GreaterOrEqual(DerbyArenaEngine.DerbyShockwaveForceMultiplier, 1.85f, "F-027: Derby Shockwave/Force Field throw force must be strongly amplified.");
             Assert.Greater(DerbyArenaEngine.DerbyBlackHoleRadiusMultiplier, 1.50f);
+            Assert.GreaterOrEqual(DerbyArenaEngine.DerbyBlackHoleLaunchMultiplier, 1.80f, "F-027: Derby Black Hole throw force must be strongly amplified.");
             Assert.Greater(DerbyArenaEngine.DerbySaltoRadiusMultiplier, 1.40f);
+            Assert.GreaterOrEqual(DerbyArenaEngine.DerbySaltoOutwardBlastSpeed, 20f, "F-026/F-027: Derby Bomb Jump blast speed must be strongly amplified.");
             Assert.Greater(DerbyArenaEngine.DerbySpatulaReachMultiplier, 1.40f);
 
             // 4. F-014 abundant rapid-fire Derby box spawning constants
@@ -180,6 +183,16 @@ namespace MotorBrawl.Tests.EditMode
             Vector3 eastThrowRight = DerbyArenaEngine.ComputeCameraRelativeThrowDirection(eastFwd, eastUp, false, false, false, true);
             Assert.Greater(Vector3.Dot(eastThrowUp, Vector3.right), 0.999f, "Rotated camera Up must aim +X.");
             Assert.Greater(Vector3.Dot(eastThrowRight, Vector3.back), 0.999f, "Rotated camera Right must aim -Z.");
+
+            // F-026: Derby Bomb Jump random 360° blast helper preserves angle & launches strongly
+            Vector3 blast0 = DerbyArenaEngine.ComputeDerbySaltoRandomBlastVelocity(2f, 7.75f, 0f);
+            Vector3 blast120 = DerbyArenaEngine.ComputeDerbySaltoRandomBlastVelocity(2f, 7.75f, 120f * Mathf.Deg2Rad);
+            Vector3 blast240 = DerbyArenaEngine.ComputeDerbySaltoRandomBlastVelocity(2f, 7.75f, 240f * Mathf.Deg2Rad);
+            Assert.Greater(blast0.x, 14f);
+            Assert.Greater(blast0.y, 13f);
+            Assert.Less(blast120.x, -7f);
+            Assert.Greater(blast120.z, 12f);
+            Assert.Less(blast240.z, -12f);
         }
     }
 }
