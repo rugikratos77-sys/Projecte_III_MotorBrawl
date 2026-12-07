@@ -904,5 +904,142 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator F040_DerbySteering_CarTurnsCrisplySetsFrontWheelSteerAngleAndRedirectsVelocityWhileCoasting()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
+                GameModeConfig.AiPlayerCount = 0;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pvType = GetGameType("PlayerVehicleScript");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 1);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+
+                Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                Component pv = p0.GetComponent(pvType);
+                Rigidbody rb = p0.GetComponent<Rigidbody>();
+                var inputsType = GetGameType("PlayerInputs");
+                MonoBehaviour pInputs = p0.GetComponent(inputsType) as MonoBehaviour;
+                Assert.IsNotNull(pv);
+                Assert.IsNotNull(rb);
+                Assert.IsNotNull(pInputs);
+
+                // Place car cleanly at Derby center facing +Z with race started and drive through real FixedUpdate -> vehicleMovement()!
+                p0.position = new Vector3(0f, 0.7f, 0f);
+                p0.rotation = Quaternion.identity;
+                rb.position = p0.position;
+                rb.rotation = p0.rotation;
+                rb.velocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+                rb.constraints = RigidbodyConstraints.None;
+                Physics.SyncTransforms();
+
+                pInputs.enabled = false; // Freeze UpdateInputs so test drives exact forward/right values through real FixedUpdate
+                FieldInfo fFwd = inputsType.GetField("forward", AllFlags);
+                FieldInfo fBack = inputsType.GetField("backward", AllFlags);
+                FieldInfo fLeft = inputsType.GetField("left", AllFlags);
+                FieldInfo fRight = inputsType.GetField("right", AllFlags);
+
+                pvType.GetField("raceStarted", AllFlags).SetValue(pv, true);
+                pvType.GetField("startAcceleration", AllFlags).SetValue(pv, true);
+                pvType.GetField("touchingGround", AllFlags).SetValue(pv, true);
+
+                // 1. Accelerate + steer right for 25 fixed frames (~0.5s) -> car must carve crisply right (> 45 deg),
+                //    front WheelColliders must actively steer, and velocity must follow the turned heading!
+                fFwd.SetValue(pInputs, 1f);
+                fBack.SetValue(pInputs, 0f);
+                fLeft.SetValue(pInputs, 0f);
+                fRight.SetValue(pInputs, 1f);
+                for (int f = 0; f < 25; f++)
+                {
+                    pvType.GetField("touchingGround", AllFlags).SetValue(pv, true);
+                    yield return new WaitForFixedUpdate();
+                }
+
+                float yawAfterThrottleTurn = Mathf.DeltaAngle(0f, p0.eulerAngles.y);
+                Assert.GreaterOrEqual(yawAfterThrottleTurn, 42f,
+                    $"F-040: Derby car must turn crisply right within 0.5s (got {yawAfterThrottleTurn:F1} deg).");
+
+                WheelCollider[] wheels = p0.GetComponentsInChildren<WheelCollider>(true);
+                int frontSteered = 0;
+                foreach (WheelCollider wc in wheels)
+                {
+                    bool isFront = wc.transform.localPosition.z > 0f || wc.name.IndexOf("Front", StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (isFront)
+                    {
+                        Assert.Greater(wc.steerAngle, 15f, $"F-040: Front WheelCollider '{wc.name}' must steer right (got {wc.steerAngle:F1}).");
+                        frontSteered++;
+                    }
+                    else
+                    {
+                        Assert.AreEqual(0f, wc.steerAngle, 0.01f, $"Rear WheelCollider '{wc.name}' must stay straight.");
+                    }
+                }
+                Assert.AreEqual(2, frontSteered, "Expected 2 front WheelColliders to steer in Derby.");
+
+                Vector3 flatVel1 = new Vector3(rb.velocity.x, 0f, rb.velocity.z);
+                Vector3 fwd1 = new Vector3(p0.forward.x, 0f, p0.forward.z).normalized;
+                Assert.Greater(flatVel1.magnitude, 4f, "Car should be moving forward during throttle turn.");
+                Assert.Greater(Vector3.Dot(flatVel1.normalized, fwd1), 0.82f,
+                    $"F-040: Derby car momentum must carve cleanly along its nose (dot={Vector3.Dot(flatVel1.normalized, fwd1):F2}).");
+
+                // 2. Release throttle (coasting) while continuing to steer right for 15 fixed frames ->
+                //    car must KEEP turning right AND redirect velocity along its heading instead of sliding sideways!
+                float yawBeforeCoast = p0.eulerAngles.y;
+                fFwd.SetValue(pInputs, 0f);
+                fRight.SetValue(pInputs, 1f);
+                for (int f = 0; f < 15; f++)
+                {
+                    pvType.GetField("touchingGround", AllFlags).SetValue(pv, true);
+                    yield return new WaitForFixedUpdate();
+                }
+
+                float coastTurnDelta = Mathf.DeltaAngle(yawBeforeCoast, p0.eulerAngles.y);
+                Assert.GreaterOrEqual(coastTurnDelta, 20f,
+                    $"F-040: Derby car must keep turning smoothly while coasting (delta={coastTurnDelta:F1} deg).");
+
+                Vector3 flatVel2 = new Vector3(rb.velocity.x, 0f, rb.velocity.z);
+                Vector3 fwd2 = new Vector3(p0.forward.x, 0f, p0.forward.z).normalized;
+                if (flatVel2.magnitude > 1f)
+                {
+                    Assert.Greater(Vector3.Dot(flatVel2.normalized, fwd2), 0.78f,
+                        $"F-040: Coasting turn must redirect momentum along heading (dot={Vector3.Dot(flatVel2.normalized, fwd2):F2}).");
+                }
+
+                // 3. Release steering -> yaw must damp rapidly to ~0 with zero floaty over-rotation!
+                fRight.SetValue(pInputs, 0f);
+                for (int f = 0; f < 8; f++)
+                {
+                    pvType.GetField("touchingGround", AllFlags).SetValue(pv, true);
+                    yield return new WaitForFixedUpdate();
+                }
+                Assert.Less(Mathf.Abs(rb.angularVelocity.y), 0.25f,
+                    $"F-040: Releasing steer must stop yaw rotation cleanly (angVelY={rb.angularVelocity.y:F2}).");
+            }
+            finally
+            {
+                GameModeConfig.ResetToDefaults();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }

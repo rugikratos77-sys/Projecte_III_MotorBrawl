@@ -67,10 +67,22 @@ namespace MotorBrawl.Core
         // =========================================================================
         public const float DerbyMaxSpeedMultiplier = 1.16f;
         public const float DerbyAccelerationMultiplier = 1.26f;
-        public const float DerbyTorqueMultiplier = 1.30f;
-        public const float DerbyMaxAngularVelocityMultiplier = 1.25f;
-        public const float DerbyLateralGripRate = 10.0f;
+        public const float DerbyTorqueMultiplier = 2.40f;
+        public const float DerbyMaxAngularVelocityMultiplier = 3.20f;
+        public const float DerbyLateralGripRate = 11.5f;
         public const float RoadLateralGripRate = 2.8f;
+
+        // F-040: Crisp, responsive Derby-only steering model (Road Mode stays 100% untouched!)
+        public const float DerbyLowSpeedYawRate = 3.20f;      // rad/s (~183 deg/s) tight low-speed turns
+        public const float DerbyHighSpeedYawRate = 2.55f;     // rad/s (~146 deg/s) planted high-speed carving (~6.8m radius)
+        public const float DerbySteerResponseRate = 18.0f;    // rad/s^2 rapid turn-in
+        public const float DerbySteerDampingRate = 24.0f;     // rad/s^2 crisp stop-turning on release
+        public const float DerbyMaxWheelSteerAngle = 32.0f;   // degrees on front WheelColliders & visual wheels
+        public const float DerbyWheelSidewaysStiffness = 0.06f;
+        public const float DerbyWheelForwardStiffness = 0.20f;
+        public const float DerbyAngularDrag = 1.0f;
+        public const float DerbyCoastDragRate = 3.0f;
+        public const float DerbyReverseSpeedFraction = 0.62f;
         public const float DerbyDashRamVelocityMultiplier = 2.3f;
         // Balanced Smash Bros-style Derby car-on-car knockback (deadly near rim, recoverable near center — F-015 / F-017)
         public const float DerbyRingOutBaseImpulse = 15.0f;
@@ -475,6 +487,39 @@ namespace MotorBrawl.Core
                 Mathf.Cos(randomAngleRad) * horizSpeed,
                 upSpeed,
                 Mathf.Sin(randomAngleRad) * horizSpeed);
+        }
+
+        /// <summary>
+        /// F-040: Computes the target yaw velocity (rad/s) for Derby Arena steering.
+        /// Scales smoothly from crisp low-speed pivots down to planted high-speed carving so cars
+        /// turn tightly and predictably across the 360-degree circular colosseum.
+        /// </summary>
+        public static float ComputeDerbyTargetYawRate(
+            float steerAxis,
+            float planarSpeed,
+            float maxSpeed,
+            bool coatedInPaint)
+        {
+            float clampedSteer = Mathf.Clamp(steerAxis, -1f, 1f);
+            if (Mathf.Abs(clampedSteer) < 0.01f)
+                return 0f;
+
+            float speed01 = maxSpeed > 0.1f ? Mathf.Clamp01(planarSpeed / maxSpeed) : 0f;
+            float maxYaw = Mathf.Lerp(DerbyLowSpeedYawRate, DerbyHighSpeedYawRate, speed01);
+            if (coatedInPaint)
+                maxYaw *= 0.60f;
+            return clampedSteer * maxYaw;
+        }
+
+        /// <summary>
+        /// F-040: Advances current yaw velocity toward targetYaw with snappy turn-in and fast
+        /// counter-damping on release so Derby cars stop turning immediately with zero floaty over-rotation.
+        /// </summary>
+        public static float StepDerbyYawVelocity(float currentYaw, float targetYaw, float dt)
+        {
+            if (dt <= 0f) return currentYaw;
+            float rate = Mathf.Abs(targetYaw) > 0.01f ? DerbySteerResponseRate : DerbySteerDampingRate;
+            return Mathf.MoveTowards(currentYaw, targetYaw, rate * dt);
         }
     }
 }

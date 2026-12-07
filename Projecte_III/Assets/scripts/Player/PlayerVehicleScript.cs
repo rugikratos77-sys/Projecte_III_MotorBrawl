@@ -97,6 +97,7 @@ public class PlayerVehicleScript : MonoBehaviour
     private float _oilSpinDirection = 1f;
     private float _paintSlowTimer;
     private int _paintColorIndex;
+    private float _derbyVisualSteerAngle;
 
     public bool IsOilSlipping => _oilSlipTimer > 0f;
     public float OilSlipRemaining => _oilSlipTimer;
@@ -260,8 +261,20 @@ public class PlayerVehicleScript : MonoBehaviour
         for (int i = 0; i < wheelCollider.Length; i++)
         {
             wheelCollider[i] = _wheels.GetChild(i).GetComponent<WheelCollider>();
+            if (wheelCollider[i] != null)
+            {
+                wheelCollider[i].steerAngle = 0f;
+                WheelFrictionCurve side = wheelCollider[i].sidewaysFriction;
+                side.stiffness = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyWheelSidewaysStiffness : 1f;
+                wheelCollider[i].sidewaysFriction = side;
+
+                WheelFrictionCurve fwd = wheelCollider[i].forwardFriction;
+                fwd.stiffness = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyWheelForwardStiffness : 1f;
+                wheelCollider[i].forwardFriction = fwd;
+            }
         }
         wheelsPivot = _wheels.gameObject;
+        _derbyVisualSteerAngle = 0f;
 
         GetComponent<AudioSource>().enabled = false;
         Physics.gravity = new Vector3(0, -9.8f * 2, 0);
@@ -276,6 +289,12 @@ public class PlayerVehicleScript : MonoBehaviour
         vehicleMaxSpeed = configuredMaxSpeed * topSpeedMultiplier * speedMult;
         baseMaxSpeed = vehicleMaxSpeed;
         savedMaxSpeed = Mathf.Max(0f, baseMaxSpeed - 3f);
+        if (!hasConfiguredAngularDrag)
+        {
+            configuredAngularDrag = vehicleRB.angularDrag;
+            hasConfiguredAngularDrag = true;
+        }
+        vehicleRB.angularDrag = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyAngularDrag : configuredAngularDrag;
         savedAngularDrag = vehicleRB.angularDrag;
 
         wheelsModels = transform.parent.GetChild(1).gameObject;
@@ -325,7 +344,11 @@ public class PlayerVehicleScript : MonoBehaviour
                 bool steeringLeft = (hasControlData && inputs.Left) || (iaComponent != null && iaComponent.parsecEnabled && inputs != null && inputs.parsecP.left);
                 bool steeringRight = (hasControlData && inputs.Right) || (iaComponent != null && iaComponent.parsecEnabled && inputs != null && inputs.parsecP.right);
 
-                if (wheel.name.Contains("Front") && (steeringRight || steeringLeft))
+                if (MotorBrawl.Core.GameModeConfig.IsDerbyArena && wheel.name.Contains("Front"))
+                {
+                    wheel.transform.localRotation = Quaternion.Euler(0f, _derbyVisualSteerAngle, 0f);
+                }
+                else if (wheel.name.Contains("Front") && (steeringRight || steeringLeft))
                 {
                     int left = steeringLeft ? 1 : 0;
                     int right = steeringRight ? 1 : 0;
@@ -461,6 +484,14 @@ public class PlayerVehicleScript : MonoBehaviour
     // Local player input uses the same physics as CPU and remote input.
     void vehicleMovement()
     {
+        if (MotorBrawl.Core.GameModeConfig.IsDerbyArena)
+        {
+            // F-040: Use true analog steer strengths on gamepad (and crisp 1.0 on keyboard) instead of legacy forward+backward.
+            float leftStr = inputs.Left ? Mathf.Max(inputs.SteerLeftStrength, 0.25f) : 0f;
+            float rightStr = inputs.Right ? Mathf.Max(inputs.SteerRightStrength, 0.25f) : 0f;
+            ApplyMovement(inputs.Forward, inputs.Backward, inputs.Left, inputs.Right, leftStr, rightStr);
+            return;
+        }
         ApplyMovement(inputs.Forward, inputs.Backward, inputs.Left, inputs.Right,
             inputs.LeftFloat, inputs.RightFloat);
     }
@@ -493,6 +524,13 @@ public class PlayerVehicleScript : MonoBehaviour
                 : (coatedInPaint ? savedVehicleTorque * 0.50f : vehicleTorque);
 
             //Main Movement Keys______________________________________________________________________________________________________________________
+            if (MotorBrawl.Core.GameModeConfig.IsDerbyArena)
+            {
+                ApplyDerbyGroundedDriving(forward, backward, left, right, leftStrength, rightStrength,
+                    forwardHoriz, slippingOnOil, coatedInPaint, accelScale);
+            }
+            else
+            {
             //Forward
             if (forward && !backward)
             {
@@ -513,9 +551,7 @@ public class PlayerVehicleScript : MonoBehaviour
                     float spd = flatV.magnitude;
                     float gripRate = slippingOnOil
                         ? 0.16f
-                        : (MotorBrawl.Core.GameModeConfig.IsDerbyArena
-                            ? MotorBrawl.Core.DerbyArenaEngine.DerbyLateralGripRate
-                            : MotorBrawl.Core.DerbyArenaEngine.RoadLateralGripRate);
+                        : MotorBrawl.Core.DerbyArenaEngine.RoadLateralGripRate;
                     Vector3 aligned = Vector3.Lerp(flatV, forwardHoriz * spd, Mathf.Clamp01(Time.fixedDeltaTime * gripRate));
                     vehicleRB.velocity = new Vector3(aligned.x, v.y, aligned.z);
                 }
@@ -543,6 +579,7 @@ public class PlayerVehicleScript : MonoBehaviour
                     vehicleRB.AddTorque(new Vector3(0, activeTorque * leftStrength, 0));
                 else if (!left && right)
                     vehicleRB.AddTorque(new Vector3(0, -activeTorque * rightStrength, 0));
+            }
             }
 
             // Continuous oil spinout yaw drive so both human players and AI bots visibly wipe out on oil!
@@ -589,6 +626,94 @@ public class PlayerVehicleScript : MonoBehaviour
         }
         //Vehicle sound pitch function
         VehicleSoundPitchFunction();
+    }
+
+    /// <summary>
+    /// F-040: Responsive arcade steering & driving for Derby Mode only (Road Mode remains untouched).
+    /// Drives real front WheelCollider steer angles, smooth target yaw velocity with instant counter-damping,
+    /// brake-before-reverse handling, and full lateral grip alignment while accelerating, coasting, braking, or reversing.
+    /// </summary>
+    private void ApplyDerbyGroundedDriving(
+        bool forward, bool backward, bool left, bool right,
+        float leftStrength, float rightStrength,
+        Vector3 forwardHoriz, bool slippingOnOil, bool coatedInPaint, float accelScale)
+    {
+        Vector3 v = vehicleRB.velocity;
+        Vector3 flatV = new Vector3(v.x, 0f, v.z);
+        float forwardDot = Vector3.Dot(flatV, forwardHoriz);
+
+        float lMag = left ? Mathf.Clamp01(leftStrength > 0.01f ? leftStrength : 1f) : 0f;
+        float rMag = right ? Mathf.Clamp01(rightStrength > 0.01f ? rightStrength : 1f) : 0f;
+        float rawSteer = Mathf.Clamp(rMag - lMag, -1f, 1f);
+
+        // 1. Throttle / Brake / Reverse (braking never locks out in Derby!)
+        bool activelyReversing = false;
+        if (forward && !backward)
+        {
+            if (v.y <= vehicleMaxSpeed * 0.5f)
+                flatV += forwardHoriz * (vehicleAcceleration * accelScale);
+        }
+        else if (backward && !forward)
+        {
+            if (forwardDot > 0.75f)
+            {
+                // Smooth brake first while moving forward (steer stays normal!)
+                float brakeStep = vehicleAcceleration * accelScale * 1.85f;
+                flatV = Vector3.MoveTowards(flatV, Vector3.zero, brakeStep);
+            }
+            else
+            {
+                // Reverse smoothly once slowed down, capped at Derby reverse speed
+                activelyReversing = true;
+                float maxRev = vehicleMaxSpeed * MotorBrawl.Core.DerbyArenaEngine.DerbyReverseSpeedFraction;
+                flatV -= forwardHoriz * (vehicleAcceleration * accelScale * 0.85f);
+                float revSpeed = flatV.magnitude;
+                if (revSpeed > maxRev && Vector3.Dot(flatV, forwardHoriz) < 0f)
+                    flatV *= maxRev / revSpeed;
+            }
+        }
+        else
+        {
+            // Gentle natural coasting slowdown when releasing throttle
+            flatV = Vector3.MoveTowards(flatV, Vector3.zero, MotorBrawl.Core.DerbyArenaEngine.DerbyCoastDragRate * Time.fixedDeltaTime);
+        }
+
+        // 2. Steer front WheelColliders & visual front wheels smoothly in the actual turn direction
+        float wheelTargetDeg = rawSteer * MotorBrawl.Core.DerbyArenaEngine.DerbyMaxWheelSteerAngle;
+        _derbyVisualSteerAngle = Mathf.MoveTowards(_derbyVisualSteerAngle, wheelTargetDeg, 240f * Time.fixedDeltaTime);
+        if (wheelCollider != null)
+        {
+            for (int i = 0; i < wheelCollider.Length; i++)
+            {
+                WheelCollider wc = wheelCollider[i];
+                if (wc == null) continue;
+                bool isFront = wc.transform.localPosition.z > 0f || wc.name.IndexOf("Front", StringComparison.OrdinalIgnoreCase) >= 0;
+                wc.steerAngle = isFront ? _derbyVisualSteerAngle : 0f;
+            }
+        }
+
+        // 3. Crisp, predictable yaw velocity (inverts naturally only when actively reversing)
+        if (!slippingOnOil)
+        {
+            float effectiveSteer = activelyReversing ? -rawSteer : rawSteer;
+            float targetYaw = MotorBrawl.Core.DerbyArenaEngine.ComputeDerbyTargetYawRate(
+                effectiveSteer, flatV.magnitude, vehicleMaxSpeed, coatedInPaint);
+            float nextYaw = MotorBrawl.Core.DerbyArenaEngine.StepDerbyYawVelocity(
+                vehicleRB.angularVelocity.y, targetYaw, Time.fixedDeltaTime);
+            vehicleRB.angularVelocity = new Vector3(vehicleRB.angularVelocity.x, nextYaw, vehicleRB.angularVelocity.z);
+        }
+
+        // 4. Redirect momentum along the car's heading during accelerating, coasting, braking, AND reversing!
+        float planarSpeed = flatV.magnitude;
+        if (planarSpeed > 0.25f)
+        {
+            float gripRate = slippingOnOil ? 0.16f : MotorBrawl.Core.DerbyArenaEngine.DerbyLateralGripRate;
+            bool movingBackward = Vector3.Dot(flatV, forwardHoriz) < -0.35f;
+            Vector3 travelDir = movingBackward ? -forwardHoriz : forwardHoriz;
+            flatV = Vector3.Lerp(flatV, travelDir * planarSpeed, Mathf.Clamp01(Time.fixedDeltaTime * gripRate));
+        }
+
+        vehicleRB.velocity = new Vector3(flatV.x, v.y, flatV.z);
     }
 
     internal void VehicleSoundPitchFunction()
@@ -734,6 +859,8 @@ public class PlayerVehicleScript : MonoBehaviour
     private bool hasConfiguredHandling;
     private float configuredTorque;
     private float configuredMaxTorque;
+    private bool hasConfiguredAngularDrag;
+    private float configuredAngularDrag;
 
     private void OnDestroy()
     {

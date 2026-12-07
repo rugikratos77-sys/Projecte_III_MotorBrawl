@@ -224,5 +224,29 @@ namespace MotorBrawl.Tests.EditMode
             boost.Reset();
             Assert.AreEqual(StartBoostResult.None, boost.EvaluateLaunch());
         }
+
+        [Test]
+        public void F040_DerbySteering_ComputesResponsiveYawRatesAndCrispReleaseDamping()
+        {
+            float lowSpeedYaw = DerbyArenaEngine.ComputeDerbyTargetYawRate(1f, 0f, 17.4f, false);
+            float highSpeedYaw = DerbyArenaEngine.ComputeDerbyTargetYawRate(1f, 17.4f, 17.4f, false);
+            float halfSteerYaw = DerbyArenaEngine.ComputeDerbyTargetYawRate(-0.5f, 17.4f, 17.4f, false);
+            float paintYaw = DerbyArenaEngine.ComputeDerbyTargetYawRate(1f, 17.4f, 17.4f, true);
+
+            Assert.AreEqual(DerbyArenaEngine.DerbyLowSpeedYawRate, lowSpeedYaw, 0.001f);
+            Assert.AreEqual(DerbyArenaEngine.DerbyHighSpeedYawRate, highSpeedYaw, 0.001f);
+            Assert.AreEqual(-DerbyArenaEngine.DerbyHighSpeedYawRate * 0.5f, halfSteerYaw, 0.001f);
+            Assert.Less(paintYaw, highSpeedYaw * 0.7f, "Sticky paint must reduce Derby steering responsiveness.");
+
+            // Turning radius at Derby top speed (17.4 m/s) must be tight (< 7.5m, vs old broken 14m)
+            float turningRadius = 17.4f / highSpeedYaw;
+            Assert.Less(turningRadius, 7.5f, $"F-040: High-speed Derby turning radius must be tight (got {turningRadius:F2}m).");
+
+            // Stepping toward target ramps up fast; releasing damps rapidly to 0
+            float ramped = DerbyArenaEngine.StepDerbyYawVelocity(0f, highSpeedYaw, 0.2f);
+            Assert.AreEqual(highSpeedYaw, ramped, 0.001f, "Turn-in should reach full target yaw within 0.2s.");
+            float damped = DerbyArenaEngine.StepDerbyYawVelocity(highSpeedYaw, 0f, 0.15f);
+            Assert.AreEqual(0f, damped, 0.001f, "Releasing steering must damp yaw back to zero within 0.15s.");
+        }
     }
 }

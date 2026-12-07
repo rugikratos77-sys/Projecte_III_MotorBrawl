@@ -52,6 +52,8 @@ public class PlayerInputs : MonoBehaviour
     public float BackwardFloat { get { return forward; } }
     public float RightFloat { get { return forward + backward; } }
     public float LeftFloat { get { return forward + backward; } }
+    public float SteerLeftStrength { get { return Mathf.Clamp01(left); } }
+    public float SteerRightStrength { get { return Mathf.Clamp01(right); } }
     public float DriftFloat { get { return forward; } }
 
     public bool Forward { get { return forward > InputSystem.INPUT_THRESHOLD; } }

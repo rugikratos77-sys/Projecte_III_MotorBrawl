@@ -847,3 +847,14 @@
 ## Fix F-039: Remove Floating Standalone Doors on Derby Coastal Terraces
 - Hardened `DerbyArenaManager.ExtractRoadHouseTemplates()` (`IsBuildingRootName` + ancestor check + minimum 3D building footprint check `>= 2.0m x 2.5m x 1.8m`) so child sub-parts like `SmallHouse_XX_Door01` inside `Obstacle_Straight_1.prefab` are never cloned standalone onto Derby coastal overlook terraces — only complete buildings spawn.
 - **Verification Results**: `37/37` EditMode passed, `49/49` PlayMode passed (added F-039 assertion verifying every `DerbyVillageHouse_*` has a full 3D building footprint; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build succeeded with 0 errors.
+
+
+
+---
+
+## Fix F-040: Responsive Derby-Only Car Steering Overhaul
+- **Root Causes Fixed (`DerbyArenaEngine.cs`, `PlayerInputs.cs`, `PlayerVehicleScript.cs`)**:
+  - Raised Derby-only yaw capability from `1.25 rad/s` (~28m U-turn diameter) to responsive speed-scaled arcade yaw (`ComputeDerbyTargetYawRate`: `3.20 rad/s` low-speed pivots down to `2.55 rad/s` planted high-speed carving, ~6.8m turning radius) with snappy turn-in (`18 rad/s^2`) and rapid stop-turning damping (`24 rad/s^2`) on steer release.
+  - Wired real analog steer strengths (`PlayerInputs.SteerLeftStrength` / `SteerRightStrength` instead of legacy `forward + backward`), active front `WheelCollider.steerAngle` (`±32°`) and smooth visual front wheel turning, plus Derby-only WheelCollider friction relaxation (`0.06` sideways / `0.20` forward) and `angularDrag = 1.0` so PhysX wheel friction no longer fights yaw torque.
+  - Added full brake-before-reverse handling and continuous lateral velocity alignment (`DerbyLateralGripRate = 11.5`) across accelerating, coasting, braking, and reversing so releasing gas to turn never slides cars off the cliff. Road Mode remains 100% untouched.
+- **Verification Results**: `38/38` EditMode passed (added `F040_DerbySteering_ComputesResponsiveYawRatesAndCrispReleaseDamping`), `50/50` PlayMode passed (added `F040_DerbySteering_CarTurnsCrisplySetsFrontWheelSteerAngleAndRedirectsVelocityWhileCoasting`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build succeeded with 0 errors.
