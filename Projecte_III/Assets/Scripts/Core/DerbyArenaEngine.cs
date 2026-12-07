@@ -101,10 +101,11 @@ namespace MotorBrawl.Core
         public const float DerbySaltoRadiusMultiplier = 1.60f;
         public const float DerbySaltoOutwardBlastSpeed = 22.0f;
 
-        public const float DerbySpatulaReachMultiplier = 1.55f;
-        public const float DerbySpatulaScaleMultiplier = 1.35f;
-        public const float DerbySpatulaUpwardSpeed = 18.0f;
-        public const float DerbySpatulaOutwardSpeed = 14.0f;
+        // F-030: Derby Spatula home-run long-distance fling (Road Mode untouched!)
+        public const float DerbySpatulaReachMultiplier = 1.75f;
+        public const float DerbySpatulaScaleMultiplier = 1.40f;
+        public const float DerbySpatulaUpwardSpeed = 21.0f;
+        public const float DerbySpatulaOutwardSpeed = 38.0f;
 
         public const float DerbyPlungerSpeedMultiplier = 1.30f;
         public const float DerbyPlungerRangeMultiplier = 1.45f;

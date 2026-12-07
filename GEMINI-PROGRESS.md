@@ -771,3 +771,20 @@
 ## Fix F-029: Disable Warning Signs in Derby Mode
 - Guarded `MapWarningObstacle.InstantiateWarning(...)` to return immediately when `GameModeConfig.IsDerbyArena || DerbyArenaManager.IsDerbyActive`, and removed the Derby obstacle warning call in `DerbyArenaManager.SpawnDerbyObstacle()`, keeping Road Mode warning signs unchanged.
 - **Verification Results**: `35/35` EditMode passed, `47/47` PlayMode passed (asserted 0 `MapWarningInstance` spawned in Derby Mode), macOS Universal build succeeded with 0 errors.
+
+
+
+---
+
+## Fix F-030 (Derby Spatula Long-Distance Throw) & F-031 (Main Menu 3D Background Visual Overhaul)
+- **F-030 (Derby-Only Spatula Mega-Throw — `DerbyArenaEngine.cs`, `SpatulaIgnition.cs`)**:
+  - Amplified Derby-only Spatula outward fling (`14 -> 38 m/s`), upward arc (`18 -> 21 m/s`), and reach (`1.55x -> 1.75x`), and added `0.75s` Derby flight stun (`ApplyDerbyKnockbackStun`) + tumble spin + larger camera shake & spark burst so flipped rivals sail across the Derby Arena without wheel grip braking them (Road Mode untouched).
+- **F-031 (Main Menu Background Overhaul — `DecoSpawnerScript.cs`, `ObjectDisplacementScript.cs`, `ProceduralTileBeautifier.cs`, `VisualPolishManager.cs`)**:
+  - Disabled the broken legacy URP-10 `FogShader` horizon box in `Menu.unity` so golden-hour atmospheric sky fog renders cleanly.
+  - Upgraded `DecoSpawnerScript` to pre-populate the entire visible roadside avenue on frame 0, seat villas cleanly at ground level (`y = -0.05` instead of sunken `-2.56`), stylize every spawned prop via `VisualPolishManager.StylizeHierarchy(...)` into crisp `CarToonOutline` cel art, attach matching Mediterranean fluffy cartoon trees, retro glowing streetlamps, and terracotta flower planters (`AttachMenuRoadsideAccents`), and smooth scroll speed (`80 -> 34 m/s`).
+  - Added `ProceduralTileBeautifier.BeautifyMenuScene()` dressing the Main Menu road with continuous red-and-cream 3D racing curbs, expansive `StylizedGrass` meadow wings, rolling Mediterranean horizon hills, a festive Grand Prix overhead pennant gantry arch, and floating golden sun-motes (all cached shared materials, 0 leaked materials, 0 colliders).
+- **Verification Results**:
+  - Headless compile check: **0 compile errors**.
+  - EditMode tests: **35/35 passed**.
+  - PlayMode tests: **47/47 passed** (verified F-030 Derby Spatula fling speed/arc, F-031 `MenuBackgroundBeautifier` + zero colliders + legacy `FogShader` disabled + pre-populated `MenuRoadsideAccents`, and `MemoryBudgetPlayModeTests` confirmed **0 leaked materials**).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-07/MotorBrawl.app`): **Succeeded** (0 errors).

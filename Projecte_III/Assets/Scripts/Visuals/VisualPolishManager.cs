@@ -100,6 +100,8 @@ namespace MotorBrawl.Visuals
             AttachStylizersToVehicles();
             StylizeHierarchy(null);
             ProceduralTileBeautifier.BeautifyAllExistingTiles();
+            if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "Menu")
+                ProceduralTileBeautifier.BeautifyMenuScene();
             ApplyAllVisualStates();
             StartCoroutine(BeautifySceneUiAfterInit());
         }

@@ -366,10 +366,19 @@ namespace MotorBrawl.Tests.PlayMode
             GameModeConfig.ResetToDefaults();
             try
             {
-                // 1. Verify Main Menu Mode Selector cycles AI Bots 3 -> 0 -> 1 -> 2 -> 3
+                // 1. Verify Main Menu Mode Selector cycles AI Bots 3 -> 0 -> 1 -> 2 -> 3 & F-031 Menu background polish!
                 SceneManager.LoadScene("Menu");
                 yield return null;
                 yield return null;
+
+                GameObject menuBeautifier = GameObject.Find("MenuBackgroundBeautifier");
+                Assert.IsNotNull(menuBeautifier, "F-031: MenuBackgroundBeautifier must dress the Main Menu background.");
+                Assert.AreEqual(0, menuBeautifier.GetComponentsInChildren<Collider>(true).Length,
+                    "F-031: MenuBackgroundBeautifier must have zero colliders.");
+                GameObject legacyFog = GameObject.Find("FogShader");
+                Assert.IsNull(legacyFog, "F-031: Broken legacy URP-10 FogShader box must be disabled in Menu.");
+                Assert.IsNotNull(GameObject.Find("MenuRoadsideAccents"),
+                    "F-031: DecoSpawnerScript must pre-populate stylized roadside villas & Mediterranean accents on frame 0.");
 
                 var selectorType = GetGameType("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
                 Component selector = UnityEngine.Object.FindObjectOfType(selectorType, true) as Component;

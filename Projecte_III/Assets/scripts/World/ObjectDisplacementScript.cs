@@ -9,9 +9,10 @@ public class ObjectDisplacementScript : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
-        movementPosition = 80f;
+        // F-031: Smooth, lively Mediterranean arcade cruise speed instead of jarring 80 m/s warp blur
+        movementPosition = 34f;
         if (gameObject.name.Contains("Butterfly"))
-            movementPosition += Random.Range(0f, 10f);
+            movementPosition += Random.Range(4f, 10f);
     }
 
     // Update is called once per frame
@@ -19,7 +20,7 @@ public class ObjectDisplacementScript : MonoBehaviour
     {
         transform.position += new Vector3(0, 0, movementPosition * Time.deltaTime);
 
-        if (transform.position.z >= 500)
+        if (transform.position.z >= 260f)
             Destroy(gameObject);
     }
 }

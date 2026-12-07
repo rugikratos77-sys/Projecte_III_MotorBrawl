@@ -23,6 +23,10 @@ public class MapWarningObstacle : MonoBehaviour
 
     public void InstantiateWarning(Vector3 UIPosition, float time, string label, Color accentColor)
     {
+        // F-029: Warning signs are for Road Mode only; never spawn warning signs in Derby Mode!
+        if (MotorBrawl.Core.GameModeConfig.IsDerbyArena || MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive)
+            return;
+
         if (warningPrefab == null) return;
         Transform parent = UIParent != null ? UIParent : transform;
 

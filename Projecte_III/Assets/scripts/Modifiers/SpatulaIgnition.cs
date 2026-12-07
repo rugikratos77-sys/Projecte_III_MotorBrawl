@@ -18,17 +18,22 @@ public class SpatulaIgnition : MonoBehaviour
         float reach = isDerby ? DISTANCE * MotorBrawl.Core.DerbyArenaEngine.DerbySpatulaReachMultiplier : DISTANCE;
         bool flungAny = false;
 
-        for (int i = 0; i < players.players.Length; i++)
+        int activeLimit = players.players != null
+            ? Mathf.Min(players.numOfPlayers, players.players.Length)
+            : 0;
+        for (int i = 0; i < activeLimit; i++)
         {
             Transform otherPlayer = players.GetPlayer(i);
-            if (otherPlayer == null) continue;
+            if (otherPlayer == null || !otherPlayer.gameObject.activeInHierarchy) continue;
             if (i != localPlayer.playerNum && Vector3.Distance(transform.GetChild(0).position, otherPlayer.transform.position) <= reach)
             {
-                Rigidbody otherRb = otherPlayer.GetComponent<PlayerVehicleScript>()?.vehicleRB;
+                PlayerVehicleScript otherPv = otherPlayer.GetComponent<PlayerVehicleScript>();
+                Rigidbody otherRb = otherPv != null ? otherPv.vehicleRB : otherPlayer.GetComponent<Rigidbody>();
                 if (otherRb == null) continue;
 
                 if (isDerby)
                 {
+                    // F-030: Derby Spatula launches flipped rivals across a huge distance with flight stun & flip spin!
                     Vector3 flingDir = otherPlayer.position - localPlayer.transform.position;
                     flingDir.y = 0f;
                     if (flingDir.sqrMagnitude < 0.01f) flingDir = localPlayer.transform.forward;
@@ -37,6 +42,12 @@ public class SpatulaIgnition : MonoBehaviour
                         flingDir.x * MotorBrawl.Core.DerbyArenaEngine.DerbySpatulaOutwardSpeed,
                         MotorBrawl.Core.DerbyArenaEngine.DerbySpatulaUpwardSpeed,
                         flingDir.z * MotorBrawl.Core.DerbyArenaEngine.DerbySpatulaOutwardSpeed);
+                    otherRb.angularVelocity += new Vector3(
+                        Random.Range(-7f, 7f),
+                        Random.Range(-12f, 12f),
+                        Random.Range(-7f, 7f));
+                    if (otherPv != null)
+                        otherPv.ApplyDerbyKnockbackStun(0.75f);
                     flungAny = true;
                 }
                 else
@@ -49,13 +60,13 @@ public class SpatulaIgnition : MonoBehaviour
 
         if (isDerby && flungAny)
         {
-            MotorBrawl.Derby.DerbyArenaManager.TriggerCameraShake(0.9f, 0.25f);
+            MotorBrawl.Derby.DerbyArenaManager.TriggerCameraShake(1.30f, 0.35f);
             MotorBrawl.Derby.DerbyArenaManager.SpawnDerbySparkBurst(
                 transform.GetChild(0).position + Vector3.up * 0.8f,
                 MotorBrawl.Visuals.CartoonUITheme.SunGold,
-                MotorBrawl.Visuals.CartoonUITheme.HotOrange,
-                24,
-                16f);
+                MotorBrawl.Visuals.CartoonUITheme.HotCrimson,
+                36,
+                20f);
         }
     }
 

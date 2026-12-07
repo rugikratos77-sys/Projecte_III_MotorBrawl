@@ -94,6 +94,239 @@ namespace MotorBrawl.Visuals
             EnsureAmbientSunMotes();
         }
 
+        /// <summary>
+        /// F-031: Overhauls the Main Menu 3D background to match Road Mode & Derby Arena's sunny Mediterranean cartoon style:
+        /// - Hides the broken legacy URP-10 FogShader box
+        /// - Expands sunlit StylizedGrass meadow shoulders cleanly to the horizon
+        /// - Adds continuous alternating Cherry-Red & Cream-White 3D racing curbs along both road edges
+        /// - Adds rolling coastal cartoon hills along the horizon & festive overhead Grand Prix pennant gantry
+        /// - Spawns gentle floating golden sun-motes above the hero cars
+        /// Zero colliders and 100% cached shared materials (zero material leaks).
+        /// </summary>
+        public static void BeautifyMenuScene()
+        {
+            if (GameObject.Find("MenuBackgroundBeautifier") != null) return;
+
+            // 1. Disable broken legacy URP-10 FogShader horizon wall
+            GameObject fogWall = GameObject.Find("FogShader");
+            if (fogWall != null) fogWall.SetActive(false);
+
+            GameObject rootObj = new GameObject("MenuBackgroundBeautifier");
+            Transform root = rootObj.transform;
+
+            // 2. Crisp alternating Red & Cream-White 3D racing curbs hugging both edges of the Menu road
+            Material curbRed = GetCartoonMat("CurbRed", new Color(0.95f, 0.24f, 0.24f, 1f), 1.8f);
+            Material curbWhite = GetCartoonMat("CurbWhite", new Color(0.99f, 0.97f, 0.91f, 1f), 1.8f);
+            const float curbSegLen = 3.2f;
+            int curbIdx = 0;
+            for (float z = -34f; z <= 188f; z += curbSegLen)
+            {
+                Material cm = (curbIdx % 2 == 0) ? curbRed : curbWhite;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    CreateWorldPart(PrimitiveType.Cube, root, $"MenuCurb_{side}_{curbIdx}",
+                        new Vector3(side * (RoadHalfWidth + 0.15f), 0.10f, z), Quaternion.identity,
+                        new Vector3(0.72f, 0.20f, curbSegLen - 0.06f), cm, castShadows: false);
+                }
+                curbIdx++;
+            }
+
+            // 3. Expansive sunlit StylizedGrass meadow flanking wings so no bare void ever peeks out on wide screens
+            const string meadowMatKey = "MenuStylizedMeadow";
+            if (!SharedPalette.TryGetValue(meadowMatKey, out Material meadowMat) || meadowMat == null)
+            {
+                Shader grassShader = Shader.Find("MotorBrawl/URP/StylizedGrass")
+                    ?? Shader.Find("MotorBrawl/URP/WorldToonCel")
+                    ?? Shader.Find("Universal Render Pipeline/Lit");
+                meadowMat = new Material(grassShader);
+                meadowMat.name = "MB_Deco_" + meadowMatKey;
+                Color meadowCol = new Color(0.36f, 0.78f, 0.34f, 1f);
+                if (meadowMat.HasProperty("_BaseColor")) meadowMat.SetColor("_BaseColor", meadowCol);
+                else meadowMat.color = meadowCol;
+                SharedPalette[meadowMatKey] = meadowMat;
+            }
+            for (int side = -1; side <= 1; side += 2)
+            {
+                CreateWorldPart(PrimitiveType.Cube, root, side < 0 ? "MenuMeadowLeft" : "MenuMeadowRight",
+                    new Vector3(side * 125f, -0.35f, 95f), Quaternion.identity,
+                    new Vector3(230f, 0.5f, 340f), meadowMat, castShadows: false);
+            }
+
+            // 4. Rolling sunny Mediterranean distant hills framing the horizon cleanly
+            Material hillNear = GetCartoonMat("MenuHillNear", new Color(0.30f, 0.72f, 0.38f, 1f), 1.4f, useFlatCel: true);
+            Material hillFar = GetCartoonMat("MenuHillFar", new Color(0.36f, 0.66f, 0.52f, 1f), 1.2f, useFlatCel: true);
+            Vector3[] hillCenters =
+            {
+                new Vector3(-78f, -6f, 205f),
+                new Vector3(82f, -6f, 200f),
+                new Vector3(-130f, -8f, 175f),
+                new Vector3(135f, -8f, 170f),
+                new Vector3(0f, -12f, 245f),
+                new Vector3(-55f, -10f, 238f),
+                new Vector3(58f, -10f, 236f),
+            };
+            Vector3[] hillScales =
+            {
+                new Vector3(95f, 36f, 65f),
+                new Vector3(100f, 38f, 65f),
+                new Vector3(88f, 34f, 60f),
+                new Vector3(92f, 34f, 60f),
+                new Vector3(150f, 44f, 75f),
+                new Vector3(120f, 42f, 70f),
+                new Vector3(125f, 42f, 70f),
+            };
+            for (int h = 0; h < hillCenters.Length; h++)
+            {
+                CreateWorldPart(PrimitiveType.Sphere, root, $"MenuHorizonHill_{h}",
+                    hillCenters[h], Quaternion.identity, hillScales[h], h < 4 ? hillNear : hillFar, castShadows: false);
+            }
+
+            // 5. Festive Overhead Grand Prix Pennant Gantry Arch down the highway
+            Material postMat = GetCartoonMat("MenuGantryPost", new Color(0.95f, 0.94f, 0.90f, 1f), 2.2f);
+            Material accentRed = GetCartoonMat("CurbRed", new Color(0.95f, 0.24f, 0.24f, 1f), 2.0f);
+            Material accentGold = GetCartoonMat("MenuGantryGold", new Color(1.0f, 0.80f, 0.16f, 1f), 2.0f);
+            float archZ = 42f;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                CreateWorldPart(PrimitiveType.Cylinder, root, $"MenuArchPillar_{side}",
+                    new Vector3(side * 10.6f, 4.6f, archZ), Quaternion.identity,
+                    new Vector3(0.75f, 4.7f, 0.75f), postMat);
+                CreateWorldPart(PrimitiveType.Cube, root, $"MenuArchBase_{side}",
+                    new Vector3(side * 10.6f, 0.55f, archZ), Quaternion.identity,
+                    new Vector3(1.5f, 1.1f, 1.5f), accentRed);
+            }
+            CreateWorldPart(PrimitiveType.Cube, root, "MenuArchBeam",
+                new Vector3(0f, 9.1f, archZ), Quaternion.identity,
+                new Vector3(22.4f, 1.15f, 1.0f), accentRed);
+            CreateWorldPart(PrimitiveType.Cube, root, "MenuArchTrim",
+                new Vector3(0f, 9.72f, archZ), Quaternion.identity,
+                new Vector3(22.8f, 0.24f, 1.15f), accentGold);
+
+            // Colorful triangular pennant flags hanging cleanly beneath the arch
+            for (int f = 0; f < 11; f++)
+            {
+                float fx = Mathf.Lerp(-8.8f, 8.8f, f / 10f);
+                Material flagMat = GetCartoonMat($"MenuFlag_{f % BannerColors.Length}", BannerColors[f % BannerColors.Length], 1.6f);
+                CreateWorldPart(PrimitiveType.Cube, root, $"MenuPennant_{f}",
+                    new Vector3(fx, 8.15f, archZ), Quaternion.Euler(0f, 0f, 45f),
+                    new Vector3(0.85f, 0.85f, 0.10f), flagMat, castShadows: false);
+            }
+
+            // 6. Floating sunlit golden dust motes around the hero cars
+            GameObject menuCars = GameObject.Find("MenuCars");
+            if (menuCars != null && menuCars.transform.Find("AmbientSunMotes") == null)
+            {
+                GameObject moteObj = new GameObject("AmbientSunMotes");
+                moteObj.transform.SetParent(menuCars.transform, false);
+                moteObj.transform.localPosition = new Vector3(0f, 4.5f, 6f);
+                ParticleSystem ps = moteObj.AddComponent<ParticleSystem>();
+                ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                var main = ps.main;
+                main.playOnAwake = false;
+                main.loop = true;
+                main.duration = 6f;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(3.5f, 5.5f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(0.25f, 0.75f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.14f, 0.28f);
+                main.maxParticles = 36;
+                main.startColor = new ParticleSystem.MinMaxGradient(
+                    new Color(1.0f, 0.96f, 0.72f, 0.55f),
+                    new Color(1.0f, 1.0f, 0.92f, 0.45f));
+                var emission = ps.emission;
+                emission.rateOverTime = 7f;
+                var shape = ps.shape;
+                shape.shapeType = ParticleSystemShapeType.Box;
+                shape.scale = new Vector3(24f, 4.5f, 24f);
+                var psRenderer = moteObj.GetComponent<ParticleSystemRenderer>();
+                const string moteMatKey = "AmbientSunMotesParticle";
+                if (!SharedPalette.TryGetValue(moteMatKey, out Material pMat) || pMat == null)
+                {
+                    Shader pShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                        ?? Shader.Find("Universal Render Pipeline/Unlit")
+                        ?? Shader.Find("Sprites/Default");
+                    if (pShader != null)
+                    {
+                        pMat = new Material(pShader);
+                        pMat.name = "MB_Deco_" + moteMatKey;
+                        Color col = new Color(1f, 0.96f, 0.78f, 0.65f);
+                        pMat.color = col;
+                        if (pMat.HasProperty("_BaseColor")) pMat.SetColor("_BaseColor", col);
+                        SharedPalette[moteMatKey] = pMat;
+                    }
+                }
+                if (pMat != null) psRenderer.sharedMaterial = pMat;
+                ps.Play();
+            }
+        }
+
+        /// <summary>
+        /// F-031: Attaches crisp Mediterranean cartoon roadside props (fluffy cartoon tree, retro glowing streetlamp,
+        /// terracotta flower planter) onto each scrolling Main Menu villa using shared cached materials.
+        /// </summary>
+        public static void AttachMenuRoadsideAccents(Transform houseRoot, float sideSign, int index)
+        {
+            if (houseRoot == null) return;
+
+            GameObject accObj = new GameObject("MenuRoadsideAccents");
+            accObj.transform.SetParent(houseRoot, false);
+            // Neutralize parent house scale so roadside props keep crisp real-world proportions
+            Vector3 ps = houseRoot.localScale;
+            accObj.transform.localScale = new Vector3(
+                Mathf.Abs(ps.x) > 0.001f ? 1f / ps.x : 1f,
+                Mathf.Abs(ps.y) > 0.001f ? 1f / ps.y : 1f,
+                Mathf.Abs(ps.z) > 0.001f ? 1f / ps.z : 1f);
+            accObj.transform.rotation = Quaternion.identity;
+
+            Vector3 baseWorld = houseRoot.position;
+            float roadEdgeX = sideSign * 11.4f;
+            float treeX = sideSign * 14.8f;
+
+            // Fluffy multi-puff cartoon Mediterranean tree flanking the villa
+            Material trunkMat = GetCartoonMat("TreeTrunk", new Color(0.54f, 0.34f, 0.19f, 1f), 2.0f);
+            Color crownCol = TreeCrownPalette[Mathf.Abs(index) % TreeCrownPalette.Length];
+            Material crownMat = GetCartoonMat($"TreeCrown_{Mathf.Abs(index) % TreeCrownPalette.Length}", crownCol, 2.2f);
+            Vector3 treePos = new Vector3(treeX, 0f, baseWorld.z + ((index % 2 == 0) ? 7.5f : -7.5f));
+            CreateWorldPart(PrimitiveType.Cylinder, accObj.transform, "MenuTreeTrunk",
+                treePos + Vector3.up * 1.35f, Quaternion.identity, new Vector3(0.52f, 1.35f, 0.52f), trunkMat);
+            CreateWorldPart(PrimitiveType.Sphere, accObj.transform, "MenuTreePuffMain",
+                treePos + Vector3.up * 3.5f, Quaternion.identity, new Vector3(3.1f, 2.7f, 3.1f), crownMat);
+            CreateWorldPart(PrimitiveType.Sphere, accObj.transform, "MenuTreePuffSide",
+                treePos + new Vector3(-sideSign * 0.9f, 2.95f, 0.7f), Quaternion.identity, new Vector3(2.1f, 1.9f, 2.1f), crownMat);
+            CreateWorldPart(PrimitiveType.Sphere, accObj.transform, "MenuTreePuffTop",
+                treePos + new Vector3(sideSign * 0.5f, 4.45f, -0.4f), Quaternion.identity, new Vector3(1.85f, 1.65f, 1.85f), crownMat);
+
+            // Retro glowing streetlamp on alternating houses hugging the road curb
+            if (index % 2 == 0)
+            {
+                Material poleMat = GetCartoonMat("LampPole", new Color(0.18f, 0.22f, 0.30f, 1f), 2.0f);
+                Material bulbMat = GetEmissiveMat("LampBulbWarm", new Color(1.0f, 0.92f, 0.58f, 1f));
+                Vector3 lampPos = new Vector3(roadEdgeX, 0f, baseWorld.z);
+                CreateWorldPart(PrimitiveType.Cylinder, accObj.transform, "MenuLampPole",
+                    lampPos + Vector3.up * 2.5f, Quaternion.identity, new Vector3(0.20f, 2.5f, 0.20f), poleMat);
+                CreateWorldPart(PrimitiveType.Cube, accObj.transform, "MenuLampArm",
+                    lampPos + new Vector3(-sideSign * 0.65f, 4.85f, 0f), Quaternion.identity, new Vector3(1.35f, 0.16f, 0.16f), poleMat);
+                CreateWorldPart(PrimitiveType.Sphere, accObj.transform, "MenuLampGlobe",
+                    lampPos + new Vector3(-sideSign * 1.25f, 4.55f, 0f), Quaternion.identity, new Vector3(0.58f, 0.58f, 0.58f), bulbMat, castShadows: false);
+            }
+            else
+            {
+                // Terracotta Mediterranean flower planter box
+                Material potMat = GetCartoonMat("TerracottaPot", new Color(0.84f, 0.42f, 0.26f, 1f), 1.8f);
+                Material bushMat = GetCartoonMat("PlanterBush", new Color(0.24f, 0.72f, 0.30f, 1f), 1.8f);
+                Color fCol = FlowerPalette[Mathf.Abs(index) % FlowerPalette.Length];
+                Material flowerMat = GetCartoonMat($"PlanterFlower_{Mathf.Abs(index) % FlowerPalette.Length}", fCol, 1.4f);
+                Vector3 potPos = new Vector3(roadEdgeX + sideSign * 0.5f, 0f, baseWorld.z);
+                CreateWorldPart(PrimitiveType.Cube, accObj.transform, "MenuFlowerPot",
+                    potPos + Vector3.up * 0.42f, Quaternion.identity, new Vector3(1.1f, 0.85f, 2.4f), potMat);
+                CreateWorldPart(PrimitiveType.Sphere, accObj.transform, "MenuFlowerBush",
+                    potPos + Vector3.up * 1.05f, Quaternion.identity, new Vector3(1.25f, 0.85f, 2.1f), bushMat);
+                CreateWorldPart(PrimitiveType.Sphere, accObj.transform, "MenuFlowerBloomA",
+                    potPos + new Vector3(0f, 1.45f, -0.5f), Quaternion.identity, new Vector3(0.45f, 0.45f, 0.45f), flowerMat, castShadows: false);
+                CreateWorldPart(PrimitiveType.Sphere, accObj.transform, "MenuFlowerBloomB",
+                    potPos + new Vector3(0f, 1.42f, 0.55f), Quaternion.identity, new Vector3(0.48f, 0.48f, 0.48f), flowerMat, castShadows: false);
+            }
+        }
+
         public static void BeautifyTile(GameObject tileRoot, bool isInitialStartTile = false)
         {
             if (tileRoot == null) return;

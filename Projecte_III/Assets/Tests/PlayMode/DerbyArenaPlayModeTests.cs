@@ -863,6 +863,26 @@ namespace MotorBrawl.Tests.PlayMode
                 }
                 Assert.AreEqual(0, UnityEngine.Object.FindObjectsOfType(warnInstType, true).Length,
                     "F-029: Warning signs must not spawn in Derby Mode.");
+
+                // 7. F-030: Derby Spatula must fling a nearby rival a huge distance with upward pop!
+                p1.position = new Vector3(0f, 0.7f, 2.2f);
+                rb1.position = p1.position;
+                rb1.velocity = Vector3.zero;
+                p0.position = new Vector3(0f, 0.65f, 0f);
+                rb.position = p0.position;
+                Physics.SyncTransforms();
+                var spatIgnType = GetGameType("SpatulaIgnition");
+                Component spatIgn = p0.GetComponentInChildren(spatIgnType, true);
+                if (spatIgn != null)
+                {
+                    spatIgn.transform.GetChild(0).position = p0.position + new Vector3(0f, 0.5f, 1.5f);
+                    spatIgnType.GetMethod("ThrowPlayer", AllFlags).Invoke(spatIgn, null);
+                    float spatHoriz = new Vector2(rb1.velocity.x, rb1.velocity.z).magnitude;
+                    Assert.GreaterOrEqual(spatHoriz, 32f,
+                        $"F-030: Derby Spatula must fling nearby rival a long horizontal distance (got {spatHoriz:F1}, vel={rb1.velocity}).");
+                    Assert.GreaterOrEqual(rb1.velocity.y, 18f,
+                        $"F-030: Derby Spatula must launch nearby rival high in the air (vel={rb1.velocity}).");
+                }
             }
             finally
             {

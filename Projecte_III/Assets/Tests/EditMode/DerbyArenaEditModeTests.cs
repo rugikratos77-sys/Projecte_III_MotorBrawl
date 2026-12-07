@@ -133,7 +133,8 @@ namespace MotorBrawl.Tests.EditMode
             Assert.GreaterOrEqual(DerbyArenaEngine.DerbyBlackHoleLaunchMultiplier, 1.80f, "F-027: Derby Black Hole throw force must be strongly amplified.");
             Assert.Greater(DerbyArenaEngine.DerbySaltoRadiusMultiplier, 1.40f);
             Assert.GreaterOrEqual(DerbyArenaEngine.DerbySaltoOutwardBlastSpeed, 20f, "F-026/F-027: Derby Bomb Jump blast speed must be strongly amplified.");
-            Assert.Greater(DerbyArenaEngine.DerbySpatulaReachMultiplier, 1.40f);
+            Assert.Greater(DerbyArenaEngine.DerbySpatulaReachMultiplier, 1.65f, "F-030: Derby Spatula reach must be amplified.");
+            Assert.GreaterOrEqual(DerbyArenaEngine.DerbySpatulaOutwardSpeed, 34f, "F-030: Derby Spatula must throw flipped rivals a long distance.");
 
             // 4. F-014 abundant rapid-fire Derby box spawning constants
             Assert.GreaterOrEqual(DerbyArenaEngine.StarterBoxCount, 8, "Derby Arena must start packed with >= 8 item boxes.");
