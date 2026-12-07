@@ -36,9 +36,14 @@ namespace MotorBrawl.Core
         public const float CarSpawnRingRadius = 12.5f;
         public const float FallDeathHeightY = -6.5f;
 
-        // Faster, more action-packed dynamic spawning in Derby Arena
-        public const int MaxActiveBoxes = 6;
-        public const float BoxSpawnInterval = 2.8f;
+        // Abundant, rapid-fire item box spawning in Derby Arena (F-014)
+        public const int StarterBoxCount = 8;
+        public const int MaxActiveBoxes = 16;
+        public const float BoxSpawnInterval = 0.85f;
+        public const int BoxLowStockThreshold = 8;
+        public const float BoxFrenzySpawnInterval = 0.40f;
+        public const int BoxFrenzyBonusCap = 8;
+        public const int BoxFrenzyBurstCount = 8;
         public const int MaxActiveObstacles = 7;
         public const float ObstacleSpawnInterval = 3.6f;
 
@@ -65,10 +70,14 @@ namespace MotorBrawl.Core
         public const float DerbyMaxAngularVelocityMultiplier = 1.65f;
         public const float DerbyLateralGripRate = 7.5f;
         public const float RoadLateralGripRate = 2.8f;
-        public const float DerbyDashRamVelocityMultiplier = 2.6f;
-        public const float DerbyRingOutBaseImpulse = 10.5f;
-        public const float DerbyRingOutMaxImpulse = 24.0f;
-        public const float DerbyRingOutUpwardPop = 2.4f;
+        public const float DerbyDashRamVelocityMultiplier = 3.2f;
+        // Smash Bros-style Derby-only car-on-car knockback constants (F-015)
+        public const float DerbyRingOutBaseImpulse = 21.0f;
+        public const float DerbyRingOutMaxImpulse = 44.0f;
+        public const float DerbyRingOutUpwardPop = 7.8f;
+        public const float DerbySmashMaxUpwardPop = 11.5f;
+        public const float DerbySmashStunMinDuration = 0.42f;
+        public const float DerbySmashStunMaxDuration = 0.72f;
 
         // =========================================================================
         // EXAGGERATED DERBY-ONLY ITEM MULTIPLIERS (Road Mode = 1.0x!)
@@ -279,11 +288,61 @@ namespace MotorBrawl.Core
             dir.Normalize();
 
             float impactSpeed = new Vector2(relativeVelocity.x, relativeVelocity.z).magnitude;
-            if (impactSpeed < 1.5f)
+            if (impactSpeed < 1.0f)
                 return Vector3.zero;
 
-            float mag = Mathf.Clamp(baseImpulse + impactSpeed * 0.68f, baseImpulse, maxImpulse);
-            return new Vector3(dir.x * mag, DerbyRingOutUpwardPop, dir.z * mag);
+            float mag = Mathf.Clamp(baseImpulse + impactSpeed * 1.15f, baseImpulse, maxImpulse);
+            float upward = Mathf.Clamp(DerbyRingOutUpwardPop + impactSpeed * 0.16f, DerbyRingOutUpwardPop, DerbySmashMaxUpwardPop);
+            return new Vector3(dir.x * mag, upward, dir.z * mag);
+        }
+
+        /// <summary>
+        /// Computes Smash Bros-style directional launch knockback & hitstun duration for Derby Arena car-on-car hits (F-015).
+        /// Fast attackers launch slower/stationary victims violently across the colosseum with an upward launch arc and flight stun,
+        /// while slower victims impart only light recoil back onto the ramming car (head-on clashes blast both apart!).
+        /// </summary>
+        public static Vector3 ComputeSmashKnockbackImpulse(
+            Vector3 attackerPos,
+            Vector3 attackerVelocity,
+            Vector3 victimPos,
+            Vector3 victimVelocity,
+            out float stunDuration)
+        {
+            stunDuration = 0f;
+            Vector3 dir = victimPos - attackerPos;
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 0.0001f)
+                return Vector3.zero;
+            dir.Normalize();
+
+            Vector3 relVel = attackerVelocity - victimVelocity;
+            float relSpeed = new Vector2(relVel.x, relVel.z).magnitude;
+            float attackerClosing = Mathf.Max(0f, attackerVelocity.x * dir.x + attackerVelocity.z * dir.z);
+            float victimClosing = Mathf.Max(0f, -(victimVelocity.x * dir.x + victimVelocity.z * dir.z));
+            float combinedClosing = Mathf.Max(relSpeed, attackerClosing + victimClosing);
+
+            if (combinedClosing < 0.8f)
+                return Vector3.zero;
+
+            // Attacker advantage: the car driving faster into the hit sends the opponent flying like a Smash attack!
+            float totalDrive = attackerClosing + victimClosing + 0.001f;
+            float dominance = attackerClosing / totalDrive; // ~1.0 when ramming stationary car, ~0.5 head-on, ~0.0 if you got hit!
+
+            // Even a gentle bump delivers a punchy shove; a full-speed ram launches at Smash Bros intensity!
+            float scale = Mathf.Lerp(0.24f, 1.15f, Mathf.SmoothStep(0.05f, 0.85f, dominance));
+            float rawHoriz = (DerbyRingOutBaseImpulse + combinedClosing * 1.25f) * scale;
+            float horizMag = Mathf.Clamp(rawHoriz, 5.5f, DerbyRingOutMaxImpulse);
+
+            float upward = Mathf.Clamp((DerbyRingOutUpwardPop + combinedClosing * 0.18f) * Mathf.Lerp(0.25f, 1.08f, dominance), 1.4f, DerbySmashMaxUpwardPop);
+
+            // Grant flight stun when receiving a real Smash hit so wheel grip/speed-clamp does NOT kill the launch!
+            if (horizMag >= 14f)
+            {
+                float powerT = Mathf.Clamp01((horizMag - 14f) / (DerbyRingOutMaxImpulse - 14f));
+                stunDuration = Mathf.Lerp(DerbySmashStunMinDuration, DerbySmashStunMaxDuration, powerT);
+            }
+
+            return new Vector3(dir.x * horizMag, upward, dir.z * horizMag);
         }
 
         /// <summary>

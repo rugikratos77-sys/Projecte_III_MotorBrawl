@@ -98,7 +98,7 @@ namespace MotorBrawl.Derby
         private readonly List<Object> _ownedAssets = new List<Object>();
         private static Material _sharedSparkParticleMat;
 
-        private float _boxSpawnTimer = 1.0f;
+        private float _boxSpawnTimer = 0.45f;
         private float _obstacleSpawnTimer = 2.0f;
         private int _obstacleCycleIndex;
         private bool _carsPositioned;
@@ -179,10 +179,9 @@ namespace MotorBrawl.Derby
             ConfigureDerbyCamera();
             PositionCarsInDerbyRing();
 
-            // Spawn 3 starter pickup boxes immediately so players clash for exaggerated items right away!
-            SpawnModifierBox();
-            SpawnModifierBox();
-            SpawnModifierBox();
+            // Spawn abundant starter pickup boxes immediately so Derby Arena starts packed with item chaos (F-014)!
+            for (int b = 0; b < DerbyArenaEngine.StarterBoxCount; b++)
+                SpawnModifierBox();
         }
 
         private void OnDestroy()
@@ -722,13 +721,15 @@ namespace MotorBrawl.Derby
                 _boxSpawnTimer -= dt;
                 if (_boxSpawnTimer <= 0f)
                 {
-                    _boxSpawnTimer = ActiveChaosEvent == DerbyChaosEventType.BoxFrenzy
-                        ? 1.15f
+                    bool isFrenzy = ActiveChaosEvent == DerbyChaosEventType.BoxFrenzy;
+                    _boxSpawnTimer = isFrenzy
+                        ? DerbyArenaEngine.BoxFrenzySpawnInterval
                         : DerbyArenaEngine.BoxSpawnInterval;
-                    int maxBoxes = ActiveChaosEvent == DerbyChaosEventType.BoxFrenzy
-                        ? DerbyArenaEngine.MaxActiveBoxes + 3
+                    int maxBoxes = isFrenzy
+                        ? DerbyArenaEngine.MaxActiveBoxes + DerbyArenaEngine.BoxFrenzyBonusCap
                         : DerbyArenaEngine.MaxActiveBoxes;
-                    if (_activeBoxes.Count < maxBoxes)
+                    int spawnBatch = (isFrenzy || _activeBoxes.Count < DerbyArenaEngine.BoxLowStockThreshold) ? 2 : 1;
+                    for (int s = 0; s < spawnBatch && _activeBoxes.Count < maxBoxes; s++)
                         SpawnModifierBox();
                 }
 
@@ -935,11 +936,11 @@ namespace MotorBrawl.Derby
 
                 case DerbyChaosEventType.BoxFrenzy:
                     bannerCol = CartoonUITheme.SunGold;
-                    for (int i = 0; i < 4; i++)
+                    for (int i = 0; i < DerbyArenaEngine.BoxFrenzyBurstCount; i++)
                     {
                         GameObject b = SpawnModifierBox();
                         if (b != null)
-                            SpawnDerbySparkBurst(b.transform.position, CartoonUITheme.SunGold, Color.white, 16, 8f);
+                            SpawnDerbySparkBurst(b.transform.position, CartoonUITheme.SunGold, Color.white, 14, 8f);
                     }
                     TriggerCameraShake(0.65f, 0.25f);
                     break;
@@ -1040,7 +1041,7 @@ namespace MotorBrawl.Derby
 
         public GameObject SpawnModifierBox()
         {
-            Vector3 spawnPos = FindOpenDerbySpot(2.5f, DerbyArenaEngine.SafeInteriorSpawnRadius, 1.35f, 3.8f);
+            Vector3 spawnPos = FindOpenDerbySpot(1.8f, 20.5f, 1.35f, 2.4f);
             GameObject box;
             if (_boxPrefab != null)
             {

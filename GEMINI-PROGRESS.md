@@ -608,3 +608,20 @@
   - Visually inspected 14 live Metal-rendered UI screenshots before & after across every screen and modal.
   - EditMode tests: **33/33 passed**.
   - PlayMode tests: **38/38 passed** (added `VisualCoherenceAndProportions_EnforcesAspectRatiosUniformScalesAndCohesiveIcons`; `MemoryBudgetPlayModeTests` confirmed **0 leaked materials** `268 -> 268`).
+
+
+
+---
+
+## Fix F-014 & F-015: Derby Arena Rapid Abundant Item Boxes & Smash Bros-Style Car Knockback
+- **F-014 (Abundant, Rapid-Fire Derby Item Boxes — `DerbyArenaEngine.cs`, `DerbyArenaManager.cs`)**:
+  - Raised Derby Arena initial box burst from `3` to `8` (`StarterBoxCount = 8`), simultaneous active box cap from `6` to `16` (`MaxActiveBoxes = 16`), and cut spawn interval from `2.8s` to `0.85s` (dropping 2 boxes per tick whenever active boxes `< 8`).
+  - Upgraded `BoxFrenzy` Chaos Event to burst `8` bonus boxes instantly, drop 2 boxes every `0.40s`, and expand the cap to `24` active crates across the 52m circular colosseum (`minSpacing = 2.4f`, `maxRadius = 20.5f`).
+- **F-015 (Smash Bros-Style Directional Car-on-Car Knockback in Derby Mode — `DerbyArenaEngine.cs`, `PlayerVehicleScript.cs`, `VehicleTriggerAndCollisionEvents.cs`)**:
+  - Added directional `DerbyArenaEngine.ComputeSmashKnockbackImpulse(...)` weighting attacker vs victim closing speeds so high-speed rams launch opponents violently (`21..44 m/s` horizontal + `7.8..11.5 m/s` Smash launch arc + `0.42..0.72s` flight stun) while imparting minimal recoil to the ramming car, and head-on clashes blast both cars apart symmetrically.
+  - Added `PreCollisionVelocity` caching and `ApplyDerbyKnockbackStun(float)` in `PlayerVehicleScript.cs` so high-grip wheel steering and speed clamping do not immediately brake launched rivals on the next `FixedUpdate`.
+  - Replaced dual-callback collision handling with a single-authority pair resolver (`player.playerNum < otherPlayer.playerNum`) in `VehicleTriggerAndCollisionEvents.OnCollisionEnter` with a 0.16s per-rival cooldown, direct airborne launch velocity, horizontal yaw-spin, scaled camera shake, crimson/gold spark bursts, and pitch-scaled impact SFX (Road Mode remains 100% untouched).
+- **Verification Results**:
+  - EditMode tests: **33/33 passed** (added F-014 box abundance & F-015 directional Smash knockback/recoil assertions in `DerbyArenaEditModeTests`).
+  - PlayMode tests: **39/39 passed** (added `DerbyArena_SpawnsAbundantFrequentBoxes_AndAppliesSmashBrosCarKnockback`; `MemoryBudgetPlayModeTests` confirmed **0 leaked materials** `272 -> 272`).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-07/MotorBrawl.app`): **Succeeded** (0 errors, 11.0s), live RSS `458.5 -> 462.8 MB`, 0 running processes left after verification.

@@ -127,6 +127,29 @@ namespace MotorBrawl.Tests.EditMode
             Assert.Greater(DerbyArenaEngine.DerbyBlackHoleRadiusMultiplier, 1.4f);
             Assert.Greater(DerbyArenaEngine.DerbySaltoRadiusMultiplier, 1.5f);
             Assert.Greater(DerbyArenaEngine.DerbySpatulaReachMultiplier, 1.5f);
+
+            // 4. F-014 abundant rapid-fire Derby box spawning constants
+            Assert.GreaterOrEqual(DerbyArenaEngine.StarterBoxCount, 8, "Derby Arena must start packed with >= 8 item boxes.");
+            Assert.GreaterOrEqual(DerbyArenaEngine.MaxActiveBoxes, 16, "Derby Arena must support >= 16 simultaneous boxes.");
+            Assert.LessOrEqual(DerbyArenaEngine.BoxSpawnInterval, 1.0f, "Derby Arena box spawn interval must be <= 1.0s.");
+
+            // 5. F-015 Smash Bros directional knockback: fast rammer violently launches stationary victim + grants flight stun,
+            //    while stationary victim imparts minimal recoil back onto the rammer!
+            Vector3 launchOnVictim = DerbyArenaEngine.ComputeSmashKnockbackImpulse(
+                Vector3.zero, new Vector3(18f, 0f, 0f),
+                new Vector3(3f, 0f, 0f), Vector3.zero,
+                out float victimStun);
+            Vector3 recoilOnAttacker = DerbyArenaEngine.ComputeSmashKnockbackImpulse(
+                new Vector3(3f, 0f, 0f), Vector3.zero,
+                Vector3.zero, new Vector3(18f, 0f, 0f),
+                out float attackerStun);
+
+            Assert.GreaterOrEqual(launchOnVictim.x, 30f, $"Smash ram must launch victim violently outward (got {launchOnVictim.x:F1}).");
+            Assert.GreaterOrEqual(launchOnVictim.y, 5.5f, $"Smash ram must pop victim upward like Smash Bros (got {launchOnVictim.y:F1}).");
+            Assert.GreaterOrEqual(victimStun, DerbyArenaEngine.DerbySmashStunMinDuration, "Smash hit must grant flight stun so grip doesn't brake launch.");
+            Assert.Less(Mathf.Abs(recoilOnAttacker.x), launchOnVictim.x * 0.45f,
+                $"Stationary victim must NOT knock fast rammer back equally (victim={launchOnVictim.x:F1}, recoil={Mathf.Abs(recoilOnAttacker.x):F1}).");
+            Assert.AreEqual(0f, attackerStun, 0.001f, "Rammer should not be stunned when smashing a stationary opponent.");
         }
     }
 }

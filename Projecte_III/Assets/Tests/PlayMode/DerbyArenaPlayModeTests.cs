@@ -499,5 +499,103 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator DerbyArena_SpawnsAbundantFrequentBoxes_AndAppliesSmashBrosCarKnockback()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+
+                var derbyType = GetGameType("MotorBrawl.Derby.DerbyArenaManager");
+                Component derby = UnityEngine.Object.FindObjectOfType(derbyType, true) as Component;
+                Assert.IsNotNull(derby);
+
+                // 1. F-014: Verify Derby Arena starts packed with >= 8 boxes and spawns more rapidly!
+                int initialBoxes = (int)derbyType.GetProperty("SpawnedBoxesCount", AllFlags).GetValue(derby);
+                Assert.GreaterOrEqual(initialBoxes, DerbyArenaEngine.StarterBoxCount,
+                    $"Derby Arena must start with >= {DerbyArenaEngine.StarterBoxCount} boxes (got {initialBoxes}).");
+
+                yield return new WaitForSeconds(1.5f);
+                int afterBoxes = (int)derbyType.GetProperty("SpawnedBoxesCount", AllFlags).GetValue(derby);
+                Assert.Greater(afterBoxes, initialBoxes,
+                    $"Derby Arena must continuously spawn additional boxes rapidly (initial={initialBoxes}, after 1.5s={afterBoxes}).");
+
+                // 2. F-015: Verify Smash Bros car-on-car launch + knockback stun actually sends victim flying across the arena!
+                Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                Transform p1 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 1 });
+                var pvType = GetGameType("PlayerVehicleScript");
+                Component pv1 = p1.GetComponent(pvType);
+                Rigidbody rb0 = p0.GetComponent<Rigidbody>();
+                Rigidbody rb1 = p1.GetComponent<Rigidbody>();
+
+                // Disable AI on all cars and park P2/P3 away from the collision lane so Smash physics test is clean & deterministic
+                Transform p2 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 2 });
+                Transform p3 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 3 });
+                foreach (Transform pt in new[] { p0, p1, p2, p3 })
+                {
+                    if (pt == null) continue;
+                    Component pvC = pt.GetComponent(pvType);
+                    pvType.GetField("iaEnabled", AllFlags).SetValue(pvC, false);
+                    pvType.GetField("raceStarted", AllFlags).SetValue(pvC, true);
+                    pvType.GetField("startAcceleration", AllFlags).SetValue(pvC, true);
+                }
+                if (p2 != null) { p2.position = new Vector3(-14f, 1.1f, -14f); p2.GetComponent<Rigidbody>().velocity = Vector3.zero; }
+                if (p3 != null) { p3.position = new Vector3(-14f, 1.1f, 14f); p3.GetComponent<Rigidbody>().velocity = Vector3.zero; }
+
+                // Line up P0 charging East (+X) at 22 m/s directly into stationary P1 at x=+4.5
+                p0.position = new Vector3(0f, 1.1f, 0f);
+                p0.rotation = Quaternion.LookRotation(Vector3.right, Vector3.up);
+                p1.position = new Vector3(4.5f, 1.1f, 0f);
+                p1.rotation = Quaternion.identity;
+                rb0.velocity = new Vector3(22f, 0f, 0f);
+                rb1.velocity = Vector3.zero;
+                Physics.SyncTransforms();
+
+                float peakVictimSpeedX = 0f;
+                float peakVictimStun = 0f;
+                float peakVictimX = p1.position.x;
+                float startVictimX = p1.position.x;
+                for (int step = 0; step < 30; step++)
+                {
+                    yield return new WaitForFixedUpdate();
+                    if (rb1.velocity.x > peakVictimSpeedX) peakVictimSpeedX = rb1.velocity.x;
+                    if (p1.position.x > peakVictimX) peakVictimX = p1.position.x;
+                    float st = (float)pvType.GetProperty("DerbyKnockbackStunRemaining", AllFlags).GetValue(pv1);
+                    if (st > peakVictimStun) peakVictimStun = st;
+                }
+
+                Assert.Greater(peakVictimSpeedX, 18f,
+                    $"Smash Bros Derby collision must launch stationary rival violently forward (peakVx={peakVictimSpeedX:F2}, peakX={peakVictimX:F1}, endPos={p1.position}).");
+                Assert.Greater(peakVictimStun, 0.25f,
+                    $"Smash Bros Derby hit must apply flight stun so wheel grip doesn't brake launch (peakStun={peakVictimStun:F2}).");
+                Assert.Greater(peakVictimX, startVictimX + 8f,
+                    $"Launched rival must genuinely fly far across the Derby Arena (startX={startVictimX:F1}, peakX={peakVictimX:F1}, endX={p1.position.x:F1}).");
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }
