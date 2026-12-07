@@ -506,6 +506,27 @@ public class PlayerVehicleScript : MonoBehaviour
             //Speed Regulation Function
             SpeedRegulation(left, right);
 
+            // Subtle rim-grip assist on the outer Derby danger stripe when driving normally (NOT stunned or oil-slipping!)
+            // so normal cornering never accidentally slides off the edge, while Smash hits still ring-out cleanly (F-017).
+            if (MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive && !slippingOnOil && _derbyKnockbackStunTimer <= 0f)
+            {
+                Vector3 posXZ = new Vector3(transform.position.x, 0f, transform.position.z);
+                float dist = posXZ.magnitude;
+                if (dist > MotorBrawl.Core.DerbyArenaEngine.EdgeWarningInnerRadius - 0.5f &&
+                    dist < MotorBrawl.Core.DerbyArenaEngine.DefaultArenaRadius)
+                {
+                    Vector3 outward = posXZ / dist;
+                    Vector3 vel = vehicleRB.velocity;
+                    float outwardSpeed = vel.x * outward.x + vel.z * outward.z;
+                    if (outwardSpeed > 7.5f)
+                    {
+                        float excess = outwardSpeed - 7.5f;
+                        float damp = Mathf.Min(excess, excess * Mathf.Clamp01(Time.fixedDeltaTime * 7.5f));
+                        vehicleRB.velocity = new Vector3(vel.x - outward.x * damp, vel.y, vel.z - outward.z * damp);
+                    }
+                }
+            }
+
             savedVelocity = vehicleRB.velocity;
         }
         else

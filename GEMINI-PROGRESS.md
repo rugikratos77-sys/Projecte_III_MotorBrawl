@@ -645,3 +645,20 @@
   - EditMode tests: **33/33 passed**.
   - PlayMode tests: **42/42 passed** (added `ClassicItemsRegressionPlayModeTests`: 4-direction Plunger throw & rival latch/yank, Paint Pistol visible floor splats + car coating/slow, and Oil Gun visible slicks + AI bot spinout; `MemoryBudgetPlayModeTests` confirmed **0 leaked materials**).
   - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-07/MotorBrawl.app`): **Succeeded** (0 errors, 7.2s).
+
+
+---
+
+## Fix F-017: Derby Arena Playability & Control Rebalance (Spacious Deck, Rim Grip & Paced Chaos)
+- **Spacious Arena & Controllable Derby Handling (`DerbyArenaEngine.cs`, `PlayerVehicleScript.cs`)**:
+  - Expanded circular Derby Arena from `26m` to `35m` radius (`70m` diameter, +81% playable area; `EdgeWarningInnerRadius = 29.5f`, `SafeInteriorSpawnRadius = 24.5f`, `CarSpawnRingRadius = 14.0f`, camera auto-zoom scaled to `24..46m`).
+  - Rebalanced Derby-only car handling from twitchy hyper-speed (`1.42x` speed / `1.75x` torque) to crisp, super-planted arcade control (`1.16x` speed, `1.26x` acceleration, `1.30x` torque, `1.25x` max yaw rate, `10.0` lateral grip), plus a subtle outer-rim traction assist when driving normally on wheels (not stunned or oil-slipping) so cornering near the edge feels grippy without accidentally sliding off.
+- **Paced Hazards, Inward-Biased Arena Props & Balanced Smash Knockback (`DerbyArenaEngine.cs`, `DerbyArenaManager.cs`)**:
+  - Moderated boost pads (`20 m/s`, inward-biased if aimed at the cliff), jump pads (`10.5 m/s` forward / `12.0 m/s` hop, inward-biased near rim), and outer corner bumpers (`14.5` bounce, inward-biased into the brawl instead of punting into the void).
+  - Spaced Chaos Events (`FirstChaosEventDelay = 16s`, `ChaosEventCooldown = 24s`, `ChaosEventDuration = 8s`), slowed `SpinningSweeper` (`98 -> 54 deg/s`, `13.5 m/s` knockback, shorter `14m` arms), slowed `BombardmentBarrage` (`2.45s` cadence, `1.55s` fall telegraph, `6.2m` radius), and reduced active obstacle cap (`7 -> 3`, `7.0s` interval) while keeping abundant well-spaced item boxes (`8` starter, `16` cap).
+  - Tuned Smash Bros car-on-car knockback (`15..32 m/s`, `0.28..0.48s` stun) and Derby item multipliers (`1.25x..1.75x`) so hits feel punchy and rewarding near the edge without insta-wiping cars from the center of the arena.
+- **Verification Results**:
+  - Headless compile check: **0 compile errors**.
+  - EditMode tests: **33/33 passed** (updated `DerbyArenaEditModeTests` with F-017 spacious deck, controllable speed, obstacle cap, Chaos cooldown, and balanced Smash knockback assertions).
+  - PlayMode tests: **42/42 passed** (updated `DerbyArenaPlayModeTests`; `MemoryBudgetPlayModeTests` confirmed **0 leaked materials**).
+  - macOS Universal build (`~/Code/MotorBrawl-builds/2026-12-07/MotorBrawl.app`): **Succeeded** (0 errors, 6.8s).

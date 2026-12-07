@@ -30,91 +30,91 @@ namespace MotorBrawl.Core
     /// </summary>
     public static class DerbyArenaEngine
     {
-        public const float DefaultArenaRadius = 26f;
-        public const float EdgeWarningInnerRadius = 22.0f;
-        public const float SafeInteriorSpawnRadius = 17.5f;
-        public const float CarSpawnRingRadius = 12.5f;
+        public const float DefaultArenaRadius = 35f;
+        public const float EdgeWarningInnerRadius = 29.5f;
+        public const float SafeInteriorSpawnRadius = 24.5f;
+        public const float CarSpawnRingRadius = 14.0f;
         public const float FallDeathHeightY = -6.5f;
 
-        // Abundant, rapid-fire item box spawning in Derby Arena (F-014)
+        // Abundant, well-spaced item box spawning in Derby Arena (F-014 / F-017)
         public const int StarterBoxCount = 8;
         public const int MaxActiveBoxes = 16;
-        public const float BoxSpawnInterval = 0.85f;
+        public const float BoxSpawnInterval = 0.95f;
         public const int BoxLowStockThreshold = 8;
-        public const float BoxFrenzySpawnInterval = 0.40f;
-        public const int BoxFrenzyBonusCap = 8;
-        public const int BoxFrenzyBurstCount = 8;
-        public const int MaxActiveObstacles = 7;
-        public const float ObstacleSpawnInterval = 3.6f;
+        public const float BoxFrenzySpawnInterval = 0.50f;
+        public const int BoxFrenzyBonusCap = 6;
+        public const int BoxFrenzyBurstCount = 6;
+        public const int MaxActiveObstacles = 3;
+        public const float ObstacleSpawnInterval = 7.0f;
 
-        // Chaos Event cadence (prevents any monotony!)
-        public const float FirstChaosEventDelay = 7.5f;
-        public const float ChaosEventCooldown = 12.5f;
-        public const float ChaosEventDuration = 10.0f;
+        // Paced Chaos Event cadence (exciting setpieces with breathing room to actually drive & brawl — F-017!)
+        public const float FirstChaosEventDelay = 16.0f;
+        public const float ChaosEventCooldown = 24.0f;
+        public const float ChaosEventDuration = 8.0f;
 
-        // Dynamic multi-player camera framing constants
-        public const float CameraMinHeight = 22.0f;
-        public const float CameraMaxHeight = 41.0f;
-        public const float CameraMinBackOffset = -19.0f;
-        public const float CameraMaxBackOffset = -35.5f;
+        // Dynamic multi-player camera framing constants scaled cleanly for the 70m colosseum
+        public const float CameraMinHeight = 24.0f;
+        public const float CameraMaxHeight = 46.0f;
+        public const float CameraMinBackOffset = -21.0f;
+        public const float CameraMaxBackOffset = -40.0f;
         public const float CameraMinFov = 55f;
         public const float CameraMaxFov = 65f;
-        public const float CameraFocusClampRatio = 0.62f;
+        public const float CameraFocusClampRatio = 0.60f;
 
         // =========================================================================
-        // EXAGGERATED DERBY-ONLY VEHICLE & KNOCKBACK TUNING (Road Mode = 1.0x!)
+        // PLAYABLE, RESPONSIVE DERBY-ONLY VEHICLE & KNOCKBACK TUNING (Road Mode = 1.0x!)
         // =========================================================================
-        public const float DerbyMaxSpeedMultiplier = 1.42f;
-        public const float DerbyAccelerationMultiplier = 1.65f;
-        public const float DerbyTorqueMultiplier = 1.75f;
-        public const float DerbyMaxAngularVelocityMultiplier = 1.65f;
-        public const float DerbyLateralGripRate = 7.5f;
+        public const float DerbyMaxSpeedMultiplier = 1.16f;
+        public const float DerbyAccelerationMultiplier = 1.26f;
+        public const float DerbyTorqueMultiplier = 1.30f;
+        public const float DerbyMaxAngularVelocityMultiplier = 1.25f;
+        public const float DerbyLateralGripRate = 10.0f;
         public const float RoadLateralGripRate = 2.8f;
-        public const float DerbyDashRamVelocityMultiplier = 3.2f;
-        // Smash Bros-style Derby-only car-on-car knockback constants (F-015)
-        public const float DerbyRingOutBaseImpulse = 21.0f;
-        public const float DerbyRingOutMaxImpulse = 44.0f;
-        public const float DerbyRingOutUpwardPop = 7.8f;
-        public const float DerbySmashMaxUpwardPop = 11.5f;
-        public const float DerbySmashStunMinDuration = 0.42f;
-        public const float DerbySmashStunMaxDuration = 0.72f;
+        public const float DerbyDashRamVelocityMultiplier = 2.3f;
+        // Balanced Smash Bros-style Derby car-on-car knockback (deadly near rim, recoverable near center — F-015 / F-017)
+        public const float DerbyRingOutBaseImpulse = 15.0f;
+        public const float DerbyRingOutMaxImpulse = 32.0f;
+        public const float DerbyRingOutUpwardPop = 5.5f;
+        public const float DerbySmashMaxUpwardPop = 8.2f;
+        public const float DerbySmashStunMinDuration = 0.28f;
+        public const float DerbySmashStunMaxDuration = 0.48f;
 
         // =========================================================================
-        // EXAGGERATED DERBY-ONLY ITEM MULTIPLIERS (Road Mode = 1.0x!)
+        // FUN, PLAYABLE DERBY-ONLY ITEM MULTIPLIERS (stronger than Road, never unplayable chaos — F-017!)
         // =========================================================================
-        public const float DerbyShockwaveRadiusMultiplier = 1.75f;
-        public const float DerbyShockwaveForceMultiplier = 1.65f;
-        public const float DerbyShockwaveUpwardMultiplier = 1.55f;
-        public const float DerbyShockwaveLockMultiplier = 1.45f;
+        public const float DerbyShockwaveRadiusMultiplier = 1.48f;
+        public const float DerbyShockwaveForceMultiplier = 1.32f;
+        public const float DerbyShockwaveUpwardMultiplier = 1.25f;
+        public const float DerbyShockwaveLockMultiplier = 1.18f;
 
-        public const float DerbyBlackHoleRadiusMultiplier = 2.60f;
-        public const float DerbyBlackHolePullSpeedMultiplier = 1.65f;
-        public const float DerbyBlackHolePullDurationMultiplier = 1.45f;
-        public const float DerbyBlackHoleLaunchMultiplier = 1.65f;
+        public const float DerbyBlackHoleRadiusMultiplier = 1.75f;
+        public const float DerbyBlackHolePullSpeedMultiplier = 1.28f;
+        public const float DerbyBlackHolePullDurationMultiplier = 1.20f;
+        public const float DerbyBlackHoleLaunchMultiplier = 1.25f;
 
-        public const float DerbyBoostSpeedMultiplier = 1.55f;
-        public const float DerbyBoostDurationMultiplier = 1.25f;
+        public const float DerbyBoostSpeedMultiplier = 1.26f;
+        public const float DerbyBoostDurationMultiplier = 1.18f;
 
-        public const float DerbySaltoJumpMultiplier = 1.35f;
-        public const float DerbySaltoRadiusMultiplier = 2.10f;
-        public const float DerbySaltoOutwardBlastSpeed = 24.0f;
+        public const float DerbySaltoJumpMultiplier = 1.22f;
+        public const float DerbySaltoRadiusMultiplier = 1.55f;
+        public const float DerbySaltoOutwardBlastSpeed = 16.5f;
 
-        public const float DerbySpatulaReachMultiplier = 2.0f;
-        public const float DerbySpatulaScaleMultiplier = 1.55f;
-        public const float DerbySpatulaUpwardSpeed = 28.0f;
-        public const float DerbySpatulaOutwardSpeed = 19.0f;
+        public const float DerbySpatulaReachMultiplier = 1.55f;
+        public const float DerbySpatulaScaleMultiplier = 1.35f;
+        public const float DerbySpatulaUpwardSpeed = 18.0f;
+        public const float DerbySpatulaOutwardSpeed = 14.0f;
 
-        public const float DerbyPlungerSpeedMultiplier = 1.60f;
-        public const float DerbyPlungerRangeMultiplier = 1.80f;
-        public const float DerbyPlungerYankMultiplier = 2.60f;
+        public const float DerbyPlungerSpeedMultiplier = 1.30f;
+        public const float DerbyPlungerRangeMultiplier = 1.45f;
+        public const float DerbyPlungerYankMultiplier = 1.85f;
 
-        public const float DerbyOilDropsMultiplier = 1.80f;
-        public const float DerbyOilForceMultiplier = 1.75f;
-        public const float DerbyOilScaleMultiplier = 1.50f;
+        public const float DerbyOilDropsMultiplier = 1.35f;
+        public const float DerbyOilForceMultiplier = 1.25f;
+        public const float DerbyOilScaleMultiplier = 1.25f;
 
-        public const float DerbyPaintFireRateMultiplier = 1.80f;
-        public const float DerbyPaintForceMultiplier = 1.75f;
-        public const float DerbyPaintScaleMultiplier = 1.60f;
+        public const float DerbyPaintFireRateMultiplier = 1.40f;
+        public const float DerbyPaintForceMultiplier = 1.22f;
+        public const float DerbyPaintScaleMultiplier = 1.35f;
 
         public static Vector3[] ComputeCarSpawnPositions(int count, Vector3 center, float spawnRadius = CarSpawnRingRadius, float spawnY = 1.25f)
         {
@@ -328,17 +328,17 @@ namespace MotorBrawl.Core
             float totalDrive = attackerClosing + victimClosing + 0.001f;
             float dominance = attackerClosing / totalDrive; // ~1.0 when ramming stationary car, ~0.5 head-on, ~0.0 if you got hit!
 
-            // Even a gentle bump delivers a punchy shove; a full-speed ram launches at Smash Bros intensity!
-            float scale = Mathf.Lerp(0.24f, 1.15f, Mathf.SmoothStep(0.05f, 0.85f, dominance));
-            float rawHoriz = (DerbyRingOutBaseImpulse + combinedClosing * 1.25f) * scale;
-            float horizMag = Mathf.Clamp(rawHoriz, 5.5f, DerbyRingOutMaxImpulse);
+            // Even a gentle bump delivers a punchy shove; a full-speed ram launches with Smash Bros impact!
+            float scale = Mathf.Lerp(0.24f, 1.08f, Mathf.SmoothStep(0.05f, 0.85f, dominance));
+            float rawHoriz = (DerbyRingOutBaseImpulse + combinedClosing * 0.95f) * scale;
+            float horizMag = Mathf.Clamp(rawHoriz, 5.0f, DerbyRingOutMaxImpulse);
 
-            float upward = Mathf.Clamp((DerbyRingOutUpwardPop + combinedClosing * 0.18f) * Mathf.Lerp(0.25f, 1.08f, dominance), 1.4f, DerbySmashMaxUpwardPop);
+            float upward = Mathf.Clamp((DerbyRingOutUpwardPop + combinedClosing * 0.14f) * Mathf.Lerp(0.25f, 1.02f, dominance), 1.2f, DerbySmashMaxUpwardPop);
 
-            // Grant flight stun when receiving a real Smash hit so wheel grip/speed-clamp does NOT kill the launch!
-            if (horizMag >= 14f)
+            // Grant flight stun when receiving a strong Smash hit so wheel grip/speed-clamp does NOT kill the launch!
+            if (horizMag >= 13f)
             {
-                float powerT = Mathf.Clamp01((horizMag - 14f) / (DerbyRingOutMaxImpulse - 14f));
+                float powerT = Mathf.Clamp01((horizMag - 13f) / (DerbyRingOutMaxImpulse - 13f));
                 stunDuration = Mathf.Lerp(DerbySmashStunMinDuration, DerbySmashStunMaxDuration, powerT);
             }
 

@@ -446,7 +446,7 @@ namespace MotorBrawl.Derby
             Material frameMat = CreateSolidMaterial(CartoonUITheme.InkNavy, 0.3f);
             Material chevronMat = CreateSolidMaterial(CartoonUITheme.SunGold, 0.85f, unlit: true);
 
-            float padRadius = 14.5f;
+            float padRadius = 18.5f;
             for (int i = 0; i < 4; i++)
             {
                 // Offset cleanly at 22.5/112.5/202.5/292.5 deg (clear of both cardinal lanes and 45-deg spawn ring!)
@@ -502,13 +502,13 @@ namespace MotorBrawl.Derby
 
         private void BuildPermanentCornerBumpers()
         {
-            float bumperRadius = 19.2f;
+            float bumperRadius = 26.5f;
             for (int i = 0; i < 4; i++)
             {
                 float rad = (45f + i * 90f) * Mathf.Deg2Rad;
                 Vector3 pos = new Vector3(Mathf.Cos(rad) * bumperRadius, 0f, Mathf.Sin(rad) * bumperRadius);
                 GameObject bumper = CreateBumperPillar(pos, $"DerbyCornerBumper_{i}", scaleMultiplier: 1.15f);
-                bumper.GetComponent<DerbyBumperBehaviour>().BounceForce = 24f;
+                bumper.GetComponent<DerbyBumperBehaviour>().BounceForce = 14.5f;
             }
         }
 
@@ -539,18 +539,18 @@ namespace MotorBrawl.Derby
             cap.transform.localScale = new Vector3(2.2f, 1.1f, 2.2f);
             cap.GetComponent<MeshRenderer>().sharedMaterial = armGold;
 
-            // Two opposite spinning crimson-gold hazard beams spanning radius ~17m
+            // Two opposite spinning crimson-gold hazard beams spanning radius ~15m (leaving generous outer driving lane!)
             for (int side = -1; side <= 1; side += 2)
             {
                 GameObject arm = new GameObject(side > 0 ? "DerbySweeperArm_A" : "DerbySweeperArm_B");
                 arm.transform.SetParent(_sweeperPivot, false);
-                arm.transform.localPosition = new Vector3(side * 9.0f, 0.85f, 0f);
+                arm.transform.localPosition = new Vector3(side * 8.0f, 0.85f, 0f);
 
                 GameObject bar = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 bar.name = "SweeperBeam";
                 Destroy(bar.GetComponent<Collider>());
                 bar.transform.SetParent(arm.transform, false);
-                bar.transform.localScale = new Vector3(16.2f, 0.82f, 1.05f);
+                bar.transform.localScale = new Vector3(14.0f, 0.82f, 1.05f);
                 bar.GetComponent<MeshRenderer>().sharedMaterial = armCrimson;
 
                 GameObject stripe = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -558,12 +558,12 @@ namespace MotorBrawl.Derby
                 Destroy(stripe.GetComponent<Collider>());
                 stripe.transform.SetParent(arm.transform, false);
                 stripe.transform.localPosition = new Vector3(0f, 0.45f, 0f);
-                stripe.transform.localScale = new Vector3(16.3f, 0.16f, 0.55f);
+                stripe.transform.localScale = new Vector3(14.1f, 0.16f, 0.55f);
                 stripe.GetComponent<MeshRenderer>().sharedMaterial = armGold;
 
                 BoxCollider trig = arm.AddComponent<BoxCollider>();
                 trig.isTrigger = true;
-                trig.size = new Vector3(16.2f, 1.3f, 1.35f);
+                trig.size = new Vector3(14.0f, 1.3f, 1.35f);
 
                 arm.AddComponent<DerbySweeperArmBehaviour>();
             }
@@ -587,7 +587,7 @@ namespace MotorBrawl.Derby
             trig.radius = 5.2f;
             DerbyBoostPadBehaviour overdrivePad = _centerOverdriveRing.AddComponent<DerbyBoostPadBehaviour>();
             overdrivePad.RadialOutwardBoost = true;
-            overdrivePad.BaseBoostSpeed = 28f;
+            overdrivePad.BaseBoostSpeed = 20f;
 
             _centerOverdriveRing.SetActive(false);
         }
@@ -894,7 +894,7 @@ namespace MotorBrawl.Derby
                     _barrageDropTimer -= dt;
                     if (_barrageDropTimer <= 0f)
                     {
-                        _barrageDropTimer = 1.65f;
+                        _barrageDropTimer = 2.45f;
                         SpawnBombardmentDrop();
                     }
                 }
@@ -929,9 +929,9 @@ namespace MotorBrawl.Derby
             {
                 case DerbyChaosEventType.SpinningSweeper:
                     _sweeperTargetY = 0.0f;
-                    _sweeperSpinSpeed = (_chaosEventCycle % 2 == 0) ? 98f : -98f;
+                    _sweeperSpinSpeed = (_chaosEventCycle % 2 == 0) ? 54f : -54f;
                     bannerCol = CartoonUITheme.HotCrimson;
-                    TriggerCameraShake(0.95f, 0.35f);
+                    TriggerCameraShake(0.65f, 0.25f);
                     break;
 
                 case DerbyChaosEventType.BoxFrenzy:
@@ -1009,7 +1009,7 @@ namespace MotorBrawl.Derby
             bomb.GetComponent<MeshRenderer>().sharedMaterial = CreateSolidMaterial(CartoonUITheme.HotCrimson, 0.6f);
 
             DerbyBombardmentBehaviour beh = dropObj.AddComponent<DerbyBombardmentBehaviour>();
-            beh.Initialize(bomb.transform, ring.transform, blastRadius: 8.5f, blastForce: 25f);
+            beh.Initialize(bomb.transform, ring.transform, blastRadius: 6.2f, blastForce: 15.5f);
 
             _activeObstacles.Add(new DerbyTimedObstacle { Obj = dropObj, ExpireTime = Time.time + 5.0f });
             SpawnedObstaclesCount++;
@@ -1041,7 +1041,7 @@ namespace MotorBrawl.Derby
 
         public GameObject SpawnModifierBox()
         {
-            Vector3 spawnPos = FindOpenDerbySpot(1.8f, 20.5f, 1.35f, 2.4f);
+            Vector3 spawnPos = FindOpenDerbySpot(2.2f, 25.5f, 1.35f, 3.2f);
             GameObject box;
             if (_boxPrefab != null)
             {
@@ -1512,7 +1512,7 @@ namespace MotorBrawl.Derby
     /// </summary>
     public class DerbyBumperBehaviour : MonoBehaviour
     {
-        public float BounceForce = 22f;
+        public float BounceForce = 14f;
         private float _popTimer;
 
         private void OnCollisionEnter(Collision collision)
@@ -1523,11 +1523,21 @@ namespace MotorBrawl.Derby
             if (pushDir.sqrMagnitude < 0.001f) pushDir = Vector3.forward;
             pushDir.Normalize();
 
-            collision.rigidbody.AddForce(pushDir * BounceForce + Vector3.up * 3.8f, ForceMode.VelocityChange);
+            // Bias outer bumpers slightly toward arena center so they act as lively pinball guard-posts instead of cliff traps!
+            Vector3 toCenter = Vector3.zero - transform.position;
+            toCenter.y = 0f;
+            if (toCenter.magnitude > 16f && toCenter.sqrMagnitude > 0.01f)
+            {
+                Vector3 inward = toCenter.normalized;
+                if (Vector3.Dot(pushDir, inward) < 0.1f)
+                    pushDir = (pushDir * 0.45f + inward * 0.85f).normalized;
+            }
+
+            collision.rigidbody.AddForce(pushDir * BounceForce + Vector3.up * 2.6f, ForceMode.VelocityChange);
             _popTimer = 0.28f;
 
-            DerbyArenaManager.SpawnDerbySparkBurst(collision.transform.position + Vector3.up * 0.8f, CartoonUITheme.SunGold, CartoonUITheme.HotOrange, 20, 14f);
-            DerbyArenaManager.TriggerCameraShake(0.65f, 0.22f);
+            DerbyArenaManager.SpawnDerbySparkBurst(collision.transform.position + Vector3.up * 0.8f, CartoonUITheme.SunGold, CartoonUITheme.HotOrange, 16, 12f);
+            DerbyArenaManager.TriggerCameraShake(0.45f, 0.18f);
 
             if (AudioManager.Instance != null)
                 AudioManager.Instance.Play_SFX("HitCar_SFX", 1.35f);
@@ -1589,9 +1599,21 @@ namespace MotorBrawl.Derby
             }
             boostDir.Normalize();
 
-            float mult = (DerbyArenaManager.Instance != null && DerbyArenaManager.Instance.IsTurboOverdriveActive) ? 1.45f : 1.0f;
-            float speed = BaseBoostSpeed * mult;
-            car.vehicleRB.velocity = new Vector3(boostDir.x * speed, Mathf.Max(car.vehicleRB.velocity.y, 1.2f), boostDir.z * speed);
+            // Bias boost vector safely inward if car is pointed straight toward the outer cliff rim (F-017)
+            Vector3 toCenter = Vector3.zero - car.transform.position;
+            toCenter.y = 0f;
+            float distFromCenter = toCenter.magnitude;
+            if (distFromCenter > 16f && toCenter.sqrMagnitude > 0.01f)
+            {
+                Vector3 inward = toCenter / distFromCenter;
+                if (Vector3.Dot(boostDir, inward) < 0.15f)
+                    boostDir = (boostDir + inward * 0.65f).normalized;
+            }
+
+            float clampedBase = Mathf.Min(BaseBoostSpeed, 20f);
+            float mult = (DerbyArenaManager.Instance != null && DerbyArenaManager.Instance.IsTurboOverdriveActive) ? 1.24f : 1.0f;
+            float speed = clampedBase * mult;
+            car.vehicleRB.velocity = new Vector3(boostDir.x * speed, Mathf.Max(car.vehicleRB.velocity.y, 0.8f), boostDir.z * speed);
 
             DerbyArenaManager.SpawnDerbySparkBurst(car.transform.position + Vector3.up * 0.5f, CartoonUITheme.ArcadeBlue, CartoonUITheme.SunGold, 16, 12f);
             DerbyArenaManager.TriggerCameraShake(0.35f, 0.14f);
@@ -1626,7 +1648,13 @@ namespace MotorBrawl.Derby
             if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
             fwd.Normalize();
 
-            car.vehicleRB.velocity = new Vector3(fwd.x * 16f, 19.5f, fwd.z * 16f);
+            // Bias Jump Pad launch slightly inward when near the rim so jumping vaults you into the brawl instead of off the cliff!
+            Vector3 toCenter = Vector3.zero - car.transform.position;
+            toCenter.y = 0f;
+            if (toCenter.magnitude > 16f && Vector3.Dot(fwd, toCenter.normalized) < 0.25f)
+                fwd = (fwd * 0.55f + toCenter.normalized * 0.85f).normalized;
+
+            car.vehicleRB.velocity = new Vector3(fwd.x * 10.5f, 12.0f, fwd.z * 10.5f);
             _popTimer = 0.25f;
 
             DerbyArenaManager.SpawnDerbySparkBurst(transform.position + Vector3.up * 0.4f, CartoonUITheme.Emerald, CartoonUITheme.SunGold, 20, 12f);
@@ -1688,7 +1716,7 @@ namespace MotorBrawl.Derby
             Vector3 tangent = Vector3.Cross(Vector3.up, outward).normalized;
             Vector3 launchDir = (outward * 0.72f + tangent * 0.68f).normalized;
 
-            car.vehicleRB.AddForce(launchDir * 23f + Vector3.up * 6.0f, ForceMode.VelocityChange);
+            car.vehicleRB.AddForce(launchDir * 13.5f + Vector3.up * 3.8f, ForceMode.VelocityChange);
 
             DerbyArenaManager.SpawnDerbySparkBurst(car.transform.position + Vector3.up * 0.9f, CartoonUITheme.HotCrimson, CartoonUITheme.SunGold, 28, 17f);
             DerbyArenaManager.TriggerCameraShake(0.95f, 0.28f);
@@ -1706,10 +1734,10 @@ namespace MotorBrawl.Derby
     {
         private Transform _bomb;
         private Transform _ring;
-        private float _blastRadius = 8.5f;
-        private float _blastForce = 25f;
+        private float _blastRadius = 6.2f;
+        private float _blastForce = 15.5f;
         private float _elapsed;
-        private const float FallTime = 1.1f;
+        private const float FallTime = 1.55f;
         private bool _detonated;
 
         public void Initialize(Transform bomb, Transform ring, float blastRadius, float blastForce)

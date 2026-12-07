@@ -93,27 +93,27 @@ namespace MotorBrawl.Tests.EditMode
                 new Vector3(9f, 1.2f, 7f),
                 new Vector3(11f, 1.2f, 9f),
                 new Vector3(10f, 1.2f, 8f),
-                new Vector3(28f, -12f, 28f) // falling into void -> ignored!
+                new Vector3(38f, -12f, 38f) // falling into void -> ignored!
             };
             DerbyCameraRigTarget tightRig = DerbyArenaEngine.ComputeDynamicCameraRig(clustered, center);
             Assert.Greater(tightRig.FocusPoint.x, 8.5f, "Camera focus X must follow the active cars' centroid.");
             Assert.Greater(tightRig.FocusPoint.z, 6.5f, "Camera focus Z must follow the active cars' centroid.");
-            Assert.Less(tightRig.CameraOffset.y, 26f, "Camera should zoom in closely when active cars are clustered.");
+            Assert.Less(tightRig.CameraOffset.y, 28f, "Camera should zoom in closely when active cars are clustered.");
 
             // 2. Wide opposite-edges brawl -> camera pulls back smoothly to frame everyone
             var spread = new[]
             {
-                new Vector3(-20f, 1.2f, -15f),
-                new Vector3(20f, 1.2f, 15f),
-                new Vector3(-18f, 1.2f, 16f),
-                new Vector3(18f, 1.2f, -16f)
+                new Vector3(-24f, 1.2f, -18f),
+                new Vector3(24f, 1.2f, 18f),
+                new Vector3(-22f, 1.2f, 20f),
+                new Vector3(22f, 1.2f, -20f)
             };
             DerbyCameraRigTarget wideRig = DerbyArenaEngine.ComputeDynamicCameraRig(spread, center);
             Assert.Greater(wideRig.CameraOffset.y, tightRig.CameraOffset.y + 10f,
                 "Camera must zoom out smoothly as players spread across the Derby Arena.");
             Assert.Greater(wideRig.TargetFov, tightRig.TargetFov + 3f);
 
-            // 3. Chaos Event cycle & exaggerated Derby-only multipliers
+            // 3. Chaos Event cycle & playable Derby-only multipliers (F-012 / F-017)
             for (int c = 0; c < 4; c++)
             {
                 DerbyChaosEventType ev = DerbyArenaEngine.GetChaosEventForCycle(c);
@@ -121,19 +121,23 @@ namespace MotorBrawl.Tests.EditMode
                 Assert.IsFalse(string.IsNullOrEmpty(DerbyArenaEngine.GetChaosEventBannerTitle(ev)));
             }
 
-            Assert.Greater(DerbyArenaEngine.DerbyMaxSpeedMultiplier, 1.25f);
-            Assert.Greater(DerbyArenaEngine.DerbyTorqueMultiplier, 1.4f);
-            Assert.Greater(DerbyArenaEngine.DerbyShockwaveRadiusMultiplier, 1.5f);
-            Assert.Greater(DerbyArenaEngine.DerbyBlackHoleRadiusMultiplier, 1.4f);
-            Assert.Greater(DerbyArenaEngine.DerbySaltoRadiusMultiplier, 1.5f);
-            Assert.Greater(DerbyArenaEngine.DerbySpatulaReachMultiplier, 1.5f);
+            Assert.GreaterOrEqual(DerbyArenaEngine.DefaultArenaRadius, 34f, "F-017: Derby Arena must be spacious enough to drive & turn comfortably.");
+            Assert.Greater(DerbyArenaEngine.DerbyMaxSpeedMultiplier, 1.10f);
+            Assert.LessOrEqual(DerbyArenaEngine.DerbyMaxSpeedMultiplier, 1.25f, "F-017: Derby speed must stay controllable.");
+            Assert.Greater(DerbyArenaEngine.DerbyTorqueMultiplier, 1.20f);
+            Assert.LessOrEqual(DerbyArenaEngine.MaxActiveObstacles, 4, "F-017: Derby obstacle density must stay clean and playable.");
+            Assert.GreaterOrEqual(DerbyArenaEngine.ChaosEventCooldown, 20f, "F-017: Chaos events must leave breathing room between waves.");
+            Assert.Greater(DerbyArenaEngine.DerbyShockwaveRadiusMultiplier, 1.35f);
+            Assert.Greater(DerbyArenaEngine.DerbyBlackHoleRadiusMultiplier, 1.50f);
+            Assert.Greater(DerbyArenaEngine.DerbySaltoRadiusMultiplier, 1.40f);
+            Assert.Greater(DerbyArenaEngine.DerbySpatulaReachMultiplier, 1.40f);
 
             // 4. F-014 abundant rapid-fire Derby box spawning constants
             Assert.GreaterOrEqual(DerbyArenaEngine.StarterBoxCount, 8, "Derby Arena must start packed with >= 8 item boxes.");
             Assert.GreaterOrEqual(DerbyArenaEngine.MaxActiveBoxes, 16, "Derby Arena must support >= 16 simultaneous boxes.");
             Assert.LessOrEqual(DerbyArenaEngine.BoxSpawnInterval, 1.0f, "Derby Arena box spawn interval must be <= 1.0s.");
 
-            // 5. F-015 Smash Bros directional knockback: fast rammer violently launches stationary victim + grants flight stun,
+            // 5. F-015 / F-017 balanced Smash Bros directional knockback: fast rammer launches stationary victim + grants flight stun,
             //    while stationary victim imparts minimal recoil back onto the rammer!
             Vector3 launchOnVictim = DerbyArenaEngine.ComputeSmashKnockbackImpulse(
                 Vector3.zero, new Vector3(18f, 0f, 0f),
@@ -144,8 +148,8 @@ namespace MotorBrawl.Tests.EditMode
                 Vector3.zero, new Vector3(18f, 0f, 0f),
                 out float attackerStun);
 
-            Assert.GreaterOrEqual(launchOnVictim.x, 30f, $"Smash ram must launch victim violently outward (got {launchOnVictim.x:F1}).");
-            Assert.GreaterOrEqual(launchOnVictim.y, 5.5f, $"Smash ram must pop victim upward like Smash Bros (got {launchOnVictim.y:F1}).");
+            Assert.GreaterOrEqual(launchOnVictim.x, 22f, $"Smash ram must launch victim strongly outward (got {launchOnVictim.x:F1}).");
+            Assert.GreaterOrEqual(launchOnVictim.y, 4.5f, $"Smash ram must pop victim upward like Smash Bros (got {launchOnVictim.y:F1}).");
             Assert.GreaterOrEqual(victimStun, DerbyArenaEngine.DerbySmashStunMinDuration, "Smash hit must grant flight stun so grip doesn't brake launch.");
             Assert.Less(Mathf.Abs(recoilOnAttacker.x), launchOnVictim.x * 0.45f,
                 $"Stationary victim must NOT knock fast rammer back equally (victim={launchOnVictim.x:F1}, recoil={Mathf.Abs(recoilOnAttacker.x):F1}).");

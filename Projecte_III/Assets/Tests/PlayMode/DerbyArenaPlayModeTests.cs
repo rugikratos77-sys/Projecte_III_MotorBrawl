@@ -359,10 +359,10 @@ namespace MotorBrawl.Tests.PlayMode
                 // 3. Spread all 4 cars to opposite sides of the arena -> Camera must zoom OUT smoothly!
                 Vector3[] widePos =
                 {
-                    new Vector3(-19f, 1.3f, -15f),
-                    new Vector3(19f, 1.3f, 15f),
-                    new Vector3(-18f, 1.3f, 16f),
-                    new Vector3(18f, 1.3f, -16f)
+                    new Vector3(-24f, 1.3f, -18f),
+                    new Vector3(24f, 1.3f, 18f),
+                    new Vector3(-22f, 1.3f, 20f),
+                    new Vector3(22f, 1.3f, -20f)
                 };
                 for (int i = 0; i < 4; i++)
                 {
@@ -467,21 +467,22 @@ namespace MotorBrawl.Tests.PlayMode
                 float derbyTorque = (float)pvType.GetField("vehicleTorque", AllFlags).GetValue(derbyPv);
                 float derbyMaxTorque = (float)pvType.GetField("vehicleMaxTorque", AllFlags).GetValue(derbyPv);
 
-                Assert.Greater(derbyMaxSpeed, roadMaxSpeed * 1.30f, "Derby cars must have significantly higher top speed than Road Mode.");
-                Assert.Greater(derbyAccel, roadAccel * 1.45f, "Derby cars must accelerate significantly faster than Road Mode.");
-                Assert.Greater(derbyTorque, roadTorque * 1.50f, "Derby cars must have dramatically snappier turning torque than Road Mode.");
-                Assert.Greater(derbyMaxTorque, roadMaxTorque * 1.45f, "Derby cars must allow tighter high-speed turn rate than Road Mode.");
+                Assert.Greater(derbyMaxSpeed, roadMaxSpeed * 1.10f, "Derby cars must have higher top speed than Road Mode.");
+                Assert.Less(derbyMaxSpeed, roadMaxSpeed * 1.25f, "F-017: Derby top speed must remain controllable.");
+                Assert.Greater(derbyAccel, roadAccel * 1.18f, "Derby cars must accelerate faster than Road Mode.");
+                Assert.Greater(derbyTorque, roadTorque * 1.22f, "Derby cars must have snappier turning torque than Road Mode.");
+                Assert.Greater(derbyMaxTorque, roadMaxTorque * 1.18f, "Derby cars must allow tighter high-speed turn rate than Road Mode.");
 
-                // In Derby Arena, Shockwave expands to ~13.1m -> rival at 10.5m IS BLASTED!
+                // In Derby Arena, Shockwave expands to ~11.1m -> rival at 10.5m IS BLASTED!
                 derbyP0.position = new Vector3(0f, 1.5f, 0f);
                 derbyP1.position = new Vector3(10.5f, 1.5f, 0f);
                 Component derbyShock = derbyP0.GetComponent(shockType) ?? derbyP0.gameObject.AddComponent(shockType);
                 int derbyPushed = (int)shockType.GetMethod("Activate", AllFlags).Invoke(derbyShock, null);
-                Assert.GreaterOrEqual(derbyPushed, 1, "Derby Shockwave must have exaggerated wider range and blast rival at 10.5m.");
+                Assert.GreaterOrEqual(derbyPushed, 1, "Derby Shockwave must have wider range and blast rival at 10.5m.");
 
-                // In Derby Arena, Black Hole expands from 5.0m (Road) to 13.0m (Derby 2.6x) -> rival at 10.0m IS CAUGHT!
+                // In Derby Arena, Black Hole expands from 5.0m (Road) to 8.75m (Derby 1.75x) -> rival at 7.5m IS CAUGHT!
                 derbyP0.position = new Vector3(0f, 1.5f, 0f);
-                derbyP1.position = new Vector3(10.0f, 1.5f, 0f);
+                derbyP1.position = new Vector3(7.5f, 1.5f, 0f);
                 derbyP1.GetComponent<Rigidbody>().velocity = Vector3.zero;
                 Physics.SyncTransforms();
                 Component derbyGrav = derbyP0.GetComponent(gravType) ?? derbyP0.gameObject.AddComponent(gravType);
@@ -489,10 +490,10 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsNotNull(sing);
                 int caught = (int)sing.GetType().GetProperty("CaughtTargetCount", AllFlags).GetValue(sing);
                 float singRadius = (float)sing.GetType().GetProperty("PullRadius", AllFlags).GetValue(sing);
-                Assert.Greater(singRadius, GravityChaosEngine.DefaultPullRadius * 2.0f,
-                    $"Derby Black Hole radius must be exaggerated (>2x Road Mode's 5m), got {singRadius:F2}.");
+                Assert.Greater(singRadius, GravityChaosEngine.DefaultPullRadius * 1.5f,
+                    $"Derby Black Hole radius must be wider than Road Mode's 5m, got {singRadius:F2}.");
                 Assert.GreaterOrEqual(caught, 1,
-                    $"Derby Black Hole must catch rival at 10m (singRadius={singRadius:F2}, isDerby={GameModeConfig.IsDerbyArena}).");
+                    $"Derby Black Hole must catch rival at 7.5m (singRadius={singRadius:F2}, isDerby={GameModeConfig.IsDerbyArena}).");
             }
             finally
             {
@@ -585,12 +586,12 @@ namespace MotorBrawl.Tests.PlayMode
                     if (st > peakVictimStun) peakVictimStun = st;
                 }
 
-                Assert.Greater(peakVictimSpeedX, 18f,
-                    $"Smash Bros Derby collision must launch stationary rival violently forward (peakVx={peakVictimSpeedX:F2}, peakX={peakVictimX:F1}, endPos={p1.position}).");
-                Assert.Greater(peakVictimStun, 0.25f,
+                Assert.Greater(peakVictimSpeedX, 15f,
+                    $"Smash Bros Derby collision must launch stationary rival strongly forward (peakVx={peakVictimSpeedX:F2}, peakX={peakVictimX:F1}, endPos={p1.position}).");
+                Assert.Greater(peakVictimStun, 0.20f,
                     $"Smash Bros Derby hit must apply flight stun so wheel grip doesn't brake launch (peakStun={peakVictimStun:F2}).");
-                Assert.Greater(peakVictimX, startVictimX + 8f,
-                    $"Launched rival must genuinely fly far across the Derby Arena (startX={startVictimX:F1}, peakX={peakVictimX:F1}, endX={p1.position.x:F1}).");
+                Assert.Greater(peakVictimX, startVictimX + 6f,
+                    $"Launched rival must genuinely fly across the Derby Arena (startX={startVictimX:F1}, peakX={peakVictimX:F1}, endX={p1.position.x:F1}).");
             }
             finally
             {
