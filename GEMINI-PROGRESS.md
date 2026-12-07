@@ -824,3 +824,18 @@
 - Created shared zero-leak `CartoonParticleMaterials.cs` generating cached `64x64` radial soft-orb and 4-ray spark-star alpha textures on properly configured transparent/additive URP `Particles/Unlit` materials (`_Surface = 1`, `SrcAlpha`/`One`, `_ZWrite = 0`, `renderQueue = 3100`).
 - Wired all 7 procedural particle systems (`ProceduralTileBeautifier` Menu & Arena `AmbientSunMotes` with smooth alpha fade-in/out, `DerbyArenaManager.SpawnDerbySparkBurst`, `HotPotatoBombVisual.SpawnExplosionBurst`, `ShockwaveModifier`, `GravityChaosModifier` suction & burst, and `CrownRushVisual`) so zero square debug particle quads render anywhere in the game.
 - **Verification Results**: `36/36` EditMode passed, `48/48` PlayMode passed (asserted `AmbientSunMotes` has a valid radial texture and transparent renderQueue >= 3000; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build succeeded with 0 errors.
+
+
+
+---
+
+## Fix F-038: Progressive Cosmetic Hat Unlocks, Test Save Isolation & Lobby Unlock Banner
+- **Fresh-Start Save Migration & Test Isolation (`CosmeticHats.cs`, `CosmeticProgressionTracker.cs`)**:
+  - Migrated default cosmetic persistence to `motorbrawl_cosmetics_v2.json` so players with old test-inflated saves start cleanly at `0 matches / 0 wins / 0 KOs` with only starter options (`No Hat` + `Traffic Cone`, `2/7`) and genuinely unlock the remaining 5 hats (`Top Hat`, `Viking Helmet`, `Propeller Cap`, `Royal Crown`, `Champion Halo`) by playing matches, scoring rival KOs, and winning.
+  - Isolated `CosmeticProgressStore.Shared` to a session temp path whenever automated Unity tests run (`Application.isBatchMode` or Unity Test Framework runner active) so PlayMode test runs can never pollute a player's real persistent save file again.
+  - Hardened `CosmeticProgressionTracker.HandlePlayerEliminated` so KOs only count rival eliminations (never crediting a lone human player dying in solo practice).
+- **Lobby Unlock Celebration Banner & Progress Reset (`CosmeticHats.cs`, `HatPickerLobbyUI.cs`)**:
+  - Added persisted `pendingLobbyUnlocks` queue (`QueueLobbyUnlocks` / `ConsumePendingLobbyUnlocks`) automatically populated whenever new hats unlock during a match.
+  - Built non-blocking top-center Cartoon Comic `HatUnlockLobbyBanner` in `HatPickerLobbyUI` that pops in automatically on returning to `Current Building Scene` whenever new hats were unlocked, displaying the hat name(s), earned milestone(s), a one-click **`EQUIP P1`** button, and an **`OK`** dismiss button.
+  - Added a **`RESET UNLOCKS`** button inside the Lobby Hats & Unlocks gallery modal so players can reset cosmetic progression cleanly anytime.
+- **Verification Results**: `37/37` EditMode passed (added `FreshProgress_StartsWithOnlyStarterHats_AndQueuesPendingLobbyUnlocksAcrossReload`), `49/49` PlayMode passed (added `F038_UnlockingHatInArena_ShowsLobbyUnlockBannerOnReturn_AndSupportsQuickEquipAndReset`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build succeeded with 0 errors.

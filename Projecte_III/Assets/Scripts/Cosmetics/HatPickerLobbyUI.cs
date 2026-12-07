@@ -64,6 +64,19 @@ namespace MotorBrawl.Cosmetics
         private GameObject _galleryModal;
         private Transform _galleryGridContainer;
 
+        // F-038: Non-blocking celebratory top banner shown on Lobby return whenever new hats were unlocked
+        private GameObject _unlockBanner;
+        private RectTransform _unlockBannerRt;
+        private TextMeshProUGUI _unlockBannerTagText;
+        private TextMeshProUGUI _unlockBannerTitleText;
+        private TextMeshProUGUI _unlockBannerSubtitleText;
+        private readonly List<HatId> _bannerUnlockedHats = new List<HatId>();
+        private float _unlockBannerElapsed;
+        private const float UnlockBannerAutoHideSeconds = 12f;
+
+        public bool IsUnlockBannerVisible => _unlockBanner != null && _unlockBanner.activeSelf;
+        public IReadOnlyList<HatId> ActiveUnlockedBannerHats => _bannerUnlockedHats;
+
         private void Awake()
         {
             Instance = this;
@@ -79,6 +92,9 @@ namespace MotorBrawl.Cosmetics
             BuildUI();
             RefreshUI();
             CosmeticProgressStore.Shared.OnProgressChanged += RefreshUI;
+
+            // F-038: Surface any hats unlocked during the match right as the player returns to the Lobby!
+            ShowPendingUnlockBannerIfAny();
         }
 
         private void OnDestroy()
@@ -92,6 +108,7 @@ namespace MotorBrawl.Cosmetics
         {
             // Self-heal bindings if a previous DontDestroyOnLoad PlayersManager was destroyed right after scene reload
             EnsureLobbyBindings();
+            UpdateUnlockBannerAnimation();
 
             if (_galleryModal != null && _galleryModal.activeSelf)
             {
@@ -437,7 +454,176 @@ namespace MotorBrawl.Cosmetics
             Transform fBorder = footer.transform.Find("MB_ComicBorder");
             if (fBorder != null) fBorder.SetAsLastSibling();
 
+            BuildUnlockBanner();
             BuildGalleryModal();
+        }
+
+        private void BuildUnlockBanner()
+        {
+            _unlockBanner = new GameObject("HatUnlockLobbyBanner");
+            _unlockBanner.transform.SetParent(_canvasObj.transform, false);
+            _unlockBannerRt = _unlockBanner.AddComponent<RectTransform>();
+            _unlockBannerRt.anchorMin = new Vector2(0.5f, 1f);
+            _unlockBannerRt.anchorMax = new Vector2(0.5f, 1f);
+            _unlockBannerRt.pivot = new Vector2(0.5f, 1f);
+            _unlockBannerRt.anchoredPosition = new Vector2(0f, -26f);
+            _unlockBannerRt.sizeDelta = new Vector2(860f, 114f);
+
+            Image bg = _unlockBanner.AddComponent<Image>();
+            CartoonUITheme.StyleComicBox(bg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -8f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
+
+            // Bright emerald ribbon tag perched cleanly on the top edge
+            GameObject tagObj = new GameObject("UnlockTag");
+            tagObj.transform.SetParent(_unlockBanner.transform, false);
+            RectTransform tagRt = tagObj.AddComponent<RectTransform>();
+            tagRt.anchorMin = new Vector2(0.5f, 1f);
+            tagRt.anchorMax = new Vector2(0.5f, 1f);
+            tagRt.pivot = new Vector2(0.5f, 0.5f);
+            tagRt.anchoredPosition = new Vector2(0f, 4f);
+            tagRt.sizeDelta = new Vector2(300f, 34f);
+            Image tagBg = tagObj.AddComponent<Image>();
+            CartoonUITheme.StyleComicBox(tagBg, CartoonUITheme.Emerald, pill: true, shadowOffsetY: -3f, addInkBorder: true);
+
+            _unlockBannerTagText = CartoonUITheme.CreateComicText("TagText", tagObj.transform,
+                Vector2.zero, Vector2.one, new Vector2(10f, 0f), new Vector2(-10f, 0f),
+                "NEW HAT UNLOCKED!", 17f, Color.white, TextAlignmentOptions.Center, bold: true, addShadow: true);
+
+            // Unlocked hat name(s) + unlock milestone
+            _unlockBannerTitleText = CartoonUITheme.CreateComicText("UnlockedHatTitle", _unlockBanner.transform,
+                new Vector2(0f, 0.45f), new Vector2(0.68f, 1f),
+                new Vector2(26f, -4f), new Vector2(-8f, -18f),
+                "", 25f, CartoonUITheme.SunGold, TextAlignmentOptions.MidlineLeft, bold: true, addShadow: true);
+
+            _unlockBannerSubtitleText = CartoonUITheme.CreateComicText("UnlockedHatSubtitle", _unlockBanner.transform,
+                new Vector2(0f, 0f), new Vector2(0.68f, 0.48f),
+                new Vector2(26f, 10f), new Vector2(-8f, -2f),
+                "", 16f, CartoonUITheme.CreamCard, TextAlignmentOptions.MidlineLeft, bold: true, addShadow: false);
+
+            // Quick Equip on P1 + OK buttons on the right
+            CartoonUITheme.CreateComicButton(
+                "EquipUnlockedHatBtn", _unlockBanner.transform,
+                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+                new Vector2(-106f, -4f), new Vector2(158f, 44f),
+                CartoonUITheme.Emerald, "EQUIP P1", 18f, Color.white,
+                EquipBannerHatOnPlayer1, out _, out _, pill: true, shadowY: -4f);
+
+            CartoonUITheme.CreateComicButton(
+                "DismissUnlockBannerBtn", _unlockBanner.transform,
+                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+                new Vector2(-18f, -4f), new Vector2(76f, 44f),
+                CartoonUITheme.SunGold, "OK", 18f, CartoonUITheme.InkNavy,
+                DismissUnlockBanner, out _, out _, pill: true, shadowY: -4f);
+
+            Transform border = _unlockBanner.transform.Find("MB_ComicBorder");
+            if (border != null) border.SetAsLastSibling();
+            tagObj.transform.SetAsLastSibling();
+
+            _unlockBanner.SetActive(false);
+        }
+
+        private void ShowPendingUnlockBannerIfAny()
+        {
+            List<HatId> newlyUnlocked = CosmeticProgressStore.Shared.ConsumePendingLobbyUnlocks();
+            if (newlyUnlocked == null || newlyUnlocked.Count == 0)
+                return;
+
+            ShowUnlockBanner(newlyUnlocked);
+        }
+
+        public void ShowUnlockBanner(IReadOnlyList<HatId> newlyUnlocked)
+        {
+            if (_unlockBanner == null || newlyUnlocked == null || newlyUnlocked.Count == 0)
+                return;
+
+            _bannerUnlockedHats.Clear();
+            var names = new List<string>();
+            var hints = new List<string>();
+            for (int i = 0; i < newlyUnlocked.Count; i++)
+            {
+                HatId id = newlyUnlocked[i];
+                _bannerUnlockedHats.Add(id);
+                HatDefinition def = CosmeticProgressStore.GetDefinition(id);
+                names.Add(def.DisplayName.ToUpperInvariant());
+                hints.Add(def.UnlockHint);
+            }
+
+            if (_unlockBannerTagText != null)
+                _unlockBannerTagText.text = _bannerUnlockedHats.Count > 1 ? "NEW HATS UNLOCKED!" : "NEW HAT UNLOCKED!";
+            if (_unlockBannerTitleText != null)
+                _unlockBannerTitleText.text = string.Join("  &  ", names);
+            if (_unlockBannerSubtitleText != null)
+                _unlockBannerSubtitleText.text = "Earned: " + string.Join("  |  ", hints) + "  -  Ready to equip!";
+
+            _unlockBannerElapsed = 0f;
+            if (_unlockBannerRt != null)
+                _unlockBannerRt.localScale = Vector3.one * 0.72f;
+            _unlockBanner.SetActive(true);
+
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.Play_SFX("Click_SFX");
+        }
+
+        public void EquipBannerHatOnPlayer1()
+        {
+            if (_bannerUnlockedHats.Count > 0)
+            {
+                HatId targetHat = _bannerUnlockedHats[_bannerUnlockedHats.Count - 1];
+                EnsureLobbyBindings();
+                if (CosmeticProgressStore.Shared.SetEquippedHat(0, targetHat))
+                {
+                    if (_carHats[0] != null)
+                        _carHats[0].EquipHat(targetHat);
+                    if (MotorBrawl.Online.OnlineMultiplayerManager.Instance != null)
+                        MotorBrawl.Online.OnlineMultiplayerManager.Instance.NotifyLocalLobbyHatChanged(0, targetHat);
+                    RefreshUI();
+                }
+            }
+            DismissUnlockBanner();
+        }
+
+        public void DismissUnlockBanner()
+        {
+            if (_unlockBanner != null)
+                _unlockBanner.SetActive(false);
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.Play_SFX("Click_SFX");
+        }
+
+        private void UpdateUnlockBannerAnimation()
+        {
+            if (_unlockBanner == null || !_unlockBanner.activeSelf)
+                return;
+
+            _unlockBannerElapsed += Time.unscaledDeltaTime;
+            if (_unlockBannerRt != null)
+            {
+                float t = Mathf.Clamp01(_unlockBannerElapsed / 0.28f);
+                // Snappy comic ease-out overshoot: 0.72 -> 1.05 -> 1.0
+                float scale = t < 0.7f
+                    ? Mathf.Lerp(0.72f, 1.05f, t / 0.7f)
+                    : Mathf.Lerp(1.05f, 1.0f, (t - 0.7f) / 0.3f);
+                _unlockBannerRt.localScale = Vector3.one * scale;
+            }
+
+            if (_unlockBannerElapsed >= UnlockBannerAutoHideSeconds)
+            {
+                _unlockBanner.SetActive(false);
+            }
+        }
+
+        public void ResetAllCosmeticProgress()
+        {
+            CosmeticProgressStore.Shared.ResetProgress();
+            DismissUnlockBanner();
+            EnsureLobbyBindings();
+            for (int i = 0; i < _carHats.Length; i++)
+            {
+                if (_carHats[i] != null)
+                    _carHats[i].EquipHat(HatId.None);
+            }
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.Play_SFX("Click_SFX");
+            RefreshUI();
         }
 
         private void BuildGalleryModal()
@@ -496,9 +682,16 @@ namespace MotorBrawl.Cosmetics
             _galleryGridContainer = gridObj.transform;
 
             CartoonUITheme.CreateComicButton(
+                "ResetUnlocksButton", window.transform,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(-130f, 20f), new Vector2(236f, 50f),
+                CartoonUITheme.HotOrange, "RESET UNLOCKS", 20f, Color.white,
+                ResetAllCosmeticProgress, out _, out _, pill: true, shadowY: -5f);
+
+            CartoonUITheme.CreateComicButton(
                 "CloseButton", window.transform,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 20f), new Vector2(220f, 50f),
+                new Vector2(130f, 20f), new Vector2(220f, 50f),
                 CartoonUITheme.CoralRed, "CLOSE", 22f, Color.white,
                 ToggleGalleryModal, out _, out _, pill: true, shadowY: -5f);
 

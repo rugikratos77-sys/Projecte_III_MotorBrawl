@@ -63,12 +63,42 @@ namespace MotorBrawl.Cosmetics
 
         public void HandlePlayerEliminated(int eliminatedPlayerId)
         {
+            // Only credit KOs when a rival is eliminated (never credit a lone human player dying to themselves).
+            if (!ShouldCreditElimination(eliminatedPlayerId))
+                return;
+
             _matchEliminations++;
             List<HatId> unlocked = CosmeticProgressStore.Shared.RecordEliminations(1);
             if (unlocked.Count > 0)
             {
                 ShowUnlockToast(unlocked);
             }
+        }
+
+        private static bool ShouldCreditElimination(int eliminatedPlayerId)
+        {
+            GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+            if (pmObj == null) return true;
+            PlayersManager pm = pmObj.GetComponent<PlayersManager>();
+            if (pm == null || pm.players == null) return true;
+
+            int activeCount = Mathf.Clamp(pm.numOfPlayers, 0, pm.players.Length);
+            if (activeCount <= 1) return false;
+
+            int humanCount = 0;
+            bool eliminatedIsAi = false;
+            for (int i = 0; i < activeCount; i++)
+            {
+                Transform p = pm.GetPlayer(i);
+                if (p == null) continue;
+                PlayerVehicleScript v = p.GetComponent<PlayerVehicleScript>();
+                bool isAi = v != null && v.iaEnabled;
+                if (!isAi) humanCount++;
+                if (i == eliminatedPlayerId) eliminatedIsAi = isAi;
+            }
+
+            // In 1-human vs AI matches, only count AI rivals being eliminated; in multi-human matches any KO counts.
+            return eliminatedIsAi || humanCount >= 2;
         }
 
         public void HandleRoundFinished(int winnerPlayerId)

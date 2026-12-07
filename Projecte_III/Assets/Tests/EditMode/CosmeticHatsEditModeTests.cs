@@ -91,5 +91,31 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual(HatId.RoyalCrown, reloaded.GetEquippedHat(0));
             Assert.AreEqual(HatId.VikingHelmet, reloaded.GetEquippedHat(1));
         }
+
+        [Test]
+        public void FreshProgress_StartsWithOnlyStarterHats_AndQueuesPendingLobbyUnlocksAcrossReload()
+        {
+            var store = new CosmeticProgressStore(_tempSavePath);
+            Assert.AreEqual(2, store.GetUnlockedHats().Count, "Fresh profile must start with only 2 starter options (No Hat + Traffic Cone), not all 7.");
+            Assert.IsFalse(store.HasPendingLobbyUnlocks, "Fresh profile must have zero pending lobby unlocks.");
+
+            var unlocked = store.RecordMatchResult(playerWon: true, eliminationsEarned: 0);
+            Assert.AreEqual(2, unlocked.Count);
+            Assert.Contains(HatId.TopHat, unlocked);
+            Assert.Contains(HatId.RoyalCrown, unlocked);
+            Assert.IsTrue(store.HasPendingLobbyUnlocks, "Unlocking hats during a match must queue them for the Lobby unlock popup.");
+
+            // Reload from JSON to verify pending lobby unlocks survive scene transitions / restarts
+            var reloaded = new CosmeticProgressStore(_tempSavePath);
+            reloaded.Load();
+            Assert.IsTrue(reloaded.HasPendingLobbyUnlocks);
+
+            var pending = reloaded.ConsumePendingLobbyUnlocks();
+            Assert.AreEqual(2, pending.Count);
+            Assert.Contains(HatId.TopHat, pending);
+            Assert.Contains(HatId.RoyalCrown, pending);
+            Assert.IsFalse(reloaded.HasPendingLobbyUnlocks, "Consuming pending lobby unlocks must clear the queue.");
+            Assert.AreEqual(0, reloaded.ConsumePendingLobbyUnlocks().Count, "Second consume must return empty.");
+        }
     }
 }

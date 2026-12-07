@@ -49,6 +49,7 @@ namespace MotorBrawl.Core
         public int wins;
         public int eliminations;
         public int[] equippedHats = new int[4];
+        public List<int> pendingLobbyUnlocks = new List<int>();
 
         public CosmeticProgressData Clone()
         {
@@ -57,12 +58,18 @@ namespace MotorBrawl.Core
                 matchesPlayed = matchesPlayed,
                 wins = wins,
                 eliminations = eliminations,
-                equippedHats = new int[4]
+                equippedHats = new int[4],
+                pendingLobbyUnlocks = new List<int>()
             };
             if (equippedHats != null)
             {
                 for (int i = 0; i < Mathf.Min(4, equippedHats.Length); i++)
                     copy.equippedHats[i] = equippedHats[i];
+            }
+            if (pendingLobbyUnlocks != null)
+            {
+                for (int i = 0; i < pendingLobbyUnlocks.Count; i++)
+                    copy.pendingLobbyUnlocks.Add(pendingLobbyUnlocks[i]);
             }
             return copy;
         }
@@ -87,6 +94,8 @@ namespace MotorBrawl.Core
             new HatDefinition(HatId.ChampionHalo, "Champion Halo", HatUnlockMetric.Wins, 3, "Win 3 matches")
         };
 
+        public const string DefaultSaveFileName = "motorbrawl_cosmetics_v2.json";
+
         private static CosmeticProgressStore _shared;
         public static CosmeticProgressStore Shared
         {
@@ -94,12 +103,26 @@ namespace MotorBrawl.Core
             {
                 if (_shared == null)
                 {
-                    string defaultPath = Path.Combine(Application.persistentDataPath, "motorbrawl_cosmetics.json");
+                    string defaultPath = ResolveDefaultSavePath();
                     _shared = new CosmeticProgressStore(defaultPath);
                     _shared.Load();
                 }
                 return _shared;
             }
+        }
+
+        private static string ResolveDefaultSavePath()
+        {
+            // Keep automated test runs isolated so PlayMode tests never pollute the player's real save file.
+            bool isAutomatedTest = Application.isBatchMode
+                || GameObject.Find("Code-based tests runner") != null;
+            if (isAutomatedTest)
+            {
+                return Path.Combine(
+                    Path.GetTempPath(),
+                    $"motorbrawl_cosmetics_test_session_{System.Diagnostics.Process.GetCurrentProcess().Id}.json");
+            }
+            return Path.Combine(Application.persistentDataPath, DefaultSaveFileName);
         }
 
         public string SaveFilePath { get; }
@@ -217,14 +240,15 @@ namespace MotorBrawl.Core
             if (eliminationsEarned > 0)
                 Data.eliminations = Math.Max(0, Data.eliminations + eliminationsEarned);
 
-            Save();
-
             var newlyUnlocked = new List<HatId>();
             foreach (HatId id in GetUnlockedHats())
             {
                 if (!before.Contains(id))
                     newlyUnlocked.Add(id);
             }
+
+            AppendPendingLobbyUnlocksInternal(newlyUnlocked);
+            Save();
 
             OnProgressChanged?.Invoke();
             return newlyUnlocked;
@@ -239,7 +263,6 @@ namespace MotorBrawl.Core
             var before = new HashSet<HatId>(GetUnlockedHats());
 
             Data.eliminations += count;
-            Save();
 
             var newlyUnlocked = new List<HatId>();
             foreach (HatId id in GetUnlockedHats())
@@ -248,8 +271,63 @@ namespace MotorBrawl.Core
                     newlyUnlocked.Add(id);
             }
 
+            AppendPendingLobbyUnlocksInternal(newlyUnlocked);
+            Save();
+
             OnProgressChanged?.Invoke();
             return newlyUnlocked;
+        }
+
+        public bool HasPendingLobbyUnlocks
+        {
+            get
+            {
+                EnsureEquippedArray();
+                return Data.pendingLobbyUnlocks.Count > 0;
+            }
+        }
+
+        public void QueueLobbyUnlocks(IEnumerable<HatId> hats)
+        {
+            if (hats == null) return;
+            if (AppendPendingLobbyUnlocksInternal(hats))
+                Save();
+        }
+
+        public List<HatId> ConsumePendingLobbyUnlocks()
+        {
+            EnsureEquippedArray();
+            var result = new List<HatId>();
+            if (Data.pendingLobbyUnlocks.Count == 0) return result;
+
+            var seen = new HashSet<HatId>();
+            for (int i = 0; i < Data.pendingLobbyUnlocks.Count; i++)
+            {
+                HatId id = (HatId)Data.pendingLobbyUnlocks[i];
+                if (seen.Add(id) && IsUnlocked(id) && GetDefinition(id).Metric != HatUnlockMetric.AlwaysUnlocked)
+                    result.Add(id);
+            }
+
+            Data.pendingLobbyUnlocks.Clear();
+            Save();
+            return result;
+        }
+
+        private bool AppendPendingLobbyUnlocksInternal(IEnumerable<HatId> hats)
+        {
+            EnsureEquippedArray();
+            bool added = false;
+            foreach (HatId id in hats)
+            {
+                if (GetDefinition(id).Metric == HatUnlockMetric.AlwaysUnlocked) continue;
+                int raw = (int)id;
+                if (!Data.pendingLobbyUnlocks.Contains(raw))
+                {
+                    Data.pendingLobbyUnlocks.Add(raw);
+                    added = true;
+                }
+            }
+            return added;
         }
 
         public void ResetProgress()
@@ -311,6 +389,10 @@ namespace MotorBrawl.Core
                         resized[i] = Data.equippedHats[i];
                 }
                 Data.equippedHats = resized;
+            }
+            if (Data.pendingLobbyUnlocks == null)
+            {
+                Data.pendingLobbyUnlocks = new List<int>();
             }
         }
     }

@@ -34,6 +34,7 @@ namespace MotorBrawl.Tests.PlayMode
                 CosmeticProgressStore.Shared.Data.wins = _savedUserBackup.wins;
                 CosmeticProgressStore.Shared.Data.eliminations = _savedUserBackup.eliminations;
                 CosmeticProgressStore.Shared.Data.equippedHats = _savedUserBackup.equippedHats;
+                CosmeticProgressStore.Shared.Data.pendingLobbyUnlocks = _savedUserBackup.pendingLobbyUnlocks ?? new List<int>();
                 CosmeticProgressStore.Shared.Save();
             }
 
@@ -43,8 +44,10 @@ namespace MotorBrawl.Tests.PlayMode
                 yield return null;
             }
 
-            var pm = GameObject.FindGameObjectWithTag("PlayersManager");
-            if (pm != null) UnityEngine.Object.Destroy(pm);
+            foreach (var pm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+            {
+                if (pm != null) UnityEngine.Object.Destroy(pm);
+            }
             yield return null;
         }
 
@@ -497,6 +500,99 @@ namespace MotorBrawl.Tests.PlayMode
             finally
             {
                 GameModeConfig.ResetToDefaults();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator F038_UnlockingHatInArena_ShowsLobbyUnlockBannerOnReturn_AndSupportsQuickEquipAndReset()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                // Automated tests must NEVER pollute the player's real persistentDataPath save file!
+                Assert.IsFalse(
+                    CosmeticProgressStore.Shared.SaveFilePath.EndsWith(CosmeticProgressStore.DefaultSaveFileName, StringComparison.OrdinalIgnoreCase),
+                    "F-038: Automated PlayMode tests must use an isolated temp cosmetics save path, not the player's real save.");
+
+                // 1. Fresh Lobby starts with ONLY 2/7 hats unlocked and NO unlock banner
+                Assert.AreEqual(2, CosmeticProgressStore.Shared.GetUnlockedHats().Count,
+                    "F-038: Fresh profile must start with only 2 starter hats (None + TrafficCone), not 7/7.");
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pickerType = GetGameType("MotorBrawl.Cosmetics.HatPickerLobbyUI");
+                Assert.IsNotNull(pickerType);
+                var picker = UnityEngine.Object.FindObjectOfType(pickerType, true) as Component;
+                Assert.IsNotNull(picker);
+                Assert.IsFalse((bool)pickerType.GetProperty("IsUnlockBannerVisible", AllFlags).GetValue(picker),
+                    "F-038: Unlock banner must NOT show when entering lobby with no newly unlocked hats.");
+
+                // 2. Enter Arena and finish a match win -> unlocks TopHat + RoyalCrown and queues them for Lobby
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+
+                var trackerType = GetGameType("MotorBrawl.Cosmetics.CosmeticProgressionTracker");
+                var tracker = UnityEngine.Object.FindObjectOfType(trackerType, true) as Component;
+                Assert.IsNotNull(tracker);
+                trackerType.GetMethod("HandleRoundFinished", AllFlags).Invoke(tracker, new object[] { 0 });
+
+                Assert.IsTrue(CosmeticProgressStore.Shared.HasPendingLobbyUnlocks,
+                    "F-038: Unlocking hats in a match must queue them to display when returning to Lobby.");
+
+                // 3. Return to Lobby (destroying previous match PlayersManager just like FinishRoundMenu.ResetGame does) -> celebratory unlock banner MUST appear automatically!
+                foreach (var oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+                    if (oldPm != null) UnityEngine.Object.Destroy(oldPm);
+                yield return null;
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pickerReturned = UnityEngine.Object.FindObjectOfType(pickerType, true) as Component;
+                Assert.IsNotNull(pickerReturned);
+                Assert.IsTrue((bool)pickerType.GetProperty("IsUnlockBannerVisible", AllFlags).GetValue(pickerReturned),
+                    "F-038: Returning to Lobby after unlocking hats must display HatUnlockLobbyBanner.");
+
+                var bannerHats = (IReadOnlyList<HatId>)pickerType.GetProperty("ActiveUnlockedBannerHats", AllFlags).GetValue(pickerReturned);
+                Assert.AreEqual(2, bannerHats.Count, "F-038: Banner must list both newly unlocked hats (TopHat + RoyalCrown).");
+                Assert.IsFalse(CosmeticProgressStore.Shared.HasPendingLobbyUnlocks,
+                    "F-038: Pending lobby unlocks should be consumed once shown.");
+
+                // 4. Clicking EQUIP P1 equips the newest unlocked hat (RoyalCrown) onto Player 1 and dismisses banner
+                pickerType.GetMethod("EquipBannerHatOnPlayer1", AllFlags).Invoke(pickerReturned, null);
+                yield return null;
+                Assert.AreEqual(HatId.RoyalCrown, CosmeticProgressStore.Shared.GetEquippedHat(0),
+                    "F-038: Quick-equip button must equip the newly unlocked hat onto Player 1.");
+                Assert.IsFalse((bool)pickerType.GetProperty("IsUnlockBannerVisible", AllFlags).GetValue(pickerReturned),
+                    "F-038: Unlock banner must hide after quick-equip.");
+
+                // 5. Reloading Lobby with no new unlocks must NOT show the banner again
+                foreach (var oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+                    if (oldPm != null) UnityEngine.Object.Destroy(oldPm);
+                yield return null;
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+                var pickerReloaded = UnityEngine.Object.FindObjectOfType(pickerType, true) as Component;
+                Assert.IsFalse((bool)pickerType.GetProperty("IsUnlockBannerVisible", AllFlags).GetValue(pickerReloaded),
+                    "F-038: Banner must not re-show on subsequent Lobby visits without new unlocks.");
+
+                // 6. Reset Unlocks button resets progress cleanly back to 2/7 starter hats
+                pickerType.GetMethod("ResetAllCosmeticProgress", AllFlags).Invoke(pickerReloaded, null);
+                yield return null;
+                Assert.AreEqual(0, CosmeticProgressStore.Shared.Data.matchesPlayed);
+                Assert.AreEqual(2, CosmeticProgressStore.Shared.GetUnlockedHats().Count);
+                Assert.AreEqual(HatId.None, CosmeticProgressStore.Shared.GetEquippedHat(0));
+            }
+            finally
+            {
                 LogAssert.ignoreFailingMessages = false;
             }
         }
