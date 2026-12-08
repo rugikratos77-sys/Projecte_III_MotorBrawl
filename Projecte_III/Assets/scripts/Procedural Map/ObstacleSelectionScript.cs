@@ -12,76 +12,116 @@ public class ObstacleSelectionScript : MonoBehaviour
 
     //Check randomPercent on "ObstacleData" to set # of obstacles of the same prefab
     [HideInInspector] public int randomPercent;
+    private bool _initialized;
 
     // Start is called before the first frame update
     void Start()
     {
-        randomPercent = Random.Range(0, 100);
-        //First minute
-        if (Time.timeSinceLevelLoad <= 60)
+        if (_initialized) return;
+
+        bool isOnline = MotorBrawl.Online.OnlineMultiplayerManager.Instance != null
+            && MotorBrawl.Online.OnlineMultiplayerManager.Instance.IsOnlineSessionActive;
+        if (isOnline)
         {
-            //Easy - 1 typeOfObstacle, 1 instance
-            if (randomPercent < 50)
-                numOfObstacleTypes = 1;
-            //Medium - 1 typeOfObstacle, 2 instances
-            else if (randomPercent < 80)
-                numOfObstacleTypes = 1;
-            //Hard - 2 typeOfObstacle, 1 instance
-            else if (randomPercent < 100)
-                numOfObstacleTypes = 2;
-        }
-        //Second minute
-        else if(Time.timeSinceLevelLoad <= 120)
-        {
-            //Easy - 1 typeOfObstacle, 2 instance
-            if (randomPercent < 50)
-                numOfObstacleTypes = 1;
-            //Medium - 3 typeOfObstacle, 1 instances
-            else if (randomPercent < 80)
-                numOfObstacleTypes = 1;
-            //Hard - 2 typeOfObstacle, 2 instance
-            else if (randomPercent < 100)
-                numOfObstacleTypes = 3;
-        }
-        //Third minute and onwards
-        else /*if (Time.timeSinceLevelLoad <= 180)*/
-        {
-            //Easy - 3 typeOfObstacle, 1 instance
-            if (randomPercent < 50)
-                numOfObstacleTypes = 3;
-            //Medium - 2 typeOfObstacle, 2 instances
-            else if (randomPercent < 80)
-                numOfObstacleTypes = 2;
-            //Hard - 4 typeOfObstacle, 1 instance
-            else if (randomPercent < 100)
-                numOfObstacleTypes = 4;
+            InitializeDeterministic(ComputePositionSeed(transform.position), 0);
+            return;
         }
 
-        ObjectSelected = new GameObject[numOfObstacleTypes];
+        int tier = Time.timeSinceLevelLoad <= 60 ? 0 : (Time.timeSinceLevelLoad <= 120 ? 1 : 2);
+        InitializeInternal(tier, useSeed: false, seed: 0);
+    }
 
-        List<int> pickedObstacles = new List<int>();
+    public static int ComputePositionSeed(Vector3 pos)
+    {
+        int hx = Mathf.RoundToInt(pos.x * 10f) * 73856093;
+        int hy = Mathf.RoundToInt(pos.y * 10f) * 19349663;
+        int hz = Mathf.RoundToInt(pos.z * 10f) * 83492791;
+        int s = hx ^ hy ^ hz;
+        return s == 0 ? 1337 : s;
+    }
 
-        for (int i = 1; i <= numOfObstacleTypes; i++)
+    /// <summary>
+    /// F-042: Synchronously builds this tile's obstacles & boxes using the exact Host RNG seed and
+    /// difficulty tier so Host and Clients generate the 100% identical road layout.
+    /// </summary>
+    public void InitializeDeterministic(int seed, int difficultyTier)
+    {
+        if (_initialized) return;
+        InitializeInternal(difficultyTier, useSeed: true, seed: seed == 0 ? 1337 : seed);
+    }
+
+    private void InitializeInternal(int difficultyTier, bool useSeed, int seed)
+    {
+        _initialized = true;
+        if (ObstacleSelection == null || ObstacleSelection.Length == 0) return;
+
+        Random.State prevState = Random.state;
+        if (useSeed) Random.InitState(seed);
+
+        try
         {
-            int _random = Random.Range(0, ObstacleSelection.Length);
-
-            if (!pickedObstacles.Contains(_random))
+            randomPercent = Random.Range(0, 100);
+            if (difficultyTier <= 0)
             {
-                ObjectSelected[i-1] = Instantiate(ObstacleSelection[_random], transform);
-
-                roadType = (int)GetComponentInParent<RoadData>().RoadType;
-
-                if(transform.parent.name.Contains("2"))
-                    ObjectSelected[i-1].GetComponent<ObstacleData>().roadType = roadType+2;
+                if (randomPercent < 50)
+                    numOfObstacleTypes = 1;
+                else if (randomPercent < 80)
+                    numOfObstacleTypes = 1;
                 else
-                    ObjectSelected[i-1].GetComponent<ObstacleData>().roadType = roadType;
-
-                pickedObstacles.Add(_random);
+                    numOfObstacleTypes = 2;
+            }
+            else if (difficultyTier == 1)
+            {
+                if (randomPercent < 50)
+                    numOfObstacleTypes = 1;
+                else if (randomPercent < 80)
+                    numOfObstacleTypes = 1;
+                else
+                    numOfObstacleTypes = 3;
             }
             else
-                i--;            
-        }
+            {
+                if (randomPercent < 50)
+                    numOfObstacleTypes = 3;
+                else if (randomPercent < 80)
+                    numOfObstacleTypes = 2;
+                else
+                    numOfObstacleTypes = 4;
+            }
 
+            numOfObstacleTypes = Mathf.Min(numOfObstacleTypes, ObstacleSelection.Length);
+            ObjectSelected = new GameObject[numOfObstacleTypes];
+
+            List<int> pickedObstacles = new List<int>();
+            RoadData parentRoad = GetComponentInParent<RoadData>();
+            roadType = parentRoad != null ? (int)parentRoad.RoadType : 0;
+
+            for (int i = 1; i <= numOfObstacleTypes; i++)
+            {
+                int _random = Random.Range(0, ObstacleSelection.Length);
+
+                if (!pickedObstacles.Contains(_random))
+                {
+                    ObjectSelected[i - 1] = Instantiate(ObstacleSelection[_random], transform);
+                    ObstacleData od = ObjectSelected[i - 1].GetComponent<ObstacleData>();
+                    if (od != null)
+                    {
+                        od.roadType = (transform.parent != null && transform.parent.name.Contains("2")) ? roadType + 2 : roadType;
+                        if (useSeed)
+                        {
+                            od.InitializeDeterministic(seed ^ (i * 7919), difficultyTier, randomPercent);
+                        }
+                    }
+                    pickedObstacles.Add(_random);
+                }
+                else
+                    i--;
+            }
+        }
+        finally
+        {
+            if (useSeed) Random.state = prevState;
+        }
     }
 
     // Update is called once per frame

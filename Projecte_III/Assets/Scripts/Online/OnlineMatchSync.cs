@@ -67,6 +67,7 @@ namespace MotorBrawl.Online
         private int _latchedShootSendsRemaining;
         private bool _clientConfigured;
         private bool _receivedFirstSnapshot;
+        private readonly System.Collections.Generic.List<OnlineWorldObjectPacket> _deferredDerbyPackets = new System.Collections.Generic.List<OnlineWorldObjectPacket>();
 
         private void Start()
         {
@@ -98,11 +99,13 @@ namespace MotorBrawl.Online
             _net.OnWorldSnapshotReceived += HandleWorldSnapshot;
             _net.OnItemEventReceived += HandleItemEvent;
             _net.OnTileSpawnedReceived += HandleTileSpawned;
+            _net.OnWorldObjectReceived += HandleWorldObject;
 
             if (_net.IsClientOnly)
             {
                 ConfigureClientMirrorMode();
                 DrainQueuedHostTiles();
+                DrainQueuedHostWorldObjects();
                 _net.SendClientArenaReady();
                 _clientReadyRetryTimer = 0.35f;
             }
@@ -116,6 +119,7 @@ namespace MotorBrawl.Online
                 _net.OnWorldSnapshotReceived -= HandleWorldSnapshot;
                 _net.OnItemEventReceived -= HandleItemEvent;
                 _net.OnTileSpawnedReceived -= HandleTileSpawned;
+                _net.OnWorldObjectReceived -= HandleWorldObject;
             }
         }
 
@@ -219,6 +223,65 @@ namespace MotorBrawl.Online
                 _roadGenerator.SpawnExactTileFromHost(pkt);
         }
 
+        private void DrainQueuedHostWorldObjects()
+        {
+            if (_net == null) return;
+            var pending = _net.DrainPendingClientWorldObjects();
+            for (int i = 0; i < pending.Count; i++)
+                ApplyWorldObjectPacket(pending[i]);
+        }
+
+        private void HandleWorldObject(OnlineWorldObjectPacket pkt)
+        {
+            if (_net == null || !_net.IsClientOnly) return;
+            ApplyWorldObjectPacket(pkt);
+        }
+
+        public void ApplyWorldObjectPacket(OnlineWorldObjectPacket pkt)
+        {
+            if (pkt.Action == OnlineWorldObjectAction.RemoveRoadBoxAtPos)
+            {
+                BoxModifierScript[] boxes = FindObjectsOfType<BoxModifierScript>(false);
+                BoxModifierScript closest = null;
+                float bestDistSqr = 3.0f * 3.0f;
+                for (int i = 0; i < boxes.Length; i++)
+                {
+                    BoxModifierScript b = boxes[i];
+                    if (b == null || b.IsConsumed) continue;
+                    float dSqr = (b.transform.position - pkt.Position).sqrMagnitude;
+                    if (dSqr < bestDistSqr)
+                    {
+                        bestDistSqr = dSqr;
+                        closest = b;
+                    }
+                }
+                if (closest != null)
+                    closest.TriggerNetworkPickup();
+                return;
+            }
+
+            var derby = MotorBrawl.Derby.DerbyArenaManager.Instance ?? FindObjectOfType<MotorBrawl.Derby.DerbyArenaManager>();
+            if (derby != null)
+            {
+                derby.ApplyNetworkWorldObject(pkt);
+            }
+            else
+            {
+                _deferredDerbyPackets.Add(pkt);
+            }
+        }
+
+        private void FlushDeferredDerbyPackets()
+        {
+            if (_deferredDerbyPackets.Count == 0) return;
+            var derby = MotorBrawl.Derby.DerbyArenaManager.Instance ?? FindObjectOfType<MotorBrawl.Derby.DerbyArenaManager>();
+            if (derby == null) return;
+
+            for (int i = 0; i < _deferredDerbyPackets.Count; i++)
+                derby.ApplyNetworkWorldObject(_deferredDerbyPackets[i]);
+            _deferredDerbyPackets.Clear();
+        }
+
         private void Update()
         {
             if (_net == null || !_net.IsOnlineSessionActive || _playersManager == null)
@@ -241,6 +304,8 @@ namespace MotorBrawl.Online
             {
                 if (!_clientConfigured)
                     ConfigureClientMirrorMode();
+
+                FlushDeferredDerbyPackets();
 
                 // Re-send ArenaReady briefly until Host's first snapshot confirms tile & world sync started
                 if (!_receivedFirstSnapshot)

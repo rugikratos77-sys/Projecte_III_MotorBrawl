@@ -6,6 +6,8 @@ public class BoxModifierScript : MonoBehaviour
 {
     bool destroy;
     float timer = 2;
+    public bool IsConsumed => destroy;
+    [HideInInspector] public int NetworkBoxId = -1;
 
     [SerializeField] int currentColorID = 0;
     [SerializeField] Color currentColor, nextColor;
@@ -64,6 +66,11 @@ public class BoxModifierScript : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
+        // F-042: Online clients NEVER consume boxes locally — Host authorizes pickups and broadcasts removal!
+        var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+        if (onlineNet != null && onlineNet.IsClientOnly)
+            return;
+
         if (other != null && other.gameObject.tag.Contains("Player") && !destroy)
         {
             // Box Picked Particles (null-safe across all car setups)
@@ -81,6 +88,29 @@ public class BoxModifierScript : MonoBehaviour
             Collider myCol = GetComponent<Collider>();
             if (myCol != null) Physics.IgnoreCollision(other, myCol);
 
+            if (onlineNet != null && onlineNet.IsHost)
+            {
+                if (NetworkBoxId > 0)
+                {
+                    onlineNet.RecordAndBroadcastWorldObject(new MotorBrawl.Core.OnlineWorldObjectPacket
+                    {
+                        Action = MotorBrawl.Core.OnlineWorldObjectAction.RemoveDerbyBox,
+                        NetId = NetworkBoxId,
+                        Position = transform.position,
+                        Rotation = Quaternion.identity
+                    });
+                }
+                else
+                {
+                    onlineNet.RecordAndBroadcastWorldObject(new MotorBrawl.Core.OnlineWorldObjectPacket
+                    {
+                        Action = MotorBrawl.Core.OnlineWorldObjectAction.RemoveRoadBoxAtPos,
+                        Position = transform.position,
+                        Rotation = Quaternion.identity
+                    });
+                }
+            }
+
             if (hudManager == null)
             {
                 GameObject hudObj = GameObject.Find("HUD");
@@ -95,6 +125,17 @@ public class BoxModifierScript : MonoBehaviour
                     currHud.RollModifiers();
             }
         }
+    }
+
+    /// <summary>
+    /// F-042: Triggered on Online Clients when Host broadcasts that this box was picked up.
+    /// </summary>
+    public void TriggerNetworkPickup()
+    {
+        if (destroy) return;
+        destroy = true;
+        Collider myCol = GetComponent<Collider>();
+        if (myCol != null) myCol.enabled = false;
     }
 
     private void DestroyBoxCleanly()

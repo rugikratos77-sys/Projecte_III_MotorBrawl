@@ -105,10 +105,16 @@ namespace MotorBrawl.Derby
         private int _obstacleCycleIndex;
         private bool _carsPositioned;
 
+        // F-042: Host-authoritative Derby world object replication registry
+        private int _nextNetObjectId;
+        private readonly Dictionary<int, GameObject> _netBoxes = new Dictionary<int, GameObject>();
+        private readonly Dictionary<int, GameObject> _netObstacles = new Dictionary<int, GameObject>();
+
         private struct DerbyTimedObstacle
         {
             public GameObject Obj;
             public float ExpireTime;
+            public int NetId;
         }
 
         public static void TriggerCameraShake(float intensity, float duration = 0.28f)
@@ -185,9 +191,14 @@ namespace MotorBrawl.Derby
                 VisualPolishManager.Instance.StylizeHierarchy(_arenaRoot.transform);
             ProceduralTileBeautifier.EnsureAmbientSunMotes();
 
-            // Spawn abundant starter pickup boxes immediately so Derby Arena starts packed with item chaos (F-014)!
-            for (int b = 0; b < DerbyArenaEngine.StarterBoxCount; b++)
-                SpawnModifierBox();
+            // Spawn abundant starter pickup boxes on Host/Offline (Online Clients mirror Host's exact boxes — F-042!)
+            bool isOnlineClient = MotorBrawl.Online.OnlineMultiplayerManager.Instance != null
+                && MotorBrawl.Online.OnlineMultiplayerManager.Instance.IsClientOnly;
+            if (!isOnlineClient)
+            {
+                for (int b = 0; b < DerbyArenaEngine.StarterBoxCount; b++)
+                    SpawnModifierBox();
+            }
         }
 
         private void OnDestroy()
@@ -1272,16 +1283,43 @@ namespace MotorBrawl.Derby
             ShowEventBanner(DerbyArenaEngine.GetChaosEventBannerTitle(eventType), bannerCol);
             if (AudioManager.Instance != null)
                 AudioManager.Instance.Play_SFX("CountdownNumbers_SFX", 1.25f);
+
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            if (onlineNet != null && onlineNet.IsHost)
+            {
+                onlineNet.RecordAndBroadcastWorldObject(new OnlineWorldObjectPacket
+                {
+                    Action = OnlineWorldObjectAction.DerbyChaosEvent,
+                    SubType = (byte)eventType,
+                    Position = _arenaCenter,
+                    Rotation = Quaternion.identity,
+                    ExtraFloat = _sweeperSpinSpeed
+                });
+            }
         }
 
         private void EndActiveChaosEvent()
         {
+            bool wasActive = ActiveChaosEvent != DerbyChaosEventType.None;
             ActiveChaosEvent = DerbyChaosEventType.None;
             _sweeperTargetY = -3.2f;
             if (_centerOverdriveRing != null)
                 _centerOverdriveRing.SetActive(false);
             if (_eventBannerPill != null)
                 _eventBannerPill.gameObject.SetActive(false);
+
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            if (wasActive && onlineNet != null && onlineNet.IsHost)
+            {
+                onlineNet.RecordAndBroadcastWorldObject(new OnlineWorldObjectPacket
+                {
+                    Action = OnlineWorldObjectAction.DerbyChaosEvent,
+                    SubType = (byte)DerbyChaosEventType.None,
+                    Position = _arenaCenter,
+                    Rotation = Quaternion.identity,
+                    ExtraFloat = 0f
+                });
+            }
         }
 
         private void ShowEventBanner(string title, Color color)
@@ -1297,37 +1335,34 @@ namespace MotorBrawl.Derby
         private void SpawnBombardmentDrop()
         {
             Vector3 dropPos = FindOpenDerbySpot(2.0f, DerbyArenaEngine.SafeInteriorSpawnRadius, 0.1f, 3.0f);
-            GameObject dropObj = new GameObject("DerbyBombardmentDrop");
-            dropObj.transform.SetParent(_arenaRoot != null ? _arenaRoot.transform : null, false);
-            dropObj.transform.position = dropPos;
+            GameObject dropObj = InstantiateDerbyObstacleBySubType(5, dropPos, Quaternion.identity);
+            if (dropObj == null) return;
 
-            // Glowing crimson warning target ring on the floor before the bomb slams down!
-            GameObject ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            ring.name = "WarningTargetRing";
-            Destroy(ring.GetComponent<Collider>());
-            ring.transform.SetParent(dropObj.transform, false);
-            ring.transform.localPosition = new Vector3(0f, 0.06f, 0f);
-            ring.transform.localScale = new Vector3(7.6f, 0.04f, 7.6f);
-            Material ringMat = CreateTransparentUnlitMaterial(new Color(0.98f, 0.16f, 0.20f, 0.42f));
-            ring.GetComponent<MeshRenderer>().sharedMaterial = ringMat;
-
-            GameObject bomb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            bomb.name = "FallingBomb";
-            Destroy(bomb.GetComponent<Collider>());
-            bomb.transform.SetParent(dropObj.transform, false);
-            bomb.transform.localPosition = new Vector3(0f, 22f, 0f);
-            bomb.transform.localScale = Vector3.one * 1.9f;
-            bomb.GetComponent<MeshRenderer>().sharedMaterial = CreateSolidMaterial(CartoonUITheme.HotCrimson, 0.6f);
-
-            DerbyBombardmentBehaviour beh = dropObj.AddComponent<DerbyBombardmentBehaviour>();
-            beh.Initialize(bomb.transform, ring.transform, blastRadius: 6.2f, blastForce: 15.5f);
-
-            _activeObstacles.Add(new DerbyTimedObstacle { Obj = dropObj, ExpireTime = Time.time + 5.0f });
+            int netId = ++_nextNetObjectId;
+            _netObstacles[netId] = dropObj;
+            _activeObstacles.Add(new DerbyTimedObstacle { Obj = dropObj, ExpireTime = Time.time + 5.0f, NetId = netId });
             SpawnedObstaclesCount++;
+
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            if (onlineNet != null && onlineNet.IsHost)
+            {
+                onlineNet.RecordAndBroadcastWorldObject(new OnlineWorldObjectPacket
+                {
+                    Action = OnlineWorldObjectAction.SpawnDerbyObstacle,
+                    NetId = netId,
+                    SubType = 5,
+                    Position = dropPos,
+                    Rotation = Quaternion.identity
+                });
+            }
         }
 
         private void CleanupLists()
         {
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            bool isHost = onlineNet != null && onlineNet.IsHost;
+            bool isOnlineClient = onlineNet != null && onlineNet.IsClientOnly;
+
             for (int i = _activeBoxes.Count - 1; i >= 0; i--)
             {
                 GameObject box = _activeBoxes[i];
@@ -1343,6 +1378,30 @@ namespace MotorBrawl.Derby
                 }
             }
 
+            if (isHost && _netBoxes.Count > 0)
+            {
+                var deadBoxIds = new List<int>();
+                foreach (var kv in _netBoxes)
+                {
+                    if (kv.Value == null || kv.Value.GetComponentInChildren<BoxModifierScript>() == null)
+                        deadBoxIds.Add(kv.Key);
+                }
+                for (int i = 0; i < deadBoxIds.Count; i++)
+                {
+                    int id = deadBoxIds[i];
+                    _netBoxes.Remove(id);
+                    onlineNet.RecordAndBroadcastWorldObject(new OnlineWorldObjectPacket
+                    {
+                        Action = OnlineWorldObjectAction.RemoveDerbyBox,
+                        NetId = id,
+                        Position = _arenaCenter,
+                        Rotation = Quaternion.identity
+                    });
+                }
+            }
+
+            if (isOnlineClient) return;
+
             float now = Time.time;
             for (int i = _activeObstacles.Count - 1; i >= 0; i--)
             {
@@ -1350,18 +1409,45 @@ namespace MotorBrawl.Derby
                 if (entry.Obj == null)
                 {
                     _activeObstacles.RemoveAt(i);
+                    if (entry.NetId > 0)
+                    {
+                        _netObstacles.Remove(entry.NetId);
+                        if (isHost)
+                        {
+                            onlineNet.RecordAndBroadcastWorldObject(new OnlineWorldObjectPacket
+                            {
+                                Action = OnlineWorldObjectAction.RemoveDerbyObstacle,
+                                NetId = entry.NetId,
+                                Position = _arenaCenter,
+                                Rotation = Quaternion.identity
+                            });
+                        }
+                    }
                 }
                 else if (now >= entry.ExpireTime)
                 {
                     Destroy(entry.Obj);
                     _activeObstacles.RemoveAt(i);
+                    if (entry.NetId > 0)
+                    {
+                        _netObstacles.Remove(entry.NetId);
+                        if (isHost)
+                        {
+                            onlineNet.RecordAndBroadcastWorldObject(new OnlineWorldObjectPacket
+                            {
+                                Action = OnlineWorldObjectAction.RemoveDerbyObstacle,
+                                NetId = entry.NetId,
+                                Position = _arenaCenter,
+                                Rotation = Quaternion.identity
+                            });
+                        }
+                    }
                 }
             }
         }
 
-        public GameObject SpawnModifierBox()
+        private GameObject CreateDerbyBoxAt(Vector3 spawnPos, int netId)
         {
-            Vector3 spawnPos = FindOpenDerbySpot(2.2f, 25.5f, 1.35f, 3.2f);
             GameObject box;
             if (_boxPrefab != null)
             {
@@ -1379,61 +1465,229 @@ namespace MotorBrawl.Derby
                 box.AddComponent<BoxModifierScript>();
             }
 
+            BoxModifierScript bms = box.GetComponentInChildren<BoxModifierScript>(true);
+            if (bms != null) bms.NetworkBoxId = netId;
+
             _activeBoxes.Add(box);
+            if (netId > 0) _netBoxes[netId] = box;
             SpawnedBoxesCount++;
             return box;
+        }
+
+        public GameObject SpawnModifierBox()
+        {
+            Vector3 spawnPos = FindOpenDerbySpot(2.2f, 25.5f, 1.35f, 3.2f);
+            int netId = ++_nextNetObjectId;
+            GameObject box = CreateDerbyBoxAt(spawnPos, netId);
+
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            if (onlineNet != null && onlineNet.IsHost)
+            {
+                onlineNet.RecordAndBroadcastWorldObject(new OnlineWorldObjectPacket
+                {
+                    Action = OnlineWorldObjectAction.SpawnDerbyBox,
+                    NetId = netId,
+                    Position = spawnPos,
+                    Rotation = Quaternion.identity
+                });
+            }
+            return box;
+        }
+
+        private GameObject InstantiateDerbyObstacleBySubType(byte subType, Vector3 pos, Quaternion rot)
+        {
+            if (subType == 0 && _explosiveBarrelPrefab != null)
+                return Instantiate(_explosiveBarrelPrefab, pos, rot, _arenaRoot != null ? _arenaRoot.transform : null);
+            if (subType == 1 && _mobileBarrelPrefab != null)
+                return Instantiate(_mobileBarrelPrefab, pos, rot, _arenaRoot != null ? _arenaRoot.transform : null);
+            if (subType == 2)
+                return CreateJumpPad(pos);
+            if (subType == 3 && _puddlePrefab != null)
+                return Instantiate(_puddlePrefab, pos, rot, _arenaRoot != null ? _arenaRoot.transform : null);
+            if (subType == 5)
+            {
+                GameObject dropObj = new GameObject("DerbyBombardmentDrop");
+                dropObj.transform.SetParent(_arenaRoot != null ? _arenaRoot.transform : null, false);
+                dropObj.transform.position = pos;
+
+                GameObject ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                ring.name = "WarningTargetRing";
+                Destroy(ring.GetComponent<Collider>());
+                ring.transform.SetParent(dropObj.transform, false);
+                ring.transform.localPosition = new Vector3(0f, 0.06f, 0f);
+                ring.transform.localScale = new Vector3(7.6f, 0.04f, 7.6f);
+                Material ringMat = CreateTransparentUnlitMaterial(new Color(0.98f, 0.16f, 0.20f, 0.42f));
+                ring.GetComponent<MeshRenderer>().sharedMaterial = ringMat;
+
+                GameObject bomb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                bomb.name = "FallingBomb";
+                Destroy(bomb.GetComponent<Collider>());
+                bomb.transform.SetParent(dropObj.transform, false);
+                bomb.transform.localPosition = new Vector3(0f, 22f, 0f);
+                bomb.transform.localScale = Vector3.one * 1.9f;
+                bomb.GetComponent<MeshRenderer>().sharedMaterial = CreateSolidMaterial(CartoonUITheme.HotCrimson, 0.6f);
+
+                DerbyBombardmentBehaviour beh = dropObj.AddComponent<DerbyBombardmentBehaviour>();
+                beh.Initialize(bomb.transform, ring.transform, blastRadius: 6.2f, blastForce: 15.5f);
+                return dropObj;
+            }
+            return CreateBumperPillar(pos);
         }
 
         public GameObject SpawnDerbyObstacle()
         {
             int choice = (_obstacleCycleIndex++) % 5;
             Vector3 spawnPos = FindOpenDerbySpot(3.5f, DerbyArenaEngine.SafeInteriorSpawnRadius + 1.5f, 0.9f, 4.5f);
-            GameObject spawned = null;
-            string warnLabel = "HAZARD!";
-            Color warnColor = CartoonUITheme.HotOrange;
+            byte subType = 4;
+            Vector3 finalPos = new Vector3(spawnPos.x, 0f, spawnPos.z);
+            Quaternion finalRot = Quaternion.identity;
 
             if (choice == 0 && _explosiveBarrelPrefab != null)
             {
-                spawned = Instantiate(_explosiveBarrelPrefab, spawnPos + Vector3.up * 0.4f, Quaternion.identity, _arenaRoot != null ? _arenaRoot.transform : null);
-                warnLabel = "BOMB!";
-                warnColor = CartoonUITheme.HotCrimson;
+                subType = 0;
+                finalPos = spawnPos + Vector3.up * 0.4f;
             }
             else if (choice == 1 && _mobileBarrelPrefab != null)
             {
+                subType = 1;
                 float edgeAngle = (float)(_rng.NextDouble() * Mathf.PI * 2.0);
-                Vector3 edgePos = new Vector3(Mathf.Cos(edgeAngle) * (_arenaRadius * 0.72f), 1.3f, Mathf.Sin(edgeAngle) * (_arenaRadius * 0.72f));
-                Quaternion inwardRot = DerbyArenaEngine.ComputeInwardFacingRotation(edgePos, _arenaCenter);
-                spawned = Instantiate(_mobileBarrelPrefab, edgePos, inwardRot, _arenaRoot != null ? _arenaRoot.transform : null);
-                spawnPos = edgePos;
-                warnLabel = "BARREL!";
-                warnColor = CartoonUITheme.HotOrange;
+                finalPos = new Vector3(Mathf.Cos(edgeAngle) * (_arenaRadius * 0.72f), 1.3f, Mathf.Sin(edgeAngle) * (_arenaRadius * 0.72f));
+                finalRot = DerbyArenaEngine.ComputeInwardFacingRotation(finalPos, _arenaCenter);
             }
             else if (choice == 2)
             {
-                spawned = CreateJumpPad(new Vector3(spawnPos.x, 0.06f, spawnPos.z));
-                warnLabel = "JUMP PAD!";
-                warnColor = CartoonUITheme.Emerald;
+                subType = 2;
+                finalPos = new Vector3(spawnPos.x, 0.06f, spawnPos.z);
             }
             else if (choice == 3 && _puddlePrefab != null)
             {
-                spawned = Instantiate(_puddlePrefab, new Vector3(spawnPos.x, 0.06f, spawnPos.z), Quaternion.Euler(0f, (float)(_rng.NextDouble() * 360.0), 0f), _arenaRoot != null ? _arenaRoot.transform : null);
-                warnLabel = "SLIPPERY!";
-                warnColor = CartoonUITheme.ArcadeBlue;
+                subType = 3;
+                finalPos = new Vector3(spawnPos.x, 0.06f, spawnPos.z);
+                finalRot = Quaternion.Euler(0f, (float)(_rng.NextDouble() * 360.0), 0f);
             }
             else
             {
-                spawned = CreateBumperPillar(new Vector3(spawnPos.x, 0f, spawnPos.z));
-                warnLabel = "BUMPER!";
-                warnColor = CartoonUITheme.RoyalPurple;
+                subType = 4;
+                finalPos = new Vector3(spawnPos.x, 0f, spawnPos.z);
             }
 
+            GameObject spawned = InstantiateDerbyObstacleBySubType(subType, finalPos, finalRot);
             if (spawned != null)
             {
-                _activeObstacles.Add(new DerbyTimedObstacle { Obj = spawned, ExpireTime = Time.time + 14f });
+                int netId = ++_nextNetObjectId;
+                _netObstacles[netId] = spawned;
+                _activeObstacles.Add(new DerbyTimedObstacle { Obj = spawned, ExpireTime = Time.time + 14f, NetId = netId });
                 SpawnedObstaclesCount++;
+
+                var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+                if (onlineNet != null && onlineNet.IsHost)
+                {
+                    onlineNet.RecordAndBroadcastWorldObject(new OnlineWorldObjectPacket
+                    {
+                        Action = OnlineWorldObjectAction.SpawnDerbyObstacle,
+                        NetId = netId,
+                        SubType = subType,
+                        Position = finalPos,
+                        Rotation = finalRot
+                    });
+                }
             }
 
             return spawned;
+        }
+
+        /// <summary>
+        /// F-042: Applies an authoritative Host world object packet on Online Clients so Derby boxes,
+        /// obstacles, bombardment drops, and Chaos Events/Sweeper match Host 100%.
+        /// </summary>
+        public void ApplyNetworkWorldObject(OnlineWorldObjectPacket pkt)
+        {
+            switch (pkt.Action)
+            {
+                case OnlineWorldObjectAction.SpawnDerbyBox:
+                    if (_netBoxes.ContainsKey(pkt.NetId) && _netBoxes[pkt.NetId] != null) return;
+                    CreateDerbyBoxAt(pkt.Position, pkt.NetId);
+                    break;
+
+                case OnlineWorldObjectAction.RemoveDerbyBox:
+                    if (_netBoxes.TryGetValue(pkt.NetId, out GameObject boxObj))
+                    {
+                        _netBoxes.Remove(pkt.NetId);
+                        if (boxObj != null)
+                        {
+                            _activeBoxes.Remove(boxObj);
+                            BoxModifierScript bms = boxObj.GetComponentInChildren<BoxModifierScript>(true);
+                            if (bms != null) bms.TriggerNetworkPickup();
+                            else Destroy(boxObj);
+                        }
+                    }
+                    break;
+
+                case OnlineWorldObjectAction.SpawnDerbyObstacle:
+                    if (_netObstacles.ContainsKey(pkt.NetId) && _netObstacles[pkt.NetId] != null) return;
+                    GameObject obs = InstantiateDerbyObstacleBySubType(pkt.SubType, pkt.Position, pkt.Rotation);
+                    if (obs != null)
+                    {
+                        _netObstacles[pkt.NetId] = obs;
+                        SpawnedObstaclesCount++;
+                    }
+                    break;
+
+                case OnlineWorldObjectAction.RemoveDerbyObstacle:
+                    if (_netObstacles.TryGetValue(pkt.NetId, out GameObject deadObs))
+                    {
+                        _netObstacles.Remove(pkt.NetId);
+                        if (deadObs != null) Destroy(deadObs);
+                    }
+                    break;
+
+                case OnlineWorldObjectAction.DerbyChaosEvent:
+                    ApplyNetworkChaosEvent((DerbyChaosEventType)pkt.SubType, pkt.ExtraFloat);
+                    break;
+            }
+        }
+
+        private void ApplyNetworkChaosEvent(DerbyChaosEventType eventType, float sweeperSpinSpeed)
+        {
+            ActiveChaosEvent = eventType;
+            if (eventType == DerbyChaosEventType.None)
+            {
+                _sweeperTargetY = -3.2f;
+                if (_centerOverdriveRing != null) _centerOverdriveRing.SetActive(false);
+                if (_eventBannerPill != null) _eventBannerPill.gameObject.SetActive(false);
+                return;
+            }
+
+            Color bannerCol = CartoonUITheme.HotCrimson;
+            _sweeperTargetY = -3.2f;
+            if (_centerOverdriveRing != null) _centerOverdriveRing.SetActive(false);
+
+            switch (eventType)
+            {
+                case DerbyChaosEventType.SpinningSweeper:
+                    _sweeperTargetY = 0.0f;
+                    _sweeperSpinSpeed = Mathf.Abs(sweeperSpinSpeed) > 0.1f ? sweeperSpinSpeed : 54f;
+                    bannerCol = CartoonUITheme.HotCrimson;
+                    TriggerCameraShake(0.65f, 0.25f);
+                    break;
+                case DerbyChaosEventType.BoxFrenzy:
+                    bannerCol = CartoonUITheme.SunGold;
+                    TriggerCameraShake(0.65f, 0.25f);
+                    break;
+                case DerbyChaosEventType.TurboOverdrive:
+                    bannerCol = CartoonUITheme.ArcadeBlue;
+                    if (_centerOverdriveRing != null) _centerOverdriveRing.SetActive(true);
+                    TriggerCameraShake(0.8f, 0.28f);
+                    break;
+                case DerbyChaosEventType.BombardmentBarrage:
+                    bannerCol = CartoonUITheme.HotOrange;
+                    TriggerCameraShake(0.85f, 0.3f);
+                    break;
+            }
+
+            ShowEventBanner(DerbyArenaEngine.GetChaosEventBannerTitle(eventType), bannerCol);
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.Play_SFX("CountdownNumbers_SFX", 1.25f);
         }
 
         private GameObject CreateBumperPillar(Vector3 basePos, string objectName = "DerbyBumperPillar", float scaleMultiplier = 1f)

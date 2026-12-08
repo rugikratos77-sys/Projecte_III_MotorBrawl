@@ -122,7 +122,8 @@ public class GenerateNewTile : MonoBehaviour
         Vector3 spawnPos = spawnAnchor.position;
         Quaternion spawnRot = Quaternion.RotateTowards(chosenPrefab.transform.rotation, spawnAnchor.rotation, 360f);
 
-        bool spawned = InstantiateAndRegisterTile(chosenPrefab, spawnPos, spawnRot, obstacleSeed);
+        int tileSeq = TilesSpawnedCount;
+        bool spawned = InstantiateAndRegisterTile(chosenPrefab, spawnPos, spawnRot, obstacleSeed, tileSeq);
         if (spawned && MotorBrawl.Online.OnlineMultiplayerManager.Instance != null
             && MotorBrawl.Online.OnlineMultiplayerManager.Instance.IsHost)
         {
@@ -149,7 +150,7 @@ public class GenerateNewTile : MonoBehaviour
             return false;
 
         receivedHostTileIndices.Add(pkt.SequenceIndex);
-        return InstantiateAndRegisterTile(chosenPrefab, pkt.Position, pkt.Rotation, pkt.ObstacleSeed);
+        return InstantiateAndRegisterTile(chosenPrefab, pkt.Position, pkt.Rotation, pkt.ObstacleSeed, pkt.SequenceIndex);
     }
 
     private RoadData FindPrefabByName(string prefabName)
@@ -163,7 +164,7 @@ public class GenerateNewTile : MonoBehaviour
         return null;
     }
 
-    private bool InstantiateAndRegisterTile(RoadData chosenPrefab, Vector3 spawnPos, Quaternion spawnRot, int obstacleSeed)
+    private bool InstantiateAndRegisterTile(RoadData chosenPrefab, Vector3 spawnPos, Quaternion spawnRot, int obstacleSeed, int sequenceIndex = -1)
     {
         GameObject instance = Instantiate(chosenPrefab.gameObject, transform);
         instance.SetActive(false);
@@ -178,10 +179,32 @@ public class GenerateNewTile : MonoBehaviour
         newObject.transform.position = spawnPos;
         newObject.transform.rotation = spawnRot;
 
-        Random.State prevState = Random.state;
-        if (obstacleSeed != 0) Random.InitState(obstacleSeed);
         newObject.gameObject.SetActive(true);
-        if (obstacleSeed != 0) Random.state = prevState;
+
+        // F-042: Initialize every obstacle & item box synchronously using the exact Host seed + tile difficulty tier
+        // instead of relying on next-frame Start() (which ran after Random.state was restored and desynced Clients!).
+        bool isOnline = MotorBrawl.Online.OnlineMultiplayerManager.Instance != null
+            && MotorBrawl.Online.OnlineMultiplayerManager.Instance.IsOnlineSessionActive;
+        if (obstacleSeed != 0 && (isOnline || sequenceIndex >= 0))
+        {
+            int difficultyTier = isOnline
+                ? (sequenceIndex < 8 ? 0 : (sequenceIndex < 16 ? 1 : 2))
+                : (Time.timeSinceLevelLoad <= 60f ? 0 : (Time.timeSinceLevelLoad <= 120f ? 1 : 2));
+
+            ObstacleSelectionScript[] selectors = instance.GetComponentsInChildren<ObstacleSelectionScript>(true);
+            for (int s = 0; s < selectors.Length; s++)
+            {
+                if (selectors[s] != null)
+                    selectors[s].InitializeDeterministic(obstacleSeed ^ ((s + 1) * 104729), difficultyTier);
+            }
+
+            ObstacleWithChildsData[] childObs = instance.GetComponentsInChildren<ObstacleWithChildsData>(true);
+            for (int c = 0; c < childObs.Length; c++)
+            {
+                if (childObs[c] != null)
+                    childObs[c].InitializeDeterministic(obstacleSeed ^ ((c + 1) * 65537));
+            }
+        }
 
         OnTileSpawned?.Invoke(instance);
 

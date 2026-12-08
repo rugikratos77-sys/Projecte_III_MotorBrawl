@@ -873,3 +873,16 @@
   - Added reliable `MsgReturnToLobby` (`HostReturnToLobby()` / `OnReceiveReturnToLobby()`) triggered when Host clicks Next Game (`RETURN TO LOBBY`) on `FinishRoundMenu`, cleanly bringing Host AND all connected Clients back to `Current Building Scene` together without disconnecting and auto-opening the connected Online Room modal ready for the next match.
   - Updated Client `FinishRoundMenu` button label to `"WAITING FOR HOST..."` (preventing Clients from stranding themselves solo) and wired `DoneButtonManager` so launching from the 3D Lobby while hosting also routes through `HostStartMatch()` for all Clients.
 - **Verification Results**: `38/38` EditMode passed, `51/51` PlayMode passed (added `F041_OnlineMatch_PostMatchReturnToLobbyStaysConnectedAutoOpensRoom_AndClientExtrapolationGlidesSmoothly`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build succeeded with 0 errors.
+
+
+
+---
+
+## Fix F-042: Host-Authoritative World Synchronization (Road Mode & Derby Mode Boxes, Obstacles & Events)
+- **Road Mode Deterministic Obstacles & Box Pickup Sync (`GenerateNewTile.cs`, `ObstacleSelectionScript.cs`, `ObstacleData.cs`, `ObstacleWithChildsData.cs`, `BoxModifierScript.cs`)**:
+  - Replaced delayed next-frame `Start()` obstacle randomization (which previously ran AFTER `Random.state` was restored and used desynced `Time.timeSinceLevelLoad` tiers) with synchronous deterministic initialization (`InitializeDeterministic(seed, difficultyTier)`) driven directly from Host's exact `ObstacleSeed` and `SequenceIndex` (plus position-hash seeding for pre-placed start tiles).
+  - Guarded `BoxModifierScript.OnTriggerEnter` so Online Clients never consume boxes or roll fake modifiers locally; Host broadcasts reliable `RemoveRoadBoxAtPos` / `RemoveDerbyBox` packets so pickups vanish identically on every Client (`TriggerNetworkPickup()`).
+- **Derby Mode Authoritative World Object & Chaos Event Replication (`OnlineProtocol.cs`, `OnlineMultiplayerManager.cs`, `OnlineMatchSync.cs`, `DerbyArenaManager.cs`)**:
+  - Added binary `OnlineWorldObjectPacket` & reliable `MsgWorldObject` channel with Host active-object state tracking and automatic full replay on `MsgClientArenaReady` (plus deferred queue in `OnlineMatchSync` so startup ordering never drops a packet).
+  - Suppressed local random starter-box spawning on Derby Clients and wired Host `DerbyArenaManager` to broadcast every box spawn/pickup, obstacle spawn/expiry (`ExplosiveBarrel`, `MobileBarrel`, `JumpPad`, `Puddle`, `BumperPillar`, `BombardmentDrop`), and Chaos Event (`SpinningSweeper` with exact spin speed, `BoxFrenzy`, `TurboOverdrive`, `BombardmentBarrage`, and event end) to all Clients.
+- **Verification Results**: `38/38` EditMode passed (added `OnlineWorldObjectPacket` binary round-trip assertion), `52/52` PlayMode passed (added `F042_RoadModeAndDerbyMode_ReplicateExactTilesObstaclesBoxesPickupsAndChaosEvents`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build succeeded with 0 errors.

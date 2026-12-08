@@ -612,4 +612,59 @@ namespace MotorBrawl.Core
             return ev;
         }
     }
+
+    /// <summary>
+    /// F-042: Host-authoritative dynamic map object, item box, obstacle & Derby Chaos Event sync packet.
+    /// </summary>
+    public enum OnlineWorldObjectAction : byte
+    {
+        SpawnDerbyBox = 1,
+        RemoveDerbyBox = 2,
+        SpawnDerbyObstacle = 3,
+        RemoveDerbyObstacle = 4,
+        DerbyChaosEvent = 5,
+        RemoveRoadBoxAtPos = 6
+    }
+
+    public struct OnlineWorldObjectPacket
+    {
+        public OnlineWorldObjectAction Action;
+        public int NetId;
+        public byte SubType;
+        public Vector3 Position;
+        public Quaternion Rotation;
+        public float ExtraFloat;
+
+        public byte[] Serialize()
+        {
+            using (var ms = new MemoryStream(40))
+            using (var w = new BinaryWriter(ms))
+            {
+                w.Write((byte)Action);
+                w.Write(NetId);
+                w.Write(SubType);
+                w.Write(Position.x); w.Write(Position.y); w.Write(Position.z);
+                w.Write(Rotation.x); w.Write(Rotation.y); w.Write(Rotation.z); w.Write(Rotation.w);
+                w.Write(ExtraFloat);
+                return ms.ToArray();
+            }
+        }
+
+        public static OnlineWorldObjectPacket Deserialize(byte[] data)
+        {
+            var pkt = new OnlineWorldObjectPacket { Rotation = Quaternion.identity };
+            if (data == null || data.Length < 38) return pkt;
+            using (var ms = new MemoryStream(data))
+            using (var r = new BinaryReader(ms))
+            {
+                pkt.Action = (OnlineWorldObjectAction)r.ReadByte();
+                pkt.NetId = r.ReadInt32();
+                pkt.SubType = r.ReadByte();
+                pkt.Position = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                pkt.Rotation = new Quaternion(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                pkt.ExtraFloat = r.ReadSingle();
+            }
+            return pkt;
+        }
+    }
 }

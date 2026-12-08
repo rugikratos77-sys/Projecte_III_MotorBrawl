@@ -30,6 +30,7 @@ namespace MotorBrawl.Online
         public const string MsgWorldSnapshot = "MB_WorldSnapshot";
         public const string MsgItemEvent = "MB_ItemEvent";
         public const string MsgTileSpawned = "MB_TileSpawned";
+        public const string MsgWorldObject = "MB_WorldObject";
         public const string MsgClientArenaReady = "MB_ClientArenaReady";
 
         public static OnlineMultiplayerManager Instance { get; private set; }
@@ -52,17 +53,41 @@ namespace MotorBrawl.Online
         public event Action<OnlineWorldSnapshot> OnWorldSnapshotReceived;
         public event Action<OnlineItemEventPacket> OnItemEventReceived;
         public event Action<OnlineTileSpawnPacket> OnTileSpawnedReceived;
+        public event Action<OnlineWorldObjectPacket> OnWorldObjectReceived;
 
         private const int MaxStoredHostTileHistory = 32;
         private int _nextHostTileSequence;
         private readonly System.Collections.Generic.List<OnlineTileSpawnPacket> _hostSpawnedTiles = new System.Collections.Generic.List<OnlineTileSpawnPacket>();
         private readonly System.Collections.Generic.List<OnlineTileSpawnPacket> _pendingClientTiles = new System.Collections.Generic.List<OnlineTileSpawnPacket>();
 
+        // F-042: Live Host world object state (Derby boxes, obstacles & active Chaos Event) replayed to late-joining/loading Clients!
+        private readonly System.Collections.Generic.Dictionary<int, OnlineWorldObjectPacket> _hostActiveWorldObjects = new System.Collections.Generic.Dictionary<int, OnlineWorldObjectPacket>();
+        private readonly System.Collections.Generic.List<OnlineWorldObjectPacket> _pendingClientWorldObjects = new System.Collections.Generic.List<OnlineWorldObjectPacket>();
+        private bool _hasHostActiveChaosEvent;
+        private OnlineWorldObjectPacket _hostActiveChaosEvent;
+
         public System.Collections.Generic.List<OnlineTileSpawnPacket> DrainPendingClientTiles()
         {
             var copy = new System.Collections.Generic.List<OnlineTileSpawnPacket>(_pendingClientTiles);
             _pendingClientTiles.Clear();
             return copy;
+        }
+
+        public System.Collections.Generic.List<OnlineWorldObjectPacket> DrainPendingClientWorldObjects()
+        {
+            var copy = new System.Collections.Generic.List<OnlineWorldObjectPacket>(_pendingClientWorldObjects);
+            _pendingClientWorldObjects.Clear();
+            return copy;
+        }
+
+        private void ClearWorldReplicationBuffers()
+        {
+            _hostSpawnedTiles.Clear();
+            _nextHostTileSequence = 0;
+            _pendingClientTiles.Clear();
+            _hostActiveWorldObjects.Clear();
+            _pendingClientWorldObjects.Clear();
+            _hasHostActiveChaosEvent = false;
         }
 
         private NetworkManager _networkManager;
@@ -115,9 +140,7 @@ namespace MotorBrawl.Online
             {
                 MatchInProgress = false;
                 _returningToLobby = false;
-                _hostSpawnedTiles.Clear();
-                _nextHostTileSequence = 0;
-                _pendingClientTiles.Clear();
+                ClearWorldReplicationBuffers();
                 Time.timeScale = 1f;
                 if (IsHost)
                 {
@@ -252,9 +275,7 @@ namespace MotorBrawl.Online
             _returningToLobby = false;
             _autoOpenRoomOnLobbyLoad = false;
             LocalSlotIndex = 0;
-            _hostSpawnedTiles.Clear();
-            _nextHostTileSequence = 0;
-            _pendingClientTiles.Clear();
+            ClearWorldReplicationBuffers();
             LobbyState = new OnlineLobbyState();
             SetStatus("Local Play");
             OnLobbyStateChanged?.Invoke();
@@ -394,9 +415,7 @@ namespace MotorBrawl.Online
             MatchInProgress = true;
             _returningToLobby = false;
             _autoOpenRoomOnLobbyLoad = false;
-            _hostSpawnedTiles.Clear();
-            _nextHostTileSequence = 0;
-            _pendingClientTiles.Clear();
+            ClearWorldReplicationBuffers();
             LobbyState.Mode = GameModeConfig.CurrentMode;
             LobbyState.MapType = GameModeConfig.CurrentMapType;
             LobbyState.HotPotatoRule = GameModeConfig.HotPotatoRule;
@@ -421,9 +440,7 @@ namespace MotorBrawl.Online
             _returningToLobby = true;
             MatchInProgress = false;
             _autoOpenRoomOnLobbyLoad = true;
-            _hostSpawnedTiles.Clear();
-            _nextHostTileSequence = 0;
-            _pendingClientTiles.Clear();
+            ClearWorldReplicationBuffers();
 
             SendNamedMessageToAllClients(MsgReturnToLobby, LobbyState.Serialize(), NetworkDelivery.ReliableSequenced);
             StartCoroutine(ReturnToOnlineLobbyCoroutine());
@@ -444,6 +461,33 @@ namespace MotorBrawl.Online
             if (_hostSpawnedTiles.Count > MaxStoredHostTileHistory)
                 _hostSpawnedTiles.RemoveAt(0);
             SendNamedMessageToAllClients(MsgTileSpawned, pkt.Serialize(), NetworkDelivery.ReliableSequenced);
+        }
+
+        /// <summary>
+        /// F-042: Host records active world object state (Derby boxes, obstacles, Chaos Events, Road box pickups)
+        /// and broadcasts reliably to all Clients so everyone sees the exact same world!
+        /// </summary>
+        public void RecordAndBroadcastWorldObject(OnlineWorldObjectPacket pkt)
+        {
+            if (!IsHost) return;
+
+            switch (pkt.Action)
+            {
+                case OnlineWorldObjectAction.SpawnDerbyBox:
+                case OnlineWorldObjectAction.SpawnDerbyObstacle:
+                    _hostActiveWorldObjects[pkt.NetId] = pkt;
+                    break;
+                case OnlineWorldObjectAction.RemoveDerbyBox:
+                case OnlineWorldObjectAction.RemoveDerbyObstacle:
+                    _hostActiveWorldObjects.Remove(pkt.NetId);
+                    break;
+                case OnlineWorldObjectAction.DerbyChaosEvent:
+                    _hasHostActiveChaosEvent = pkt.SubType != 0;
+                    _hostActiveChaosEvent = pkt;
+                    break;
+            }
+
+            SendNamedMessageToAllClients(MsgWorldObject, pkt.Serialize(), NetworkDelivery.ReliableSequenced);
         }
 
         public void SendClientArenaReady()
@@ -500,6 +544,7 @@ namespace MotorBrawl.Online
             cmm.RegisterNamedMessageHandler(MsgWorldSnapshot, OnReceiveWorldSnapshot);
             cmm.RegisterNamedMessageHandler(MsgItemEvent, OnReceiveItemEvent);
             cmm.RegisterNamedMessageHandler(MsgTileSpawned, OnReceiveTileSpawned);
+            cmm.RegisterNamedMessageHandler(MsgWorldObject, OnReceiveWorldObject);
             cmm.RegisterNamedMessageHandler(MsgClientArenaReady, OnReceiveClientArenaReady);
             _messagesRegistered = true;
         }
@@ -521,6 +566,7 @@ namespace MotorBrawl.Online
             cmm.UnregisterNamedMessageHandler(MsgWorldSnapshot);
             cmm.UnregisterNamedMessageHandler(MsgItemEvent);
             cmm.UnregisterNamedMessageHandler(MsgTileSpawned);
+            cmm.UnregisterNamedMessageHandler(MsgWorldObject);
             cmm.UnregisterNamedMessageHandler(MsgClientArenaReady);
             _messagesRegistered = false;
         }
@@ -772,6 +818,17 @@ namespace MotorBrawl.Online
                 _pendingClientTiles.Add(pkt);
         }
 
+        private void OnReceiveWorldObject(ulong senderClientId, FastBufferReader reader)
+        {
+            if (IsHost) return;
+            byte[] data = ReadBytes(reader);
+            OnlineWorldObjectPacket pkt = OnlineWorldObjectPacket.Deserialize(data);
+            if (OnWorldObjectReceived != null)
+                OnWorldObjectReceived.Invoke(pkt);
+            else
+                _pendingClientWorldObjects.Add(pkt);
+        }
+
         private void OnReceiveClientArenaReady(ulong senderClientId, FastBufferReader reader)
         {
             if (!IsHost) return;
@@ -780,6 +837,15 @@ namespace MotorBrawl.Online
             for (int i = 0; i < _hostSpawnedTiles.Count; i++)
             {
                 SendNamedMessage(MsgTileSpawned, senderClientId, _hostSpawnedTiles[i].Serialize(), NetworkDelivery.ReliableSequenced);
+            }
+            // F-042: Replay every active Derby box, obstacle, and Chaos Event so late-loading Clients match Host 100%!
+            foreach (var kv in _hostActiveWorldObjects)
+            {
+                SendNamedMessage(MsgWorldObject, senderClientId, kv.Value.Serialize(), NetworkDelivery.ReliableSequenced);
+            }
+            if (_hasHostActiveChaosEvent)
+            {
+                SendNamedMessage(MsgWorldObject, senderClientId, _hostActiveChaosEvent.Serialize(), NetworkDelivery.ReliableSequenced);
             }
         }
 

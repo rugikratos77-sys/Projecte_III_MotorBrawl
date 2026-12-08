@@ -216,6 +216,24 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual(1, decEv.CasterSlot);
             Assert.AreEqual(1337, decEv.Seed);
             Assert.AreEqual(-8f, decEv.Origin.z, 0.001f);
+
+            // F-042: OnlineWorldObjectPacket round-trips boxes, obstacles, removals & Derby Chaos Events cleanly
+            var wo = new OnlineWorldObjectPacket
+            {
+                Action = OnlineWorldObjectAction.SpawnDerbyObstacle,
+                NetId = 42,
+                SubType = 3,
+                Position = new Vector3(-7.5f, 0.06f, 14.25f),
+                Rotation = Quaternion.Euler(0f, 135f, 0f),
+                ExtraFloat = -54f
+            };
+            var decWo = OnlineWorldObjectPacket.Deserialize(wo.Serialize());
+            Assert.AreEqual(OnlineWorldObjectAction.SpawnDerbyObstacle, decWo.Action);
+            Assert.AreEqual(42, decWo.NetId);
+            Assert.AreEqual(3, decWo.SubType);
+            Assert.AreEqual(-7.5f, decWo.Position.x, 0.001f);
+            Assert.AreEqual(14.25f, decWo.Position.z, 0.001f);
+            Assert.AreEqual(-54f, decWo.ExtraFloat, 0.001f);
         }
 
         [Test]

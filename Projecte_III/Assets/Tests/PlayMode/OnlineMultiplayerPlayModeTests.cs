@@ -458,5 +458,176 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator F042_RoadModeAndDerbyMode_ReplicateExactTilesObstaclesBoxesPickupsAndChaosEvents()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                var syncType = GetGameType("MotorBrawl.Online.OnlineMatchSync");
+                var genType = GetGameType("GenerateNewTile");
+                var boxType = GetGameType("BoxModifierScript");
+                var derbyType = GetGameType("MotorBrawl.Derby.DerbyArenaManager");
+                var pmType = GetGameType("PlayersManager");
+
+                // --- PART 1: Road Mode deterministic obstacle/box seeding + Road box pickup sync ---
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.Road;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+                var pmRoad = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pmRoad, 4);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+
+                Component gen = UnityEngine.Object.FindObjectOfType(genType, true) as Component;
+                Assert.IsNotNull(gen);
+
+                // Spawn the exact same Road tile & seed twice at two positions (Host vs simulated Client) ->
+                // every spawned obstacle & item box must match 100% deterministically!
+                var pktA = new OnlineTileSpawnPacket
+                {
+                    SequenceIndex = 501,
+                    PrefabName = "Obstacle_Straight 1",
+                    Position = new Vector3(0f, 0f, 240f),
+                    Rotation = Quaternion.identity,
+                    ObstacleSeed = 77742
+                };
+                var pktB = new OnlineTileSpawnPacket
+                {
+                    SequenceIndex = 502,
+                    PrefabName = "Obstacle_Straight 1",
+                    Position = new Vector3(120f, 0f, 240f),
+                    Rotation = Quaternion.identity,
+                    ObstacleSeed = 77742
+                };
+                int childBefore = gen.transform.childCount;
+                Assert.IsTrue((bool)genType.GetMethod("SpawnExactTileFromHost", AllFlags).Invoke(gen, new object[] { pktA }));
+                Transform tileA = gen.transform.GetChild(childBefore);
+                Assert.IsTrue((bool)genType.GetMethod("SpawnExactTileFromHost", AllFlags).Invoke(gen, new object[] { pktB }));
+                Transform tileB = gen.transform.GetChild(childBefore + 1);
+                yield return null;
+
+                var odType = GetGameType("ObstacleData");
+                Component[] obsA = tileA.GetComponentsInChildren(odType, true);
+                Component[] obsB = tileB.GetComponentsInChildren(odType, true);
+                Assert.AreEqual(obsA.Length, obsB.Length, "F-042: Same ObstacleSeed must spawn identical ObstacleData count on Host and Client.");
+                Assert.Greater(obsA.Length, 0, "Tile should spawn obstacles deterministically.");
+                for (int i = 0; i < obsA.Length; i++)
+                {
+                    Assert.AreEqual(obsA[i].gameObject.name, obsB[i].gameObject.name,
+                        $"F-042: Obstacle #{i} prefab must match identically on Host and Client.");
+                    Assert.AreEqual(obsA[i].transform.childCount, obsB[i].transform.childCount,
+                        $"F-042: Obstacle #{i} spawned instances must match identically.");
+                }
+
+                // Verify RemoveRoadBoxAtPos packet marks the matching Road Mode item box consumed!
+                GameObject syncObj = new GameObject("F042_RoadSync");
+                Component sync = syncObj.AddComponent(syncType);
+                yield return null;
+                Component[] roadBoxes = UnityEngine.Object.FindObjectsOfType(boxType, false) as Component[];
+                if (roadBoxes != null && roadBoxes.Length > 0)
+                {
+                    Component targetBox = roadBoxes[0];
+                    var rmRoadBoxPkt = OnlineWorldObjectPacket.Deserialize(new OnlineWorldObjectPacket
+                    {
+                        Action = OnlineWorldObjectAction.RemoveRoadBoxAtPos,
+                        Position = targetBox.transform.position,
+                        Rotation = Quaternion.identity
+                    }.Serialize());
+                    syncType.GetMethod("ApplyWorldObjectPacket", AllFlags).Invoke(sync, new object[] { rmRoadBoxPkt });
+                    Assert.IsTrue((bool)boxType.GetProperty("IsConsumed", AllFlags).GetValue(targetBox),
+                        "F-042: RemoveRoadBoxAtPos must consume matching Road Mode box on Client.");
+                }
+                UnityEngine.Object.Destroy(syncObj);
+
+                // --- PART 2: Derby Mode authoritative boxes, obstacles, removals & Chaos Events ---
+                foreach (var oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+                    if (oldPm != null) UnityEngine.Object.Destroy(oldPm);
+                yield return null;
+
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+                var pmDerby = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pmDerby, 4);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+
+                Component derby = UnityEngine.Object.FindObjectOfType(derbyType, true) as Component;
+                Assert.IsNotNull(derby);
+                MethodInfo applyWo = derbyType.GetMethod("ApplyNetworkWorldObject", AllFlags);
+                Assert.IsNotNull(applyWo);
+
+                int boxesBefore = (int)derbyType.GetProperty("SpawnedBoxesCount", AllFlags).GetValue(derby);
+                Vector3 exactBoxPos = new Vector3(11.5f, 1.35f, -9.25f);
+                var spawnBoxPkt = OnlineWorldObjectPacket.Deserialize(new OnlineWorldObjectPacket
+                {
+                    Action = OnlineWorldObjectAction.SpawnDerbyBox,
+                    NetId = 9001,
+                    Position = exactBoxPos,
+                    Rotation = Quaternion.identity
+                }.Serialize());
+                applyWo.Invoke(derby, new object[] { spawnBoxPkt });
+                // Duplicate NetId must be ignored
+                applyWo.Invoke(derby, new object[] { spawnBoxPkt });
+                Assert.AreEqual(boxesBefore + 1, (int)derbyType.GetProperty("SpawnedBoxesCount", AllFlags).GetValue(derby),
+                    "F-042: SpawnDerbyBox must spawn exactly once per NetId.");
+
+                var netBoxesDict = derbyType.GetField("_netBoxes", AllFlags).GetValue(derby) as System.Collections.IDictionary;
+                GameObject mirroredBox = netBoxesDict[9001] as GameObject;
+                Assert.IsNotNull(mirroredBox);
+                Assert.AreEqual(exactBoxPos.x, mirroredBox.transform.position.x, 0.05f, "Mirrored Derby box X must match Host exactly.");
+                Assert.AreEqual(exactBoxPos.z, mirroredBox.transform.position.z, 0.05f, "Mirrored Derby box Z must match Host exactly.");
+
+                // Replicate Derby Obstacle (Jump Pad subtype 2) & Derby Chaos Event (TurboOverdrive)
+                int obsBefore = (int)derbyType.GetProperty("SpawnedObstaclesCount", AllFlags).GetValue(derby);
+                Vector3 exactObsPos = new Vector3(-8.2f, 0.06f, 12.4f);
+                var spawnObsPkt = OnlineWorldObjectPacket.Deserialize(new OnlineWorldObjectPacket
+                {
+                    Action = OnlineWorldObjectAction.SpawnDerbyObstacle,
+                    NetId = 9002,
+                    SubType = 2,
+                    Position = exactObsPos,
+                    Rotation = Quaternion.identity
+                }.Serialize());
+                applyWo.Invoke(derby, new object[] { spawnObsPkt });
+                Assert.AreEqual(obsBefore + 1, (int)derbyType.GetProperty("SpawnedObstaclesCount", AllFlags).GetValue(derby));
+
+                var chaosPkt = OnlineWorldObjectPacket.Deserialize(new OnlineWorldObjectPacket
+                {
+                    Action = OnlineWorldObjectAction.DerbyChaosEvent,
+                    SubType = (byte)DerbyChaosEventType.TurboOverdrive,
+                    ExtraFloat = 54f
+                }.Serialize());
+                applyWo.Invoke(derby, new object[] { chaosPkt });
+                Assert.IsTrue((bool)derbyType.GetProperty("IsTurboOverdriveActive", AllFlags).GetValue(derby),
+                    "F-042: DerbyChaosEvent packet must mirror TurboOverdrive on Client.");
+
+                // Remove box & obstacle cleanly via Host removal packets
+                applyWo.Invoke(derby, new object[] { new OnlineWorldObjectPacket { Action = OnlineWorldObjectAction.RemoveDerbyBox, NetId = 9001 } });
+                applyWo.Invoke(derby, new object[] { new OnlineWorldObjectPacket { Action = OnlineWorldObjectAction.RemoveDerbyObstacle, NetId = 9002 } });
+                yield return null;
+                Assert.IsFalse(netBoxesDict.Contains(9001), "F-042: RemoveDerbyBox must remove mirrored box from Client.");
+                var netObsDict = derbyType.GetField("_netObstacles", AllFlags).GetValue(derby) as System.Collections.IDictionary;
+                Assert.IsFalse(netObsDict.Contains(9002), "F-042: RemoveDerbyObstacle must remove mirrored obstacle from Client.");
+            }
+            finally
+            {
+                Time.timeScale = 1f;
+                GameModeConfig.ResetToDefaults();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }

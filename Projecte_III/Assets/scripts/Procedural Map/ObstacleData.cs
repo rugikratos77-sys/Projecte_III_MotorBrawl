@@ -14,65 +14,98 @@ public class ObstacleData : MonoBehaviour
 
     public int roadType;
     public float carWeight = 1700.0f;
+    private bool _initialized;
 
     // Start is called before the first frame update
     void Start()
     {
+        if (_initialized) return;
+
         ObstacleSelectionScript parentObstacleGeneration = GetComponentInParent<ObstacleSelectionScript>();
-        if (Time.timeSinceLevelLoad <= 60)
-        {
-            //Easy - 1 typeOfObstacle, 1 instance
-            if (parentObstacleGeneration.randomPercent < 50)
-                numOfInstances = 1;
-            //Medium - 1 typeOfObstacle, 2 instances
-            else if (parentObstacleGeneration.randomPercent < 80)
-                numOfInstances = 2;
-            //Hard - 2 typeOfObstacle, 1 instance
-            else if (parentObstacleGeneration.randomPercent < 100)
-                numOfInstances = 1;
-        }
-        //Second minute
-        else if (Time.timeSinceLevelLoad <= 120)
-        {
-            //Easy - 1 typeOfObstacle, 2 instance
-            if (parentObstacleGeneration.randomPercent < 50)
-                numOfInstances = 2;
-            //Medium - 3 typeOfObstacle, 1 instances
-            else if (parentObstacleGeneration.randomPercent < 80)
-                numOfInstances = 1;
-            //Hard - 2 typeOfObstacle, 2 instance
-            else if (parentObstacleGeneration.randomPercent < 100)
-                numOfInstances = 2;
-        }
-        //Third minute and onwards
-        else /*if (Time.timeSinceLevelLoad <= 180)*/
-        {
-            //Easy - 3 typeOfObstacle, 1 instance
-            if (parentObstacleGeneration.randomPercent < 50)
-                numOfInstances = 1;
-            //Medium - 2 typeOfObstacle, 2 instances
-            else if (parentObstacleGeneration.randomPercent < 80)
-                numOfInstances = 2;
-            //Hard - 4 typeOfObstacle, 1 instance
-            else if (parentObstacleGeneration.randomPercent < 100)
-                numOfInstances = 1;
-        }
+        int parentPercent = parentObstacleGeneration != null ? parentObstacleGeneration.randomPercent : 0;
+        int tier = Time.timeSinceLevelLoad <= 60 ? 0 : (Time.timeSinceLevelLoad <= 120 ? 1 : 2);
+        InitializeInternal(tier, parentPercent, useSeed: false, seed: 0);
+    }
 
-        obstacleToSpawn = new GameObject[numOfInstances];
+    public void InitializeDeterministic(int seed, int difficultyTier, int parentRandomPercent)
+    {
+        if (_initialized) return;
+        InitializeInternal(difficultyTier, parentRandomPercent, useSeed: true, seed: seed == 0 ? 4242 : seed);
+    }
 
-        for (int i = 0; i < numOfInstances; i++)
+    private void InitializeInternal(int difficultyTier, int parentRandomPercent, bool useSeed, int seed)
+    {
+        _initialized = true;
+        if (obstacleArray == null || obstacleArray.Length == 0) return;
+        if (roadType < 0 || roadType >= transform.childCount) return;
+
+        Random.State prevState = Random.state;
+        if (useSeed) Random.InitState(seed);
+
+        try
         {
-            _randomObject = Random.Range(0, obstacleArray.Length);
-            obstacleToSpawn[i] = Instantiate(obstacleArray[_randomObject], transform);
-        }
+            if (difficultyTier <= 0)
+            {
+                if (parentRandomPercent < 50)
+                    numOfInstances = 1;
+                else if (parentRandomPercent < 80)
+                    numOfInstances = 2;
+                else
+                    numOfInstances = 1;
+            }
+            else if (difficultyTier == 1)
+            {
+                if (parentRandomPercent < 50)
+                    numOfInstances = 2;
+                else if (parentRandomPercent < 80)
+                    numOfInstances = 1;
+                else
+                    numOfInstances = 2;
+            }
+            else
+            {
+                if (parentRandomPercent < 50)
+                    numOfInstances = 1;
+                else if (parentRandomPercent < 80)
+                    numOfInstances = 2;
+                else
+                    numOfInstances = 1;
+            }
 
-        possiblePositions = new Transform[transform.GetChild(roadType).childCount];
-        for (int i = 0; i < possiblePositions.Length; i++)
+            possiblePositions = new Transform[transform.GetChild(roadType).childCount];
+            for (int i = 0; i < possiblePositions.Length; i++)
+            {
+                possiblePositions[i] = transform.GetChild(roadType).GetChild(i);
+            }
+            if (possiblePositions.Length == 0) return;
+
+            numOfInstances = Mathf.Min(numOfInstances, possiblePositions.Length);
+            obstacleToSpawn = new GameObject[numOfInstances];
+
+            for (int i = 0; i < numOfInstances; i++)
+            {
+                _randomObject = Random.Range(0, obstacleArray.Length);
+                obstacleToSpawn[i] = Instantiate(obstacleArray[_randomObject], transform);
+            }
+
+            SpawnObstacle();
+
+            if (useSeed)
+            {
+                for (int i = 0; i < obstacleToSpawn.Length; i++)
+                {
+                    if (obstacleToSpawn[i] == null) continue;
+                    foreach (ObstacleWithChildsData owc in obstacleToSpawn[i].GetComponentsInChildren<ObstacleWithChildsData>(true))
+                    {
+                        if (owc != null) owc.InitializeDeterministic(seed ^ ((i + 1) * 3571));
+                    }
+                }
+            }
+        }
+        finally
         {
-            possiblePositions[i] = transform.GetChild(roadType).GetChild(i);
+            if (useSeed) Random.state = prevState;
         }
-
-        SpawnObstacle();
     }
 
     void Update()
