@@ -945,11 +945,28 @@ namespace MotorBrawl.Online
                     coat.ApplyCoat(2.6f, ev.Seed);
                     break;
                 }
+                case OnlineItemEventType.SaltoBombaLaunch:
+                {
+                    SaltoBomba salto = caster.GetComponent<SaltoBomba>();
+                    if (salto != null)
+                    {
+                        bool isDerbyAura = (ev.Seed & (1 << 24)) != 0 || GameModeConfig.IsDerbyArena;
+                        int durMs = ev.Seed & 0x00FFFFFF;
+                        float durSec = durMs >= 500 ? durMs / 1000f : (isDerbyAura ? 4.0f : 5.0f);
+                        salto.ShowNetworkLaunchAura(isDerbyAura, durSec);
+                    }
+                    if (AudioManager.Instance != null)
+                        AudioManager.Instance.Play_SFX("JumpSpring_SFX");
+                    break;
+                }
                 case OnlineItemEventType.SaltoBombaBlast:
                 {
                     SaltoBomba salto = caster.GetComponent<SaltoBomba>();
                     if (salto != null)
+                    {
+                        salto.ClearNetworkLaunchAura();
                         salto.PlayBlastParticles();
+                    }
                     if (AudioManager.Instance != null)
                         AudioManager.Instance.Play_SFX("JumpFall_SFX");
                     if (ev.Seed != 0 || MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive)

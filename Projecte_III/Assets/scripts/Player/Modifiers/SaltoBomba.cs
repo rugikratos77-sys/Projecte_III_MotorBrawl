@@ -19,6 +19,11 @@ public class SaltoBomba : MonoBehaviour
 
     [SerializeField] GameObject explosionRadiusPrefab;
     RadiusBlink radius;
+    private bool _networkMirrorAuraActive;
+    private float _networkMirrorTimer;
+
+    public bool HasActiveAura => radius != null;
+    public Transform ActiveAuraTransform => radius != null ? radius.transform : null;
 
     [SerializeField] ParticleSystem SaltoBombaPS;
 
@@ -51,12 +56,28 @@ public class SaltoBomba : MonoBehaviour
             else
                 player.vehicleRB.velocity = new Vector3(player.vehicleRB.velocity.x, 20f * jumpMult, player.vehicleRB.velocity.z);
 
-            if (radius == null)
+            if (radius == null && explosionRadiusPrefab != null)
             {
-                radius = Instantiate(explosionRadiusPrefab).GetComponent<RadiusBlink>();
+                Vector3 groundPos = new Vector3(transform.position.x, 0.16f, transform.position.z);
+                radius = Instantiate(explosionRadiusPrefab, groundPos, explosionRadiusPrefab.transform.rotation).GetComponent<RadiusBlink>();
                 float ringScale = isDerby ? 2.0f * MotorBrawl.Core.DerbyArenaEngine.DerbySaltoRadiusMultiplier : 2.0f;
                 radius.transform.localScale = new Vector3(ringScale, ringScale, ringScale);
                 radius.SetBlink(true, _activeJumpDuration);
+            }
+
+            // F-063: Broadcast Bomb Jump launch so all online Clients display the pulsing landing aura circle!
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            if (onlineNet != null && onlineNet.IsHost && player != null)
+            {
+                int durationMs = Mathf.Clamp(Mathf.RoundToInt(_activeJumpDuration * 1000f), 500, 15000);
+                int packedSeed = durationMs | (isDerby ? (1 << 24) : 0);
+                onlineNet.BroadcastItemEvent(new MotorBrawl.Core.OnlineItemEventPacket
+                {
+                    EventType = MotorBrawl.Core.OnlineItemEventType.SaltoBombaLaunch,
+                    CasterSlot = (byte)Mathf.Clamp(player.playerNum, 0, 3),
+                    Origin = transform.position,
+                    Seed = packedSeed
+                });
             }
         }
     }
@@ -92,8 +113,79 @@ public class SaltoBomba : MonoBehaviour
         {
             SaltoUpdate();
 
-            if(radius != null) radius.transform.position = new Vector3(transform.position.x, 0.16f, transform.position.z);
+            if (radius != null) radius.transform.position = new Vector3(transform.position.x, 0.16f, transform.position.z);
         }
+    }
+
+    private void LateUpdate()
+    {
+        if (radius == null)
+        {
+            _networkMirrorAuraActive = false;
+            return;
+        }
+
+        if (saltoEnabled || _networkMirrorAuraActive)
+            radius.transform.position = new Vector3(transform.position.x, 0.16f, transform.position.z);
+
+        if (_networkMirrorAuraActive && !saltoEnabled)
+        {
+            _networkMirrorTimer -= Time.unscaledDeltaTime;
+            if (_networkMirrorTimer <= 0f || !gameObject.activeInHierarchy || transform.position.y < -3.5f)
+                ClearNetworkLaunchAura();
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (_networkMirrorAuraActive)
+            ClearNetworkLaunchAura();
+    }
+
+    private void OnDestroy()
+    {
+        if (radius != null)
+        {
+            Destroy(radius.gameObject);
+            radius = null;
+        }
+        _networkMirrorAuraActive = false;
+    }
+
+    /// <summary>
+    /// F-063: Mirrors the pulsing Bomb Jump ground aura circle on Online Clients while a remote/local car is mid-air.
+    /// </summary>
+    public void ShowNetworkLaunchAura(bool isDerby, float durationSeconds)
+    {
+        ClearNetworkLaunchAura();
+        if (explosionRadiusPrefab == null) return;
+
+        float safeDuration = Mathf.Clamp(durationSeconds, 0.5f, 15f);
+        Vector3 groundPos = new Vector3(transform.position.x, 0.16f, transform.position.z);
+        GameObject auraObj = Instantiate(explosionRadiusPrefab, groundPos, explosionRadiusPrefab.transform.rotation);
+        radius = auraObj.GetComponent<RadiusBlink>();
+        if (radius == null)
+        {
+            Destroy(auraObj);
+            return;
+        }
+
+        float ringScale = isDerby ? 2.0f * MotorBrawl.Core.DerbyArenaEngine.DerbySaltoRadiusMultiplier : 2.0f;
+        radius.transform.localScale = new Vector3(ringScale, ringScale, ringScale);
+        radius.SetBlink(true, safeDuration);
+        _networkMirrorAuraActive = true;
+        _networkMirrorTimer = safeDuration;
+    }
+
+    public void ClearNetworkLaunchAura()
+    {
+        if (radius != null)
+        {
+            Destroy(radius.gameObject);
+            radius = null;
+        }
+        _networkMirrorAuraActive = false;
+        _networkMirrorTimer = 0f;
     }
 
     private void SaltoUpdate()

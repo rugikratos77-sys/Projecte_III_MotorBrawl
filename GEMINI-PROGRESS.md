@@ -1053,3 +1053,14 @@
 - **Clean Single-Ring Halo (`CarHatAttachment.cs`)**:
   - Simplified `BuildChampionHalo` to render strictly a single smooth sculpted floating golden halo ring (`HaloRing`, `36×16` torus with `CarToonOutline` cel shading and crisp outline), removing the angel wings, orbiting star gems, and secondary outline trim.
 - **Verification Results**: `46/46` EditMode passed, `60/60` PlayMode passed (updated `CosmeticHatsPlayModeTests` to assert `HatId.ChampionHalo` has strictly 1 `MeshFilter` named `HaloRing` with zero extra parts; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with 0 errors.
+
+
+
+---
+
+## Fix F-063: Online Multiplayer Bomb Jump Ground Aura Circle Sync
+- **Bomb Jump Launch Broadcast & Client Mirroring (`OnlineProtocol.cs`, `SaltoBomba.cs`, `OnlineMatchSync.cs`)**:
+  - Added `OnlineItemEventType.SaltoBombaLaunch = 12` so when any player (Host, remote Client, or AI bot) activates Bomb Jump on Host (`SaltoBomba.Activate`), Host broadcasts `SaltoBombaLaunch` reliably to all Clients with the mode flag and jump duration packed in `Seed`.
+  - Added `SaltoBomba.ShowNetworkLaunchAura` / `ClearNetworkLaunchAura` + smooth `LateUpdate` ground tracking (`y = 0.16f`) and `OnDisable`/`OnDestroy` cleanup so every online Client renders the exact pulsing `RadiusBlink` landing aura circle (matching Road, Derby, and Race Mode scales) beneath any jumping player, plays `JumpSpring_SFX`, and clears the circle cleanly upon `SaltoBombaBlast`, fall-off, timeout, or KO.
+  - Also instantiated Host's `explosionRadiusPrefab` directly at the car's ground X/Z position to eliminate any 1-frame spawn flash at world origin.
+- **Verification Results**: `46/46` EditMode passed, `60/60` PlayMode passed (added F-063 online Bomb Jump launch aura spawn, scale, X/Z live tracking, and landing-blast cleanup assertions in `OnlineMultiplayerPlayModeTests`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with 0 errors.

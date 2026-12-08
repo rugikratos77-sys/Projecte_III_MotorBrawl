@@ -1019,7 +1019,53 @@ namespace MotorBrawl.Tests.PlayMode
                 syncType.GetMethod("ApplyWorldObjectPacket", AllFlags).Invoke(sync, new object[] { removePkt });
                 Assert.IsFalse(clientNetBoxes.Contains(9001), "Client must remove mirrored Race box packet on RemoveDerbyBox.");
 
-                // 5. Verify binary snapshot round-trip syncs Lap 2 progress, Lap 1 KO, lap pop banner, and Race Victory headline!
+                // 5. Verify F-063: Bomb Jump (SaltoBomba) launch aura circle replicates to online Clients, tracks car X/Z, and clears on blast!
+                var saltoType = GetGameType("SaltoBomba");
+                Component salto1 = car1.GetComponent(saltoType);
+                Assert.IsNotNull(salto1, "F-063: Car must have SaltoBomba component.");
+                Assert.IsFalse((bool)saltoType.GetProperty("HasActiveAura", AllFlags).GetValue(salto1),
+                    "F-063: Aura must not be active before Bomb Jump launch.");
+
+                int packedLaunchSeed = 4000 | (1 << 24); // Derby/Race mode 4.0s duration
+                var launchAuraPkt = OnlineItemEventPacket.Deserialize(new OnlineItemEventPacket
+                {
+                    EventType = OnlineItemEventType.SaltoBombaLaunch,
+                    CasterSlot = 1,
+                    Origin = car1.position,
+                    Seed = packedLaunchSeed
+                }.Serialize());
+                syncType.GetMethod("HandleItemEvent", AllFlags).Invoke(sync, new object[] { launchAuraPkt });
+                yield return null;
+
+                Assert.IsTrue((bool)saltoType.GetProperty("HasActiveAura", AllFlags).GetValue(salto1),
+                    "F-063: SaltoBombaLaunch packet must spawn the Bomb Jump ground aura circle on Clients.");
+                Transform auraT = saltoType.GetProperty("ActiveAuraTransform", AllFlags).GetValue(salto1) as Transform;
+                Assert.IsNotNull(auraT);
+                float expectedScale = 2.0f * DerbyArenaEngine.DerbySaltoRadiusMultiplier;
+                Assert.AreEqual(expectedScale, auraT.localScale.x, 0.05f,
+                    "F-063: Mirrored Bomb Jump aura scale must match Derby/Race explosion radius.");
+
+                // Move car horizontally (simulating mid-air Client snapshot interpolation) -> aura must track X/Z cleanly!
+                car1.position += new Vector3(3.5f, 4.0f, -2.25f);
+                yield return null;
+                Assert.AreEqual(car1.position.x, auraT.position.x, 0.05f, "F-063: Mirrored Bomb Jump aura must follow jumping car X.");
+                Assert.AreEqual(car1.position.z, auraT.position.z, 0.05f, "F-063: Mirrored Bomb Jump aura must follow jumping car Z.");
+                Assert.AreEqual(0.16f, auraT.position.y, 0.05f, "F-063: Mirrored Bomb Jump aura must stay planted on the ground.");
+
+                // Landing blast packet must clear the mirrored aura circle immediately!
+                var blastAuraPkt = OnlineItemEventPacket.Deserialize(new OnlineItemEventPacket
+                {
+                    EventType = OnlineItemEventType.SaltoBombaBlast,
+                    CasterSlot = 1,
+                    Origin = car1.position,
+                    Seed = 1
+                }.Serialize());
+                syncType.GetMethod("HandleItemEvent", AllFlags).Invoke(sync, new object[] { blastAuraPkt });
+                yield return null;
+                Assert.IsFalse((bool)saltoType.GetProperty("HasActiveAura", AllFlags).GetValue(salto1),
+                    "F-063: SaltoBombaBlast packet must clear the mirrored Bomb Jump ground aura on Clients.");
+
+                // 6. Verify binary snapshot round-trip syncs Lap 2 progress, Lap 1 KO, lap pop banner, and Race Victory headline!
                 var tracker = raceMgrType.GetProperty("ProgressTracker", AllFlags).GetValue(raceMgr) as RaceCircuitEngine.RaceProgressTracker;
                 Assert.IsNotNull(tracker);
 
