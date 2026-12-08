@@ -858,3 +858,18 @@
   - Wired real analog steer strengths (`PlayerInputs.SteerLeftStrength` / `SteerRightStrength` instead of legacy `forward + backward`), active front `WheelCollider.steerAngle` (`±32°`) and smooth visual front wheel turning, plus Derby-only WheelCollider friction relaxation (`0.06` sideways / `0.20` forward) and `angularDrag = 1.0` so PhysX wheel friction no longer fights yaw torque.
   - Added full brake-before-reverse handling and continuous lateral velocity alignment (`DerbyLateralGripRate = 11.5`) across accelerating, coasting, braking, and reversing so releasing gas to turn never slides cars off the cliff. Road Mode remains 100% untouched.
 - **Verification Results**: `38/38` EditMode passed (added `F040_DerbySteering_ComputesResponsiveYawRatesAndCrispReleaseDamping`), `50/50` PlayMode passed (added `F040_DerbySteering_CarTurnsCrisplySetsFrontWheelSteerAngleAndRedirectsVelocityWhileCoasting`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build succeeded with 0 errors.
+
+
+
+---
+
+## Fix F-041: Smooth 60 Hz Online Client Sync & Continuous Post-Match Lobby Continuity
+- **Eliminated Online Client Lag & Rubber-Band Stutter (`OnlineMultiplayerManager.cs`, `OnlineMatchSync.cs`)**:
+  - Upgraded Unity Netcode `TickRate` and `OnlineMatchSync` authoritative snapshot & input streams from `30 Hz` to **`60 Hz`**, plus generous `30s` heartbeat/disconnect timeouts so scene loads never drop clients.
+  - Added immediate-on-change client input transmission (zero wait on button press/release), 3-packet item-trigger latching so item throws never drop over UDP, and sequence-ordered rejection of stale out-of-order packets on Host.
+  - Disabled `RigidbodyInterpolation` (`RigidbodyInterpolation.None`) on kinematic Client cars so PhysX's FixedUpdate interpolator no longer fights per-frame Transform interpolation.
+  - Upgraded `InterpolateClientWorld` to **velocity-extrapolated** car & camera targets (`cs.Position + cs.Velocity * age`, capped at `85ms`) with framerate-independent exponential smoothing (`1 - exp(-k * dt)`), plus cached per-slot components & reusable Host snapshot to eliminate per-snapshot GC/Renderer traversal overhead.
+- **Synced Post-Match Return to Lobby & Multi-Match Continuity (`OnlineMultiplayerManager.cs`, `FinishRoundMenu.cs`, `OnlineMenuUI.cs`, `DoneButtonManager.cs`)**:
+  - Added reliable `MsgReturnToLobby` (`HostReturnToLobby()` / `OnReceiveReturnToLobby()`) triggered when Host clicks Next Game (`RETURN TO LOBBY`) on `FinishRoundMenu`, cleanly bringing Host AND all connected Clients back to `Current Building Scene` together without disconnecting and auto-opening the connected Online Room modal ready for the next match.
+  - Updated Client `FinishRoundMenu` button label to `"WAITING FOR HOST..."` (preventing Clients from stranding themselves solo) and wired `DoneButtonManager` so launching from the 3D Lobby while hosting also routes through `HostStartMatch()` for all Clients.
+- **Verification Results**: `38/38` EditMode passed, `51/51` PlayMode passed (added `F041_OnlineMatch_PostMatchReturnToLobbyStaysConnectedAutoOpensRoom_AndClientExtrapolationGlidesSmoothly`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build succeeded with 0 errors.

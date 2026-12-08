@@ -345,5 +345,118 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator F041_OnlineMatch_PostMatchReturnToLobbyStaysConnectedAutoOpensRoom_AndClientExtrapolationGlidesSmoothly()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                const ushort testGamePort = 17799;
+                const int testDiscoveryPort = 47922;
+
+                var netType = GetGameType("MotorBrawl.Online.OnlineMultiplayerManager");
+                var uiType = GetGameType("MotorBrawl.Online.OnlineMenuUI");
+                var syncType = GetGameType("MotorBrawl.Online.OnlineMatchSync");
+                var rmType = GetGameType("RoundManager");
+                var finishType = GetGameType("FinishRoundMenu");
+                var pmType = GetGameType("PlayersManager");
+
+                // 1. Host a room in Lobby and verify 60 Hz TickRate + 60 Hz OnlineMatchSync interval
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var net = netType.GetMethod("EnsureInstance", AllFlags).Invoke(null, null) as Component;
+                bool hosted = (bool)netType.GetMethod("StartHost", AllFlags).Invoke(net, new object[] { "Continuity Room", testGamePort, (int?)testDiscoveryPort });
+                Assert.IsTrue(hosted);
+
+                object nm = netType.GetField("_networkManager", AllFlags).GetValue(net);
+                Assert.IsNotNull(nm);
+                object netCfg = nm.GetType().GetField("NetworkConfig", AllFlags).GetValue(nm);
+                uint tickRate = (uint)netCfg.GetType().GetField("TickRate", AllFlags).GetValue(netCfg);
+                Assert.GreaterOrEqual(tickRate, 60u, "F-041: Netcode TickRate must be >= 60 Hz for responsive clients.");
+
+                // 2. Launch Match 1 via HostStartMatch -> wait for Arena load
+                netType.GetMethod("HostStartMatch", AllFlags).Invoke(net, null);
+                float deadline = Time.realtimeSinceStartup + 4f;
+                while (Time.realtimeSinceStartup < deadline && !SceneManager.GetActiveScene().name.Contains("ProceduralMap"))
+                    yield return null;
+                Assert.IsTrue(SceneManager.GetActiveScene().name.Contains("ProceduralMap"), "HostStartMatch must load Arena.");
+                yield return null;
+                yield return null;
+
+                // 3. Verify velocity extrapolation & kinematic RigidbodyInterpolation.None on OnlineMatchSync!
+                GameObject testSyncObj = new GameObject("F041_ClientSmoothSync");
+                Component testSync = testSyncObj.AddComponent(syncType);
+                yield return null;
+
+                var snap = new OnlineWorldSnapshot { Tick = 10, CameraTargetPos = new Vector3(0f, 1f, 20f), CameraTargetRot = Quaternion.identity };
+                snap.Cars[0] = new OnlineCarState { Position = new Vector3(0f, 0.6f, 20f), Rotation = Quaternion.identity, Velocity = new Vector3(0f, 0f, 20f), Lives = 3, Active = true, ModifierType = 9, HatId = 0, ColorIndex = 0 };
+                snap.Cars[1] = new OnlineCarState { Position = new Vector3(3f, 0.6f, 20f), Rotation = Quaternion.identity, Velocity = Vector3.zero, Lives = 3, Active = true, ModifierType = 9, HatId = 0, ColorIndex = 1 };
+                snap.Cars[2] = new OnlineCarState { Position = new Vector3(-3f, 0.6f, 20f), Rotation = Quaternion.identity, Velocity = Vector3.zero, Lives = 3, Active = true, ModifierType = 9, HatId = 0, ColorIndex = 2 };
+                snap.Cars[3] = new OnlineCarState { Position = new Vector3(6f, 0.6f, 20f), Rotation = Quaternion.identity, Velocity = Vector3.zero, Lives = 3, Active = true, ModifierType = 9, HatId = 0, ColorIndex = 3 };
+
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                p0.position = new Vector3(0f, 0.6f, 20f);
+
+                syncType.GetMethod("HandleWorldSnapshot", AllFlags).Invoke(testSync, new object[] { snap });
+                // Simulate 50ms elapsed between snapshots -> car moving at 20 m/s should extrapolate smoothly ahead (+1.0m target)!
+                syncType.GetField("_snapshotReceivedTime", AllFlags).SetValue(testSync, Time.unscaledTime - 0.05f);
+                syncType.GetMethod("InterpolateClientWorld", AllFlags).Invoke(testSync, new object[] { 0.05f });
+
+                Assert.Greater(p0.position.z, 20.35f,
+                    $"F-041: Client interpolation must extrapolate along velocity between snapshots instead of stalling (got z={p0.position.z:F2}).");
+                Rigidbody p0Rb = p0.GetComponent<Rigidbody>();
+                Assert.AreEqual(RigidbodyInterpolation.None, p0Rb.interpolation,
+                    "F-041: Kinematic Client cars must disable RigidbodyInterpolation so PhysX never causes rubber-band jitter.");
+                UnityEngine.Object.Destroy(testSyncObj);
+                yield return null;
+
+                // 4. Finish Match 1 and click FinishRoundMenu.ResetGame() -> MUST return to Lobby STAYING CONNECTED & auto-open Room!
+                Component rm = UnityEngine.Object.FindObjectOfType(rmType, true) as Component;
+                rmType.GetMethod("FinishRoundWithWinner", AllFlags).Invoke(rm, new object[] { 0, "PLAYER 1 WINS!" });
+                yield return null;
+
+                Component finishMenu = UnityEngine.Object.FindObjectOfType(finishType, true) as Component;
+                Assert.IsNotNull(finishMenu);
+                finishType.GetMethod("ResetGame", AllFlags).Invoke(finishMenu, null);
+
+                deadline = Time.realtimeSinceStartup + 4f;
+                while (Time.realtimeSinceStartup < deadline && !SceneManager.GetActiveScene().name.Contains("Building Scene"))
+                    yield return null;
+                Assert.IsTrue(SceneManager.GetActiveScene().name.Contains("Building Scene"),
+                    "F-041: Online post-match ResetGame must return Host & Clients to Current Building Scene.");
+                yield return null;
+                yield return null;
+
+                Assert.IsTrue((bool)netType.GetProperty("IsOnlineSessionActive", AllFlags).GetValue(net),
+                    "F-041: Online session must stay connected when returning to Lobby after a match.");
+                Assert.IsFalse((bool)netType.GetProperty("MatchInProgress", AllFlags).GetValue(net),
+                    "F-041: MatchInProgress must reset to false upon returning to Lobby.");
+
+                Component lobbyUi = UnityEngine.Object.FindObjectOfType(uiType, true) as Component;
+                Assert.IsNotNull(lobbyUi);
+                Assert.IsTrue((bool)uiType.GetProperty("IsModalOpen", AllFlags).GetValue(lobbyUi),
+                    "F-041: Connected Online Room modal must auto-open when returning to Lobby after a match.");
+
+                // 5. Launch Match 2 continuously on the same connected room -> must enter Arena again cleanly!
+                netType.GetMethod("HostStartMatch", AllFlags).Invoke(net, null);
+                deadline = Time.realtimeSinceStartup + 4f;
+                while (Time.realtimeSinceStartup < deadline && !SceneManager.GetActiveScene().name.Contains("ProceduralMap"))
+                    yield return null;
+                Assert.IsTrue(SceneManager.GetActiveScene().name.Contains("ProceduralMap"),
+                    "F-041: Host must be able to seamlessly start Match 2 from the connected Lobby without reconnecting.");
+                Assert.IsTrue((bool)netType.GetProperty("IsOnlineSessionActive", AllFlags).GetValue(net));
+                Assert.IsTrue((bool)netType.GetProperty("MatchInProgress", AllFlags).GetValue(net));
+            }
+            finally
+            {
+                Time.timeScale = 1f;
+                GameModeConfig.ResetToDefaults();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }

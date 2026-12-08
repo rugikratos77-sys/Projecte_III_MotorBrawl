@@ -76,6 +76,22 @@ public class DoneButtonManager : MonoBehaviour
         }
         Debug.Log("Changing Scene");
 
+        // F-041: If an online room is active, keep all connected clients synced when launching from the 3D Lobby!
+        var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+        if (onlineNet != null && onlineNet.IsOnlineSessionActive)
+        {
+            if (onlineNet.IsHost)
+            {
+                onlineNet.HostStartMatch();
+                yield break;
+            }
+            if (onlineNet.IsClientOnly)
+            {
+                loadingLevel = false;
+                yield break;
+            }
+        }
+
         if (playersManager == null)
             playersManager = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>();
 

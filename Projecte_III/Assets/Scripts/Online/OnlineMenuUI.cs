@@ -81,6 +81,13 @@ namespace MotorBrawl.Online
 
             BuildUI();
             RefreshView();
+
+            // F-041: After returning from an online match, re-open the connected Online Room modal automatically
+            // so Host & Clients immediately see everyone still connected and ready for the next match!
+            if (net.IsOnlineSessionActive && net.ConsumeAutoOpenRoomOnLobbyLoad())
+            {
+                OpenModal();
+            }
         }
 
         private void OnDestroy()

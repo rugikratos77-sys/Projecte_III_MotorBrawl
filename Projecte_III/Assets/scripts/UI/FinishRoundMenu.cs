@@ -21,6 +21,7 @@ public class FinishRoundMenu : MonoBehaviour
     {
         _enabledUnscaledTime = Time.unscaledTime;
         _transitioning = false;
+        UpdateOnlineButtonLabels();
     }
 
     void Start()
@@ -33,6 +34,21 @@ public class FinishRoundMenu : MonoBehaviour
 
         ResetButtonColors();
         SetButtonColor(0, idx);
+        UpdateOnlineButtonLabels();
+    }
+
+    private void UpdateOnlineButtonLabels()
+    {
+        var net = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+        if (net == null || !net.IsOnlineSessionActive) return;
+
+        Transform panel = transform.childCount > 0 ? transform.GetChild(0) : null;
+        Transform nextBtn = panel != null ? panel.Find("NextRoundButton") : null;
+        if (nextBtn == null) return;
+
+        TMPro.TextMeshProUGUI tmp = nextBtn.GetComponentInChildren<TMPro.TextMeshProUGUI>(true);
+        if (tmp != null)
+            tmp.text = net.IsClientOnly ? "WAITING FOR HOST..." : "RETURN TO LOBBY";
     }
 
     void Update()
@@ -114,6 +130,31 @@ public class FinishRoundMenu : MonoBehaviour
     public void ResetGame()
     {
         if (_transitioning) return;
+
+        // F-041: Keep Online Host & all connected Clients synced across post-match Lobby return!
+        var net = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+        if (net != null && net.IsOnlineSessionActive)
+        {
+            if (net.IsClientOnly)
+            {
+                // Client waits for Host's authoritative MsgReturnToLobby so the room stays connected seamlessly.
+                if (AudioManager.Instance != null)
+                    AudioManager.Instance.Play_SFX("Hover_SFX");
+                return;
+            }
+
+            if (net.IsHost)
+            {
+                _transitioning = true;
+                if (AudioManager.Instance != null)
+                    AudioManager.Instance.Play_SFX("Click_SFX");
+                if (roundManager != null) roundManager.StopTimescale();
+                Time.timeScale = 1.0f;
+                net.HostReturnToLobby();
+                return;
+            }
+        }
+
         _transitioning = true;
 
         if (AudioManager.Instance != null)

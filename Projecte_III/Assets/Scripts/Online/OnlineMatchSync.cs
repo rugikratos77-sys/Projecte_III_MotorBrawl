@@ -20,7 +20,12 @@ namespace MotorBrawl.Online
     /// </summary>
     public class OnlineMatchSync : MonoBehaviour
     {
-        private const float SyncInterval = 1f / 30f;
+        // F-041: 60 Hz authoritative snapshots & client inputs for smooth, responsive online play
+        private const float SyncInterval = 1f / 60f;
+        private const float MaxExtrapolationSeconds = 0.085f;
+        private const float PosSmoothSpeed = 26f;
+        private const float RotSmoothSpeed = 28f;
+        private const float CamSmoothSpeed = 22f;
 
         private OnlineMultiplayerManager _net;
         private PlayersManager _playersManager;
@@ -35,11 +40,31 @@ namespace MotorBrawl.Online
         private readonly byte[] _appliedModType = { 255, 255, 255, 255 };
         private readonly float[] _wheelSpinAngles = new float[4];
 
+        // Cached per-slot components to eliminate per-snapshot GetComponent/Renderer traversal GC & stutter
+        private readonly Transform[] _cachedCarTransforms = new Transform[4];
+        private readonly Rigidbody[] _cachedCarRbs = new Rigidbody[4];
+        private readonly PlayerVehicleScript[] _cachedVehicles = new PlayerVehicleScript[4];
+        private readonly RandomModifierGet[] _cachedModGets = new RandomModifierGet[4];
+        private readonly CarHatAttachment[] _cachedHats = new CarHatAttachment[4];
+        private readonly VehicleTriggerAndCollisionEvents[] _cachedEvents = new VehicleTriggerAndCollisionEvents[4];
+        private readonly byte[] _cachedHostColorIdx = { 255, 255, 255, 255 };
+        private readonly uint[] _lastRemoteInputSeq = new uint[4];
+        private readonly OnlineWorldSnapshot _reusableHostSnapshot = new OnlineWorldSnapshot();
+
         private float _syncTimer;
+        private float _hostColorRefreshTimer;
         private float _clientReadyRetryTimer;
         private uint _tickCounter;
         private uint _inputSeq;
         private OnlineWorldSnapshot _latestSnapshot;
+        private float _snapshotReceivedTime;
+        private Vector3 _cameraTargetVelocity;
+        private bool _hasPrevCameraSample;
+        private Vector3 _prevCameraTargetPos;
+        private float _prevCameraSampleTime;
+        private byte _lastSentButtonsMask;
+        private byte _latchedShootDir;
+        private int _latchedShootSendsRemaining;
         private bool _clientConfigured;
         private bool _receivedFirstSnapshot;
 
@@ -129,11 +154,14 @@ namespace MotorBrawl.Online
                 if (p == null) continue;
 
                 // Disable ALL local physics, driving, falls, and item activation on Client — Host is authoritative!
+                // F-041: Also disable RigidbodyInterpolation on kinematic Client cars so PhysX's FixedUpdate
+                // interpolator never overwrites smooth per-frame Transform interpolation (eliminates rubber-band jitter!).
                 Rigidbody rb = p.GetComponent<Rigidbody>();
                 if (rb != null)
                 {
                     rb.isKinematic = true;
                     rb.useGravity = false;
+                    rb.interpolation = RigidbodyInterpolation.None;
                 }
 
                 PlayerVehicleScript v = p.GetComponent<PlayerVehicleScript>();
@@ -228,16 +256,34 @@ namespace MotorBrawl.Online
                 if (_syncTimer >= SyncInterval)
                 {
                     _syncTimer = 0f;
-                    SendClientControls();
+                    SendClientControls(forceSend: true);
+                }
+                else
+                {
+                    // F-041: Send immediately on any button press/release or item trigger (zero input-timer wait!)
+                    SendClientControls(forceSend: false);
                 }
 
                 InterpolateClientWorld(dt);
             }
         }
 
+        private void RefreshSlotCacheIfNeeded(int i, Transform p)
+        {
+            if (_cachedCarTransforms[i] == p) return;
+            _cachedCarTransforms[i] = p;
+            _cachedCarRbs[i] = p != null ? p.GetComponent<Rigidbody>() : null;
+            _cachedVehicles[i] = p != null ? p.GetComponent<PlayerVehicleScript>() : null;
+            _cachedModGets[i] = p != null ? p.GetComponent<RandomModifierGet>() : null;
+            _cachedHats[i] = p != null ? p.GetComponent<CarHatAttachment>() : null;
+            _cachedEvents[i] = p != null ? p.GetComponent<VehicleTriggerAndCollisionEvents>() : null;
+            _cachedHostColorIdx[i] = 255;
+        }
+
         public OnlineWorldSnapshot BuildCurrentHostSnapshot()
         {
-            var snap = new OnlineWorldSnapshot { Tick = ++_tickCounter };
+            OnlineWorldSnapshot snap = _reusableHostSnapshot;
+            snap.Tick = ++_tickCounter;
 
             if (_cameraTarget != null)
             {
@@ -245,18 +291,26 @@ namespace MotorBrawl.Online
                 snap.CameraTargetRot = _cameraTarget.rotation;
             }
 
+            _hostColorRefreshTimer -= Time.unscaledDeltaTime;
+            bool refreshColors = _hostColorRefreshTimer <= 0f;
+            if (refreshColors) _hostColorRefreshTimer = 0.5f;
+
             if (_playersManager != null)
             {
                 for (int i = 0; i < OnlineLobbyState.MaxSlots; i++)
                 {
                     Transform p = _playersManager.GetPlayer(i);
                     if (p == null) continue;
+                    RefreshSlotCacheIfNeeded(i, p);
 
-                    Rigidbody rb = p.GetComponent<Rigidbody>();
-                    PlayerVehicleScript v = p.GetComponent<PlayerVehicleScript>();
-                    RandomModifierGet rmg = p.GetComponent<RandomModifierGet>();
-                    CarHatAttachment hat = p.GetComponent<CarHatAttachment>();
-                    VehicleTriggerAndCollisionEvents ev = p.GetComponent<VehicleTriggerAndCollisionEvents>();
+                    Rigidbody rb = _cachedCarRbs[i];
+                    PlayerVehicleScript v = _cachedVehicles[i];
+                    RandomModifierGet rmg = _cachedModGets[i];
+                    CarHatAttachment hat = _cachedHats[i] ?? (_cachedHats[i] = p.GetComponent<CarHatAttachment>());
+                    VehicleTriggerAndCollisionEvents ev = _cachedEvents[i];
+
+                    if (refreshColors || _cachedHostColorIdx[i] == 255)
+                        _cachedHostColorIdx[i] = ResolveCarColorIndex(p);
 
                     snap.Cars[i] = new OnlineCarState
                     {
@@ -268,7 +322,7 @@ namespace MotorBrawl.Online
                         ModifierType = (byte)(rmg != null ? (int)rmg.currentModifier : (int)RandomModifierGet.ModifierTypes.NONE),
                         HatId = (byte)(hat != null ? (int)hat.CurrentHat : 0),
                         Immune = ev != null && ev.inmunity,
-                        ColorIndex = ResolveCarColorIndex(p)
+                        ColorIndex = _cachedHostColorIdx[i]
                     };
                 }
             }
@@ -376,17 +430,37 @@ namespace MotorBrawl.Online
             }
         }
 
-        private void SendClientControls()
+        private void SendClientControls(bool forceSend)
         {
             if (_net.LocalSlotIndex < 0) return;
 
             ReadLocalControls(out bool fwd, out bool back, out bool left, out bool right, out bool drift, out byte shootDir);
+            byte buttonsMask = OnlineInputPacket.PackButtons(fwd, back, left, right, drift);
+
+            if (shootDir != 0)
+            {
+                _latchedShootDir = shootDir;
+                _latchedShootSendsRemaining = 3;
+            }
+
+            byte sendShootDir = _latchedShootSendsRemaining > 0 ? _latchedShootDir : (byte)0;
+            bool stateChanged = buttonsMask != _lastSentButtonsMask || shootDir != 0;
+            if (!forceSend && !stateChanged)
+                return;
+
+            _lastSentButtonsMask = buttonsMask;
+            if (_latchedShootSendsRemaining > 0)
+            {
+                _latchedShootSendsRemaining--;
+                if (_latchedShootSendsRemaining == 0)
+                    _latchedShootDir = 0;
+            }
 
             var pkt = new OnlineInputPacket
             {
                 SlotIndex = (byte)_net.LocalSlotIndex,
-                ButtonsMask = OnlineInputPacket.PackButtons(fwd, back, left, right, drift),
-                ShootDir = shootDir,
+                ButtonsMask = buttonsMask,
+                ShootDir = sendShootDir,
                 Sequence = ++_inputSeq
             };
             _net.SendClientInput(pkt);
@@ -396,6 +470,11 @@ namespace MotorBrawl.Online
         {
             if (!_net.IsHost || _playersManager == null) return;
             if (pkt.SlotIndex == 0 || pkt.SlotIndex >= OnlineLobbyState.MaxSlots) return;
+
+            // Drop out-of-order stale UDP input packets so delayed packets never revert fresher steering!
+            if (pkt.Sequence != 0 && pkt.Sequence < _lastRemoteInputSeq[pkt.SlotIndex])
+                return;
+            _lastRemoteInputSeq[pkt.SlotIndex] = pkt.Sequence;
 
             Transform p = _playersManager.GetPlayer(pkt.SlotIndex);
             if (p == null) return;
@@ -417,7 +496,30 @@ namespace MotorBrawl.Online
         {
             if (snap == null) return;
             if (_latestSnapshot != null && snap.Tick < _latestSnapshot.Tick) return;
+
+            float now = Time.unscaledTime;
+            if (_hasPrevCameraSample)
+            {
+                float dtSnap = now - _prevCameraSampleTime;
+                if (dtSnap > 0.002f && dtSnap < 0.25f)
+                {
+                    Vector3 camDelta = snap.CameraTargetPos - _prevCameraTargetPos;
+                    if (camDelta.sqrMagnitude < 144f)
+                        _cameraTargetVelocity = Vector3.ClampMagnitude(camDelta / dtSnap, 45f);
+                    else
+                        _cameraTargetVelocity = Vector3.zero;
+                }
+                else
+                {
+                    _cameraTargetVelocity = Vector3.zero;
+                }
+            }
+            _prevCameraTargetPos = snap.CameraTargetPos;
+            _prevCameraSampleTime = now;
+            _hasPrevCameraSample = true;
+
             _latestSnapshot = snap;
+            _snapshotReceivedTime = now;
             _receivedFirstSnapshot = true;
 
             if (_playersManager == null)
@@ -431,12 +533,13 @@ namespace MotorBrawl.Online
             {
                 Transform p = _playersManager.GetPlayer(i);
                 if (p == null) continue;
+                RefreshSlotCacheIfNeeded(i, p);
 
                 OnlineCarState cs = snap.Cars[i];
                 if (p.parent != null && p.parent.gameObject.activeSelf != cs.Active)
                     p.parent.gameObject.SetActive(cs.Active);
 
-                PlayerVehicleScript v = p.GetComponent<PlayerVehicleScript>();
+                PlayerVehicleScript v = _cachedVehicles[i];
                 if (v != null) v.lifes = cs.Lives;
 
                 // Mirror exact car color + ghost immunity material from Host
@@ -466,7 +569,7 @@ namespace MotorBrawl.Online
                 }
 
                 // Mirror 3D cosmetic hat
-                CarHatAttachment hat = p.GetComponent<CarHatAttachment>() ?? p.gameObject.AddComponent<CarHatAttachment>();
+                CarHatAttachment hat = _cachedHats[i] ?? (_cachedHats[i] = p.GetComponent<CarHatAttachment>() ?? p.gameObject.AddComponent<CarHatAttachment>());
                 if ((byte)hat.CurrentHat != cs.HatId)
                     hat.EquipHat((HatId)cs.HatId);
             }
@@ -544,7 +647,12 @@ namespace MotorBrawl.Online
         {
             if (_latestSnapshot == null || _playersManager == null) return;
 
-            float lerpFactor = Mathf.Clamp01(dt * 18f);
+            // F-041: Velocity-extrapolated targets + frame-rate independent exponential smoothing
+            // eliminates stop-start deceleration lag between Host snapshots on Clients!
+            float age = Mathf.Clamp(Time.unscaledTime - _snapshotReceivedTime, 0f, MaxExtrapolationSeconds);
+            float posAlpha = 1f - Mathf.Exp(-PosSmoothSpeed * Mathf.Max(0f, dt));
+            float rotAlpha = 1f - Mathf.Exp(-RotSmoothSpeed * Mathf.Max(0f, dt));
+            float camAlpha = 1f - Mathf.Exp(-CamSmoothSpeed * Mathf.Max(0f, dt));
 
             // 1. Lock Client's CameraObjective (Target) smoothly to Host's authoritative camera target!
             if (_cameraTarget == null)
@@ -554,43 +662,51 @@ namespace MotorBrawl.Online
             }
             if (_cameraTarget != null && _latestSnapshot.CameraTargetPos.sqrMagnitude > 0.0001f)
             {
-                if (Vector3.Distance(_cameraTarget.position, _latestSnapshot.CameraTargetPos) > 12f)
+                Vector3 camPredicted = _latestSnapshot.CameraTargetPos + _cameraTargetVelocity * age;
+                if (Vector3.Distance(_cameraTarget.position, camPredicted) > 12f)
                 {
-                    _cameraTarget.position = _latestSnapshot.CameraTargetPos;
+                    _cameraTarget.position = camPredicted;
                     _cameraTarget.rotation = _latestSnapshot.CameraTargetRot;
                 }
                 else
                 {
-                    _cameraTarget.position = Vector3.Lerp(_cameraTarget.position, _latestSnapshot.CameraTargetPos, lerpFactor);
-                    _cameraTarget.rotation = Quaternion.Slerp(_cameraTarget.rotation, _latestSnapshot.CameraTargetRot, lerpFactor);
+                    _cameraTarget.position = Vector3.Lerp(_cameraTarget.position, camPredicted, camAlpha);
+                    _cameraTarget.rotation = Quaternion.Slerp(_cameraTarget.rotation, _latestSnapshot.CameraTargetRot, camAlpha);
                 }
             }
 
-            // 2. Smoothly interpolate all 4 cars AND keep their sibling visual wheel rigs locked to the body!
+            // 2. Smoothly extrapolate & interpolate all 4 cars AND keep their sibling visual wheel rigs locked to the body!
             for (int i = 0; i < OnlineLobbyState.MaxSlots; i++)
             {
                 Transform p = _playersManager.GetPlayer(i);
                 if (p == null) continue;
+                RefreshSlotCacheIfNeeded(i, p);
                 OnlineCarState cs = _latestSnapshot.Cars[i];
                 if (!cs.Active) continue;
 
-                if (Vector3.Distance(p.position, cs.Position) > 8f)
+                Vector3 predictedPos = cs.Position + cs.Velocity * age;
+                if (Vector3.Distance(p.position, predictedPos) > 10f)
                 {
-                    p.position = cs.Position;
+                    p.position = predictedPos;
                     p.rotation = cs.Rotation;
                 }
                 else
                 {
-                    p.position = Vector3.Lerp(p.position, cs.Position, lerpFactor);
-                    p.rotation = Quaternion.Slerp(p.rotation, cs.Rotation, lerpFactor);
+                    p.position = Vector3.Lerp(p.position, predictedPos, posAlpha);
+                    p.rotation = Quaternion.Slerp(p.rotation, cs.Rotation, rotAlpha);
                 }
 
                 // Sync sibling wheelsModels transform so wheels never get left behind on Client!
-                Rigidbody rb = p.GetComponent<Rigidbody>();
-                if (rb != null && !rb.isKinematic)
+                Rigidbody rb = _cachedCarRbs[i];
+                if (rb != null)
                 {
-                    rb.isKinematic = true;
-                    rb.useGravity = false;
+                    if (!rb.isKinematic)
+                    {
+                        rb.isKinematic = true;
+                        rb.useGravity = false;
+                    }
+                    if (rb.interpolation != RigidbodyInterpolation.None)
+                        rb.interpolation = RigidbodyInterpolation.None;
                 }
                 if (p.parent != null && p.parent.childCount > 1)
                 {
