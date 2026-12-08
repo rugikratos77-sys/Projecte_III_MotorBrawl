@@ -184,16 +184,23 @@ namespace MotorBrawl.Race
             if (startRoad != null)
                 startRoad.SetActive(false);
 
-            // Disable procedural grass/ground planes that would prevent cliff ring-outs
+            // Disable procedural grass/ground planes and legacy Road Mode fog boxes that would interfere with Race Mode visuals or ring-outs
             foreach (MeshRenderer mr in FindObjectsOfType<MeshRenderer>(false))
             {
                 if (mr == null || mr.gameObject == null) continue;
                 string n = mr.gameObject.name.ToLowerInvariant();
-                if (n.Contains("plane") || n.Contains("ground") || n.Contains("grass") || n.Contains("floor") || n.Contains("terrain"))
+                if (n.Contains("plane") || n.Contains("ground") || n.Contains("grass") || n.Contains("floor") || n.Contains("terrain") || n.Contains("fog"))
                 {
                     if (mr.transform.parent == null || !mr.transform.IsChildOf(transform))
                         mr.gameObject.SetActive(false);
                 }
+            }
+
+            // Ensure linear fog never washes out the circuit when the dynamic camera zooms high to frame all cars
+            if (RenderSettings.fog)
+            {
+                RenderSettings.fogStartDistance = 260f;
+                RenderSettings.fogEndDistance = 720f;
             }
 
             // Disable Road Mode camera limit walls & triggers so cars race freely around the full circuit
@@ -372,41 +379,101 @@ namespace MotorBrawl.Race
             Material curbRed = GetCachedSolidMat("RaceCurbRed", new Color(0.95f, 0.24f, 0.24f, 1f), 0.25f);
             Material curbCream = GetCachedSolidMat("RaceCurbCream", new Color(0.99f, 0.97f, 0.91f, 1f), 0.25f);
 
-            GameObject curbRoot = new GameObject("RaceCircuitCurbs");
-            curbRoot.transform.SetParent(_circuitRoot.transform, false);
+            // F-047: Build BOTH left & right 3D racing curbs as ONE seamless extruded ribbon mesh
+            // (submesh 0 = Cherry Red, submesh 1 = Cream White) -> ZERO overlapping cubes, ZERO z-fighting, ZERO jagged seams!
+            GameObject curbObj = new GameObject("RaceCircuitCurbs");
+            curbObj.transform.SetParent(_circuitRoot.transform, false);
 
+            Mesh curbMesh = BuildCircuitCurbsMesh(samples, RaceCircuitEngine.TrackHalfWidth);
+            _ownedAssets.Add(curbMesh);
+
+            curbObj.AddComponent<MeshFilter>().sharedMesh = curbMesh;
+            MeshRenderer mr = curbObj.AddComponent<MeshRenderer>();
+            mr.sharedMaterials = new[] { curbRed, curbCream };
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        private static Mesh BuildCircuitCurbsMesh(RaceTrackSample[] samples, float halfWidth)
+        {
             int n = samples.Length;
-            float curbOffset = RaceCircuitEngine.TrackHalfWidth - 0.38f;
+            float innerOff = halfWidth - 0.82f;
+            float outerOff = halfWidth - 0.02f;
+            float topY = 0.085f;
+            float baseY = 0.01f;
 
-            // Step by 2 samples -> 80 crisp racing curb blocks per edge
-            for (int i = 0; i < n; i += 2)
+            var verts = new List<Vector3>(n * 16);
+            var uvs = new List<Vector2>(n * 16);
+            var redTris = new List<int>(n * 18);
+            var creamTris = new List<int>(n * 18);
+
+            for (int side = -1; side <= 1; side += 2)
             {
-                RaceTrackSample a = samples[i];
-                RaceTrackSample b = samples[(i + 2) % n];
-                Vector3 mid = (a.Position + b.Position) * 0.5f;
-                Vector3 span = b.Position - a.Position;
-                float segLen = span.magnitude;
-                if (segLen < 0.05f) continue;
-
-                Vector3 fwd = span / segLen;
-                Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
-                Quaternion rot = Quaternion.LookRotation(fwd, Vector3.up);
-                Material mat = ((i / 2) % 2 == 0) ? curbRed : curbCream;
-
-                for (int side = -1; side <= 1; side += 2)
+                for (int i = 0; i < n; i++)
                 {
-                    GameObject seg = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                    seg.name = $"RaceCurb_{(side < 0 ? "L" : "R")}_{i}";
-                    Destroy(seg.GetComponent<Collider>());
-                    seg.transform.SetParent(curbRoot.transform, false);
-                    seg.transform.localPosition = mid + right * (side * curbOffset) + Vector3.up * 0.05f;
-                    seg.transform.localRotation = rot;
-                    seg.transform.localScale = new Vector3(0.76f, 0.10f, segLen + 0.12f);
-                    MeshRenderer mr = seg.GetComponent<MeshRenderer>();
-                    mr.sharedMaterial = mat;
-                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    RaceTrackSample a = samples[i];
+                    RaceTrackSample b = samples[(i + 1) % n];
+
+                    // Keep edge ordering consistent so top faces always point +Y!
+                    Vector3 aIn = a.Position + a.Right * (side * innerOff);
+                    Vector3 aOut = a.Position + a.Right * (side * outerOff);
+                    Vector3 bIn = b.Position + b.Right * (side * innerOff);
+                    Vector3 bOut = b.Position + b.Right * (side * outerOff);
+
+                    Vector3 aInB = aIn + Vector3.up * baseY;
+                    Vector3 aInT = aIn + Vector3.up * topY;
+                    Vector3 aOutT = aOut + Vector3.up * topY;
+                    Vector3 aOutB = aOut + Vector3.up * baseY;
+
+                    Vector3 bInB = bIn + Vector3.up * baseY;
+                    Vector3 bInT = bIn + Vector3.up * topY;
+                    Vector3 bOutT = bOut + Vector3.up * topY;
+                    Vector3 bOutB = bOut + Vector3.up * baseY;
+
+                    List<int> targetTris = (((i / 2) % 2) == 0) ? redTris : creamTris;
+                    int vBase = verts.Count;
+
+                    // 4 profile vertices at ring a, 4 at ring b: 0=inBase, 1=inTop, 2=outTop, 3=outBase
+                    verts.Add(aInB); verts.Add(aInT); verts.Add(aOutT); verts.Add(aOutB);
+                    verts.Add(bInB); verts.Add(bInT); verts.Add(bOutT); verts.Add(bOutB);
+                    for (int u = 0; u < 8; u++) uvs.Add(Vector2.zero);
+
+                    if (side > 0)
+                    {
+                        // Right curb: inner -> outer goes in +Right direction
+                        // Inner bevel face (inBase -> inTop)
+                        targetTris.Add(vBase + 0); targetTris.Add(vBase + 4); targetTris.Add(vBase + 1);
+                        targetTris.Add(vBase + 1); targetTris.Add(vBase + 4); targetTris.Add(vBase + 5);
+                        // Top face (inTop -> outTop, normal +Y)
+                        targetTris.Add(vBase + 1); targetTris.Add(vBase + 5); targetTris.Add(vBase + 2);
+                        targetTris.Add(vBase + 2); targetTris.Add(vBase + 5); targetTris.Add(vBase + 6);
+                        // Outer face (outTop -> outBase)
+                        targetTris.Add(vBase + 2); targetTris.Add(vBase + 6); targetTris.Add(vBase + 3);
+                        targetTris.Add(vBase + 3); targetTris.Add(vBase + 6); targetTris.Add(vBase + 7);
+                    }
+                    else
+                    {
+                        // Left curb: inner -> outer goes in -Right direction (flip winding so normals face outward/+Y)
+                        targetTris.Add(vBase + 0); targetTris.Add(vBase + 1); targetTris.Add(vBase + 4);
+                        targetTris.Add(vBase + 1); targetTris.Add(vBase + 5); targetTris.Add(vBase + 4);
+
+                        targetTris.Add(vBase + 1); targetTris.Add(vBase + 2); targetTris.Add(vBase + 5);
+                        targetTris.Add(vBase + 2); targetTris.Add(vBase + 6); targetTris.Add(vBase + 5);
+
+                        targetTris.Add(vBase + 2); targetTris.Add(vBase + 3); targetTris.Add(vBase + 6);
+                        targetTris.Add(vBase + 3); targetTris.Add(vBase + 7); targetTris.Add(vBase + 6);
+                    }
                 }
             }
+
+            Mesh mesh = new Mesh { name = "RaceCircuitCurbsMesh" };
+            mesh.subMeshCount = 2;
+            mesh.SetVertices(verts);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(redTris, 0);
+            mesh.SetTriangles(creamTris, 1);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         private void BuildStartFinishGantryAndGrid()
@@ -419,59 +486,108 @@ namespace MotorBrawl.Race
             gantry.transform.position = startCp.Position;
             gantry.transform.rotation = startRot;
 
-            // 1. Checkered Start/Finish road line overlay (visual-only)
-            Texture2D checkerTex = BuildCheckerboardTexture(256, 64, 16, 4);
-            _ownedAssets.Add(checkerTex);
-            Material checkerMat = CreateTexturedRoadMaterial(checkerTex);
+            // 1. Crisp flat Start/Finish checkered tarmac quad (y = 0.045f -> ZERO z-fighting & ZERO stretched cube sides!)
+            Texture2D stripCheckerTex = BuildCheckerboardTexture(512, 96, 16, 3);
+            _ownedAssets.Add(stripCheckerTex);
+            Material stripCheckerMat = CreateTexturedRoadMaterial(stripCheckerTex);
 
-            GameObject strip = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            strip.name = "StartFinishLineStrip";
-            Destroy(strip.GetComponent<Collider>());
+            GameObject strip = new GameObject("StartFinishLineStrip");
             strip.transform.SetParent(gantry.transform, false);
-            strip.transform.localPosition = new Vector3(0f, 0.03f, 0f);
-            strip.transform.localScale = new Vector3(RaceCircuitEngine.TrackHalfWidth * 1.92f, 0.02f, 2.6f);
-            MeshRenderer stripMr = strip.GetComponent<MeshRenderer>();
-            stripMr.sharedMaterial = checkerMat;
+            strip.transform.localPosition = new Vector3(0f, 0.045f, 0f);
+            Mesh stripMesh = BuildFlatTopQuadMesh(RaceCircuitEngine.TrackHalfWidth * 1.82f, 2.5f);
+            _ownedAssets.Add(stripMesh);
+            strip.AddComponent<MeshFilter>().sharedMesh = stripMesh;
+            MeshRenderer stripMr = strip.AddComponent<MeshRenderer>();
+            stripMr.sharedMaterial = stripCheckerMat;
             stripMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
-            // 2. Twin Grand Prix pillars safely outside cliff edges + checkered overhead banner arch
+            // 2. Twin Grand Prix pillars safely outside cliff edges + solid Cream/Red arch with crisp front/back checkered signs!
             Material pillarRed = GetCachedSolidMat("GantryRed", new Color(0.94f, 0.22f, 0.24f, 1f), 0.3f);
             Material pillarCream = GetCachedSolidMat("GantryCream", new Color(0.99f, 0.96f, 0.90f, 1f), 0.3f);
             Material goldAccent = GetCachedSolidMat("GantryGold", new Color(0.98f, 0.80f, 0.18f, 1f), 0.45f);
 
-            float pillarX = RaceCircuitEngine.TrackHalfWidth + 1.25f;
+            Texture2D bannerCheckerTex = BuildCheckerboardTexture(512, 64, 16, 2);
+            _ownedAssets.Add(bannerCheckerTex);
+            Material bannerCheckerMat = CreateTexturedRoadMaterial(bannerCheckerTex);
+
+            float pillarX = RaceCircuitEngine.TrackHalfWidth + 1.35f;
+            float beamWidth = pillarX * 2f + 1.2f;
             for (int side = -1; side <= 1; side += 2)
             {
                 CreateVisualBox(gantry.transform, $"GantryPillar_{(side < 0 ? "L" : "R")}",
-                    new Vector3(side * pillarX, 3.8f, 0f), new Vector3(1.1f, 8.2f, 1.1f), pillarCream);
+                    new Vector3(side * pillarX, 3.9f, 0f), new Vector3(1.1f, 8.2f, 1.1f), pillarCream);
                 CreateVisualBox(gantry.transform, $"GantryBase_{(side < 0 ? "L" : "R")}",
-                    new Vector3(side * pillarX, 0.5f, 0f), new Vector3(1.5f, 1.6f, 1.5f), pillarRed);
+                    new Vector3(side * pillarX, 0.4f, 0f), new Vector3(1.5f, 1.6f, 1.5f), pillarRed);
                 CreateVisualBox(gantry.transform, $"GantryTopFlag_{(side < 0 ? "L" : "R")}",
-                    new Vector3(side * pillarX, 8.4f, 0f), new Vector3(1.4f, 0.8f, 1.4f), goldAccent);
+                    new Vector3(side * pillarX, 8.55f, 0f), new Vector3(1.4f, 0.7f, 1.4f), goldAccent);
             }
 
             CreateVisualBox(gantry.transform, "GantryOverheadBanner",
-                new Vector3(0f, 7.6f, 0f), new Vector3(pillarX * 2f + 1.2f, 1.85f, 0.9f), checkerMat);
+                new Vector3(0f, 7.65f, 0f), new Vector3(beamWidth, 1.75f, 0.82f), pillarCream);
             CreateVisualBox(gantry.transform, "GantryTopTrim",
-                new Vector3(0f, 8.65f, 0f), new Vector3(pillarX * 2f + 1.4f, 0.32f, 1.05f), pillarRed);
+                new Vector3(0f, 8.68f, 0f), new Vector3(beamWidth + 0.25f, 0.36f, 0.98f), pillarRed);
+            CreateVisualBox(gantry.transform, "GantryBottomTrim",
+                new Vector3(0f, 6.68f, 0f), new Vector3(beamWidth + 0.15f, 0.24f, 0.92f), goldAccent);
 
-            // 3. 4 Painted White F1 Starting Grid Boxes behind Start/Finish
+            // Crisp non-stretched front & back checkered banner panels (Quad primitives facing -Z and +Z)
+            CreateGantrySignPanel(gantry.transform, "GantrySignFront", new Vector3(0f, 7.65f, -0.44f), Quaternion.identity, new Vector3(beamWidth - 0.8f, 1.45f, 1f), bannerCheckerMat);
+            CreateGantrySignPanel(gantry.transform, "GantrySignBack", new Vector3(0f, 7.65f, 0.44f), Quaternion.Euler(0f, 180f, 0f), new Vector3(beamWidth - 0.8f, 1.45f, 1f), bannerCheckerMat);
+
+            // 3. 4 Painted White F1 Starting Grid Boxes cleanly above tarmac (y = 0.045f, ZERO z-fighting!)
             Material gridWhite = GetCachedSolidMat("GridPaintWhite", new Color(0.98f, 0.97f, 0.93f, 1f), 0.15f, unlit: true);
             for (int slot = 0; slot < 4; slot++)
             {
                 RaceCircuitEngine.ComputeStartingGridPose(slot, out Vector3 posePos, out Quaternion poseRot);
-                Vector3 gridFloor = new Vector3(posePos.x, 0.035f, posePos.z);
+                Vector3 gridFloor = new Vector3(posePos.x, 0.045f, posePos.z);
 
                 GameObject boxRoot = new GameObject($"StartingGridBox_{slot}");
                 boxRoot.transform.SetParent(_circuitRoot.transform, false);
                 boxRoot.transform.position = gridFloor;
                 boxRoot.transform.rotation = poseRot;
 
-                // Front bar + twin side brackets (classic F1 painted grid slot)
-                CreateVisualBox(boxRoot.transform, "GridFront", new Vector3(0f, 0f, 2.2f), new Vector3(3.0f, 0.02f, 0.28f), gridWhite, false);
-                CreateVisualBox(boxRoot.transform, "GridLeft", new Vector3(-1.45f, 0f, 1.1f), new Vector3(0.24f, 0.02f, 2.2f), gridWhite, false);
-                CreateVisualBox(boxRoot.transform, "GridRight", new Vector3(1.45f, 0f, 1.1f), new Vector3(0.24f, 0.02f, 2.2f), gridWhite, false);
+                CreateVisualBox(boxRoot.transform, "GridFront", new Vector3(0f, 0f, 2.2f), new Vector3(3.0f, 0.025f, 0.28f), gridWhite, false);
+                CreateVisualBox(boxRoot.transform, "GridLeft", new Vector3(-1.45f, 0f, 1.1f), new Vector3(0.24f, 0.025f, 2.2f), gridWhite, false);
+                CreateVisualBox(boxRoot.transform, "GridRight", new Vector3(1.45f, 0f, 1.1f), new Vector3(0.24f, 0.025f, 2.2f), gridWhite, false);
             }
+        }
+
+        private static Mesh BuildFlatTopQuadMesh(float widthX, float lengthZ)
+        {
+            float hx = widthX * 0.5f;
+            float hz = lengthZ * 0.5f;
+            Mesh m = new Mesh { name = "RaceFlatTopQuad" };
+            m.vertices = new[]
+            {
+                new Vector3(-hx, 0f, -hz),
+                new Vector3(-hx, 0f,  hz),
+                new Vector3( hx, 0f,  hz),
+                new Vector3( hx, 0f, -hz),
+            };
+            m.uv = new[]
+            {
+                new Vector2(0f, 0f),
+                new Vector2(0f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(1f, 0f),
+            };
+            m.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            return m;
+        }
+
+        private static void CreateGantrySignPanel(Transform parent, string name, Vector3 localPos, Quaternion localRot, Vector3 localScale, Material mat)
+        {
+            GameObject q = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            q.name = name;
+            Destroy(q.GetComponent<Collider>());
+            q.transform.SetParent(parent, false);
+            q.transform.localPosition = localPos;
+            q.transform.localRotation = localRot;
+            q.transform.localScale = localScale;
+            MeshRenderer mr = q.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         private void BuildMediterraneanCircuitScenery(RaceTrackSample[] samples)
@@ -491,16 +607,16 @@ namespace MotorBrawl.Race
                 new Color(0.95f, 0.58f, 0.22f, 1f),
             };
 
-            // 1. Wide sunlit turquoise coastal sea below the elevated circuit (ZERO collider!)
+            // 1. Wide sunlit turquoise coastal sea stretching seamlessly to the horizon even at max zoom-out (ZERO collider!)
             GameObject sea = GameObject.CreatePrimitive(PrimitiveType.Cube);
             sea.name = "RaceCoastalBay";
             Destroy(sea.GetComponent<Collider>());
             sea.transform.SetParent(_circuitRoot.transform, false);
-            sea.transform.localPosition = new Vector3(0f, -12.5f, 0f);
-            sea.transform.localScale = new Vector3(260f, 0.5f, 220f);
+            sea.transform.localPosition = new Vector3(0f, -13.5f, 0f);
+            sea.transform.localScale = new Vector3(950f, 0.5f, 950f);
             sea.GetComponent<MeshRenderer>().sharedMaterial = seaMat;
 
-            // 2. Limestone viaduct support piers under every 10th sample descending into the bay
+            // 2. Limestone viaduct support piers cleanly recessed below the 2.6m deck down into the bay
             for (int i = 0; i < samples.Length; i += 10)
             {
                 RaceTrackSample s = samples[i];
@@ -508,36 +624,35 @@ namespace MotorBrawl.Race
                 pier.name = $"RaceViaductPier_{i}";
                 Destroy(pier.GetComponent<Collider>());
                 pier.transform.SetParent(_circuitRoot.transform, false);
-                pier.transform.localPosition = new Vector3(s.Position.x, -7.2f, s.Position.z);
-                pier.transform.localScale = new Vector3(3.4f, 5.2f, 3.4f);
+                pier.transform.localPosition = new Vector3(s.Position.x, -8.3f, s.Position.z);
+                pier.transform.localScale = new Vector3(3.4f, 5.9f, 3.4f);
                 pier.GetComponent<MeshRenderer>().sharedMaterial = limestoneMat;
             }
 
-            // 3. Scenic Green Grass Islands (safely BELOW track height y = -2.2f with ZERO colliders!)
-            //    Placed in the spacious infield pockets & outer corners just like Xavi's reference circuit!
+            // 3. Scenic Green Grass Islands (safely below track height y = -3.0f with clean margin from deck & ZERO colliders!)
             List<Transform> houseTemplates = DerbyArenaManager.ExtractRoadHouseTemplates();
 
             Vector3[] scenicIslands =
             {
-                new Vector3( 18f, -2.3f, -23.5f), // South infield pocket
-                new Vector3( 18f, -2.3f,  26.0f), // North infield pocket
-                new Vector3(-28f, -2.3f,   2.5f), // West infield meadow (facing middle hairpin)
-                new Vector3(-68f, -2.0f,  24.0f), // NW outer coastal terrace
-                new Vector3(-68f, -2.0f, -18.0f), // SW outer coastal terrace
-                new Vector3( 72f, -2.0f,  24.0f), // NE outer coastal terrace
-                new Vector3( 72f, -2.0f, -22.0f), // SE outer coastal terrace
-                new Vector3(  0f, -2.0f,  58.0f), // North grand village overlook
+                new Vector3( 22f, -3.0f, -28.0f), // South infield pocket
+                new Vector3( 22f, -3.0f,  30.0f), // North infield pocket
+                new Vector3(-34f, -3.0f,   2.0f), // West infield meadow (facing middle hairpin)
+                new Vector3(-82f, -2.5f,  28.0f), // NW outer coastal terrace
+                new Vector3(-82f, -2.5f, -24.0f), // SW outer coastal terrace
+                new Vector3( 86f, -2.5f,  32.0f), // NE outer coastal terrace
+                new Vector3( 86f, -2.5f, -28.0f), // SE outer coastal terrace
+                new Vector3(  0f, -2.5f,  72.0f), // North grand village overlook
             };
             Vector3[] islandScales =
             {
-                new Vector3(26f, 0.8f, 10.5f),
-                new Vector3(26f, 0.8f, 10.0f),
-                new Vector3(16f, 0.8f, 34.0f),
-                new Vector3(19f, 0.8f, 19f),
-                new Vector3(19f, 0.8f, 19f),
-                new Vector3(19f, 0.8f, 19f),
-                new Vector3(19f, 0.8f, 19f),
-                new Vector3(34f, 0.8f, 16f),
+                new Vector3(24f, 0.8f, 10.0f),
+                new Vector3(24f, 0.8f, 10.0f),
+                new Vector3(15f, 0.8f, 34.0f),
+                new Vector3(22f, 0.8f, 22f),
+                new Vector3(22f, 0.8f, 22f),
+                new Vector3(22f, 0.8f, 22f),
+                new Vector3(22f, 0.8f, 22f),
+                new Vector3(38f, 0.8f, 18f),
             };
 
             for (int idx = 0; idx < scenicIslands.Length; idx++)
@@ -577,15 +692,16 @@ namespace MotorBrawl.Race
                 }
             }
 
-            // 4. Retro glowing streetlamps around outer corners (visual-only, well outside tarmac)
+            // 4. Retro glowing streetlamps strictly along the OUTER perimeter with generous clearance (never clipping curbs!)
             for (int i = 0; i < samples.Length; i += 20)
             {
                 RaceTrackSample s = samples[i];
-                Vector3 lampPos = s.Position - s.Right * (RaceCircuitEngine.TrackHalfWidth + 3.0f) + Vector3.up * -1.4f;
-                // Only place lamps where far enough from other track legs
+                Vector3 lampPos = s.Position + s.Right * (RaceCircuitEngine.TrackHalfWidth + 4.8f) + Vector3.up * -1.8f;
                 RaceCircuitEngine.ProjectPosition(lampPos, out float checkDist);
-                if (checkDist < RaceCircuitEngine.TrackHalfWidth + 1.8f) continue;
+                if (checkDist < RaceCircuitEngine.TrackHalfWidth + 4.0f) continue;
 
+                CreateVisualCylinder(_circuitRoot.transform, $"RaceLampPlinth_{i}",
+                    lampPos + Vector3.up * -5.2f, new Vector3(1.1f, 5.2f, 1.1f), limestoneMat);
                 CreateVisualCylinder(_circuitRoot.transform, $"RaceLampPole_{i}",
                     lampPos + Vector3.up * 3.8f, new Vector3(0.26f, 3.8f, 0.26f), poleMat);
                 CreateVisualSphere(_circuitRoot.transform, $"RaceLampGlow_{i}",
@@ -641,6 +757,7 @@ namespace MotorBrawl.Race
 
                 _currentFov = 58f;
                 _mainCam.fieldOfView = _currentFov;
+                if (_mainCam.farClipPlane < 650f) _mainCam.farClipPlane = 650f;
                 _mainCam.transform.position = _currentCameraFocus + _currentCameraOffset;
                 _mainCam.transform.LookAt(_currentCameraFocus);
             }

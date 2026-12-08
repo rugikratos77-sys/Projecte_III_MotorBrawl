@@ -67,6 +67,15 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.AreEqual(MatchMode.RaceMode, GameModeConfig.CurrentMode);
                 Assert.IsTrue(GameModeConfig.IsRaceMode);
                 Assert.IsTrue(GameModeConfig.IsDerbyArena, "Race Mode must inherit Derby physics & item rules.");
+
+                string capDir = Environment.GetEnvironmentVariable("MOTORBRAWL_CAPTURE_DIR");
+                if (!string.IsNullOrEmpty(capDir) && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+                {
+                    System.IO.Directory.CreateDirectory(capDir);
+                    yield return null;
+                    yield return null;
+                    CaptureCameraWithUI(System.IO.Path.Combine(capDir, "01_race_mode_select.png"));
+                }
             }
             finally
             {
@@ -87,13 +96,33 @@ namespace MotorBrawl.Tests.PlayMode
                 yield return null;
                 yield return null;
 
-                // Ensure 2 active cars (P1 + P2) enter the Race circuit
+                // Ensure 4 active cars when capturing screenshots, or 2 active cars in normal headless test
+                string capDir = Environment.GetEnvironmentVariable("MOTORBRAWL_CAPTURE_DIR");
+                bool capturing = !string.IsNullOrEmpty(capDir) && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null;
+
                 var pmType = GetGameType("PlayersManager");
                 Assert.IsNotNull(pmType);
                 var pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
                 Assert.IsNotNull(pmObj);
                 var pmComp = pmObj.GetComponent(pmType);
-                pmType.GetField("numOfPlayers", AllFlags).SetValue(pmComp, 2);
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pmComp, capturing ? 4 : 2);
+
+                if (capturing)
+                {
+                    string[] sampleMats = { "Cars_Red", "Cars_Blue", "Cars_Green", "Cars_Yellow" };
+                    var veType = GetGameType("VehicleTriggerAndCollisionEvents");
+                    var getP = pmType.GetMethod("GetPlayer", AllFlags);
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Material m = Resources.Load<Material>("Materials/CarMaterials/Flat/" + sampleMats[i]);
+                        Transform pi = getP.Invoke(pmComp, new object[] { i }) as Transform;
+                        if (m != null && pi != null && veType != null)
+                        {
+                            var ve = pi.GetComponent(veType);
+                            if (ve != null) veType.GetProperty("DefaultMaterial", AllFlags).SetValue(ve, m);
+                        }
+                    }
+                }
 
                 SceneManager.LoadScene("ProceduralMapSceneTest");
                 yield return null;
@@ -120,6 +149,14 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsNotNull(GameObject.Find("RaceStartFinishGantry"), "Start/Finish gantry must exist.");
                 Assert.IsNotNull(GameObject.Find("RaceHudCanvas"), "Race HUD must exist.");
 
+                // Verify seamless single-mesh extruded curbs (no overlapping cube artifacts!)
+                GameObject curbsObj = GameObject.Find("RaceCircuitCurbs");
+                Assert.IsNotNull(curbsObj, "RaceCircuitCurbs mesh object must exist.");
+                MeshFilter curbsMf = curbsObj.GetComponent<MeshFilter>();
+                Assert.IsNotNull(curbsMf);
+                Assert.IsNotNull(curbsMf.sharedMesh);
+                Assert.AreEqual(2, curbsMf.sharedMesh.subMeshCount, "Extruded curbs mesh should have 2 clean submeshes (Red & Cream).");
+
                 int activeBoxes = (int)raceMgrType.GetProperty("ActiveBoxCount", AllFlags).GetValue(raceMgr);
                 Assert.AreEqual(RaceCircuitEngine.RaceItemBoxCount, activeBoxes, "All 12 Race Mode item boxes should spawn on start.");
 
@@ -137,17 +174,71 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsNotNull(wc);
                 Assert.Less(wc.sidewaysFriction.stiffness, 0.25f, "Race Mode cars must inherit F-040 Derby crisp steering WheelCollider tuning.");
 
+                if (capturing)
+                {
+                    var tutType = GetGameType("TutorialWindow");
+                    var tut = tutType != null ? UnityEngine.Object.FindObjectOfType(tutType, true) as Component : null;
+                    if (tut != null) tutType.GetMethod("DismissNow", AllFlags)?.Invoke(tut, null);
+                    System.IO.Directory.CreateDirectory(capDir);
+                    yield return new WaitForSeconds(0.35f);
+
+                    // 1. Live gameplay top-down Derby-style camera at the Start/Finish F1 grid & HUD
+                    CaptureCameraWithUI(System.IO.Path.Combine(capDir, "02_race_mode_start_grid.png"));
+
+                    // 2. High aerial overview showing the entire 3-lap Mediterranean circuit layout
+                    Camera cam = Camera.main;
+                    if (cam != null)
+                    {
+                        Vector3 savedPos = cam.transform.position;
+                        Quaternion savedRot = cam.transform.rotation;
+                        float savedFov = cam.fieldOfView;
+                        var camFollow = cam.GetComponent(GetGameType("CameraFollow")) as Behaviour;
+                        if (camFollow != null) camFollow.enabled = false;
+
+                        cam.fieldOfView = 54f;
+                        cam.transform.position = new Vector3(0f, 134f, -48f);
+                        cam.transform.LookAt(new Vector3(0f, 0f, 2f));
+                        yield return null;
+                        CaptureCameraWithUI(System.IO.Path.Combine(capDir, "03_race_mode_full_circuit.png"));
+
+                        // 3. Action close-up around the middle infield hairpin & village islands
+                        cam.fieldOfView = 56f;
+                        cam.transform.position = new Vector3(-30f, 48f, -38f);
+                        cam.transform.LookAt(new Vector3(6f, 0f, 4f));
+                        yield return null;
+                        CaptureCamera(System.IO.Path.Combine(capDir, "04_race_mode_hairpin_detail.png"));
+
+                        cam.transform.position = savedPos;
+                        cam.transform.rotation = savedRot;
+                        cam.fieldOfView = savedFov;
+                        if (camFollow != null) camFollow.enabled = true;
+                    }
+                }
+
                 // 4. Verify fall-off respawns cleanly onto the circuit checkpoint and decrements life!
                 var pvType = GetGameType("PlayerVehicleScript");
                 var pv0 = car0.GetComponent(pvType);
+                var evType = GetGameType("VehicleTriggerAndCollisionEvents");
+                var ev0 = car0.GetComponent(evType);
+                if (ev0 != null) evType.GetField("inmunity", AllFlags).SetValue(ev0, false);
                 int livesBeforeFall = (int)pvType.GetField("lifes", AllFlags).GetValue(pv0);
-                car0.position = new Vector3(0f, DerbyArenaEngine.FallDeathHeightY - 2f, -38f);
+                Vector3 fallPos = new Vector3(0f, DerbyArenaEngine.FallDeathHeightY - 2f, -44f);
+                car0.position = fallPos;
+                Rigidbody rb0 = car0.GetComponent<Rigidbody>();
+                if (rb0 != null) rb0.position = fallPos;
+                Physics.SyncTransforms();
                 yield return null;
                 yield return null;
 
                 int livesAfterFall = (int)pvType.GetField("lifes", AllFlags).GetValue(pv0);
                 Assert.Less(livesAfterFall, livesBeforeFall, "Falling off the circuit cliff must cost a life.");
                 Assert.Greater(car0.position.y, -1f, "Car must respawn back on top of the circuit checkpoint.");
+
+                // F-047: Respawned car MUST face strictly forward along the checkpoint tangent (not localEulerAngles sideways!)
+                RaceCheckpoint cp0 = RaceCircuitEngine.GetCheckpoints()[0];
+                Vector3 flatFwd = new Vector3(car0.forward.x, 0f, car0.forward.z).normalized;
+                Assert.Greater(Vector3.Dot(flatFwd, cp0.Forward), 0.98f,
+                    $"Respawned car must point forward down the track (carFwd={flatFwd}, trackFwd={cp0.Forward}).");
 
                 // 5. Verify completing 3 laps triggers Race Victory via RoundManager!
                 var tracker = raceMgrType.GetProperty("ProgressTracker", AllFlags).GetValue(raceMgr) as RaceCircuitEngine.RaceProgressTracker;
@@ -174,6 +265,56 @@ namespace MotorBrawl.Tests.PlayMode
             finally
             {
                 LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        private static void CaptureCamera(string path)
+        {
+            var cam = Camera.main;
+            if (cam == null) return;
+            var rt = new RenderTexture(1280, 720, 24);
+            var prev = cam.targetTexture;
+            cam.targetTexture = rt;
+            cam.Render();
+            RenderTexture.active = rt;
+            var tex = new Texture2D(1280, 720, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0);
+            tex.Apply();
+            cam.targetTexture = prev;
+            RenderTexture.active = null;
+            UnityEngine.Object.Destroy(rt);
+            System.IO.File.WriteAllBytes(path, tex.EncodeToPNG());
+            UnityEngine.Object.Destroy(tex);
+        }
+
+        private static void CaptureCameraWithUI(string path)
+        {
+            var cam = Camera.main;
+            if (cam == null) return;
+            var canvases = UnityEngine.Object.FindObjectsOfType<Canvas>(false);
+            var saved = new System.Collections.Generic.List<(Canvas c, RenderMode mode, Camera worldCam, float planeDist)>();
+            for (int i = 0; i < canvases.Length; i++)
+            {
+                Canvas c = canvases[i];
+                if (c != null && c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceOverlay)
+                {
+                    saved.Add((c, c.renderMode, c.worldCamera, c.planeDistance));
+                    c.renderMode = RenderMode.ScreenSpaceCamera;
+                    c.worldCamera = cam;
+                    c.planeDistance = 1.0f;
+                }
+            }
+            Canvas.ForceUpdateCanvases();
+            CaptureCamera(path);
+            for (int i = 0; i < saved.Count; i++)
+            {
+                var s = saved[i];
+                if (s.c != null)
+                {
+                    s.c.renderMode = s.mode;
+                    s.c.worldCamera = s.worldCam;
+                    s.c.planeDistance = s.planeDist;
+                }
             }
         }
     }

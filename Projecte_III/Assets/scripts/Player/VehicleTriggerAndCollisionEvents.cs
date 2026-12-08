@@ -149,12 +149,14 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             }
             //Vehicle recover zone
             player.timerReversed += Time.deltaTime;
+            Quaternion raceFlipRot = Quaternion.identity;
+            bool isRaceFlip = MotorBrawl.Race.RaceCircuitManager.IsRaceActive;
             if (player.timerReversed >= 1f)
             {
-                if (MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
+                if (isRaceFlip)
                 {
-                    MotorBrawl.Race.RaceCircuitManager.Instance.PickSafeRaceRespawnPose(transform, out respawnPosition, out Quaternion flipRot);
-                    respawnRotation = flipRot.eulerAngles;
+                    MotorBrawl.Race.RaceCircuitManager.Instance.PickSafeRaceRespawnPose(transform, out respawnPosition, out raceFlipRot);
+                    respawnRotation = raceFlipRot.eulerAngles;
                 }
                 else
                 {
@@ -166,9 +168,13 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
 
                 transform.position = outTransform.position;
 
-                transform.rotation = outTransform.rotation;
+                transform.rotation = isRaceFlip ? raceFlipRot : outTransform.rotation;
 
+                player.vehicleRB.position = transform.position;
+                player.vehicleRB.rotation = transform.rotation;
                 player.vehicleRB.velocity = outVehicleRB.velocity;
+                player.vehicleRB.angularVelocity = Vector3.zero;
+                if (isRaceFlip) Physics.SyncTransforms();
             }
             //_________________________________________________________________________________________________________________________________________________________________
         }
@@ -176,9 +182,11 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             || ((MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive || MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
                 && transform.position.y <= MotorBrawl.Core.DerbyArenaEngine.FallDeathHeightY))
         {
-            if (MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
+            Quaternion raceRespawnRot = Quaternion.identity;
+            bool isRaceFall = MotorBrawl.Race.RaceCircuitManager.IsRaceActive;
+            if (isRaceFall)
             {
-                MotorBrawl.Race.RaceCircuitManager.Instance.PickSafeRaceRespawnPose(transform, out respawnPosition, out Quaternion raceRespawnRot);
+                MotorBrawl.Race.RaceCircuitManager.Instance.PickSafeRaceRespawnPose(transform, out respawnPosition, out raceRespawnRot);
                 respawnRotation = raceRespawnRot.eulerAngles;
             }
             else
@@ -232,8 +240,12 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
 
 
             transform.position = outTransform.position;
-            transform.rotation = outTransform.rotation;
+            transform.rotation = isRaceFall ? raceRespawnRot : outTransform.rotation;
+            player.vehicleRB.position = transform.position;
+            player.vehicleRB.rotation = transform.rotation;
             player.vehicleRB.velocity = outVehicleRB.velocity;
+            player.vehicleRB.angularVelocity = Vector3.zero;
+            if (isRaceFall) Physics.SyncTransforms();
 
             //Resetting variables
             player.vehicleTorque = player.savedVehicleTorque;

@@ -927,3 +927,20 @@
   - Procedurally builds the elevated `WorldToonCel` circuit tarmac ribbon with non-convex `MeshCollider`, visual-only alternating red/cream 3D racing curbs (open cliff drop-offs), checkered Start/Finish gantry arch, painted 2x2 F1 grid boxes, turquoise coastal bay, limestone viaduct piers, and green grass islands decorated with cloned full `LowPolyMegapolis` village houses, cartoon trees, and streetlamps (all runtime assets tracked & destroyed in `OnDestroy` for 0 leaked materials).
   - Spawns 12 respawning item boxes (`5.5s` respawn), drives the dynamic top-down Derby camera + impact shake, renders a top-center cartoon Race HUD (`LAP X / 3` + live `1ST–4TH` pills + celebratory lap pop banners), respawns fallen cars cleanly onto their last passed checkpoint facing forward, and syncs item boxes & live lap standings across Online Host and Clients.
 - **Verification Results**: `42/42` EditMode passed (added `RaceModeEditModeTests`), `56/56` PlayMode passed (added `RaceModePlayModeTests`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with 0 errors.
+
+
+
+---
+
+## Fix F-047: Race Mode Circuit Visual Overhaul, True All-Player Center Camera & Forward Respawn Orientation
+- **Circuit Visual Bug Fixes (`RaceCircuitEngine.cs`, `RaceCircuitManager.cs`, `VisualPolishManager.cs`)**:
+  - Upgraded the closed circuit spline to 17 control points with dual-apex semicircular hairpins (mathematically verified `min edge forward dot > +0.64` across all 160 samples -> zero inner-edge pinching).
+  - Replaced 160 overlapping curb cube primitives with ONE seamless extruded 3D beveled ribbon mesh (`RaceCircuitCurbsMesh`, 2 clean Red/Cream submeshes -> zero z-fighting, zero gaps, zero corner spikes).
+  - Rebuilt the Start/Finish checkered line (`StartFinishLineStrip`) and overhead gantry front/back signs (`GantrySignFront`/`GantrySignBack`) as crisp flat quads (eliminating stretched wavy cube UVs and z-fighting).
+  - Expanded the turquoise coastal bay to `950x950`, recessed viaduct piers cleanly beneath the 2.6m deck, moved streetlamps strictly outside the outer perimeter with stone plinths, hid all legacy Road Mode `fog` objects in `HideLegacyRoadAndCameraLimits()`, extended Race Mode linear fog (`260..720m`), and ensured `farClipPlane >= 650m` so high aerial zoom stays razor-sharp.
+- **True All-Player Center Camera (`RaceCircuitEngine.cs`)**:
+  - Removed the human-only focus override in `ComputeRaceCameraRig` so the dynamic top-down camera ALWAYS centers on the exact AABB midpoint of **all** active cars and scales smoothly (`26m..128m` height, constant `0.62` pitch ratio) to frame every racer simultaneously.
+- **Forward-Pointing Respawn Rotation (`VehicleTriggerAndCollisionEvents.cs`)**:
+  - Root cause: legacy `DeathScript` set `localEulerAngles` (compounding with the starting grid's `90°` parent rotation plus hardcoded `+180°/+90°` offsets), pointing respawned cars sideways off the cliff.
+  - Fixed both fall and flip respawns in Race Mode to explicitly assign world-space `transform.rotation = raceRespawnRot`, `Rigidbody.rotation = raceRespawnRot`, zero `angularVelocity`, and `Physics.SyncTransforms()`, guaranteeing respawned cars face strictly forward along the checkpoint tangent (`dot > 0.98`).
+- **Verification Results**: `42/42` EditMode passed (added 160-sample inner/outer non-pinch invariant & all-player center camera check), `56/56` PlayMode passed (added unified curb mesh check & post-fall forward-heading check; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), visually verified all 4 live Metal GPU renders, macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with 0 errors.

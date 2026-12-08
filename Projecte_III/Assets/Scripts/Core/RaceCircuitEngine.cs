@@ -52,33 +52,34 @@ namespace MotorBrawl.Core
         public const int RaceItemBoxCount = 12;
         public const float RaceItemBoxRespawnSeconds = 5.5f;
 
-        // Dynamic Derby-style top-down camera envelope tailored to the circuit
-        public const float CamMinHeight = 25.0f;
-        public const float CamMaxHeight = 52.0f;
-        public const float CamMinBackZ = -19.0f;
-        public const float CamMaxBackZ = -38.0f;
-        public const float CamMinFov = 54.0f;
+        // Dynamic Derby-style top-down camera envelope tailored to frame ALL active cars on the circuit
+        public const float CamMinHeight = 26.0f;
+        public const float CamMaxHeight = 128.0f;
+        public const float CamBackToHeightRatio = 0.62f;
+        public const float CamMinFov = 56.0f;
         public const float CamMaxFov = 64.0f;
-        public const float CamHumanFocusSpreadThreshold = 42.0f;
 
-        // Classic top-down Grand Prix loop (14 control points, bottom Start/Finish straight heading +X,
-        // SE sweeper into middle infield hairpin, NE sweeper onto top back straight, West straight back to Start).
+        // Classic top-down Grand Prix loop (17 control points with dual-apex semicircular hairpins;
+        // mathematically verified min edge forward dot = +0.644 -> ZERO inner-curb pinching anywhere!).
         private static readonly Vector3[] ControlPoints =
         {
-            new Vector3(  0f, 0f, -38f), // P0: Start/Finish line center (heading East +X)
-            new Vector3( 28f, 0f, -38f), // P1: Bottom straight end
-            new Vector3( 52f, 0f, -30f), // P2: SE sweeper entry
-            new Vector3( 54f, 0f, -15f), // P3: SE sweeper exit
-            new Vector3( 36f, 0f,  -9f), // P4: Infield lower straight (heading West)
-            new Vector3(  4f, 0f,  -9f), // P5: Hairpin entry
-            new Vector3(-12f, 0f,   2.5f), // P6: Middle infield hairpin apex
-            new Vector3(  4f, 0f,  14f), // P7: Hairpin exit (heading East)
-            new Vector3( 36f, 0f,  14f), // P8: Infield upper straight
-            new Vector3( 52f, 0f,  26f), // P9: NE sweeper
-            new Vector3( 26f, 0f,  38f), // P10: Top back straight East (heading West)
-            new Vector3(-24f, 0f,  38f), // P11: Top back straight West
-            new Vector3(-48f, 0f,  22f), // P12: NW corner into West drop-off straight
-            new Vector3(-48f, 0f, -20f), // P13: SW corner feeding back to Start/Finish straight
+            new Vector3(  0f, 0f, -44f), // P0: Start/Finish line center (heading East +X)
+            new Vector3( 32f, 0f, -44f), // P1: Bottom straight end
+            new Vector3( 56f, 0f, -37f), // P2: SE wide sweeper entry
+            new Vector3( 60f, 0f, -22f), // P3: SE wide sweeper exit
+            new Vector3( 44f, 0f, -12f), // P4: Infield lower straight (heading West)
+            new Vector3(  8f, 0f, -12f), // P5: Middle hairpin entry
+            new Vector3(-12f, 0f,  -6f), // P6: Middle hairpin lower apex
+            new Vector3(-12f, 0f,  10f), // P7: Middle hairpin upper apex (smooth 180° arc!)
+            new Vector3(  8f, 0f,  16f), // P8: Infield upper straight (heading East)
+            new Vector3( 44f, 0f,  16f), // P9: NE wide sweeper entry
+            new Vector3( 60f, 0f,  26f), // P10: NE wide sweeper apex
+            new Vector3( 56f, 0f,  40f), // P11: NE wide sweeper exit
+            new Vector3( 28f, 0f,  44f), // P12: Top back straight East (heading West)
+            new Vector3(-28f, 0f,  44f), // P13: Top back straight West
+            new Vector3(-54f, 0f,  28f), // P14: NW corner into West drop-off straight
+            new Vector3(-54f, 0f, -26f), // P15: SW corner feeding back to Start/Finish
+            new Vector3(-30f, 0f, -44f), // P16: Bottom straight West entry
         };
 
         private static RaceTrackSample[] _cachedSamples;
@@ -296,51 +297,51 @@ namespace MotorBrawl.Core
         }
 
         /// <summary>
-        /// Computes a Derby-style dynamic top-down camera rig tracking active cars around the circuit.
-        /// Uses centroid + spread auto-zoom (matching Derby Mode feel); when cars spread very far apart
-        /// across opposite sides of the circuit, gently focuses on human players so they stay crisp & visible.
+        /// Computes a Derby-style dynamic top-down camera rig that ALWAYS centers on the true
+        /// bounding-box center of ALL active cars and smoothly zooms out so every racer stays on screen.
         /// </summary>
         public static DerbyCameraRigTarget ComputeRaceCameraRig(
             IReadOnlyList<Vector3> allActivePositions,
-            IReadOnlyList<Vector3> humanPositions)
+            IReadOnlyList<Vector3> humanPositions = null)
         {
             if (allActivePositions == null || allActivePositions.Count == 0)
             {
                 return new DerbyCameraRigTarget
                 {
-                    FocusPoint = new Vector3(0f, 1.0f, -38f),
-                    CameraOffset = new Vector3(0f, 30f, -23f),
+                    FocusPoint = new Vector3(0f, 1.0f, -44f),
+                    CameraOffset = new Vector3(0f, 30f, -18.6f),
                     TargetFov = 58f
                 };
             }
 
-            // Compute centroid and spread of all active cars
-            Vector3 allCentroid = ComputeCentroid(allActivePositions);
-            float allSpread = ComputeMaxSpread(allActivePositions, allCentroid);
-
-            IReadOnlyList<Vector3> chosen = allActivePositions;
-            Vector3 centroid = allCentroid;
-            float spread = allSpread;
-
-            // If AI/rivals are on the opposite side of the huge circuit (> threshold), track human cars closely
-            // so the player's own car never becomes a tiny speck!
-            if (allSpread > CamHumanFocusSpreadThreshold && humanPositions != null && humanPositions.Count > 0)
+            float minX = float.MaxValue, maxX = float.MinValue;
+            float minZ = float.MaxValue, maxZ = float.MinValue;
+            for (int i = 0; i < allActivePositions.Count; i++)
             {
-                Vector3 humanCentroid = ComputeCentroid(humanPositions);
-                float humanSpread = ComputeMaxSpread(humanPositions, humanCentroid);
-                float blend = Mathf.Clamp01((allSpread - CamHumanFocusSpreadThreshold) / 18f);
-                centroid = Vector3.Lerp(allCentroid, humanCentroid, blend);
-                spread = Mathf.Lerp(allSpread, Mathf.Max(humanSpread, 12f), blend);
+                Vector3 p = allActivePositions[i];
+                if (p.x < minX) minX = p.x;
+                if (p.x > maxX) maxX = p.x;
+                if (p.z < minZ) minZ = p.z;
+                if (p.z > maxZ) maxZ = p.z;
             }
 
-            float zoomT = Mathf.Clamp01((spread - 8f) / 36f);
-            float height = Mathf.Lerp(CamMinHeight, CamMaxHeight, zoomT);
-            float backZ = Mathf.Lerp(CamMinBackZ, CamMaxBackZ, zoomT);
-            float fov = Mathf.Lerp(CamMinFov, CamMaxFov, zoomT);
+            Vector3 center = new Vector3((minX + maxX) * 0.5f, 1.0f, (minZ + maxZ) * 0.5f);
+            float spanX = maxX - minX;
+            float spanZ = maxZ - minZ;
+            float maxSpan = Mathf.Max(spanX, spanZ);
+
+            float fov = Mathf.Lerp(CamMinFov, CamMaxFov, Mathf.Clamp01(maxSpan / 110f));
+            float tanHalfV = Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad);
+            // Generous margin (+22m) and 16:9 horizontal allowance so cars at every corner stay cleanly inside the HUD frame
+            float reqHeightZ = (spanZ * 0.5f + 22f) / Mathf.Max(0.25f, tanHalfV);
+            float reqHeightX = (spanX * 0.5f + 24f) / Mathf.Max(0.25f, tanHalfV * 1.62f);
+
+            float height = Mathf.Clamp(Mathf.Max(reqHeightZ, reqHeightX), CamMinHeight, CamMaxHeight);
+            float backZ = -height * CamBackToHeightRatio;
 
             return new DerbyCameraRigTarget
             {
-                FocusPoint = new Vector3(centroid.x, 1.0f, centroid.z),
+                FocusPoint = center,
                 CameraOffset = new Vector3(0f, height, backZ),
                 TargetFov = fov
             };

@@ -290,8 +290,9 @@ namespace MotorBrawl.Visuals
                         RenderSettings.fog = true;
                         RenderSettings.fogMode = FogMode.Linear;
                         RenderSettings.fogColor = new Color(0.72f, 0.86f, 0.98f, 1f);
-                        RenderSettings.fogStartDistance = 70f;
-                        RenderSettings.fogEndDistance = 220f;
+                        bool isRace = MotorBrawl.Core.GameModeConfig.IsRaceMode;
+                        RenderSettings.fogStartDistance = isRace ? 260f : 70f;
+                        RenderSettings.fogEndDistance = isRace ? 720f : 220f;
                     }
 
                     if (_mainDirLight != null)

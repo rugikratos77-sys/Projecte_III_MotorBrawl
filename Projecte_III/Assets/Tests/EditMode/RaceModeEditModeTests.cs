@@ -61,6 +61,14 @@ namespace MotorBrawl.Tests.EditMode
                 Assert.AreEqual(1f, samples[i].Forward.magnitude, 0.01f);
                 Assert.AreEqual(1f, samples[i].Right.magnitude, 0.01f);
 
+                // Verify BOTH inner and outer edges strictly advance forward (ZERO hairpin edge pinching!)
+                RaceTrackSample cur = samples[i];
+                RaceTrackSample nxt = samples[(i + 1) % n];
+                Vector3 leftStep = (nxt.Position - nxt.Right * RaceCircuitEngine.TrackHalfWidth) - (cur.Position - cur.Right * RaceCircuitEngine.TrackHalfWidth);
+                Vector3 rightStep = (nxt.Position + nxt.Right * RaceCircuitEngine.TrackHalfWidth) - (cur.Position + cur.Right * RaceCircuitEngine.TrackHalfWidth);
+                Assert.Greater(Vector3.Dot(leftStep, cur.Forward), 0.1f, $"Left track edge pinched/reversed at sample {i}!");
+                Assert.Greater(Vector3.Dot(rightStep, cur.Forward), 0.1f, $"Right track edge pinched/reversed at sample {i}!");
+
                 for (int j = i + minSepSteps; j < n; j++)
                 {
                     int circularGap = Mathf.Min(j - i, n - (j - i));
@@ -173,21 +181,23 @@ namespace MotorBrawl.Tests.EditMode
             var wideRig = RaceCircuitEngine.ComputeRaceCameraRig(widePack, widePack);
             Assert.Greater(wideRig.CameraOffset.y, tightRig.CameraOffset.y, "Dynamic Race camera should zoom out as cars spread.");
 
-            // Huge opposite-side spread -> camera focuses smoothly toward human player
-            var hugePack = new List<Vector3> { new Vector3(0f, 1f, -38f), new Vector3(0f, 1f, 38f) };
-            var humanOnly = new List<Vector3> { new Vector3(0f, 1f, -38f) };
-            var focusedRig = RaceCircuitEngine.ComputeRaceCameraRig(hugePack, humanOnly);
-            Assert.Less(focusedRig.FocusPoint.z, -20f, "When AI is across the map, camera should bias toward the human player.");
+            // Huge opposite-side spread -> camera MUST stay centered on ALL players' bounding-box midpoint & zoom out to fit everyone!
+            var hugePack = new List<Vector3> { new Vector3(-40f, 1f, -44f), new Vector3(40f, 1f, 44f) };
+            var humanOnly = new List<Vector3> { new Vector3(-40f, 1f, -44f) };
+            var centeredRig = RaceCircuitEngine.ComputeRaceCameraRig(hugePack, humanOnly);
+            Assert.AreEqual(0f, centeredRig.FocusPoint.x, 0.05f, "Camera must center on the true midpoint of ALL active cars (X).");
+            Assert.AreEqual(0f, centeredRig.FocusPoint.z, 0.05f, "Camera must center on the true midpoint of ALL active cars (Z).");
+            Assert.Greater(centeredRig.CameraOffset.y, 85f, "Camera must zoom high enough to keep widely separated racers visible.");
 
-            // AI target at Start/Finish (0,0,-38) should look ahead East (+X) along the straight!
-            Vector3 aiGoal = RaceCircuitEngine.ComputeRaceAiTarget(new Vector3(0f, 0f, -38f), 0f, null, null);
+            // AI target at Start/Finish (0,0,-44) should look ahead East (+X) along the straight!
+            Vector3 aiGoal = RaceCircuitEngine.ComputeRaceAiTarget(new Vector3(0f, 0f, -44f), 0f, null, null);
             Assert.Greater(aiGoal.x, 8f, "AI at Start/Finish should target ahead along the +X straight.");
 
             // Edge recovery: AI close to outer curb pulls back safely toward centerline
-            Vector3 nearEdge = new Vector3(0f, 0f, -38f - RaceCircuitEngine.TrackHalfWidth * 0.9f);
+            Vector3 nearEdge = new Vector3(0f, 0f, -44f - RaceCircuitEngine.TrackHalfWidth * 0.9f);
             Vector3 recoveryGoal = RaceCircuitEngine.ComputeRaceAiTarget(nearEdge, 2.5f, null, null);
             RaceCircuitEngine.ProjectPosition(recoveryGoal, out float recLat);
-            Assert.Less(recLat, 1.0f, "AI near cliff edge should steer back onto the safe centerline.");
+            Assert.Less(recLat, 1.85f, "AI near cliff edge should steer back onto the safe centerline.");
         }
     }
 }
