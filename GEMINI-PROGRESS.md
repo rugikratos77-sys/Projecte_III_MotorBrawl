@@ -1029,3 +1029,18 @@
 - **F-060 — Race Mode 3-2-1 Engine-Heat Start Boost (Offline + Online Sync) (`PlayerVehicleScript.cs`, `RoadStartBoostFeedback.cs`, `OnlineMultiplayerPlayModeTests.cs`)**:
   - Enabled the 3-2-1 hold-gas engine-heat start turbo system in Race Mode (`!GameModeConfig.IsDerbyArenaMapOnly`), ensured cars step engine heat cleanly while settling onto the starting grid, restored `vehicleMaxSpeed = savedMaxSpeed` reliably in `EndInitialTurbo` (preventing stuck stall/turbo speeds in Race Mode), scaled the world-space heat gauge for Race Mode's overhead camera, and verified Online Client→Host→Snapshot start-boost sync end-to-end.
 - **Verification Results**: `46/46` EditMode passed (added `F056_Localization_StrictKeyParity_AndIdempotencyPreventInfiniteLoops`), `60/60` PlayMode passed (updated `F054_CatalanLocalization_LivesInsideOptionsTab_ZeroFlickerAndBalancedProportions`, added F-058/F-059 assertions in `RaceModePlayModeTests`, added F-060 Online Race 3-2-1 Start Boost sync checks in `OnlineMultiplayerPlayModeTests`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), live Metal GPU screenshots verified, macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with 0 errors.
+
+
+
+---
+
+## Fix F-061: Catalan Tutorial Card Translation & Car-Colored Race Mode Position Badges
+- **Catalan Tutorial Sign Sprite (`Resources/Sprites/UIImages/HUD/Tutorial_ca.png`, `LocalizationUIBridge.cs`, `SceneUIBeautifier.cs`)**:
+  - Generated a matching 1920×1080 Catalan artwork variant (`Tutorial_ca.png` + Sprite `.meta`) preserving MotorBrawl's exact cartoon styling, icons, and keycaps (`COM JUGAR`, `CONDUEIX I GIRA`, `APUNTA I DISPARA`, `TECLAT`, `COMANDAMENT`, `FRE`, `GAS`, `GAS / FRE / DIRECCIÓ`, `STICK ESQ.: DIRECCIÓ`, `APUNTA I USA OBJECTE`, `DISPAR DIRECCIONAL`, `XOCA FORT ELS RIVALS PER FER-LOS VOLAR!`, `AGAFA CAIXES D'OBJECTES!`).
+  - Wired `LocalizationUIBridge.ApplyLocalizedTutorialSprite()` on scene load and live language toggle so `TutorialWindow` swaps cleanly between `Tutorial` (EN) and `Tutorial_ca` (CA).
+  - Widened `MB_TutPromptPill` (`490 -> 620 px`) with single-line bounded auto-sizing (`15..22`) so the Catalan start prompt (`PREM QUALSEVOL BOTÓ PER COMENÇAR!`) fits cleanly on one centered line.
+- **Race Mode Car-Colored Position Badges & Overlay Hiding (`RaceCircuitManager.cs`)**:
+  - Added `ResolvePlayerCarColor(int slotIdx)` reading each player's live painted car material (`VehicleTriggerAndCollisionEvents.DefaultMaterial` / car body `MeshRenderer`) via `OnlineCarColorUtility.ResolveColorIndex` & `GetSwatchColor` (with periodic `0.45s` refresh so Online synced colors update seamlessly on Clients).
+  - Updated Race Mode standing pills (`1ST..4TH` / `1R..4T`) to tint with each player's actual car color and automatically pick contrast-safe text (`InkNavy` on bright White/Yellow/Turquoise cars, crisp white otherwise).
+  - Hid `_hudTopPanel` cleanly while `TutorialWindow` or Pause (`MenuSet`) is open so the Race HUD no longer sits behind the top border of the Tutorial card.
+- **Verification Results**: `46/46` EditMode passed, `60/60` PlayMode passed (added F-061 assertions for `Tutorial_ca` 1920×1080 sprite loading, live EN↔CA `TutorialWindow` sprite switching in `VisualPolishPlayModeTests`, and dynamic Violet/Orange actual-car-color standing pills in `RaceModePlayModeTests`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with 0 errors.

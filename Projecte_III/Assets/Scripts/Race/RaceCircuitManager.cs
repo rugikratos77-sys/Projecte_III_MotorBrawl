@@ -38,6 +38,12 @@ namespace MotorBrawl.Race
         private PlayersManager _playersManager;
         private RoundManager _roundManager;
         private FinishRoundMenu _finishMenu;
+        private TutorialWindow _tutorialWindow;
+        private Image _tutorialImage;
+        private GameObject _pauseMenuSet;
+        private readonly Color[] _cachedSlotColors = new Color[4];
+        private readonly bool[] _slotColorResolved = new bool[4];
+        private float _colorRefreshTimer;
         private GameObject _boxPrefab;
 
         private readonly RaceCircuitEngine.RaceProgressTracker _tracker =
@@ -1240,7 +1246,7 @@ namespace MotorBrawl.Race
                 prt.sizeDelta = new Vector2(138f, 32f);
 
                 Image pBg = pill.AddComponent<Image>();
-                pBg.color = SlotBadgeColors[i];
+                pBg.color = ResolvePlayerCarColor(i);
                 pBg.raycastTarget = false;
                 _standingBgs[i] = pBg;
 
@@ -1280,16 +1286,86 @@ namespace MotorBrawl.Race
             _lapPopBanner.gameObject.SetActive(true);
         }
 
+        private Color ResolvePlayerCarColor(int slotIdx)
+        {
+            int idx = Mathf.Clamp(slotIdx, 0, 3);
+            if (_slotColorResolved[idx])
+                return _cachedSlotColors[idx];
+
+            Color resolved = SlotBadgeColors[idx];
+            bool foundMaterial = false;
+            if (_playersManager != null)
+            {
+                Transform car = _playersManager.GetPlayer(idx);
+                if (car != null)
+                {
+                    string matName = null;
+                    VehicleTriggerAndCollisionEvents ev = car.GetComponent<VehicleTriggerAndCollisionEvents>();
+                    if (ev != null && ev.DefaultMaterial != null && !string.IsNullOrEmpty(ev.DefaultMaterial.name))
+                    {
+                        matName = ev.DefaultMaterial.name;
+                    }
+                    else if (car.childCount > 0 && car.GetChild(0).childCount > 0)
+                    {
+                        MeshRenderer mr = car.GetChild(0).GetChild(0).GetComponent<MeshRenderer>();
+                        if (mr != null && mr.sharedMaterial != null && !string.IsNullOrEmpty(mr.sharedMaterial.name))
+                            matName = mr.sharedMaterial.name;
+                    }
+
+                    if (!string.IsNullOrEmpty(matName))
+                    {
+                        int colorIdx = MotorBrawl.Online.OnlineCarColorUtility.ResolveColorIndex(matName);
+                        resolved = MotorBrawl.Online.OnlineCarColorUtility.GetSwatchColor(colorIdx);
+                        foundMaterial = true;
+                    }
+                }
+            }
+
+            if (foundMaterial)
+            {
+                _cachedSlotColors[idx] = resolved;
+                _slotColorResolved[idx] = true;
+            }
+            return resolved;
+        }
+
         private void UpdateRaceHud()
         {
             if (_hudTopPanel == null) return;
 
-            if (_finishMenu == null) _finishMenu = FindObjectOfType<FinishRoundMenu>(true);
-            bool hideForVictory = _finishMenu != null && _finishMenu.gameObject.activeInHierarchy;
-            if (_hudTopPanel.activeSelf == hideForVictory)
-                _hudTopPanel.SetActive(!hideForVictory);
+            // Refresh car colors periodically so Online synced car colors update on Clients seamlessly
+            _colorRefreshTimer -= Time.unscaledDeltaTime;
+            if (_colorRefreshTimer <= 0f)
+            {
+                _colorRefreshTimer = 0.45f;
+                for (int c = 0; c < _slotColorResolved.Length; c++)
+                    _slotColorResolved[c] = false;
+            }
 
-            if (hideForVictory)
+            if (_finishMenu == null) _finishMenu = FindObjectOfType<FinishRoundMenu>(true);
+            if (_tutorialWindow == null)
+            {
+                _tutorialWindow = FindObjectOfType<TutorialWindow>(false);
+                if (_tutorialWindow != null) _tutorialImage = _tutorialWindow.GetComponent<Image>();
+            }
+            if (_pauseMenuSet == null)
+            {
+                InGameMenu igm = FindObjectOfType<InGameMenu>(true);
+                if (igm != null)
+                {
+                    Transform ms = igm.transform.Find("MenuSet");
+                    if (ms != null) _pauseMenuSet = ms.gameObject;
+                }
+            }
+
+            bool hideForVictory = _finishMenu != null && _finishMenu.gameObject.activeInHierarchy;
+            bool hideForTutorial = _tutorialWindow != null && _tutorialImage != null && _tutorialImage.enabled && _tutorialWindow.gameObject.activeInHierarchy;
+            bool hideForPause = _pauseMenuSet != null && _pauseMenuSet.activeInHierarchy;
+            bool shouldHide = hideForVictory || hideForTutorial || hideForPause;
+            if (_hudTopPanel.activeSelf == shouldHide)
+                _hudTopPanel.SetActive(!shouldHide);
+
+            if (shouldHide)
             {
                 if (_lapPopBanner != null && _lapPopBanner.gameObject.activeSelf)
                     _lapPopBanner.gameObject.SetActive(false);
@@ -1326,7 +1402,10 @@ namespace MotorBrawl.Race
 
                 RaceCarStanding s = standings[i];
                 int slotIdx = Mathf.Clamp(s.SlotIndex, 0, 3);
-                _standingBgs[i].color = s.Alive ? SlotBadgeColors[slotIdx] : new Color(0.28f, 0.30f, 0.36f, 0.85f);
+                Color badgeCol = s.Alive ? ResolvePlayerCarColor(slotIdx) : new Color(0.28f, 0.30f, 0.36f, 0.85f);
+                _standingBgs[i].color = badgeCol;
+                bool brightBg = s.Alive && (badgeCol.r * 0.299f + badgeCol.g * 0.587f + badgeCol.b * 0.114f) > 0.65f;
+                _standingTexts[i].color = brightBg ? CartoonUITheme.InkNavy : Color.white;
                 string nextStanding = s.Alive
                     ? $"{ordinals[Mathf.Clamp(s.Rank - 1, 0, 3)]} P{slotIdx + 1} L{Mathf.Clamp(s.CompletedLaps + 1, 1, RaceCircuitEngine.TotalLaps)}"
                     : $"KO   P{slotIdx + 1}";

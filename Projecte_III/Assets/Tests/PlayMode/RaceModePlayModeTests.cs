@@ -284,11 +284,31 @@ namespace MotorBrawl.Tests.PlayMode
                     $"F-053: Race Mode Bomb Jump must propel the car forward in mid-air (progress={forwardProgress:F2}m).");
 
                 // 5. Verify F-055 trailing car gets a higher live catch-up multiplier than leader, then complete 3 laps!
+                // F-061: Also verify Race Mode standing pills dynamically match each player's actual car paint color!
+                var colorUtilType = GetGameType("MotorBrawl.Online.OnlineCarColorUtility");
+                int violetIdx = (int)colorUtilType.GetMethod("ResolveColorIndex", new[] { typeof(string) }).Invoke(null, new object[] { "Cars_Violet" });
+                int orangeIdx = (int)colorUtilType.GetMethod("ResolveColorIndex", new[] { typeof(string) }).Invoke(null, new object[] { "Cars_Orange" });
+                colorUtilType.GetMethod("ApplyColorToCar", AllFlags).Invoke(null, new object[] { car0, violetIdx, true, false, null });
+                colorUtilType.GetMethod("ApplyColorToCar", AllFlags).Invoke(null, new object[] { car1, orangeIdx, true, false, null });
+                raceMgrType.GetField("_colorRefreshTimer", AllFlags).SetValue(raceMgr, 0f);
+
                 var tracker = raceMgrType.GetProperty("ProgressTracker", AllFlags).GetValue(raceMgr) as RaceCircuitEngine.RaceProgressTracker;
                 Assert.IsNotNull(tracker);
                 RaceCheckpoint[] cps = RaceCircuitEngine.GetCheckpoints();
-                tracker.UpdateCar(1, cps[1].Position, true); // Slot 1 pulls ahead into 1ST; Slot 0 is in LAST!
+                tracker.UpdateCar(1, cps[1].Position, true); // Slot 1 (Orange) pulls ahead into 1ST; Slot 0 (Violet) is in 2ND!
                 yield return null;
+                yield return null;
+
+                var standingBgs = raceMgrType.GetField("_standingBgs", AllFlags).GetValue(raceMgr) as UnityEngine.UI.Image[];
+                Assert.IsNotNull(standingBgs);
+                Color expectedOrange = (Color)colorUtilType.GetMethod("GetSwatchColor", AllFlags).Invoke(null, new object[] { orangeIdx });
+                Color expectedViolet = (Color)colorUtilType.GetMethod("GetSwatchColor", AllFlags).Invoke(null, new object[] { violetIdx });
+                Assert.AreEqual(expectedOrange.r, standingBgs[0].color.r, 0.03f, "F-061: 1ST standing pill must match P2's actual Orange car color.");
+                Assert.AreEqual(expectedOrange.g, standingBgs[0].color.g, 0.03f, "F-061: 1ST standing pill must match P2's actual Orange car color.");
+                Assert.AreEqual(expectedOrange.b, standingBgs[0].color.b, 0.03f, "F-061: 1ST standing pill must match P2's actual Orange car color.");
+                Assert.AreEqual(expectedViolet.r, standingBgs[1].color.r, 0.03f, "F-061: 2ND standing pill must match P1's actual Violet car color.");
+                Assert.AreEqual(expectedViolet.g, standingBgs[1].color.g, 0.03f, "F-061: 2ND standing pill must match P1's actual Violet car color.");
+                Assert.AreEqual(expectedViolet.b, standingBgs[1].color.b, 0.03f, "F-061: 2ND standing pill must match P1's actual Violet car color.");
 
                 var getCatchUp = raceMgrType.GetMethod("GetCatchUpSpeedMultiplier", AllFlags);
                 float leaderMult = (float)getCatchUp.Invoke(raceMgr, new object[] { 1 });

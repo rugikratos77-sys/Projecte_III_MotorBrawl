@@ -790,13 +790,17 @@ namespace MotorBrawl.Visuals
                         pRt.anchorMax = new Vector2(0.5f, 0.172f);
                         pRt.pivot = new Vector2(0.5f, 0.5f);
                         pRt.anchoredPosition = Vector2.zero;
-                        pRt.sizeDelta = new Vector2(490f, 52f);
+                        pRt.sizeDelta = new Vector2(620f, 52f);
                         Image pImg = pill.AddComponent<Image>();
                         pImg.raycastTarget = false;
                         CartoonUITheme.StyleComicBox(pImg, CartoonUITheme.SunGold, pill: true, shadowOffsetY: -5f, addInkBorder: true);
-                        CartoonUITheme.CreateComicText("PromptTxt", pill.transform,
-                            Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+                        TextMeshProUGUI promptTxt = CartoonUITheme.CreateComicText("PromptTxt", pill.transform,
+                            Vector2.zero, Vector2.one, new Vector2(20f, 0f), new Vector2(-20f, 0f),
                             "PRESS ANY BUTTON TO START!", 22f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
+                        promptTxt.enableWordWrapping = false;
+                        promptTxt.enableAutoSizing = true;
+                        promptTxt.fontSizeMin = 15f;
+                        promptTxt.fontSizeMax = 22f;
 
                         SyncVisibilityWithGraphic sync = pill.AddComponent<SyncVisibilityWithGraphic>();
                         sync.SourceGraphic = tutImg;

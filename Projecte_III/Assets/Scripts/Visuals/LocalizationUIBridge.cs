@@ -41,6 +41,8 @@ namespace MotorBrawl.Visuals
         private readonly HashSet<int> _skipTextIds = new HashSet<int>();
 
         private float _rescanTimer;
+        private Sprite _cachedTutorialEn;
+        private Sprite _cachedTutorialCa;
 
         public static void MarkDirty()
         {
@@ -102,6 +104,7 @@ namespace MotorBrawl.Visuals
                 Destroy(legacyCanvas);
 
             EnsureSettingsLanguageRows();
+            ApplyLocalizedTutorialSprite();
             RescanUITexts();
             TranslateCachedUI(forceAll: true);
         }
@@ -109,8 +112,28 @@ namespace MotorBrawl.Visuals
         private void HandleLanguageChanged(GameLanguage newLang)
         {
             EnsureSettingsLanguageRows();
+            ApplyLocalizedTutorialSprite();
             RescanUITexts();
             TranslateCachedUI(forceAll: true);
+        }
+
+        private void ApplyLocalizedTutorialSprite()
+        {
+            TutorialWindow tut = FindObjectOfType<TutorialWindow>(true);
+            if (tut == null) return;
+            Image img = tut.GetComponent<Image>();
+            if (img == null) return;
+
+            if (_cachedTutorialEn == null)
+                _cachedTutorialEn = Resources.Load<Sprite>("Sprites/UIImages/HUD/Tutorial");
+            if (_cachedTutorialCa == null)
+                _cachedTutorialCa = Resources.Load<Sprite>("Sprites/UIImages/HUD/Tutorial_ca");
+
+            Sprite target = LocalizationManager.IsCatalan
+                ? (_cachedTutorialCa != null ? _cachedTutorialCa : _cachedTutorialEn)
+                : _cachedTutorialEn;
+            if (target != null && img.sprite != target)
+                img.sprite = target;
         }
 
         private void LateUpdate()

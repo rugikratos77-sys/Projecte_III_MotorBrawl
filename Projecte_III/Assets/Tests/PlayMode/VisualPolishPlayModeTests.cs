@@ -949,6 +949,28 @@ namespace MotorBrawl.Tests.PlayMode
                     if (s == "HAT (UP/DN)" || s == "HAT  < >") restoredEnglish = true;
                 }
                 Assert.IsTrue(restoredEnglish, "Toggling back to English must cleanly restore 'HAT (UP/DN)'.");
+
+                // F-061: Verify Arena TutorialWindow swaps its raster sign between Tutorial.png (EN) and Tutorial_ca.png (CA)!
+                MotorBrawl.Core.LocalizationManager.SetLanguage(MotorBrawl.Core.GameLanguage.Catalan, savePreference: false);
+                var pmTypeF61 = GetGameType("PlayersManager");
+                var pmF61 = UnityEngine.Object.FindObjectOfType(pmTypeF61, true) as Component;
+                if (pmF61 != null) pmTypeF61.GetField("numOfPlayers", AllFlags).SetValue(pmF61, 2);
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+
+                var tutTypeF61 = GetGameType("TutorialWindow");
+                var tutF61 = UnityEngine.Object.FindObjectOfType(tutTypeF61, true) as Component;
+                Assert.IsNotNull(tutF61, "F-061: TutorialWindow must exist in Arena.");
+                var tutImgF61 = tutF61.GetComponent<UnityEngine.UI.Image>();
+                Assert.IsNotNull(tutImgF61?.sprite, "F-061: TutorialWindow Image sprite must be assigned.");
+                Assert.AreEqual("Tutorial_ca", tutImgF61.sprite.name,
+                    "F-061: Tutorial sign must switch to Catalan Tutorial_ca sprite when Catalan is active.");
+
+                MotorBrawl.Core.LocalizationManager.SetLanguage(MotorBrawl.Core.GameLanguage.English, savePreference: false);
+                yield return null;
+                Assert.AreEqual("Tutorial", tutImgF61.sprite.name,
+                    "F-061: Tutorial sign must restore English Tutorial sprite when switched back to English.");
             }
             finally
             {
@@ -968,16 +990,20 @@ namespace MotorBrawl.Tests.PlayMode
                 Sprite gravIcon = Resources.Load<Sprite>("Sprites/UIImages/GravityChaos_Icon");
                 Sprite exitIcon = Resources.Load<Sprite>("Sprites/UIImages/HUD/exitButton");
                 Sprite tutSprite = Resources.Load<Sprite>("Sprites/UIImages/HUD/Tutorial");
+                Sprite tutSpriteCa = Resources.Load<Sprite>("Sprites/UIImages/HUD/Tutorial_ca");
 
                 Assert.IsNotNull(shockIcon, "Shockwave_Icon must load as a crisp Sprite asset.");
                 Assert.IsNotNull(gravIcon, "GravityChaos_Icon must load as a crisp Sprite asset.");
                 Assert.IsNotNull(exitIcon, "exitButton must load as a crisp Sprite asset.");
                 Assert.IsNotNull(tutSprite, "Tutorial card must load as a crisp Sprite asset.");
+                Assert.IsNotNull(tutSpriteCa, "F-061: Catalan Tutorial_ca card must load as a crisp Sprite asset.");
                 Assert.AreEqual(512, shockIcon.texture.width, "Shockwave_Icon should be 512x512.");
                 Assert.AreEqual(512, gravIcon.texture.width, "GravityChaos_Icon should be 512x512.");
                 Assert.AreEqual(512, exitIcon.texture.width, "exitButton should be 512x512.");
                 Assert.AreEqual(1920, tutSprite.texture.width, "Redesigned Tutorial card should be 1920x1080.");
                 Assert.AreEqual(1080, tutSprite.texture.height, "Redesigned Tutorial card should be 1920x1080.");
+                Assert.AreEqual(1920, tutSpriteCa.texture.width, "F-061: Catalan Tutorial_ca card should be 1920x1080.");
+                Assert.AreEqual(1080, tutSpriteCa.texture.height, "F-061: Catalan Tutorial_ca card should be 1920x1080.");
 
                 // 2. Main Menu: true proportions on title logo & Menu_Button.png buttons + balanced CanvasScaler
                 SceneManager.LoadScene("Menu");
