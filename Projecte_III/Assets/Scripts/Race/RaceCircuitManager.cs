@@ -918,8 +918,23 @@ namespace MotorBrawl.Race
             int len = Mathf.Min(encodedScores.Length, 4);
             for (int i = 0; i < len; i++)
             {
-                if (encodedScores[i] != 0)
-                    _tracker.ApplyEncodedProgress(i, encodedScores[i]);
+                int prevLaps = _tracker.GetCompletedLaps(i);
+                _tracker.ApplyEncodedProgress(i, encodedScores[i]);
+                int newLaps = _tracker.GetCompletedLaps(i);
+
+                // Mirror celebratory lap pop banner & fanfare SFX on Online Clients when any racer completes a lap!
+                if (newLaps > prevLaps && newLaps < RaceCircuitEngine.TotalLaps)
+                {
+                    string banner = (newLaps == RaceCircuitEngine.TotalLaps - 1)
+                        ? $"P{i + 1}: FINAL LAP!!"
+                        : $"P{i + 1}: LAP {newLaps + 1} / {RaceCircuitEngine.TotalLaps}!";
+                    Color col = (newLaps == RaceCircuitEngine.TotalLaps - 1)
+                        ? CartoonUITheme.HotCrimson
+                        : CartoonUITheme.SunGold;
+                    ShowLapPopBanner(banner, col);
+                    if (AudioManager.Instance != null)
+                        AudioManager.Instance.Play_SFX("CountdownNumbers_SFX", 1.25f);
+                }
             }
         }
 
@@ -952,30 +967,32 @@ namespace MotorBrawl.Race
             for (int i = 0; i < _stationBoxes.Length; i++)
             {
                 GameObject box = _stationBoxes[i];
-                if (box != null)
-                {
-                    if (box.GetComponentInChildren<BoxModifierScript>() == null)
-                    {
-                        // Box picked up! Clean up wrapper, broadcast removal, and start respawn timer
-                        Destroy(box);
-                        _stationBoxes[i] = null;
-                        _stationRespawnTimers[i] = RaceCircuitEngine.RaceItemBoxRespawnSeconds;
+                // F-051: BoxModifierScript.DestroyBoxCleanly() destroys the entire ObjectRoll root on pickup,
+                // turning box == null while _stationNetIds[i] > 0! Catch BOTH null-with-netId and childless shells
+                // so RemoveDerbyBox ALWAYS broadcasts to Online Clients and the 5.5s respawn timer always runs!
+                bool boxWasConsumed = (box == null && _stationNetIds[i] > 0)
+                    || (box != null && box.GetComponentInChildren<BoxModifierScript>() == null);
 
-                        int deadNetId = _stationNetIds[i];
-                        _stationNetIds[i] = 0;
-                        if (isHost && deadNetId > 0)
+                if (boxWasConsumed)
+                {
+                    if (box != null) Destroy(box);
+                    _stationBoxes[i] = null;
+                    _stationRespawnTimers[i] = RaceCircuitEngine.RaceItemBoxRespawnSeconds;
+
+                    int deadNetId = _stationNetIds[i];
+                    _stationNetIds[i] = 0;
+                    if (isHost && deadNetId > 0)
+                    {
+                        onlineNet.RecordAndBroadcastWorldObject(new OnlineWorldObjectPacket
                         {
-                            onlineNet.RecordAndBroadcastWorldObject(new OnlineWorldObjectPacket
-                            {
-                                Action = OnlineWorldObjectAction.RemoveDerbyBox,
-                                NetId = deadNetId,
-                                Position = _boxStationPositions[i],
-                                Rotation = Quaternion.identity
-                            });
-                        }
+                            Action = OnlineWorldObjectAction.RemoveDerbyBox,
+                            NetId = deadNetId,
+                            Position = _boxStationPositions[i],
+                            Rotation = Quaternion.identity
+                        });
                     }
                 }
-                else
+                else if (box == null)
                 {
                     _stationRespawnTimers[i] -= dt;
                     if (_stationRespawnTimers[i] <= 0f)

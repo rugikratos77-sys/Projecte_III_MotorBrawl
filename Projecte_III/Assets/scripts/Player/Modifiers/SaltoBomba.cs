@@ -44,9 +44,9 @@ public class SaltoBomba : MonoBehaviour
             // F-026: Ensure Derby's higher vertical jump never times out in mid-air before landing!
             _activeJumpDuration = isDerby ? Mathf.Max(saltoDuration, 4.0f) : saltoDuration;
             saltoTimer = _activeJumpDuration;
-            // F-023: In Derby Mode only, Bomb Jump leaps straight upward in place with zero forward launch
-            // so players never sail off the arena edge; Road Mode keeps its forward momentum unchanged.
-            if (isDerby)
+            // F-023 / F-053: In circular Derby Arena only, Bomb Jump leaps straight upward in place with zero forward launch
+            // so players never sail off the arena edge; Road Mode AND Race Mode leap forward!
+            if (MotorBrawl.Core.GameModeConfig.IsDerbyArenaMapOnly)
                 player.vehicleRB.velocity = new Vector3(0f, 20f * jumpMult, 0f);
             else
                 player.vehicleRB.velocity = new Vector3(player.vehicleRB.velocity.x, 20f * jumpMult, player.vehicleRB.velocity.z);
@@ -189,8 +189,8 @@ public class SaltoBomba : MonoBehaviour
         }
         else if (!player.touchingGround)
         {
-            // F-023: Only push forward in mid-air in Road Mode; Derby Mode jumps straight up without going forward!
-            if (!MotorBrawl.Core.GameModeConfig.IsDerbyArena)
+            // F-023 / F-053: Push forward in mid-air in Road Mode AND Race Mode; circular Derby Arena jumps straight up!
+            if (!MotorBrawl.Core.GameModeConfig.IsDerbyArenaMapOnly)
             {
                 transform.position += transform.TransformDirection(Vector3.forward * Time.deltaTime * 10f);
             }

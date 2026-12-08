@@ -1513,7 +1513,32 @@ namespace MotorBrawl.Derby
             if (subType == 2)
                 return CreateJumpPad(pos);
             if (subType == 3 && _puddlePrefab != null)
-                return Instantiate(_puddlePrefab, pos, rot, _arenaRoot != null ? _arenaRoot.transform : null);
+            {
+                // F-052: Puddle.prefab's WaterPuddle mesh has localPosition.y = -0.40 and FixPuddlePosition's
+                // DownCol sinks it into the 2.8m Derby deck, burying the mesh beneath DerbyArenaSurfaceOverlay (y=0.035)
+                // while leaving its SphereCollider trigger poking up invisibly! Disable FixPuddlePosition and seat
+                // the visible WaterPuddle mesh cleanly ABOVE the Derby surface so every slippery puddle is unmistakable!
+                Vector3 surfacePos = new Vector3(pos.x, _arenaCenter.y + 0.085f, pos.z);
+                GameObject puddle = Instantiate(_puddlePrefab, surfacePos, rot, _arenaRoot != null ? _arenaRoot.transform : null);
+                FixPuddlePosition fixPos = puddle.GetComponent<FixPuddlePosition>();
+                if (fixPos != null) fixPos.enabled = false;
+                foreach (Rigidbody childRb in puddle.GetComponentsInChildren<Rigidbody>(true))
+                {
+                    if (childRb != null)
+                    {
+                        childRb.isKinematic = true;
+                        childRb.useGravity = false;
+                    }
+                }
+                Transform waterChild = puddle.transform.Find("WaterPuddle");
+                if (waterChild != null)
+                {
+                    waterChild.localPosition = Vector3.zero;
+                    SphereCollider sc = waterChild.GetComponent<SphereCollider>();
+                    if (sc != null) sc.center = new Vector3(0f, 0f, 0.25f);
+                }
+                return puddle;
+            }
             if (subType == 5)
             {
                 GameObject dropObj = new GameObject("DerbyBombardmentDrop");

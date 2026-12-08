@@ -429,24 +429,27 @@ namespace MotorBrawl.Core
 
         /// <summary>
         /// Encodes a car's race progress into a single ushort for lightweight online snapshot streaming.
-        /// Format: (alive ? 0x8000 : 0) | (completedLaps << 10) | (passedCheckpoints << 6) | progress6Bit.
+        /// Format: (alive ? 0x8000 : 0) | 0x4000 (registered) | (completedLaps[0..15] << 10) | (passedCheckpoints[0..15] << 6) | progress6Bit.
+        /// Unregistered/unused slots encode as 0 so Clients cleanly hide unused HUD pills while KO'd active cars (0x4000) still sync!
         /// </summary>
         public static ushort EncodeProgress(int completedLaps, int passedCheckpoints, float progress01, bool alive)
         {
             int laps = Mathf.Clamp(completedLaps, 0, 15);
             int cps = Mathf.Clamp(passedCheckpoints, 0, 15);
             int p6 = Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(progress01) * 63f), 0, 63);
-            int bits = (alive ? 0x8000 : 0) | (laps << 10) | (cps << 6) | p6;
+            int bits = (alive ? 0x8000 : 0) | 0x4000 | (laps << 10) | (cps << 6) | p6;
             return (ushort)bits;
         }
 
         public static void DecodeProgress(ushort encoded, out int completedLaps, out int passedCheckpoints, out float progress01, out bool alive)
         {
             alive = (encoded & 0x8000) != 0;
-            completedLaps = (encoded >> 10) & 0x1F;
+            completedLaps = (encoded >> 10) & 0x0F;
             passedCheckpoints = (encoded >> 6) & 0x0F;
             progress01 = (encoded & 0x3F) / 63f;
         }
+
+        public static bool IsEncodedSlotRegistered(ushort encoded) => (encoded & 0x4000) != 0;
 
         /// <summary>
         /// F-048: Responsive, grippy arcade target yaw rate for Race Mode ONLY (faster & sharper than Derby).
@@ -672,6 +675,12 @@ namespace MotorBrawl.Core
             public void ApplyEncodedProgress(int slot, ushort encoded)
             {
                 if (slot < 0 || slot >= 4) return;
+                if (!IsEncodedSlotRegistered(encoded))
+                {
+                    _registered[slot] = false;
+                    _alive[slot] = false;
+                    return;
+                }
                 DecodeProgress(encoded, out int laps, out int cps, out float prog, out bool alive);
                 _registered[slot] = true;
                 _completedLaps[slot] = laps;

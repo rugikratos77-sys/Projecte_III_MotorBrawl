@@ -1041,5 +1041,70 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator F052_DerbyArena_SpawnedSlippingPuddle_RendersCleanlyAboveSurfaceAndNeverSinks()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.ResetToDefaults();
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+                var pmComp = pmObj.GetComponent(pmType);
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pmComp, 2);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var derbyType = GetGameType("MotorBrawl.Derby.DerbyArenaManager");
+                var derby = UnityEngine.Object.FindObjectOfType(derbyType) as Component;
+                Assert.IsNotNull(derby);
+
+                // Spawn a Derby puddle (subType == 3) directly through InstantiateDerbyObstacleBySubType
+                GameObject puddle = derbyType.GetMethod("InstantiateDerbyObstacleBySubType", AllFlags)
+                    .Invoke(derby, new object[] { (byte)3, new Vector3(6f, 0.06f, 6f), Quaternion.identity }) as GameObject;
+                Assert.IsNotNull(puddle, "Derby puddle obstacle should instantiate cleanly.");
+
+                // Let several FixedUpdates & Updates run to verify FixPuddlePosition NEVER sinks it underground!
+                for (int i = 0; i < 8; i++)
+                {
+                    yield return new WaitForFixedUpdate();
+                    yield return null;
+                }
+
+                var fixPosType = GetGameType("FixPuddlePosition");
+                if (fixPosType != null)
+                {
+                    Behaviour fixComp = puddle.GetComponent(fixPosType) as Behaviour;
+                    if (fixComp != null)
+                        Assert.IsFalse(fixComp.enabled, "FixPuddlePosition must be disabled in Derby so DownCol never sinks puddles.");
+                }
+
+                Transform waterChild = puddle.transform.Find("WaterPuddle");
+                Assert.IsNotNull(waterChild, "WaterPuddle visual mesh child must exist.");
+                MeshRenderer mr = waterChild.GetComponent<MeshRenderer>();
+                Assert.IsNotNull(mr);
+                Assert.IsTrue(mr.enabled, "WaterPuddle renderer must be enabled.");
+                Assert.Greater(waterChild.position.y, 0.05f,
+                    $"F-052: WaterPuddle mesh must sit cleanly ABOVE DerbyArenaSurfaceOverlay (y=0.035), actual y={waterChild.position.y:F3}.");
+                Assert.Greater(mr.bounds.max.y, 0.05f,
+                    $"F-052: WaterPuddle rendered bounds must be visible above Derby surface (bounds.max.y={mr.bounds.max.y:F3}).");
+            }
+            finally
+            {
+                GameModeConfig.ResetToDefaults();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }

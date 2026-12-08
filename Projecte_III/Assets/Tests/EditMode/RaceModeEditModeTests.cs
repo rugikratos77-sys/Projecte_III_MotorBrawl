@@ -160,13 +160,37 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual(1, koWinner);
             Assert.IsFalse(koWonByRace, "Victory should be flagged as KO Victory.");
 
-            // 3. Online progress bit-packing round-trip
+            // 3. Online progress bit-packing round-trip (alive, KO on Lap 1, and unregistered unused slot)
             ushort packed = RaceCircuitEngine.EncodeProgress(2, 6, 0.78f, true);
+            Assert.IsTrue(RaceCircuitEngine.IsEncodedSlotRegistered(packed));
             RaceCircuitEngine.DecodeProgress(packed, out int decLaps, out int decCps, out float decProg, out bool decAlive);
             Assert.AreEqual(2, decLaps);
             Assert.AreEqual(6, decCps);
             Assert.IsTrue(decAlive);
             Assert.AreEqual(0.78f, decProg, 0.03f);
+
+            // F-051: KO on Lap 1 before CP 1 MUST encode non-zero (0x4000) so Clients update HUD to KO!
+            ushort packedKo = RaceCircuitEngine.EncodeProgress(0, 0, 0f, false);
+            Assert.AreNotEqual(0, packedKo, "Registered KO'd car on Lap 1 must encode non-zero.");
+            Assert.IsTrue(RaceCircuitEngine.IsEncodedSlotRegistered(packedKo));
+            RaceCircuitEngine.DecodeProgress(packedKo, out int koLaps, out int koCps, out _, out bool koAlive);
+            Assert.AreEqual(0, koLaps);
+            Assert.AreEqual(0, koCps);
+            Assert.IsFalse(koAlive);
+
+            // Unregistered unused slot encodes 0 and is excluded from Client standings
+            var mirrorTracker = new RaceCircuitEngine.RaceProgressTracker(3);
+            mirrorTracker.RegisterActiveCars(4);
+            mirrorTracker.ApplyEncodedProgress(0, packed);
+            mirrorTracker.ApplyEncodedProgress(1, packedKo);
+            mirrorTracker.ApplyEncodedProgress(2, 0);
+            mirrorTracker.ApplyEncodedProgress(3, 0);
+            var mirrorStandings = mirrorTracker.GetRankedStandings();
+            Assert.AreEqual(2, mirrorStandings.Count, "Client standings must exclude unregistered slots.");
+            Assert.AreEqual(0, mirrorStandings[0].SlotIndex);
+            Assert.IsTrue(mirrorStandings[0].Alive);
+            Assert.AreEqual(1, mirrorStandings[1].SlotIndex);
+            Assert.IsFalse(mirrorStandings[1].Alive);
         }
 
         [Test]

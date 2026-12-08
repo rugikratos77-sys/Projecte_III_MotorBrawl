@@ -717,7 +717,17 @@ namespace MotorBrawl.Online
 
             if (snap.RoundFinished && _roundManager != null && !_roundManager.roundFinished)
             {
-                _roundManager.FinishRoundWithWinner(Mathf.Clamp(snap.WinnerId, 0, OnlineLobbyState.MaxSlots - 1));
+                int winnerId = Mathf.Clamp(snap.WinnerId, 0, OnlineLobbyState.MaxSlots - 1);
+                string headline = null;
+                if (MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
+                {
+                    bool wonByLaps = MotorBrawl.Race.RaceCircuitManager.Instance.ProgressTracker.GetCompletedLaps(winnerId)
+                        >= RaceCircuitEngine.TotalLaps;
+                    headline = wonByLaps
+                        ? $"PLAYER {winnerId + 1} WINS THE RACE!"
+                        : $"PLAYER {winnerId + 1} WINS BY KO!";
+                }
+                _roundManager.FinishRoundWithWinner(winnerId, headline);
             }
         }
 

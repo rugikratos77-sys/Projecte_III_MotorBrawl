@@ -710,7 +710,12 @@ namespace MotorBrawl.Online
             if (connected && net != null)
             {
                 if (_lobbyTitleText != null)
-                    _lobbyTitleText.text = $"ROOM: {net.LobbyState.RoomName.ToUpperInvariant()} ({net.LobbyState.OccupiedCount}/4) | {GameModeConfig.GetModeDisplayName(net.LobbyState.Mode)} | {GameModeConfig.GetMapDisplayName(net.LobbyState.MapType)} | {GameModeConfig.GetAiCountDisplayLabel(net.LobbyState.AiPlayerCount)}";
+                {
+                    string mapTitle = net.LobbyState.Mode == MatchMode.RaceMode
+                        ? "CIRCUIT"
+                        : GameModeConfig.GetMapDisplayName(net.LobbyState.MapType);
+                    _lobbyTitleText.text = $"ROOM: {net.LobbyState.RoomName.ToUpperInvariant()} ({net.LobbyState.OccupiedCount}/4) | {GameModeConfig.GetModeDisplayName(net.LobbyState.Mode)} | {mapTitle} | {GameModeConfig.GetAiCountDisplayLabel(net.LobbyState.AiPlayerCount)}";
+                }
 
                 if (_hostControlsGroup != null)
                     _hostControlsGroup.SetActive(net.IsHost);

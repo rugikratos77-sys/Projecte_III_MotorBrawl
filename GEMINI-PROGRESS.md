@@ -979,3 +979,19 @@
   - Wired `PuddleObstacleScript.Start()` to register with `MapWarningObstacle.RegisterTrackedObstacle(transform, "SLIP!", CartoonUITheme.ArcadeBlue)` so approaching slipping-floor puddles in Road Mode display a distinct blue `SLIP!` warning aligned accurately to their screen-space horizontal lane while close ahead off-screen and vanish once visible (staying disabled in Derby and Race Mode).
   - Added `4.5m` same-label proximity deduplication in `MapWarningObstacle.RegisterTrackedObstacle` so clustered puddles display one clean warning instead of overlapping badges.
 - **Verification Results**: `44/44` EditMode passed, `57/57` PlayMode passed (extended `F049_RoadWarning` test in `VisualPolishPlayModeTests` to verify `PuddleObstacleScript` auto-registers and renders the `SLIP!` warning; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with 0 errors.
+
+
+
+---
+
+## Fixes F-051, F-052 & F-053: Race Mode Online Sync Overhaul, Derby Visible Puddles & Race Forward Bomb Jump
+- **F-051 — Race Mode Online Multiplayer Synchronization (`RaceCircuitEngine.cs`, `RaceCircuitManager.cs`, `OnlineMatchSync.cs`, `OnlineMenuUI.cs`)**:
+  - Fixed critical `UpdateItemBoxStations` consumption detection (`box == null && _stationNetIds[i] > 0`) when `BoxModifierScript.DestroyBoxCleanly()` destroys the `ObjectRoll` wrapper so picked-up Race boxes reliably broadcast `RemoveDerbyBox` to all Clients and properly wait `5.5s` before respawning.
+  - Added explicit `RegisteredBit (0x4000)` to `EncodeProgress`/`DecodeProgress` so Lap-1 KOs (`0x4000`) immediately update Clients' HUD to `KO` while unused slots (`0`) stay cleanly hidden on Clients.
+  - Mirrored celebratory `"P#: LAP 2/3!"` / `"FINAL LAP!!"` pop banners & SFX on Clients in `ApplyNetworkProgressSnapshot`, synced exact Race vs KO Victory headlines on Clients in `OnlineMatchSync.HandleWorldSnapshot`, and displayed `"CIRCUIT"` in the Online Room title header when Race Mode is active.
+- **F-052 — Derby Mode Invisible Slipping Puddle Fix (`DerbyArenaManager.cs`)**:
+  - Root cause: `Puddle.prefab`'s `WaterPuddle` child mesh sat at `localPosition.y = -0.40` (buried beneath `DerbyArenaSurfaceOverlay` at `y = 0.035`), and `FixPuddlePosition`'s `DownCol` sank it further into the 2.8m Derby deck while leaving its `SphereCollider` trigger poking invisibly above the tarmac.
+  - Fixed `InstantiateDerbyObstacleBySubType(3)` to disable `FixPuddlePosition`, keep child Rigidbodies kinematic, seat `WaterPuddle` cleanly above the Derby floor at `y = +0.085f`, and align its `SphereCollider` trigger so every slippery puddle is unmistakably visible.
+- **F-053 — Race Mode Forward-Leaping Bomb Jump (`SaltoBomba.cs`)**:
+  - Switched Bomb Jump's in-place vertical-only launch & mid-air hold check from `GameModeConfig.IsDerbyArena` to `GameModeConfig.IsDerbyArenaMapOnly` so Race Mode leaps forward through the air (matching Road Mode) while circular Derby Arena keeps jumping straight up in place (F-023 preserved).
+- **Verification Results**: `44/44` EditMode passed, `59/59` PlayMode passed (added `F051_OnlineRaceMode_...`, `F052_DerbyArena_SpawnedSlippingPuddle_...`, and F-053 forward Bomb Jump assertions in `RaceModePlayModeTests`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with 0 errors.

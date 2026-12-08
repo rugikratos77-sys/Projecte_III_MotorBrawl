@@ -248,6 +248,41 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.Greater(Vector3.Dot(flatFwd, cp0.Forward), 0.98f,
                     $"Respawned car must point forward down the track (carFwd={flatFwd}, trackFwd={cp0.Forward}).");
 
+                // F-053: Verify Bomb Jump (SaltoBomba) leaps forward in Race Mode (preserving forward momentum!)
+                var tutTypeF053 = GetGameType("TutorialWindow");
+                var tutF053 = tutTypeF053 != null ? UnityEngine.Object.FindObjectOfType(tutTypeF053, true) as Component : null;
+                if (tutF053 != null) tutTypeF053.GetMethod("DismissNow", AllFlags)?.Invoke(tutF053, null);
+                Time.timeScale = 1f;
+                pvType.GetField("timerStartRace", AllFlags).SetValue(pv0, -1f);
+                pvType.GetField("raceStarted", AllFlags).SetValue(pv0, true);
+                pvType.GetField("startAcceleration", AllFlags).SetValue(pv0, true);
+
+                var saltoType = GetGameType("SaltoBomba");
+                var salto0 = car0.GetComponent(saltoType);
+                Assert.IsNotNull(salto0, "Car must have SaltoBomba component.");
+                Vector3 beforeJumpPos = car0.position;
+                Vector3 jumpFwd = new Vector3(car0.forward.x, 0f, car0.forward.z).normalized;
+                pvType.GetField("touchingGround", AllFlags).SetValue(pv0, true);
+                Rigidbody saltoRb = car0.GetComponent<Rigidbody>();
+                saltoRb.velocity = jumpFwd * 15f;
+                saltoType.GetMethod("Init", AllFlags).Invoke(salto0, new object[] { true });
+                saltoType.GetMethod("Activate", AllFlags).Invoke(salto0, null);
+
+                Vector3 postLaunchVel = saltoRb.velocity;
+                Assert.Greater(Vector3.Dot(new Vector3(postLaunchVel.x, 0f, postLaunchVel.z), jumpFwd), 10f,
+                    $"F-053: Race Mode Bomb Jump must preserve forward launch velocity (vel={postLaunchVel}).");
+                Assert.Greater(postLaunchVel.y, 18f, "Race Mode Bomb Jump must still jump upward.");
+
+                // Simulate mid-air FixedUpdates and verify forward mid-air movement continues
+                for (int f = 0; f < 6; f++)
+                {
+                    pvType.GetField("touchingGround", AllFlags).SetValue(pv0, false);
+                    yield return new WaitForFixedUpdate();
+                }
+                float forwardProgress = Vector3.Dot(car0.position - beforeJumpPos, jumpFwd);
+                Assert.Greater(forwardProgress, 1.0f,
+                    $"F-053: Race Mode Bomb Jump must propel the car forward in mid-air (progress={forwardProgress:F2}m).");
+
                 // 5. Verify completing 3 laps triggers Race Victory via RoundManager!
                 var tracker = raceMgrType.GetProperty("ProgressTracker", AllFlags).GetValue(raceMgr) as RaceCircuitEngine.RaceProgressTracker;
                 Assert.IsNotNull(tracker);

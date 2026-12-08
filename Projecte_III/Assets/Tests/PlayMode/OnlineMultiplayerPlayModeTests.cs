@@ -891,5 +891,148 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator F051_OnlineRaceMode_SyncsLobbyModeBoxesPickupsRespawnLapHudKoAndVictoryHeadline()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.ResetToDefaults();
+                GameModeConfig.CurrentMode = MatchMode.RaceMode;
+                GameModeConfig.AiPlayerCount = 1;
+
+                // 1. Verify LAN discovery beacon preserves MatchMode.RaceMode
+                byte[] beacon = LanDiscoveryProtocol.EncodeBeacon("race-srv", "Grand Prix Online", 7791, MatchMode.RaceMode, 1, 4, false);
+                Assert.IsTrue(LanDiscoveryProtocol.TryDecodeBeacon(beacon, beacon.Length, "127.0.0.1", DateTime.UtcNow.Ticks, out var decodedBeacon));
+                Assert.AreEqual(MatchMode.RaceMode, decodedBeacon.Mode, "LAN beacon must advertise MatchMode.RaceMode.");
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var mgrType = GetGameType("MotorBrawl.Online.OnlineMultiplayerManager");
+                var net = mgrType.GetMethod("EnsureInstance", AllFlags).Invoke(null, null) as Component;
+                Assert.IsNotNull(net);
+
+                bool hosted = (bool)mgrType.GetMethod("StartHost", AllFlags)
+                    .Invoke(net, new object[] { "Race Online Test", (ushort)7791, (int?)47991 });
+                Assert.IsTrue(hosted, "Host should start Race Mode room cleanly.");
+
+                var pmType = GetGameType("PlayersManager");
+                var pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+                var pmComp = pmObj.GetComponent(pmType);
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pmComp, 2);
+
+                mgrType.GetProperty("MatchInProgress", AllFlags).SetValue(net, true);
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var raceMgrType = GetGameType("MotorBrawl.Race.RaceCircuitManager");
+                var raceMgr = UnityEngine.Object.FindObjectOfType(raceMgrType) as Component;
+                Assert.IsNotNull(raceMgr, "RaceCircuitManager must spawn for Online Race Mode.");
+
+                // 2. Host must record all 12 initial SpawnDerbyBox world objects for late-loading Client replay!
+                var hostActiveDict = mgrType.GetField("_hostActiveWorldObjects", AllFlags).GetValue(net) as System.Collections.IDictionary;
+                Assert.IsNotNull(hostActiveDict);
+                Assert.AreEqual(RaceCircuitEngine.RaceItemBoxCount, hostActiveDict.Count,
+                    "Host must record all 12 Race Mode item boxes for online replication.");
+
+                // 3. Picking up a box (which destroys the ObjectRoll root) MUST remove it from Host's active dict
+                //    (broadcasting RemoveDerbyBox to Clients!) and wait for the 5.5s respawn timer!
+                var stationBoxes = raceMgrType.GetField("_stationBoxes", AllFlags).GetValue(raceMgr) as GameObject[];
+                Assert.IsNotNull(stationBoxes);
+                Assert.IsNotNull(stationBoxes[0]);
+                UnityEngine.Object.Destroy(stationBoxes[0]);
+                yield return null;
+                yield return null;
+
+                Assert.AreEqual(RaceCircuitEngine.RaceItemBoxCount - 1, hostActiveDict.Count,
+                    "Destroyed/picked-up Race box must be broadcast as RemoveDerbyBox and pruned from Host active objects.");
+                Assert.IsNull(stationBoxes[0], "Consumed Race box must stay on 5.5s respawn timer instead of respawning next frame.");
+
+                // 4. Verify Client box spawn/removal replication via ApplyNetworkWorldObject
+                var syncType = GetGameType("MotorBrawl.Online.OnlineMatchSync");
+                var sync = UnityEngine.Object.FindObjectOfType(syncType) as Component;
+                Assert.IsNotNull(sync);
+
+                var spawnPkt = new OnlineWorldObjectPacket
+                {
+                    Action = OnlineWorldObjectAction.SpawnDerbyBox,
+                    NetId = 9001,
+                    Position = new Vector3(0f, 1.35f, -44f),
+                    Rotation = Quaternion.identity
+                };
+                syncType.GetMethod("ApplyWorldObjectPacket", AllFlags).Invoke(sync, new object[] { spawnPkt });
+                var clientNetBoxes = raceMgrType.GetField("_clientNetBoxes", AllFlags).GetValue(raceMgr) as System.Collections.IDictionary;
+                Assert.IsTrue(clientNetBoxes.Contains(9001), "Client must spawn mirrored Race box packet.");
+
+                var removePkt = new OnlineWorldObjectPacket
+                {
+                    Action = OnlineWorldObjectAction.RemoveDerbyBox,
+                    NetId = 9001,
+                    Position = new Vector3(0f, 1.35f, -44f),
+                    Rotation = Quaternion.identity
+                };
+                syncType.GetMethod("ApplyWorldObjectPacket", AllFlags).Invoke(sync, new object[] { removePkt });
+                Assert.IsFalse(clientNetBoxes.Contains(9001), "Client must remove mirrored Race box packet on RemoveDerbyBox.");
+
+                // 5. Verify binary snapshot round-trip syncs Lap 2 progress, Lap 1 KO, lap pop banner, and Race Victory headline!
+                var tracker = raceMgrType.GetProperty("ProgressTracker", AllFlags).GetValue(raceMgr) as RaceCircuitEngine.RaceProgressTracker;
+                Assert.IsNotNull(tracker);
+
+                // Build Host snapshot with P1 on Lap 2, P2 KO'd on Lap 1, P3 alive on Lap 1, and P4 unused!
+                var snap = syncType.GetMethod("BuildCurrentHostSnapshot", AllFlags).Invoke(sync, null) as OnlineWorldSnapshot;
+                Assert.IsNotNull(snap);
+                snap.CrownRushActive = false;
+                snap.Cars[1].Active = false;
+                snap.Cars[1].Lives = 0;
+                snap.CrownScores[0] = RaceCircuitEngine.EncodeProgress(1, 2, 0.25f, true);
+                snap.CrownScores[1] = RaceCircuitEngine.EncodeProgress(0, 0, 0f, false);
+                snap.CrownScores[2] = RaceCircuitEngine.EncodeProgress(0, 1, 0.12f, true);
+                snap.CrownScores[3] = 0;
+                snap.RoundFinished = false;
+
+                var wireSnap = OnlineWorldSnapshot.Deserialize(snap.Serialize());
+                syncType.GetMethod("HandleWorldSnapshot", AllFlags).Invoke(sync, new object[] { wireSnap });
+
+                Assert.AreEqual(1, tracker.GetCompletedLaps(0), "Client must mirror P1 completed laps.");
+                Assert.IsTrue(tracker.IsCarAlive(0));
+                Assert.IsFalse(tracker.IsCarAlive(1), "Client must mirror Lap 1 KO status for P2.");
+                Assert.AreEqual(3, tracker.GetRankedStandings().Count, "Client standings must exclude unregistered slot 4.");
+
+                var lapBanner = raceMgrType.GetField("_lapPopBanner", AllFlags).GetValue(raceMgr) as RectTransform;
+                Assert.IsNotNull(lapBanner);
+                Assert.IsTrue(lapBanner.gameObject.activeSelf, "Client must trigger celebratory lap pop banner when a racer completes a lap.");
+
+                // 6. Verify Race Victory headline mirrors accurately on Client when Host finishes the match!
+                snap.Tick++;
+                snap.CrownScores[0] = RaceCircuitEngine.EncodeProgress(RaceCircuitEngine.TotalLaps, 0, 0.02f, true);
+                snap.RoundFinished = true;
+                snap.WinnerId = 0;
+                var winWire = OnlineWorldSnapshot.Deserialize(snap.Serialize());
+                syncType.GetMethod("HandleWorldSnapshot", AllFlags).Invoke(sync, new object[] { winWire });
+
+                var roundMgrType = GetGameType("RoundManager");
+                var roundMgr = UnityEngine.Object.FindObjectOfType(roundMgrType);
+                Assert.IsNotNull(roundMgr);
+                Assert.IsTrue((bool)roundMgrType.GetField("roundFinished", AllFlags).GetValue(roundMgr));
+                var winTextObj = roundMgrType.GetField("WinnerText", AllFlags).GetValue(roundMgr) as Component;
+                if (winTextObj != null)
+                {
+                    string headline = (string)winTextObj.GetType().GetProperty("text", AllFlags).GetValue(winTextObj);
+                    Assert.IsTrue(headline.Contains("WINS THE RACE"), $"Client victory screen should show Race win headline (actual='{headline}').");
+                }
+
+                mgrType.GetMethod("Disconnect", AllFlags).Invoke(net, null);
+            }
+            finally
+            {
+                GameModeConfig.ResetToDefaults();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }
