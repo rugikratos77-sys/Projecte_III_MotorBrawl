@@ -1121,3 +1121,16 @@
 - **Consistent Original Gameplay Audio (`Trailers/MotorBrawl_Steam_Trailer_EN.mp4`, `Trailers/MotorBrawl_Steam_Trailer_CA.mp4`)**:
   - Replaced `InGameTheme.mp3` + overlaid SFX cues with strictly the clean original in-game gameplay soundtrack (`Resources/Audio/OST/AudioFiles/bgSong.wav` / `InGameMusic_OST`, 48 kHz stereo) with smooth fade-in and fade-out (`53.00s`, `24.18 MB` EN & `24.19 MB` CA, also copied to `~/Code/MotorBrawl-builds/2026-12-08/`).
 - **Verification Results**: `46/46` EditMode passed, `61/61` PlayMode passed (`0` failures, `0` leaked materials), visual verification of extracted `0.6s` opening frames confirmed explosive Road Mode action on frame 1 in both EN and CA.
+
+
+
+---
+
+## Fix F-068: 1080p60 4x-MSAA Single-Pass Steam Trailers + Rapid-Fire Explosive Opening Montage
+- **Zero-Judder 60fps 4x-MSAA Capture (`TrailerCapturePlayModeTests.cs`)**:
+  - Upgraded capture from 30fps (which suffered 50Hz-vs-30Hz physics beat-frequency judder) to **locked 60fps** (`Time.captureFramerate = 60` + `Time.fixedDeltaTime = 1f / 60f`, 1:1 physics-to-frame sync) with **4x MSAA** on the 1920×1080 `RenderTexture` and Q97 JPEG source frames.
+  - Built a punchy **4-cut rapid-fire explosive opening montage (`0.0s – 6.5s`)** before the full mode showcases: tight-FOV Road Mode chaos (Black Hole, Shockwave, Paintball, Bomb Jump, SLIP warning), staged Derby Arena center Smash collision & Bomb Jump blast, Race Mode 3-wide Turn 1 drift & cliff ring-out, and Crown Rush steal.
+  - Also hid any residual world-space `RoadStartBoostFeedback` gauges behind the Victory screen for spotless framing.
+- **Single-Pass High-Bitrate Passthrough Mastering (`Trailers/MotorBrawl_Steam_Trailer_EN.mp4`, `Trailers/MotorBrawl_Steam_Trailer_CA.mp4`)**:
+  - Eliminated double video re-encoding by encoding a single pristine `9.12 Mbps` 1080p60 H.264 High Profile stream and muxing the clean faded `bgSong.wav` (`248 kbps` AAC stereo) via `AVAssetExportPresetPassthrough` (`44.00s`, `60.00 fps`, `49.17 MB` EN & `49.20 MB` CA, also copied to `~/Code/MotorBrawl-builds/2026-12-08/`).
+- **Verification Results**: `46/46` EditMode passed, `61/61` PlayMode passed (`0` failures, `0` leaked materials), AVFoundation stream inspection verified `60.00 fps` / `1920×1080` / `9.12 Mbps` video + `248 kbps` audio on both MP4s, and visual inspection confirmed crisp 4x-MSAA opening highlight cuts.

@@ -13,8 +13,9 @@ using UnityEngine.TestTools;
 namespace MotorBrawl.Tests.PlayMode
 {
     /// <summary>
-    /// F-065 / F-067: Live 1080p/30fps Metal GPU gameplay capture harness for the official Steam Trailers (EN & CA).
-    /// Opens immediately on frame 1 with explosive Road Mode gameplay action!
+    /// F-065 / F-067 / F-068: Silky-smooth 1080p @ locked 60fps (4x MSAA, 1:1 60Hz FixedUpdate) Metal GPU
+    /// gameplay capture harness for the official Steam Trailers (EN & CA).
+    /// Opens with a blistering 4-shot rapid-fire explosive highlight montage in the first 6.5 seconds!
     /// Skips instantly when MOTORBRAWL_TRAILER_DIR is not set so regular CI/PlayMode runs stay fast.
     /// </summary>
     public class TrailerCapturePlayModeTests
@@ -22,7 +23,7 @@ namespace MotorBrawl.Tests.PlayMode
         private const BindingFlags AllFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
         private const int CaptureWidth = 1920;
         private const int CaptureHeight = 1080;
-        private const int CaptureFps = 30;
+        private const int CaptureFps = 60;
 
         private RenderTexture _rt;
         private Texture2D _tex;
@@ -53,11 +54,19 @@ namespace MotorBrawl.Tests.PlayMode
             Directory.CreateDirectory(_framesDir);
             _frameIndex = 0;
 
-            _rt = new RenderTexture(CaptureWidth, CaptureHeight, 24);
+            // F-068: 4x MSAA 1080p RenderTexture + locked 1:1 60fps/60Hz FixedUpdate (ZERO 50Hz-vs-30Hz physics judder!)
+            _rt = new RenderTexture(CaptureWidth, CaptureHeight, 24)
+            {
+                antiAliasing = 4,
+                filterMode = FilterMode.Bilinear
+            };
+            _rt.Create();
             _tex = new Texture2D(CaptureWidth, CaptureHeight, TextureFormat.RGB24, false);
 
+            float savedFixedDelta = Time.fixedDeltaTime;
             LogAssert.ignoreFailingMessages = true;
             Time.captureFramerate = CaptureFps;
+            Time.fixedDeltaTime = 1f / CaptureFps;
             Time.timeScale = 1f;
 
             try
@@ -71,8 +80,8 @@ namespace MotorBrawl.Tests.PlayMode
                 var inputsType = GetGameType("PlayerInputs");
 
                 // =========================================================================
-                // CLIP 01 (0.0s - 9.5s, 285 frames): INSTANT EXPLOSIVE ROAD MODE OPENING!
-                // First 2 seconds packed with active items, impacts, paint, shockwave & jumps!
+                // HOOK A (0.0s - 1.8s, 108 frames @ 60fps): EXPLOSIVE ROAD MODE CHAOS!
+                // Tight punchy FOV, full-speed 4-car brawl, Shockwave + Paintball + Black Hole + Bomb Jump!
                 // =========================================================================
                 GameModeConfig.CurrentMode = MatchMode.Deathmatch;
                 GameModeConfig.CurrentMapType = ArenaMapType.Road;
@@ -93,42 +102,241 @@ namespace MotorBrawl.Tests.PlayMode
                 Transform[] cars = GetAllCars(pm, pmType);
                 StartAllCarsAiImmediately(cars, pvType, iaType);
 
-                // Warm up shaders + simulate 55 frames (~1.8s) so cars are ALREADY roaring at full speed on frame 1!
+                // Warm up shaders + run 110 frames (~1.8s) so cars are blazing at max highway speed!
                 CaptureCurrentFrame(writeFile: false);
                 CaptureCurrentFrame(writeFile: false);
-                for (int w = 0; w < 55; w++)
+                for (int w = 0; w < 110; w++)
                 {
                     HideBlackFadesAndCutscene(hideCountdown: true);
                     yield return null;
                 }
 
-                for (int f = 0; f < 285; f++)
+                // Slightly tighter FOV during the opening hook so cars & explosions look huge and dramatic!
+                Camera hookCam = Camera.main;
+                float origRoadFov = hookCam != null ? hookCam.fieldOfView : 60f;
+                if (hookCam != null) hookCam.fieldOfView = Mathf.Max(46f, origRoadFov - 9f);
+
+                for (int f = 0; f < 108; f++)
                 {
                     HideBlackFadesAndCutscene(hideCountdown: true);
+                    if (f == 2  && cars[0] != null) TriggerPaintGun(cars[0]);
+                    if (f == 6  && cars[1] != null) TriggerShockwave(cars[1]);
+                    if (f == 24 && cars[2] != null) TriggerBombJump(cars[2]);
+                    if (f == 46 && cars[3] != null) TriggerGravityBlackHole(cars[3]);
+                    if (f == 74 && cars[0] != null) TriggerPlunger(cars[0]);
+                    if (f == 86 && cars[1] != null) TriggerShockwave(cars[1]);
+                    CaptureCurrentFrame(writeFile: true);
+                    yield return null;
+                }
+                if (hookCam != null) hookCam.fieldOfView = origRoadFov;
 
-                    // Explosive first 2 seconds (frames 0..60): constant visible power-up chaos!
-                    if (f == 4  && cars[0] != null) TriggerPaintGun(cars[0]);
-                    if (f == 16 && cars[1] != null) TriggerShockwave(cars[1]);
-                    if (f == 30 && cars[2] != null) TriggerBombJump(cars[2]);
-                    if (f == 48 && cars[3] != null) TriggerPlunger(cars[3]);
-                    if (f == 62 && cars[0] != null) TriggerOilGun(cars[0]);
+                // =========================================================================
+                // HOOK B (1.8s - 3.4s, 96 frames @ 60fps): DERBY ARENA SMASH BROS FLYING KO!
+                // Direct high-speed head-on Smash collision + fiery 360° Bomb Jump blast!
+                // =========================================================================
+                CleanupPlayersManagers();
+                yield return null;
+                GameModeConfig.ResetToDefaults();
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
+                GameModeConfig.AiPlayerCount = 3;
 
-                    // Sustained highway combat across seconds 2..9.5!
-                    if (f == 105 && cars[1] != null) TriggerGravityBlackHole(cars[1]);
-                    if (f == 155 && cars[0] != null) TriggerShockwave(cars[0]);
-                    if (f == 195 && cars[2] != null) TriggerPaintGun(cars[2]);
-                    if (f == 230 && cars[3] != null) TriggerBombJump(cars[3]);
+                yield return PrepareLobbyWithStyledCars(
+                    new[] { "Cars_Red", "Cars_Blue", "Cars_Yellow", "Cars_Green" },
+                    new[] { HatId.VikingHelmet, HatId.PropellerCap, HatId.RoyalCrown, HatId.ChampionHalo });
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+                DismissTutorialAndFades(hideCountdown: true);
+                Time.timeScale = 1f;
+
+                pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                cars = GetAllCars(pm, pmType);
+                StartAllCarsAiImmediately(cars, pvType, iaType);
+
+                // Stage all 4 cars charging directly into a high-speed center Smash collision!
+                StageDerbyCenterCrash(cars);
+                for (int w = 0; w < 8; w++)
+                {
+                    HideBlackFadesAndCutscene(hideCountdown: true);
+                    yield return null;
+                }
+
+                for (int f = 0; f < 96; f++)
+                {
+                    HideBlackFadesAndCutscene(hideCountdown: true);
+                    if (f == 10 && cars[2] != null) TriggerBombJump(cars[2]);
+                    if (f == 22 && cars[0] != null) TriggerShockwave(cars[0]);
+                    if (f == 52 && cars[3] != null) TriggerGravityBlackHole(cars[3]);
+                    CaptureCurrentFrame(writeFile: true);
+                    yield return null;
+                }
+
+                // =========================================================================
+                // HOOK C (3.4s - 5.0s, 96 frames @ 60fps): RACE MODE HIGH-SPEED CORNER DRIFT!
+                // =========================================================================
+                CleanupPlayersManagers();
+                yield return null;
+                GameModeConfig.ResetToDefaults();
+                GameModeConfig.CurrentMode = MatchMode.RaceMode;
+                GameModeConfig.AiPlayerCount = 3;
+
+                yield return PrepareLobbyWithStyledCars(
+                    new[] { "Cars_Violet", "Cars_Orange", "Cars_Turquoise", "Cars_Red" },
+                    new[] { HatId.RoyalCrown, HatId.PropellerCap, HatId.ChampionHalo, HatId.TrafficCone });
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+                DismissTutorialAndFades(hideCountdown: true);
+                Time.timeScale = 1f;
+
+                pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                cars = GetAllCars(pm, pmType);
+                StartAllCarsAiImmediately(cars, pvType, iaType);
+
+                // Pre-warm 135 frames (~2.25s) so all 4 cars are blasting side-by-side through Turn 1!
+                for (int w = 0; w < 135; w++)
+                {
+                    HideBlackFadesAndCutscene(hideCountdown: true);
+                    yield return null;
+                }
+                for (int f = 0; f < 96; f++)
+                {
+                    HideBlackFadesAndCutscene(hideCountdown: true);
+                    if (f == 18 && cars[0] != null) TriggerBombJump(cars[0]);
+                    if (f == 48 && cars[1] != null) TriggerShockwave(cars[1]);
+                    CaptureCurrentFrame(writeFile: true);
+                    yield return null;
+                }
+
+                // =========================================================================
+                // HOOK D (5.0s - 6.5s, 90 frames @ 60fps): CROWN RUSH GOLDEN CROWN STEAL!
+                // =========================================================================
+                CleanupPlayersManagers();
+                yield return null;
+                GameModeConfig.ResetToDefaults();
+                GameModeConfig.CurrentMode = MatchMode.CrownRush;
+                GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
+                GameModeConfig.CrownRushTargetScore = 250;
+                GameModeConfig.AiPlayerCount = 3;
+
+                yield return PrepareLobbyWithStyledCars(
+                    new[] { "Cars_Red", "Cars_Blue", "Cars_Yellow", "Cars_Green" },
+                    new[] { HatId.TrafficCone, HatId.TopHat, HatId.VikingHelmet, HatId.PropellerCap });
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+                DismissTutorialAndFades(hideCountdown: true);
+                Time.timeScale = 1f;
+
+                pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                cars = GetAllCars(pm, pmType);
+                StartAllCarsAiImmediately(cars, pvType, iaType);
+                StageDerbyCenterCrash(cars);
+
+                var crType = GetGameType("MotorBrawl.CrownRush.CrownRushManager");
+                Component cr = UnityEngine.Object.FindObjectOfType(crType, true) as Component;
+                if (cr != null)
+                {
+                    crType.GetMethod("StartCrownRushNow", AllFlags)?.Invoke(cr, null);
+                    object crEng = crType.GetProperty("Engine", AllFlags)?.GetValue(cr);
+                    crEng?.GetType().GetMethod("PickupLooseCrown", AllFlags)?.Invoke(crEng, new object[] { 0 });
+                }
+
+                for (int w = 0; w < 12; w++)
+                {
+                    HideBlackFadesAndCutscene(hideCountdown: true);
+                    yield return null;
+                }
+                for (int f = 0; f < 90; f++)
+                {
+                    HideBlackFadesAndCutscene(hideCountdown: true);
+                    if (f == 28 && cr != null)
+                        crType.GetMethod("NotifyPlayerCollision", AllFlags)?.Invoke(cr, new object[] { 0, 1 });
+                    if (f == 52 && cars[2] != null) TriggerShockwave(cars[2]);
+                    CaptureCurrentFrame(writeFile: true);
+                    yield return null;
+                }
+
+                // =========================================================================
+                // CLIP 05 (6.5s - 13.5s, 420 frames @ 60fps): ROAD MODE 3-2-1 TURBO START + BRAWL
+                // =========================================================================
+                CleanupPlayersManagers();
+                yield return null;
+                GameModeConfig.ResetToDefaults();
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.Road;
+                GameModeConfig.AiPlayerCount = 3;
+
+                yield return PrepareLobbyWithStyledCars(
+                    new[] { "Cars_Red", "Cars_Blue", "Cars_Yellow", "Cars_Green" },
+                    new[] { HatId.RoyalCrown, HatId.VikingHelmet, HatId.PropellerCap, HatId.ChampionHalo });
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+                DismissTutorialAndFades(hideCountdown: false);
+                Time.timeScale = 1f;
+
+                pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                cars = GetAllCars(pm, pmType);
+
+                // Clean 2.0s 3-2-1 start boost charge -> PERFECT TURBO!! launch!
+                for (int i = 0; i < 4; i++)
+                {
+                    if (cars[i] == null) continue;
+                    Component pv = cars[i].GetComponent(pvType);
+                    Component ia = cars[i].GetComponent(iaType);
+                    pvType.GetField("timerStartRace", AllFlags).SetValue(pv, 2.0f);
+                    pvType.GetField("raceStarted", AllFlags).SetValue(pv, false);
+                    pvType.GetField("touchingGround", AllFlags).SetValue(pv, true);
+                    pvType.GetField("iaEnabled", AllFlags).SetValue(pv, i != 0);
+                    if (i == 0 && ia != null)
+                        iaType.GetField("parsecEnabled", AllFlags).SetValue(ia, true);
+                }
+
+                Component p0Inputs = cars[0] != null ? cars[0].GetComponent(inputsType) : null;
+                FieldInfo parsecField = inputsType.GetField("parsecP", AllFlags);
+                FieldInfo fwdField = parsecField.FieldType.GetField("forward", AllFlags);
+
+                for (int f = 0; f < 420; f++)
+                {
+                    HideBlackFadesAndCutscene(hideCountdown: f >= 130);
+
+                    if (f < 128 && p0Inputs != null)
+                    {
+                        object ps = parsecField.GetValue(p0Inputs);
+                        fwdField.SetValue(ps, f >= 10 && f <= 112);
+                        parsecField.SetValue(p0Inputs, ps);
+                    }
+                    else if (f == 128 && cars[0] != null)
+                    {
+                        Component pv0 = cars[0].GetComponent(pvType);
+                        pvType.GetField("iaEnabled", AllFlags).SetValue(pv0, true);
+                    }
+
+                    if (f == 180 && cars[1] != null) TriggerShockwave(cars[1]);
+                    if (f == 230 && cars[0] != null) TriggerPaintGun(cars[0]);
+                    if (f == 280 && cars[2] != null) TriggerBombJump(cars[2]);
+                    if (f == 330 && cars[3] != null) TriggerPlunger(cars[3]);
+                    if (f == 370 && cars[1] != null) TriggerGravityBlackHole(cars[1]);
 
                     CaptureCurrentFrame(writeFile: true);
                     yield return null;
                 }
 
                 // =========================================================================
-                // CLIP 02 (9.5s - 19.5s, 300 frames): DERBY ARENA SMASH & CHAOS EVENTS
+                // CLIP 06 (13.5s - 20.5s, 420 frames @ 60fps): DERBY ARENA RING-OUTS & CHAOS
                 // =========================================================================
                 CleanupPlayersManagers();
                 yield return null;
-
                 GameModeConfig.ResetToDefaults();
                 GameModeConfig.CurrentMode = MatchMode.Deathmatch;
                 GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
@@ -152,34 +360,30 @@ namespace MotorBrawl.Tests.PlayMode
                 var derbyType = GetGameType("MotorBrawl.Derby.DerbyArenaManager");
                 Component derbyMgr = UnityEngine.Object.FindObjectOfType(derbyType, true) as Component;
 
-                // Pre-warm 32 frames so all 4 cars are already brawling mid-arena on frame 1 of the cut!
-                for (int w = 0; w < 32; w++)
+                for (int w = 0; w < 55; w++)
                 {
                     HideBlackFadesAndCutscene(hideCountdown: true);
                     yield return null;
                 }
 
-                for (int f = 0; f < 300; f++)
+                for (int f = 0; f < 420; f++)
                 {
                     HideBlackFadesAndCutscene(hideCountdown: true);
-
-                    if (f == 18  && cars[0] != null) TriggerGravityBlackHole(cars[0]);
-                    if (f == 78  && cars[1] != null) TriggerBombJump(cars[1]);
-                    if (f == 140 && cars[2] != null) TriggerShockwave(cars[2]);
-                    if (f == 185 && cars[3] != null) TriggerHotPotatoBomb(cars[3]);
-                    if (f == 215 && derbyMgr != null)
+                    if (f == 25  && cars[0] != null) TriggerGravityBlackHole(cars[0]);
+                    if (f == 110 && cars[1] != null) TriggerBombJump(cars[1]);
+                    if (f == 195 && cars[2] != null) TriggerShockwave(cars[2]);
+                    if (f == 250 && cars[3] != null) TriggerHotPotatoBomb(cars[3]);
+                    if (f == 290 && derbyMgr != null)
                         derbyType.GetMethod("TriggerChaosEvent", AllFlags)?.Invoke(derbyMgr, new object[] { DerbyChaosEventType.BoxFrenzy });
-
                     CaptureCurrentFrame(writeFile: true);
                     yield return null;
                 }
 
                 // =========================================================================
-                // CLIP 03 (19.5s - 29.5s, 300 frames): RACE MODE 3-2-1 TURBO START + CIRCUIT
+                // CLIP 07 (20.5s - 27.5s, 420 frames @ 60fps): RACE MODE 3-LAP CIRCUIT
                 // =========================================================================
                 CleanupPlayersManagers();
                 yield return null;
-
                 GameModeConfig.ResetToDefaults();
                 GameModeConfig.CurrentMode = MatchMode.RaceMode;
                 GameModeConfig.AiPlayerCount = 3;
@@ -192,65 +396,40 @@ namespace MotorBrawl.Tests.PlayMode
                 yield return null;
                 yield return null;
                 yield return new WaitForFixedUpdate();
-                DismissTutorialAndFades(hideCountdown: false);
+                DismissTutorialAndFades(hideCountdown: true);
                 Time.timeScale = 1f;
 
                 pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
                 cars = GetAllCars(pm, pmType);
+                StartAllCarsAiImmediately(cars, pvType, iaType);
 
-                // First 2.5s (75 frames): live 3-2-1 hold-gas Turbo Start on the Race Mode starting grid!
-                for (int i = 0; i < 4; i++)
+                // Pre-warm 60 frames so cars are already launching down the straight into Turn 1
+                for (int w = 0; w < 60; w++)
                 {
-                    if (cars[i] == null) continue;
-                    Component pv = cars[i].GetComponent(pvType);
-                    Component ia = cars[i].GetComponent(iaType);
-                    pvType.GetField("timerStartRace", AllFlags).SetValue(pv, 2.0f);
-                    pvType.GetField("raceStarted", AllFlags).SetValue(pv, false);
-                    pvType.GetField("touchingGround", AllFlags).SetValue(pv, true);
-                    pvType.GetField("iaEnabled", AllFlags).SetValue(pv, i != 0);
-                    if (i == 0 && ia != null)
-                        iaType.GetField("parsecEnabled", AllFlags).SetValue(ia, true);
+                    HideBlackFadesAndCutscene(hideCountdown: true);
+                    yield return null;
                 }
 
-                Component p0Inputs = cars[0] != null ? cars[0].GetComponent(inputsType) : null;
-                FieldInfo parsecField = inputsType.GetField("parsecP", AllFlags);
-                FieldInfo fwdField = parsecField.FieldType.GetField("forward", AllFlags);
-
-                // Next 5.0s (150 frames): full-speed 4-car racing through turns with car-colored standing pills!
-                for (int f = 0; f < 225; f++)
+                // 5.0s (300 frames) intense full-speed cornering & overtakes!
+                for (int f = 0; f < 300; f++)
                 {
-                    HideBlackFadesAndCutscene(hideCountdown: f >= 68);
-
-                    if (f < 66 && p0Inputs != null)
-                    {
-                        object ps = parsecField.GetValue(p0Inputs);
-                        fwdField.SetValue(ps, f >= 5 && f <= 58);
-                        parsecField.SetValue(p0Inputs, ps);
-                    }
-                    else if (f == 66 && cars[0] != null)
-                    {
-                        Component pv0 = cars[0].GetComponent(pvType);
-                        pvType.GetField("iaEnabled", AllFlags).SetValue(pv0, true);
-                    }
-
-                    if (f == 125 && cars[0] != null) TriggerBombJump(cars[0]);
-                    if (f == 175 && cars[1] != null) TriggerShockwave(cars[1]);
-
+                    HideBlackFadesAndCutscene(hideCountdown: true);
+                    if (f == 90  && cars[0] != null) TriggerBombJump(cars[0]);
+                    if (f == 195 && cars[1] != null) TriggerShockwave(cars[1]);
                     CaptureCurrentFrame(writeFile: true);
                     yield return null;
                 }
 
-                // Last 2.5s (75 frames): dramatic soaring aerial reveal of the full floating Mediterranean circuit!
+                // 2.0s (120 frames) silky 60fps aerial crane shot revealing the entire 3-lap circuit!
                 Camera cam = Camera.main;
                 Behaviour camFollow = cam != null ? cam.GetComponent(GetGameType("CameraFollow")) as Behaviour : null;
                 if (camFollow != null) camFollow.enabled = false;
-
-                for (int f = 0; f < 75; f++)
+                for (int f = 0; f < 120; f++)
                 {
                     HideBlackFadesAndCutscene(hideCountdown: true);
                     if (cam != null)
                     {
-                        float t = Mathf.SmoothStep(0f, 1f, f / 74f);
+                        float t = Mathf.SmoothStep(0f, 1f, f / 119f);
                         cam.fieldOfView = Mathf.Lerp(58f, 54f, t);
                         cam.transform.position = Vector3.Lerp(new Vector3(-18f, 64f, -66f), new Vector3(14f, 126f, -46f), t);
                         cam.transform.LookAt(Vector3.Lerp(new Vector3(0f, 0f, -14f), new Vector3(0f, 0f, 4f), t));
@@ -260,11 +439,10 @@ namespace MotorBrawl.Tests.PlayMode
                 }
 
                 // =========================================================================
-                // CLIP 04 (29.5s - 36.5s, 210 frames): CROWN RUSH GOLDEN CROWN ACTION
+                // CLIP 08 (27.5s - 32.0s, 270 frames @ 60fps): CROWN RUSH CHAMPIONSHIP
                 // =========================================================================
                 CleanupPlayersManagers();
                 yield return null;
-
                 GameModeConfig.ResetToDefaults();
                 GameModeConfig.CurrentMode = MatchMode.CrownRush;
                 GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
@@ -286,8 +464,7 @@ namespace MotorBrawl.Tests.PlayMode
                 cars = GetAllCars(pm, pmType);
                 StartAllCarsAiImmediately(cars, pvType, iaType);
 
-                var crType = GetGameType("MotorBrawl.CrownRush.CrownRushManager");
-                Component cr = UnityEngine.Object.FindObjectOfType(crType, true) as Component;
+                cr = UnityEngine.Object.FindObjectOfType(crType, true) as Component;
                 if (cr != null)
                 {
                     crType.GetMethod("StartCrownRushNow", AllFlags)?.Invoke(cr, null);
@@ -295,29 +472,25 @@ namespace MotorBrawl.Tests.PlayMode
                     crEng?.GetType().GetMethod("PickupLooseCrown", AllFlags)?.Invoke(crEng, new object[] { 0 });
                 }
 
-                for (int w = 0; w < 24; w++)
+                for (int w = 0; w < 45; w++)
                 {
                     HideBlackFadesAndCutscene(hideCountdown: true);
                     yield return null;
                 }
-
-                for (int f = 0; f < 210; f++)
+                for (int f = 0; f < 270; f++)
                 {
                     HideBlackFadesAndCutscene(hideCountdown: true);
-                    if (f == 75 && cr != null)
-                        crType.GetMethod("NotifyPlayerCollision", AllFlags)?.Invoke(cr, new object[] { 0, 1 });
-                    if (f == 145 && cr != null)
-                        crType.GetMethod("NotifyPlayerCollision", AllFlags)?.Invoke(cr, new object[] { 1, 2 });
+                    if (f == 95  && cr != null) crType.GetMethod("NotifyPlayerCollision", AllFlags)?.Invoke(cr, new object[] { 0, 1 });
+                    if (f == 185 && cr != null) crType.GetMethod("NotifyPlayerCollision", AllFlags)?.Invoke(cr, new object[] { 1, 2 });
                     CaptureCurrentFrame(writeFile: true);
                     yield return null;
                 }
 
                 // =========================================================================
-                // CLIP 05 (36.5s - 42.0s, 165 frames): GARAGE PAINTS & UNLOCKABLE 3D HATS
+                // CLIP 09 (32.0s - 35.5s, 210 frames @ 60fps): GARAGE PAINTS & 3D HATS
                 // =========================================================================
                 CleanupPlayersManagers();
                 yield return null;
-
                 GameModeConfig.ResetToDefaults();
                 GameModeConfig.CurrentMode = MatchMode.Deathmatch;
                 GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
@@ -344,12 +517,12 @@ namespace MotorBrawl.Tests.PlayMode
                     new[] { HatId.ChampionHalo, HatId.RoyalCrown, HatId.TopHat, HatId.TrafficCone }
                 };
 
-                for (int f = 0; f < 165; f++)
+                for (int f = 0; f < 210; f++)
                 {
                     HideBlackFadesAndCutscene(hideCountdown: true);
-                    if (f == 35) ApplyCarsStyle(cars, paintSets[1], hatSets[1]);
-                    if (f == 70) ApplyCarsStyle(cars, paintSets[2], hatSets[2]);
-                    if (f == 105 && hatUi != null)
+                    if (f == 45)  ApplyCarsStyle(cars, paintSets[1], hatSets[1]);
+                    if (f == 90)  ApplyCarsStyle(cars, paintSets[2], hatSets[2]);
+                    if (f == 135 && hatUi != null)
                         hatUiType.GetMethod("ToggleGalleryModal", AllFlags)?.Invoke(hatUi, null);
                     CaptureCurrentFrame(writeFile: true);
                     yield return null;
@@ -358,7 +531,7 @@ namespace MotorBrawl.Tests.PlayMode
                     hatUiType.GetMethod("ToggleGalleryModal", AllFlags)?.Invoke(hatUi, null);
 
                 // =========================================================================
-                // CLIP 06 (42.0s - 47.0s, 150 frames): ONLINE ROOM (3.0s) + VICTORY (2.0s)
+                // CLIP 10 (35.5s - 39.0s, 210 frames @ 60fps): ONLINE ROOM + CLEAN VICTORY
                 // =========================================================================
                 var onlineUiType = GetGameType("MotorBrawl.Online.OnlineMenuUI");
                 Component onlineUi = UnityEngine.Object.FindObjectOfType(onlineUiType, true) as Component;
@@ -368,8 +541,8 @@ namespace MotorBrawl.Tests.PlayMode
                 if (onlineUi != null && netInst != null)
                 {
                     onlineUiType.GetMethod("OpenModal", AllFlags)?.Invoke(onlineUi, null);
-                    netType.GetMethod("StartHost", AllFlags)?.Invoke(netInst, new object[] { "MotorBrawl Grand Prix", (ushort)17812, (int?)47912 });
-                    for (int f = 0; f < 90; f++)
+                    netType.GetMethod("StartHost", AllFlags)?.Invoke(netInst, new object[] { "MotorBrawl Grand Prix", (ushort)17813, (int?)47913 });
+                    for (int f = 0; f < 120; f++)
                     {
                         HideBlackFadesAndCutscene(hideCountdown: true);
                         CaptureCurrentFrame(writeFile: true);
@@ -379,7 +552,7 @@ namespace MotorBrawl.Tests.PlayMode
                     onlineUiType.GetMethod("CloseModal", AllFlags)?.Invoke(onlineUi, null);
                 }
 
-                // Victory celebration (2.0s = 60 frames)
+                // Clean Victory celebration (1.5s = 90 frames, hiding any start-boost gauges behind the modal!)
                 GameModeConfig.CurrentMode = MatchMode.RaceMode;
                 SceneManager.LoadScene("ProceduralMapSceneTest");
                 yield return null;
@@ -387,6 +560,13 @@ namespace MotorBrawl.Tests.PlayMode
                 yield return new WaitForFixedUpdate();
                 DismissTutorialAndFades(hideCountdown: true);
                 Time.timeScale = 1f;
+
+                var sbFeedbackType = GetGameType("MotorBrawl.Player.RoadStartBoostFeedback");
+                if (sbFeedbackType != null)
+                {
+                    foreach (var fb in UnityEngine.Object.FindObjectsOfType(sbFeedbackType, true))
+                        sbFeedbackType.GetMethod("HideImmediate", AllFlags)?.Invoke(fb, null);
+                }
 
                 var rmType = GetGameType("RoundManager");
                 Component rm = UnityEngine.Object.FindObjectOfType(rmType, true) as Component;
@@ -397,7 +577,7 @@ namespace MotorBrawl.Tests.PlayMode
                     winTxt?.GetType().GetProperty("text", AllFlags)?.SetValue(winTxt, "PLAYER 1 WINS THE RACE!");
                     if (winUi != null) winUi.SetActive(true);
                 }
-                for (int f = 0; f < 60; f++)
+                for (int f = 0; f < 90; f++)
                 {
                     HideBlackFadesAndCutscene(hideCountdown: true);
                     CaptureCurrentFrame(writeFile: true);
@@ -405,7 +585,7 @@ namespace MotorBrawl.Tests.PlayMode
                 }
 
                 // =========================================================================
-                // CLIP 07 (47.0s - 53.0s, 180 frames): ANIMATED MOTORBRAWL LOGO & STEAM CTA
+                // CLIP 11 (39.0s - 44.0s, 300 frames @ 60fps): ANIMATED LOGO & STEAM CTA
                 // =========================================================================
                 CleanupPlayersManagers();
                 yield return null;
@@ -424,18 +604,19 @@ namespace MotorBrawl.Tests.PlayMode
                 GameObject verTag = GameObject.Find("VersionTag");
                 if (verTag != null) verTag.SetActive(false);
 
-                for (int f = 0; f < 180; f++)
+                for (int f = 0; f < 300; f++)
                 {
                     HideBlackFadesAndCutscene(hideCountdown: true);
                     CaptureCurrentFrame(writeFile: true);
                     yield return null;
                 }
 
-                Debug.Log($"[TrailerCapture] Finished capturing {_frameIndex} frames ({_frameIndex / (float)CaptureFps:F1}s) for lang={langEnv} at {_framesDir}");
+                Debug.Log($"[TrailerCapture] Finished capturing {_frameIndex} frames ({_frameIndex / (float)CaptureFps:F1}s @ {CaptureFps}fps, 4xMSAA) for lang={langEnv} at {_framesDir}");
             }
             finally
             {
                 Time.captureFramerate = 0;
+                Time.fixedDeltaTime = savedFixedDelta;
                 Time.timeScale = 1f;
                 LocalizationManager.ResetToEnglishForTests();
                 GameModeConfig.ResetToDefaults();
@@ -444,6 +625,45 @@ namespace MotorBrawl.Tests.PlayMode
                 if (_tex != null) UnityEngine.Object.Destroy(_tex);
                 LogAssert.ignoreFailingMessages = false;
             }
+        }
+
+        /// <summary>
+        /// Stages all 4 cars racing directly toward the Derby Arena center at high speed so
+        /// PhysX triggers an immediate, spectacular Smash Bros multi-car launch with sparks!
+        /// </summary>
+        private static void StageDerbyCenterCrash(Transform[] cars)
+        {
+            Vector3[] positions =
+            {
+                new Vector3(-7.5f, 0.55f, -2.0f),
+                new Vector3( 7.5f, 0.55f,  2.0f),
+                new Vector3(-1.5f, 0.55f, -8.0f),
+                new Vector3( 2.0f, 0.55f,  8.0f)
+            };
+            Vector3[] velocities =
+            {
+                new Vector3( 26f, 0f,  6f),
+                new Vector3(-26f, 0f, -6f),
+                new Vector3(  5f, 0f, 24f),
+                new Vector3( -5f, 0f,-24f)
+            };
+
+            for (int i = 0; i < 4 && i < cars.Length; i++)
+            {
+                if (cars[i] == null) continue;
+                cars[i].position = positions[i];
+                Vector3 dir = new Vector3(velocities[i].x, 0f, velocities[i].z).normalized;
+                cars[i].rotation = Quaternion.LookRotation(dir, Vector3.up);
+                Rigidbody rb = cars[i].GetComponent<Rigidbody>();
+                if (rb != null)
+                {
+                    rb.position = positions[i];
+                    rb.rotation = cars[i].rotation;
+                    rb.velocity = velocities[i];
+                    rb.angularVelocity = Vector3.zero;
+                }
+            }
+            Physics.SyncTransforms();
         }
 
         private IEnumerator PrepareLobbyWithStyledCars(string[] matNames, HatId[] hats)
@@ -542,16 +762,6 @@ namespace MotorBrawl.Tests.PlayMode
             if (c == null) return;
             t.GetField("hasPaintGun", AllFlags)?.SetValue(c, true);
             t.GetMethod("Activate", new[] { typeof(Quaternion) })?.Invoke(c, new object[] { Quaternion.Euler(0f, 0f, 0f) });
-        }
-
-        private static void TriggerOilGun(Transform car)
-        {
-            var t = GetGameType("PlayerOilGun");
-            if (t == null) return;
-            Component c = car.GetComponent(t);
-            if (c == null) return;
-            t.GetField("hasOilGun", AllFlags)?.SetValue(c, true);
-            t.GetMethod("Activate", Type.EmptyTypes)?.Invoke(c, null);
         }
 
         private static void TriggerPlunger(Transform car)
@@ -669,7 +879,7 @@ namespace MotorBrawl.Tests.PlayMode
             {
                 _frameIndex++;
                 string path = Path.Combine(_framesDir, $"frame_{_frameIndex:D5}.jpg");
-                File.WriteAllBytes(path, _tex.EncodeToJPG(92));
+                File.WriteAllBytes(path, _tex.EncodeToJPG(97));
             }
         }
     }
