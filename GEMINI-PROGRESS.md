@@ -1064,3 +1064,17 @@
   - Added `SaltoBomba.ShowNetworkLaunchAura` / `ClearNetworkLaunchAura` + smooth `LateUpdate` ground tracking (`y = 0.16f`) and `OnDisable`/`OnDestroy` cleanup so every online Client renders the exact pulsing `RadiusBlink` landing aura circle (matching Road, Derby, and Race Mode scales) beneath any jumping player, plays `JumpSpring_SFX`, and clears the circle cleanly upon `SaltoBombaBlast`, fall-off, timeout, or KO.
   - Also instantiated Host's `explosionRadiusPrefab` directly at the car's ground X/Z position to eliminate any 1-frame spawn flash at world origin.
 - **Verification Results**: `46/46` EditMode passed, `60/60` PlayMode passed (added F-063 online Bomb Jump launch aura spawn, scale, X/Z live tracking, and landing-blast cleanup assertions in `OnlineMultiplayerPlayModeTests`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with 0 errors.
+
+
+
+---
+
+## Fix F-064: Updated Team Credits & Roles (Added Roger Mir — AI Provider)
+- **Credits Modal Update (`Menu.unity`, `SceneUIBeautifier.cs`)**:
+  - Updated `CreditsText` in both `Menu.unity` and `SceneUIBeautifier.BeautifyMenu()` (widened `BGCredits` to `920×650` with bounded auto-sizing `20..30` and SunGold role accents) to display:
+    - `Xavier Flores (Developer, Designer)`
+    - `Elisabeth Mateu (Developer, Designer)`
+    - `Joel Romero (Developer, Designer)`
+    - `Jordi Herrera (Developer)`
+    - `Roger Mir (AI Provider)`
+- **Verification Results**: `46/46` EditMode passed, `60/60` PlayMode passed (added F-064 Credits verification assertions in `VisualPolishPlayModeTests`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with 0 errors.

@@ -1028,6 +1028,25 @@ namespace MotorBrawl.Tests.PlayMode
                     Assert.AreEqual(bt.localScale.x, bt.localScale.y, 0.01f, $"Main menu button {bt.name} must have uniform scale.");
                 }
 
+                // F-064: Verify updated Credits panel lists all 5 team members & exact roles
+                var tmpCreditsType = GetGameType("TMPro.TextMeshProUGUI");
+                string creditsBody = null;
+                foreach (var t in UnityEngine.Object.FindObjectsOfType(tmpCreditsType, true))
+                {
+                    Component tc = t as Component;
+                    if (tc != null && tc.gameObject.name == "CreditsText")
+                    {
+                        creditsBody = (string)tmpCreditsType.GetProperty("text", AllFlags).GetValue(tc);
+                        break;
+                    }
+                }
+                Assert.IsNotNull(creditsBody, "F-064: CreditsText must exist in Menu scene.");
+                Assert.IsTrue(creditsBody.Contains("Xavier Flores") && creditsBody.Contains("(Developer, Designer)"), "F-064: Credits must list Xavier Flores (Developer, Designer).");
+                Assert.IsTrue(creditsBody.Contains("Elisabeth Mateu") && creditsBody.Contains("(Developer, Designer)"), "F-064: Credits must list Elisabeth Mateu (Developer, Designer).");
+                Assert.IsTrue(creditsBody.Contains("Joel Romero") && creditsBody.Contains("(Developer, Designer)"), "F-064: Credits must list Joel Romero (Developer, Designer).");
+                Assert.IsTrue(creditsBody.Contains("Jordi Herrera") && creditsBody.Contains("(Developer)"), "F-064: Credits must list Jordi Herrera (Developer).");
+                Assert.IsTrue(creditsBody.Contains("Roger Mir") && creditsBody.Contains("(AI Provider)"), "F-064: Credits must list Roger Mir (AI Provider).");
+
                 // 3. Lobby: uniform Back Button, ChangeColor bars, DoneBttn buttons (zero 2:1 / 3:1 scale distortion!)
                 SceneManager.LoadScene("Current Building Scene");
                 yield return null;

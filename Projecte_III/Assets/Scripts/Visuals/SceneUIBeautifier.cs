@@ -132,7 +132,7 @@ namespace MotorBrawl.Visuals
                 {
                     cRt.localScale = Vector3.one;
                     cRt.anchoredPosition = Vector2.zero;
-                    cRt.sizeDelta = new Vector2(820f, 640f);
+                    cRt.sizeDelta = new Vector2(920f, 650f);
                 }
 
                 Image img = creditsBg.GetComponent<Image>();
@@ -154,17 +154,27 @@ namespace MotorBrawl.Visuals
                         bRt.localScale = Vector3.one;
                         bRt.anchorMin = Vector2.zero;
                         bRt.anchorMax = Vector2.one;
-                        bRt.offsetMin = new Vector2(56f, 44f);
-                        bRt.offsetMax = new Vector2(-56f, -62f);
+                        bRt.offsetMin = new Vector2(48f, 44f);
+                        bRt.offsetMax = new Vector2(-48f, -68f);
                     }
                     TextMeshProUGUI t = bodyT.GetComponent<TextMeshProUGUI>();
                     if (t != null)
                     {
                         t.margin = Vector4.zero;
-                        t.text = t.text.Trim();
+                        t.richText = true;
+                        // F-064: Updated team credits with exact roles + Roger Mir (AI Provider)
+                        t.text =
+                            "Xavier Flores  <color=#FFD13B>(Developer, Designer)</color>\n\n" +
+                            "Elisabeth Mateu  <color=#FFD13B>(Developer, Designer)</color>\n\n" +
+                            "Joel Romero  <color=#FFD13B>(Developer, Designer)</color>\n\n" +
+                            "Jordi Herrera  <color=#FFD13B>(Developer)</color>\n\n" +
+                            "Roger Mir  <color=#FFD13B>(AI Provider)</color>";
                         t.alignment = TextAlignmentOptions.Center;
                         t.enableWordWrapping = true;
-                        CartoonUITheme.StyleComicText(t, 34f, CartoonUITheme.CreamCard, bold: true, addShadow: false);
+                        CartoonUITheme.StyleComicText(t, 30f, CartoonUITheme.CreamCard, bold: true, addShadow: false);
+                        t.enableAutoSizing = true;
+                        t.fontSizeMin = 20f;
+                        t.fontSizeMax = 30f;
                     }
                 }
 

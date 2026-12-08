@@ -1736,13 +1736,15 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: 'Xavier Flores
+  m_text: 'Xavier Flores (Developer, Designer)
 
-    Elisabeth Mateu
+    Elisabeth Mateu (Developer, Designer)
 
-    Joel Romero
+    Joel Romero (Developer, Designer)
 
-    Jordi Herrera'
+    Jordi Herrera (Developer)
+
+    Roger Mir (AI Provider)'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 767135f28f52bc749a9b7df4bc8d8b34, type: 2}
   m_sharedMaterial: {fileID: 3082803748885331644, guid: 767135f28f52bc749a9b7df4bc8d8b34, type: 2}
