@@ -107,12 +107,17 @@ namespace MotorBrawl.Visuals
                         RectTransform lRt = label.rectTransform;
                         lRt.anchorMin = Vector2.zero;
                         lRt.anchorMax = Vector2.one;
-                        lRt.offsetMin = new Vector2(34f, 6f);
-                        lRt.offsetMax = new Vector2(-34f, -6f);
+                        lRt.offsetMin = new Vector2(56f, 8f);
+                        lRt.offsetMax = new Vector2(-56f, -8f);
                         lRt.localScale = Vector3.one;
+                        label.text = label.text.Trim().ToUpperInvariant();
                         label.alignment = TextAlignmentOptions.Center;
                         label.fontStyle = FontStyles.Bold;
-                        label.fontSize = 44f;
+                        label.fontSize = 42f;
+                        label.enableWordWrapping = false;
+                        label.enableAutoSizing = true;
+                        label.fontSizeMin = 20f;
+                        label.fontSizeMax = 42f;
                         label.color = CartoonUITheme.InkNavy;
                     }
                 }
@@ -232,9 +237,13 @@ namespace MotorBrawl.Visuals
 
                     if (backBtnT.Find("MB_BackLabel") == null)
                     {
-                        CartoonUITheme.CreateComicText("MB_BackLabel", backBtnT,
+                        TextMeshProUGUI backLbl = CartoonUITheme.CreateComicText("MB_BackLabel", backBtnT,
                             Vector2.zero, Vector2.one, new Vector2(56f, 0f), new Vector2(-14f, 0f),
                             "BACK", 22f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, bold: true, addShadow: false);
+                        backLbl.enableWordWrapping = false;
+                        backLbl.enableAutoSizing = true;
+                        backLbl.fontSizeMin = 14f;
+                        backLbl.fontSizeMax = 22f;
                     }
 
                     Transform border = backBtnT.Find("MB_ComicBorder");
@@ -431,6 +440,10 @@ namespace MotorBrawl.Visuals
                     pTxt.text = pTxt.text.ToUpperInvariant();
                     pTxt.alignment = TextAlignmentOptions.Center;
                     CartoonUITheme.StyleComicText(pTxt, 27f, Color.white, bold: true, addShadow: true);
+                    pTxt.enableWordWrapping = false;
+                    pTxt.enableAutoSizing = true;
+                    pTxt.fontSizeMin = 18f;
+                    pTxt.fontSizeMax = 27f;
                 }
 
                 // Left & Right Arrows -> uniform scale, preserveAspect, symmetric ±182px inside the 480px column
@@ -515,8 +528,11 @@ namespace MotorBrawl.Visuals
                     tRt.localScale = Vector3.one;
                     txt.text = "PRESS START";
                     txt.alignment = TextAlignmentOptions.Center;
-                    txt.enableAutoSizing = false;
                     CartoonUITheme.StyleComicText(txt, 24f, CartoonUITheme.InkNavy, bold: true, addShadow: false);
+                    txt.enableWordWrapping = false;
+                    txt.enableAutoSizing = true;
+                    txt.fontSizeMin = 16f;
+                    txt.fontSizeMax = 24f;
                 }
             }
 
@@ -874,6 +890,10 @@ namespace MotorBrawl.Visuals
                         lRt.localScale = Vector3.one;
                         lbl.alignment = TextAlignmentOptions.Center;
                         CartoonUITheme.StyleComicText(lbl, 29f, CartoonUITheme.InkNavy, bold: true, addShadow: false);
+                        lbl.enableWordWrapping = false;
+                        lbl.enableAutoSizing = true;
+                        lbl.fontSizeMin = 17f;
+                        lbl.fontSizeMax = 29f;
                     }
                 }
             }
@@ -984,20 +1004,23 @@ namespace MotorBrawl.Visuals
 
                 bool hasDisplayRows = s.transform.Find("Windowed") != null || s.transform.Find("Resolution") != null;
 
-                // Normalize panel size & center at (0,0) so In-Game Settings never clips off bottom of screen!
+                // Ensure native Language option row lives inside every Options/Settings panel (F-056)
+                SettingsOptionLanguage.EnsureAttached(s.transform);
+
+                // Normalize panel size & center at (0,0) so all rows (including Language) fit comfortably with balanced margins
                 RectTransform sRt = s.GetComponent<RectTransform>();
                 if (sRt != null)
                 {
                     sRt.localScale = Vector3.one;
                     sRt.anchoredPosition = Vector2.zero;
-                    sRt.sizeDelta = hasDisplayRows ? new Vector2(860f, 680f) : new Vector2(840f, 520f);
+                    sRt.sizeDelta = hasDisplayRows ? new Vector2(860f, 740f) : new Vector2(840f, 590f);
                 }
 
                 Image bg = s.GetComponent<Image>();
                 if (bg != null)
                     CartoonUITheme.StyleComicBox(bg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -12f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
 
-                EnsureModalHeaderRibbon(s.transform, "MB_SettingsRibbon", "SETTINGS", 360f);
+                EnsureModalHeaderRibbon(s.transform, "MB_SettingsRibbon", "SETTINGS", 410f);
 
                 Transform headerT = s.transform.Find("settingsText");
                 if (headerT != null)
@@ -1009,7 +1032,7 @@ namespace MotorBrawl.Visuals
 
                 // Normalize all 3 Volume Sliders identically (eliminating uneven scales 1.0 vs 0.85 & X offsets!)
                 string[] sliderNames = { "Global Volume Slider", "OST Volume Slider", "SFX Volume Slider" };
-                float[] sliderYs = hasDisplayRows ? new[] { 200f, 92f, -16f } : new[] { 126f, 0f, -126f };
+                float[] sliderYs = hasDisplayRows ? new[] { 242f, 144f, 46f } : new[] { 168f, 64f, -40f };
                 for (int k = 0; k < sliderNames.Length; k++)
                 {
                     Transform rowT = s.transform.Find(sliderNames[k]);
@@ -1077,9 +1100,15 @@ namespace MotorBrawl.Visuals
                     }
                 }
 
-                // Normalize Display rows in Main Menu Settings (Windowed & Resolution — fixing 1.86x2.98 stretched text!)
-                StyleSettingsOptionRow(s.transform.Find("Windowed"), -140f, "Screen Mode Text", "Window Changer", "ScreenMode Text");
-                StyleSettingsOptionRow(s.transform.Find("Resolution"), -226f, "Resolution Text", "Resolution Changer", "Current Resolution Text");
+                // Normalize Display & Language rows inside Settings (Windowed, Resolution, Language)
+                StyleSettingsOptionRow(s.transform.Find("Windowed"), -62f, "Screen Mode Text", "Window Changer", "ScreenMode Text");
+                StyleSettingsOptionRow(s.transform.Find("Resolution"), -148f, "Resolution Text", "Resolution Changer", "Current Resolution Text");
+                StyleSettingsOptionRow(
+                    s.transform.Find(SettingsOptionLanguage.RowObjectName),
+                    hasDisplayRows ? -234f : -164f,
+                    SettingsOptionLanguage.TitleChildName,
+                    SettingsOptionLanguage.ChangerChildName,
+                    SettingsOptionLanguage.ValueTextChildName);
             }
         }
 
@@ -1116,6 +1145,10 @@ namespace MotorBrawl.Visuals
                     tmp.margin = Vector4.zero;
                     tmp.alignment = TextAlignmentOptions.MidlineLeft;
                     CartoonUITheme.StyleComicText(tmp, 24f, CartoonUITheme.CreamCard, bold: true, addShadow: false);
+                    tmp.enableWordWrapping = false;
+                    tmp.enableAutoSizing = true;
+                    tmp.fontSizeMin = 17f;
+                    tmp.fontSizeMax = 24f;
                 }
             }
 
@@ -1150,33 +1183,38 @@ namespace MotorBrawl.Visuals
                     if (vTmp != null)
                     {
                         vTmp.alignment = TextAlignmentOptions.Center;
-                        vTmp.enableAutoSizing = true;
-                        vTmp.fontSizeMin = 15f;
-                        vTmp.fontSizeMax = 22f;
                         CartoonUITheme.StyleComicText(vTmp, 21f, CartoonUITheme.SunGold, bold: true, addShadow: false);
+                        vTmp.enableWordWrapping = false;
+                        vTmp.enableAutoSizing = true;
+                        vTmp.fontSizeMin = 13.5f;
+                        vTmp.fontSizeMax = 22f;
                     }
                 }
 
                 Transform leftA = changerT.Find("LeftArrow");
                 if (leftA != null)
                 {
+                    bool hasGlyph = leftA.Find("Glyph") != null;
                     RectTransform lRt = leftA.GetComponent<RectTransform>();
                     if (lRt != null)
                     {
                         lRt.anchorMin = new Vector2(0.5f, 0.5f);
                         lRt.anchorMax = new Vector2(0.5f, 0.5f);
                         lRt.pivot = new Vector2(0.5f, 0.5f);
-                        lRt.localScale = new Vector3(-1f, 1f, 1f);
+                        lRt.localScale = hasGlyph ? Vector3.one : new Vector3(-1f, 1f, 1f);
                         lRt.anchoredPosition = new Vector2(-162f, 0f);
                         lRt.sizeDelta = new Vector2(36f, 36f);
                     }
-                    CartoonUITheme.EnsurePreserveAspect(leftA.GetComponent<Image>());
+                    if (!hasGlyph) CartoonUITheme.EnsurePreserveAspect(leftA.GetComponent<Image>());
+                    Button lBtn = leftA.GetComponent<Button>();
+                    if (lBtn != null) lBtn.navigation = new Navigation { mode = Navigation.Mode.None };
                     CartoonUITheme.AttachButtonJuice(leftA.gameObject, 1.15f);
                 }
 
                 Transform rightA = changerT.Find("RightArrow");
                 if (rightA != null)
                 {
+                    bool hasGlyph = rightA.Find("Glyph") != null;
                     RectTransform riRt = rightA.GetComponent<RectTransform>();
                     if (riRt != null)
                     {
@@ -1187,7 +1225,9 @@ namespace MotorBrawl.Visuals
                         riRt.anchoredPosition = new Vector2(162f, 0f);
                         riRt.sizeDelta = new Vector2(36f, 36f);
                     }
-                    CartoonUITheme.EnsurePreserveAspect(rightA.GetComponent<Image>());
+                    if (!hasGlyph) CartoonUITheme.EnsurePreserveAspect(rightA.GetComponent<Image>());
+                    Button rBtn = rightA.GetComponent<Button>();
+                    if (rBtn != null) rBtn.navigation = new Navigation { mode = Navigation.Mode.None };
                     CartoonUITheme.AttachButtonJuice(rightA.gameObject, 1.15f);
                 }
             }
@@ -1211,9 +1251,13 @@ namespace MotorBrawl.Visuals
                 Image rImg = ribbonObj.AddComponent<Image>();
                 rImg.raycastTarget = false;
                 CartoonUITheme.StyleComicBox(rImg, CartoonUITheme.SunGold, pill: true, shadowOffsetY: -5f, addInkBorder: true);
-                CartoonUITheme.CreateComicText("RibbonTitle", ribbonObj.transform,
+                TextMeshProUGUI ribTxt = CartoonUITheme.CreateComicText("RibbonTitle", ribbonObj.transform,
                     Vector2.zero, Vector2.one, new Vector2(16f, 0f), new Vector2(-16f, 0f),
                     titleText, 27f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, bold: true, addShadow: false);
+                ribTxt.enableWordWrapping = false;
+                ribTxt.enableAutoSizing = true;
+                ribTxt.fontSizeMin = 18f;
+                ribTxt.fontSizeMax = 27f;
             }
             else
             {
@@ -1264,6 +1308,10 @@ namespace MotorBrawl.Visuals
                 lRt.localScale = Vector3.one;
                 lbl.alignment = TextAlignmentOptions.Center;
                 CartoonUITheme.StyleComicText(lbl, fontSize, textCol, bold: true, addShadow: textCol.r + textCol.g + textCol.b > 1.4f);
+                lbl.enableWordWrapping = false;
+                lbl.enableAutoSizing = true;
+                lbl.fontSizeMin = Mathf.Max(15f, fontSize * 0.62f);
+                lbl.fontSizeMax = fontSize;
             }
         }
 

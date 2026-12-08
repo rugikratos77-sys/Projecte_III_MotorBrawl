@@ -934,7 +934,47 @@ namespace MotorBrawl.Tests.PlayMode
                 var raceMgr = UnityEngine.Object.FindObjectOfType(raceMgrType) as Component;
                 Assert.IsNotNull(raceMgr, "RaceCircuitManager must spawn for Online Race Mode.");
 
-                // 2. Host must record all 12 initial SpawnDerbyBox world objects for late-loading Client replay!
+                // 2. Verify F-060: 3-2-1 hold-gas start boost works in Online Race Mode end-to-end (Client input -> Host StartBoost -> Snapshot)!
+                var pmComp2 = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent(pmType);
+                Transform car1 = pmType.GetMethod("GetPlayer", AllFlags).Invoke(pmComp2, new object[] { 1 }) as Transform;
+                Assert.IsNotNull(car1);
+                var pvType = GetGameType("PlayerVehicleScript");
+                var pv1 = car1.GetComponent(pvType);
+                Assert.IsNotNull(pv1);
+                pvType.GetField("iaEnabled", AllFlags).SetValue(pv1, false);
+                pvType.GetField("raceStarted", AllFlags).SetValue(pv1, false);
+                pvType.GetField("timerStartRace", AllFlags).SetValue(pv1, 2.5f);
+                pvType.GetField("touchingGround", AllFlags).SetValue(pv1, true);
+
+                var syncTypePre = GetGameType("MotorBrawl.Online.OnlineMatchSync");
+                var syncPre = UnityEngine.Object.FindObjectOfType(syncTypePre) as Component;
+                Assert.IsNotNull(syncPre);
+
+                // Feed remote Client (slot 1) holding gas via real HandleRemoteInput packet!
+                var gasPkt = new OnlineInputPacket
+                {
+                    SlotIndex = 1,
+                    ButtonsMask = OnlineInputPacket.PackButtons(true, false, false, false, false),
+                    ShootDir = 0,
+                    Sequence = 1
+                };
+                syncTypePre.GetMethod("HandleRemoteInput", AllFlags).Invoke(syncPre, new object[] { gasPkt });
+
+                for (int step = 0; step < 12; step++)
+                    yield return new WaitForFixedUpdate();
+
+                bool raceBoostActive = (bool)pvType.GetProperty("IsStartBoostCountdownActive", AllFlags).GetValue(pv1);
+                var sbObj = pvType.GetField("StartBoost", AllFlags).GetValue(pv1) as StartBoostEngine;
+                Assert.IsTrue(raceBoostActive, "F-060: Race Mode must enable 3-2-1 start boost during countdown.");
+                Assert.Greater(sbObj.Heat, 0.05f, "F-060: Holding gas during Race Mode 3-2-1 countdown must heat the engine.");
+
+                var boostSnap = syncTypePre.GetMethod("BuildCurrentHostSnapshot", AllFlags).Invoke(syncPre, null) as OnlineWorldSnapshot;
+                OnlineCarState.UnpackStartBoost(boostSnap.Cars[1].StartBoostState, out bool snapActive, out float snapHeat, out bool snapRev);
+                Assert.IsTrue(snapActive, "F-060: Host snapshot must pack active Race Mode 3-2-1 start boost state for Clients.");
+                Assert.Greater(snapHeat, 0.05f, "F-060: Host snapshot must pack live engine heat for Clients in Race Mode.");
+                Assert.IsTrue(snapRev, "F-060: Host snapshot must pack revving flag for Clients in Race Mode.");
+
+                // 3. Host must record all 12 initial SpawnDerbyBox world objects for late-loading Client replay!
                 var hostActiveDict = mgrType.GetField("_hostActiveWorldObjects", AllFlags).GetValue(net) as System.Collections.IDictionary;
                 Assert.IsNotNull(hostActiveDict);
                 Assert.AreEqual(RaceCircuitEngine.RaceItemBoxCount, hostActiveDict.Count,

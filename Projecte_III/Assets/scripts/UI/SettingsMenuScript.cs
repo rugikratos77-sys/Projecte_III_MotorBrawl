@@ -1,8 +1,9 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 public class SettingsMenuScript : MonoBehaviour
 {
-    enum SettingsOption { GLOBAL_VOLUME, OST_VOLUME, SFX_VOLUME, WINDOWED, RESOLUTION, COUNT };
+    enum SettingsOption { GLOBAL_VOLUME, OST_VOLUME, SFX_VOLUME, WINDOWED, RESOLUTION, LANGUAGE, COUNT };
 
     [SerializeField] bool usePlayerManaging = true;
 
@@ -25,7 +26,7 @@ public class SettingsMenuScript : MonoBehaviour
 
     private void EnsureOptions()
     {
-        if (options != null && options.Length == (int)SettingsOption.COUNT && options[0] != null)
+        if (options != null && options.Length == (int)SettingsOption.COUNT && options[(int)SettingsOption.LANGUAGE] != null)
             return;
 
         options = new SettingsOptionClass[(int)SettingsOption.COUNT];
@@ -35,6 +36,9 @@ public class SettingsMenuScript : MonoBehaviour
         if ((t = transform.Find("SFX Volume Slider")) != null) options[(int)SettingsOption.SFX_VOLUME] = t.GetComponent<SettingsOptionClass>();
         if ((t = transform.Find("Windowed")) != null) options[(int)SettingsOption.WINDOWED] = t.GetComponent<SettingsOptionClass>();
         if ((t = transform.Find("Resolution")) != null) options[(int)SettingsOption.RESOLUTION] = t.GetComponent<SettingsOptionClass>();
+
+        // F-056: Native Language option directly inside every Options/Settings panel
+        options[(int)SettingsOption.LANGUAGE] = SettingsOptionLanguage.EnsureAttached(transform);
     }
 
     public void Init(GlobalMenuInputs _inputs, InputSystem.KeyData _playerManaging)
@@ -43,6 +47,10 @@ public class SettingsMenuScript : MonoBehaviour
         inputs = _inputs;
         playerManaging = _playerManaging;
         _openedFrame = Time.frameCount;
+
+        // Clear any leftover EventSystem button focus so Enter/Space inside Settings never double-fires a button click
+        if (EventSystem.current != null)
+            EventSystem.current.SetSelectedGameObject(null);
 
         if (options != null)
         {
@@ -54,8 +62,20 @@ public class SettingsMenuScript : MonoBehaviour
         }
 
         lastIdx = idx;
-        idx = 0;
+        idx = FindNextValidIndex(-1, 1);
         SetOptionSelectedFeedback(lastIdx, idx);
+    }
+
+    private int FindNextValidIndex(int startIdx, int step)
+    {
+        if (options == null || options.Length == 0) return 0;
+        int cur = startIdx;
+        for (int tries = 0; tries < options.Length; tries++)
+        {
+            cur = (cur + step + options.Length) % options.Length;
+            if (options[cur] != null) return cur;
+        }
+        return 0;
     }
 
     void Update()
@@ -68,15 +88,13 @@ public class SettingsMenuScript : MonoBehaviour
         lastIdx = idx;
         if (inputs.UpPressed && IsManagingDeviceInput(inputs.UpData.deviceId))
         {
-            idx--;
-            if (idx < 0) idx = options.Length - 1;
+            idx = FindNextValidIndex(idx, -1);
             SetOptionSelectedFeedback(lastIdx, idx);
             if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("Hover_SFX");
         }
         else if (inputs.DownPressed && IsManagingDeviceInput(inputs.DownData.deviceId))
         {
-            idx++;
-            if (idx >= options.Length) idx = 0;
+            idx = FindNextValidIndex(idx, 1);
             SetOptionSelectedFeedback(lastIdx, idx);
             if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("Hover_SFX");
         }

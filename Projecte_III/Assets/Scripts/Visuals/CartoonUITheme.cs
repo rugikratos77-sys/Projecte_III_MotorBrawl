@@ -485,13 +485,18 @@ namespace MotorBrawl.Visuals
             labelText = txtObj.AddComponent<TextMeshProUGUI>();
             labelText.text = label;
             labelText.alignment = TextAlignmentOptions.Center;
-            labelText.enableAutoSizing = false;
             StyleComicText(labelText, fontSize, textColor, bold: true, addShadow: textColor.r + textColor.g + textColor.b > 1.2f);
+            bool isMultiLine = !string.IsNullOrEmpty(label) && label.IndexOf('\n') >= 0;
+            labelText.enableWordWrapping = isMultiLine;
+            labelText.enableAutoSizing = true;
+            labelText.fontSizeMax = fontSize;
+            labelText.fontSizeMin = Mathf.Max(10.5f, fontSize * 0.62f);
 
             // Keep border cleanly above label background edge
             Transform border = go.transform.Find("MB_ComicBorder");
             if (border != null) border.SetAsLastSibling();
 
+            LocalizationUIBridge.MarkDirty();
             return btn;
         }
 
@@ -521,6 +526,7 @@ namespace MotorBrawl.Visuals
             tmp.text = content;
             tmp.alignment = alignment;
             StyleComicText(tmp, fontSize, color, bold, addShadow);
+            LocalizationUIBridge.MarkDirty();
             return tmp;
         }
 

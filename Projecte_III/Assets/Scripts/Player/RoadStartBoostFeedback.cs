@@ -25,6 +25,8 @@ namespace MotorBrawl.Player
         private float _revSfxCooldown;
         private float _launchToastTimer;
         private bool _showingLaunchToast;
+        private string _lastRawStatus;
+        private string _lastRawHint;
 
         public bool IsGaugeVisible => _canvasObj != null && _canvasObj.activeSelf;
         public bool IsShowingLaunchToast => _showingLaunchToast;
@@ -36,10 +38,11 @@ namespace MotorBrawl.Player
 
             CartoonUITheme.RefreshFontCache();
 
+            bool isRace = GameModeConfig.IsRaceMode;
             _canvasObj = new GameObject("RoadStartBoostGauge");
             _canvasObj.transform.SetParent(transform, false);
-            _canvasObj.transform.localPosition = new Vector3(0f, 2.85f, 0f);
-            _canvasObj.transform.localScale = Vector3.one * 0.0115f;
+            _canvasObj.transform.localPosition = new Vector3(0f, isRace ? 3.25f : 2.85f, 0f);
+            _canvasObj.transform.localScale = Vector3.one * (isRace ? 0.0175f : 0.0115f);
 
             _canvas = _canvasObj.AddComponent<Canvas>();
             _canvas.renderMode = RenderMode.WorldSpace;
@@ -155,32 +158,43 @@ namespace MotorBrawl.Player
 
             if (_statusText != null)
             {
+                string nextStatus;
                 switch (zone)
                 {
                     case StartBoostZone.Overheat:
-                        _statusText.text = "OVERHEAT!";
+                        nextStatus = "OVERHEAT!";
                         _statusText.color = CartoonUITheme.HotCrimson;
                         break;
                     case StartBoostZone.SweetSpot:
-                        _statusText.text = "TURBO READY!";
+                        nextStatus = "TURBO READY!";
                         _statusText.color = CartoonUITheme.SunGold;
                         break;
                     case StartBoostZone.Warm:
-                        _statusText.text = "HEATING UP...";
+                        nextStatus = "HEATING UP...";
                         _statusText.color = CartoonUITheme.HotOrange;
                         break;
                     default:
-                        _statusText.text = isRevving ? "REVVING..." : "HOLD GAS!";
+                        nextStatus = isRevving ? "REVVING..." : "HOLD GAS!";
                         _statusText.color = Color.white;
                         break;
+                }
+                if (_lastRawStatus != nextStatus)
+                {
+                    _lastRawStatus = nextStatus;
+                    _statusText.text = nextStatus;
                 }
             }
 
             if (_hintText != null)
             {
-                _hintText.text = zone == StartBoostZone.Overheat
+                string nextHint = zone == StartBoostZone.Overheat
                     ? "EASE OFF GAS!"
                     : (zone == StartBoostZone.SweetSpot ? "HOLD RIGHT HERE!" : "AIM FOR GOLD ZONE!");
+                if (_lastRawHint != nextHint)
+                {
+                    _lastRawHint = nextHint;
+                    _hintText.text = nextHint;
+                }
             }
 
             // Color-code exhaust particles live for unmistakable physical car feedback!

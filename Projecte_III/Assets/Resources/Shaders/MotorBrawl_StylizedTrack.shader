@@ -119,6 +119,19 @@ Shader "MotorBrawl/URP/StylizedTrack"
                 float isBrightMarking = isNeutral * smoothstep(0.56, 0.74, luma);
                 float isSidewalk = isNeutral * (1.0 - isAsphalt) * (1.0 - isBrightMarking);
 
+                // F-057: On the scrolling Main Menu highway (_ScrollSpeedZ > 0.01), replace static UV center dashes
+                // with crisp, centered, smoothly scrolling world-Z lane dashes flush on the asphalt!
+                if (_ScrollSpeedZ > 0.01)
+                {
+                    float nearCenter = 1.0 - smoothstep(0.55, 0.90, abs(IN.positionWS.x));
+                    // Fold static center UV dashes back into asphalt so they never freeze in place
+                    isAsphalt = saturate(isAsphalt + isBrightMarking * nearCenter);
+                    float dashX = 1.0 - smoothstep(0.16, 0.22, abs(IN.positionWS.x));
+                    float dashPhase = frac(wp.y * 0.20);
+                    float dashZ = smoothstep(0.04, 0.08, dashPhase) * (1.0 - smoothstep(0.46, 0.50, dashPhase));
+                    isBrightMarking = lerp(isBrightMarking, dashX * dashZ, nearCenter);
+                }
+
                 // Sleek deep arcade blue-charcoal tarmac with subtle painted grain
                 half3 stylizedAsphalt = _AsphaltTint.rgb * (half)(0.74 + luma * 0.90 + fineGrain * _GrainStrength * 2.2 + broadWear * 0.09);
 

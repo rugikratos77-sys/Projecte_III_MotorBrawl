@@ -32,11 +32,14 @@ public class OilGunScript : MonoBehaviour
 
         if (prefab == null) return;
 
-        bool isDerby = GameModeConfig.IsDerbyArena;
-        int count = isDerby ? Mathf.RoundToInt(dropsAmount * DerbyArenaEngine.DerbyOilDropsMultiplier) : dropsAmount;
-        count = Mathf.Clamp(count, 10, 28);
-        float forceMult = isDerby ? DerbyArenaEngine.DerbyOilForceMultiplier : 1f;
-        float scaleMult = isDerby ? DerbyArenaEngine.DerbyOilScaleMultiplier : 1f;
+        bool isDerbyOnly = GameModeConfig.IsDerbyArenaMapOnly;
+        bool isRace = GameModeConfig.IsRaceMode;
+        int count = isDerbyOnly
+            ? Mathf.RoundToInt(dropsAmount * DerbyArenaEngine.DerbyOilDropsMultiplier)
+            : (isRace ? Mathf.RoundToInt(dropsAmount * 0.65f) : dropsAmount);
+        count = Mathf.Clamp(count, 8, 28);
+        float forceMult = isDerbyOnly ? DerbyArenaEngine.DerbyOilForceMultiplier : 1f;
+        float scaleMult = isDerbyOnly ? DerbyArenaEngine.DerbyOilScaleMultiplier : (isRace ? 0.80f : 1f);
 
         PlayerVehicleScript ownerCar = originTransform != null
             ? (originTransform.GetComponentInParent<PlayerVehicleScript>() ?? originTransform.GetComponent<PlayerVehicleScript>())

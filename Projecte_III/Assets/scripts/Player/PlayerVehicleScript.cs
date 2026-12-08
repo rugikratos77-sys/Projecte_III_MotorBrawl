@@ -70,7 +70,7 @@ public class PlayerVehicleScript : MonoBehaviour
     public readonly MotorBrawl.Core.StartBoostEngine StartBoost = new MotorBrawl.Core.StartBoostEngine();
     private MotorBrawl.Player.RoadStartBoostFeedback _startBoostFeedback;
     public bool IsStartBoostCountdownActive =>
-        !raceStarted && timerStartRace > 0f && !iaEnabled && !MotorBrawl.Core.GameModeConfig.IsDerbyArena
+        !raceStarted && timerStartRace > 0f && !iaEnabled && !MotorBrawl.Core.GameModeConfig.IsDerbyArenaMapOnly
         && UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.Contains("ProceduralMap");
 
     [SerializeField] private AudioClip normalClip;
@@ -126,8 +126,12 @@ public class PlayerVehicleScript : MonoBehaviour
     public void ApplyOilSlip(float duration, float forcedSpinDir = 0f)
     {
         if (duration <= 0f) return;
+        bool isRace = MotorBrawl.Core.GameModeConfig.IsRaceMode;
+        float effectiveDuration = isRace
+            ? Mathf.Min(duration * MotorBrawl.Core.RaceCircuitEngine.RaceOilSlipDurationMultiplier, 0.70f)
+            : duration;
         bool wasSlipping = _oilSlipTimer > 0f;
-        _oilSlipTimer = Mathf.Max(_oilSlipTimer, duration);
+        _oilSlipTimer = Mathf.Max(_oilSlipTimer, effectiveDuration);
 
         if (!wasSlipping)
         {
@@ -146,14 +150,19 @@ public class PlayerVehicleScript : MonoBehaviour
 
             if (vehicleRB != null && !vehicleRB.isKinematic)
             {
-                bool isDerby = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
-                float spinRate = isDerby ? 8.2f : 6.2f;
+                bool isDerbyOnly = MotorBrawl.Core.GameModeConfig.IsDerbyArenaMapOnly;
+                float spinRate = isRace
+                    ? MotorBrawl.Core.RaceCircuitEngine.RaceOilSpinRate
+                    : (isDerbyOnly ? 8.2f : 6.2f);
                 Vector3 av = vehicleRB.angularVelocity;
                 vehicleRB.angularVelocity = new Vector3(av.x, _oilSpinDirection * spinRate, av.z);
 
-                // Add a crisp sideways hydroplane kick perpendicular to heading so even straight-driving cars visibly slide!
+                // Sideways hydroplane kick (nerfed in Race Mode so oil causes a brief skid rather than a cliff KO!)
+                float sideKick = isRace
+                    ? MotorBrawl.Core.RaceCircuitEngine.RaceOilSidewaysKick
+                    : (isDerbyOnly ? 5.5f : 3.8f);
                 Vector3 sideDir = Vector3.Cross(Vector3.up, transform.forward).normalized;
-                vehicleRB.velocity += sideDir * (_oilSpinDirection * (isDerby ? 5.5f : 3.8f));
+                vehicleRB.velocity += sideDir * (_oilSpinDirection * sideKick);
             }
         }
     }
@@ -422,7 +431,7 @@ public class PlayerVehicleScript : MonoBehaviour
         {
             bool inArenaScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.Contains("ProceduralMap");
             raceStarted = true;
-            if (inArenaScene && !MotorBrawl.Core.GameModeConfig.IsDerbyArena && !iaEnabled)
+            if (inArenaScene && !MotorBrawl.Core.GameModeConfig.IsDerbyArenaMapOnly && !iaEnabled)
             {
                 if (smokeBoostParticlesStart != null) smokeBoostParticlesStart.Stop();
                 if (bounceScript != null) bounceScript.Deactivate();
@@ -474,10 +483,13 @@ public class PlayerVehicleScript : MonoBehaviour
                 if (smokeBoostParticlesStart != null) smokeBoostParticlesStart.Stop();
             }
         }
-        else if (!raceStarted && touchingGround)
+        else if (!raceStarted && (touchingGround || MotorBrawl.Race.RaceCircuitManager.IsRaceActive))
         {
             timerStartRace -= Time.fixedDeltaTime;
-            vehicleRB.velocity = Vector3.zero;
+            if (touchingGround)
+                vehicleRB.velocity = Vector3.zero;
+            else
+                vehicleRB.velocity = new Vector3(0f, vehicleRB.velocity.y, 0f);
 
             // F-032 / F-035: Road Mode Mario-Kart-style 3-2-1 countdown engine-heat start turbo + live feedback gauge
             // Strictly active in ProceduralMapSceneTest only (never in Current Building Scene / Player Selector lobby!)
@@ -486,7 +498,7 @@ public class PlayerVehicleScript : MonoBehaviour
             {
                 if (_startBoostFeedback != null) _startBoostFeedback.HideImmediate();
             }
-            else if (!MotorBrawl.Core.GameModeConfig.IsDerbyArena && !iaEnabled)
+            else if (!MotorBrawl.Core.GameModeConfig.IsDerbyArenaMapOnly && !iaEnabled)
             {
                 bool holdingGas = inputs != null && (inputs.Forward || inputs.parsecP.forward);
                 StartBoost.Step(holdingGas, Time.fixedDeltaTime);
@@ -554,7 +566,10 @@ public class PlayerVehicleScript : MonoBehaviour
 
             bool slippingOnOil = _oilSlipTimer > 0f;
             bool coatedInPaint = _paintSlowTimer > 0f;
-            float accelScale = slippingOnOil ? 0.30f : (coatedInPaint ? 0.68f : 1.0f);
+            float oilAccel = MotorBrawl.Core.GameModeConfig.IsRaceMode
+                ? MotorBrawl.Core.RaceCircuitEngine.RaceOilAccelScale
+                : 0.30f;
+            float accelScale = slippingOnOil ? oilAccel : (coatedInPaint ? 0.68f : 1.0f);
             float activeTorque = slippingOnOil
                 ? savedVehicleTorque * 1.45f
                 : (coatedInPaint ? savedVehicleTorque * 0.50f : vehicleTorque);
@@ -618,13 +633,15 @@ public class PlayerVehicleScript : MonoBehaviour
             }
             }
 
-            // Continuous oil spinout yaw drive so both human players and AI bots visibly wipe out on oil!
+            // Continuous oil spinout yaw drive (F-059: heavily nerfed in Race Mode so racers can counter-steer & recover!)
             if (slippingOnOil)
             {
-                bool isDerby = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
-                float targetSpin = _oilSpinDirection * (isDerby ? 7.8f : 5.8f);
+                bool isRace = MotorBrawl.Core.GameModeConfig.IsRaceMode;
+                bool isDerbyOnly = MotorBrawl.Core.GameModeConfig.IsDerbyArenaMapOnly;
+                float targetSpin = _oilSpinDirection * (isRace ? MotorBrawl.Core.RaceCircuitEngine.RaceOilSpinRate : (isDerbyOnly ? 7.8f : 5.8f));
+                float blendRate = isRace ? 2.4f : 5.5f;
                 Vector3 av = vehicleRB.angularVelocity;
-                float blendedYaw = Mathf.Lerp(av.y, targetSpin, Mathf.Clamp01(Time.fixedDeltaTime * 5.5f));
+                float blendedYaw = Mathf.Lerp(av.y, targetSpin, Mathf.Clamp01(Time.fixedDeltaTime * blendRate));
                 vehicleRB.angularVelocity = new Vector3(av.x, blendedYaw, av.z);
             }
             //Main Movements Keys______________________________________________________________________________________________________________________
@@ -692,7 +709,7 @@ public class PlayerVehicleScript : MonoBehaviour
         if (forward && !backward)
         {
             if (v.y <= vehicleMaxSpeed * 0.5f)
-                flatV += forwardHoriz * (vehicleAcceleration * accelScale * Mathf.Lerp(1f, raceCatchUpMult, 0.7f));
+                flatV += forwardHoriz * (vehicleAcceleration * accelScale * Mathf.Lerp(1f, raceCatchUpMult, 1.15f));
         }
         else if (backward && !forward)
         {
@@ -734,10 +751,12 @@ public class PlayerVehicleScript : MonoBehaviour
             }
         }
 
-        // 3. Crisp, predictable yaw velocity (Race Mode uses faster, sharper arcade cornering; Derby & Road untouched!)
-        if (!slippingOnOil)
+        // 3. Crisp, predictable yaw velocity (F-059: in Race Mode players keep partial steering control during oil skid!)
+        if (!slippingOnOil || isRaceMode)
         {
             float effectiveSteer = activelyReversing ? -rawSteer : rawSteer;
+            if (slippingOnOil && isRaceMode)
+                effectiveSteer *= 0.55f;
             float targetYaw = isRaceMode
                 ? MotorBrawl.Core.RaceCircuitEngine.ComputeRaceTargetYawRate(effectiveSteer, flatV.magnitude, vehicleMaxSpeed, coatedInPaint)
                 : MotorBrawl.Core.DerbyArenaEngine.ComputeDerbyTargetYawRate(effectiveSteer, flatV.magnitude, vehicleMaxSpeed, coatedInPaint);
@@ -752,7 +771,7 @@ public class PlayerVehicleScript : MonoBehaviour
         if (planarSpeed > 0.25f)
         {
             float gripRate = slippingOnOil
-                ? 0.16f
+                ? (isRaceMode ? MotorBrawl.Core.RaceCircuitEngine.RaceOilLateralGripRate : 0.16f)
                 : (isRaceMode ? MotorBrawl.Core.RaceCircuitEngine.RaceLateralGripRate : MotorBrawl.Core.DerbyArenaEngine.DerbyLateralGripRate);
             bool movingBackward = Vector3.Dot(flatV, forwardHoriz) < -0.35f;
             Vector3 travelDir = movingBackward ? -forwardHoriz : forwardHoriz;
@@ -815,8 +834,11 @@ public class PlayerVehicleScript : MonoBehaviour
     void SpeedRegulation(bool left, bool right)
     {
         bool slippingOnOil = _oilSlipTimer > 0f;
-        float maxYaw = slippingOnOil ? Mathf.Max(vehicleMaxTorque * 2.4f, 9.0f) : vehicleMaxTorque;
-        if (!slippingOnOil && MotorBrawl.Core.GameModeConfig.IsRaceMode)
+        bool isRace = MotorBrawl.Core.GameModeConfig.IsRaceMode;
+        float maxYaw = slippingOnOil
+            ? (isRace ? MotorBrawl.Core.RaceCircuitEngine.RaceOilMaxYawCap : Mathf.Max(vehicleMaxTorque * 2.4f, 9.0f))
+            : vehicleMaxTorque;
+        if (!slippingOnOil && isRace)
             maxYaw = Mathf.Max(maxYaw, MotorBrawl.Core.RaceCircuitEngine.RaceLowSpeedYawRate + 0.25f);
 
         if (!slippingOnOil && !left && !right)
@@ -903,7 +925,8 @@ public class PlayerVehicleScript : MonoBehaviour
     {
         yield return new WaitForSeconds(_time);
         refreshMaxSpeed = true;
-        bounceScript.Deactivate();
+        vehicleMaxSpeed = savedMaxSpeed;
+        if (bounceScript != null) bounceScript.Deactivate();
     }
     private Material _runtimeOwnedParticleMat;
     private bool hasConfiguredHandling;

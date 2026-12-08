@@ -294,7 +294,15 @@ namespace MotorBrawl.Tests.PlayMode
                 float leaderMult = (float)getCatchUp.Invoke(raceMgr, new object[] { 1 });
                 float trailingMult = (float)getCatchUp.Invoke(raceMgr, new object[] { 0 });
                 Assert.AreEqual(1.00f, leaderMult, 0.01f, "Leader must stay at 1.00x catch-up multiplier.");
-                Assert.Greater(trailingMult, 1.05f, $"F-055: Trailing car in last place must get a speed catch-up boost (actual={trailingMult:F2}).");
+                Assert.Greater(trailingMult, 1.25f, $"F-055/F-058: Trailing car in last place must get a notorious speed catch-up boost (actual={trailingMult:F2}).");
+
+                // F-059: Oil slip must be heavily nerfed in Race Mode (brief <= 0.72s skid instead of 1.65s Derby spinout)
+                var applyOilMethod = pvType.GetMethod("ApplyOilSlip", AllFlags);
+                var oilRemProp = pvType.GetProperty("OilSlipRemaining", AllFlags);
+                applyOilMethod.Invoke(pv0, new object[] { 1.65f, 1f });
+                float raceOilRem = (float)oilRemProp.GetValue(pv0);
+                Assert.LessOrEqual(raceOilRem, 0.72f,
+                    $"F-059: Race Mode oil slip duration must be nerfed to a brief skid (actual={raceOilRem:F2}s).");
 
                 // Finish 3 laps for Slot 1 -> Race Victory!
                 for (int c = 2; c < cps.Length; c++)

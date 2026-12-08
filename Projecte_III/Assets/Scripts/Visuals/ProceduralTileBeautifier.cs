@@ -107,28 +107,77 @@ namespace MotorBrawl.Visuals
         {
             if (GameObject.Find("MenuBackgroundBeautifier") != null) return;
 
-            // 1. Disable broken legacy URP-10 FogShader horizon wall
+            // 1. Disable broken legacy URP-10 FogShader horizon wall (NEVER disable Road_Menu — it is part of the visible Menu highway!)
             GameObject fogWall = GameObject.Find("FogShader");
             if (fogWall != null) fogWall.SetActive(false);
 
             GameObject rootObj = new GameObject("MenuBackgroundBeautifier");
             Transform root = rootObj.transform;
 
-            // 2. Crisp alternating Red & Cream-White 3D racing curbs scrolling seamlessly at 34 m/s along the Menu highway!
+            // 2. Measure the exact Menu road/sidewalk bounds BEFORE placing curbs (F-057: zero grass gap,
+            //    zero curbs sticking out past the sidewalk edge or horizon end!)
+            float measuredRoadHalfX = 0f;
+            float roadMinZ = -42f;
+            float roadMaxZ = 188f;
+            bool foundMenuRoadBounds = false;
+            Renderer[] allMenuRenderers = Object.FindObjectsOfType<Renderer>(true);
+            for (int rIdx = 0; rIdx < allMenuRenderers.Length; rIdx++)
+            {
+                Renderer r = allMenuRenderers[rIdx];
+                if (r == null || !r.gameObject.activeInHierarchy) continue;
+                Material[] mats = r.sharedMaterials;
+                if (mats == null) continue;
+                bool isTrackMat = false;
+                for (int mIdx = 0; mIdx < mats.Length; mIdx++)
+                {
+                    if (mats[mIdx] != null && mats[mIdx].shader != null &&
+                        mats[mIdx].shader.name == "MotorBrawl/URP/StylizedTrack")
+                    {
+                        isTrackMat = true;
+                        break;
+                    }
+                }
+                if (!isTrackMat) continue;
+                Bounds b = r.bounds;
+                if (b.size.x < 4f) continue;
+                float halfX = Mathf.Max(Mathf.Abs(b.min.x), Mathf.Abs(b.max.x));
+                if (!foundMenuRoadBounds)
+                {
+                    measuredRoadHalfX = halfX;
+                    roadMinZ = b.min.z;
+                    roadMaxZ = b.max.z;
+                    foundMenuRoadBounds = true;
+                }
+                else
+                {
+                    measuredRoadHalfX = Mathf.Max(measuredRoadHalfX, halfX);
+                    roadMinZ = Mathf.Min(roadMinZ, b.min.z);
+                    roadMaxZ = Mathf.Max(roadMaxZ, b.max.z);
+                }
+            }
+
+            // Seat curbs flush ON the outer sidewalk edge so zero green grass gap appears between sidewalk & curb
+            const float curbWidth = 0.62f;
+            float sidewalkHalfX = foundMenuRoadBounds ? Mathf.Clamp(measuredRoadHalfX, 7.6f, 10.5f) : 8.15f;
+            float curbCenterX = sidewalkHalfX - curbWidth * 0.45f;
+            float curbStartZ = foundMenuRoadBounds ? Mathf.Max(roadMinZ, -44f) : -42f;
+            float curbEndZ = foundMenuRoadBounds ? (roadMaxZ - 3.6f) : 186f;
+
+            // Crisp alternating Red & Cream-White 3D racing curbs scrolling seamlessly at 34 m/s along the Menu highway!
             GameObject curbsGroup = new GameObject("MenuScrollingCurbs");
             curbsGroup.transform.SetParent(root, false);
             Material curbRed = GetCartoonMat("CurbRed", new Color(0.95f, 0.24f, 0.24f, 1f), 1.8f);
             Material curbWhite = GetCartoonMat("CurbWhite", new Color(0.99f, 0.97f, 0.91f, 1f), 1.8f);
             const float curbSegLen = 3.2f;
             int curbIdx = 0;
-            for (float z = -42f; z <= 194f; z += curbSegLen)
+            for (float z = curbStartZ; z <= curbEndZ; z += curbSegLen)
             {
                 Material cm = (curbIdx % 2 == 0) ? curbRed : curbWhite;
                 for (int side = -1; side <= 1; side += 2)
                 {
                     CreateWorldPart(PrimitiveType.Cube, curbsGroup.transform, $"MenuCurb_{side}_{curbIdx}",
-                        new Vector3(side * (RoadHalfWidth + 0.15f), 0.10f, z), Quaternion.identity,
-                        new Vector3(0.72f, 0.20f, curbSegLen - 0.06f), cm, castShadows: false);
+                        new Vector3(side * curbCenterX, 0.07f, z), Quaternion.identity,
+                        new Vector3(curbWidth, 0.14f, curbSegLen - 0.04f), cm, castShadows: false);
                 }
                 curbIdx++;
             }

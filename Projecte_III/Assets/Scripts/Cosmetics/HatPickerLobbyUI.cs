@@ -57,6 +57,8 @@ namespace MotorBrawl.Cosmetics
         private readonly bool[] _prevDown = new bool[4];
         private readonly bool[] _prevLeft = new bool[4];
         private readonly bool[] _prevRight = new bool[4];
+        private readonly bool[] _hatTagInitialized = new bool[4];
+        private readonly bool[] _lastHatTagFocused = new bool[4];
         private readonly Vector3[] _colorBarBaseScale = new Vector3[4];
         private readonly bool[] _capturedColorScale = new bool[4];
 
@@ -211,7 +213,12 @@ namespace MotorBrawl.Cosmetics
             {
                 _hatTagBadges[idx].color = hatFocused ? CartoonUITheme.SunGold : CartoonUITheme.NavyPanel;
                 _hatTagLabels[idx].color = hatFocused ? CartoonUITheme.InkNavy : CartoonUITheme.SunGold;
-                _hatTagLabels[idx].text = hatFocused ? "HAT  < >" : "HAT (UP/DN)";
+                if (!_hatTagInitialized[idx] || _lastHatTagFocused[idx] != hatFocused)
+                {
+                    _hatTagInitialized[idx] = true;
+                    _lastHatTagFocused[idx] = hatFocused;
+                    _hatTagLabels[idx].text = hatFocused ? "HAT  < >" : "HAT (UP/DN)";
+                }
             }
 
             ChangeColor cc = _colorPickers[idx];

@@ -838,7 +838,7 @@ namespace MotorBrawl.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator F054_CatalanLocalization_AddsLanguageButtons_AndTranslatesUiLiveWithLosslessRoundTrip()
+        public IEnumerator F054_CatalanLocalization_LivesInsideOptionsTab_ZeroFlickerAndBalancedProportions()
         {
             LogAssert.ignoreFailingMessages = true;
             try
@@ -848,39 +848,107 @@ namespace MotorBrawl.Tests.PlayMode
                 yield return null;
                 yield return null;
 
-                GameObject quickBtn = GameObject.Find("LanguageQuickButton");
-                Assert.IsNotNull(quickBtn, "Main Menu must display LanguageQuickButton.");
+                // F-056 (1): Language option MUST live strictly inside Options/Settings tab — NOT floating on Main Menu!
+                Assert.IsNull(GameObject.Find("LanguageQuickButton"),
+                    "F-056: Floating LanguageQuickButton must NOT appear on Main Menu.");
+                Assert.IsNull(GameObject.Find("LocalizationMenuCanvas"),
+                    "F-056: Floating LocalizationMenuCanvas must NOT exist on Main Menu.");
 
-                // Open Mode Select modal so we can inspect translated headings & cards live
+                var settingsType = GetGameType("SettingsMenuScript");
+                var langOptType = GetGameType("SettingsOptionLanguage");
+                var tmpType = GetGameType("TMPro.TextMeshProUGUI");
+                Component settingsMenu = UnityEngine.Object.FindObjectOfType(settingsType, true) as Component;
+                Assert.IsNotNull(settingsMenu, "Menu scene must have SettingsMenuScript.");
+
+                settingsMenu.gameObject.SetActive(true);
+                yield return null;
+
+                Component langOpt = settingsMenu.GetComponentInChildren(langOptType, true);
+                Assert.IsNotNull(langOpt, "F-056: SettingsOptionLanguage row must live inside Options/Settings tab.");
+
+                Component valTxt = langOptType.GetProperty("ValueText", AllFlags).GetValue(langOpt) as Component;
+                Component titleTxt = langOptType.GetProperty("TitleText", AllFlags).GetValue(langOpt) as Component;
+                Assert.IsNotNull(valTxt);
+                Assert.IsNotNull(titleTxt);
+                Assert.AreEqual("ENGLISH", (string)tmpType.GetProperty("text", AllFlags).GetValue(valTxt));
+
+                // Toggle to Catalan through SettingsOptionLanguage + verify same-frame debounce prevents double-toggle!
+                langOptType.GetMethod("Interact_Right", AllFlags).Invoke(langOpt, new object[] { true });
+                langOptType.GetMethod("Interact_Accept", AllFlags).Invoke(langOpt, new object[] { true }); // must be debounced!
+                yield return null;
+
+                Assert.AreEqual(MotorBrawl.Core.GameLanguage.Catalan, MotorBrawl.Core.LocalizationManager.CurrentLanguage,
+                    "F-056: Same-frame debounce must prevent double-toggling back to English.");
+                Assert.AreEqual("CATALÀ", (string)tmpType.GetProperty("text", AllFlags).GetValue(valTxt));
+                Assert.AreEqual("IDIOMA", (string)tmpType.GetProperty("text", AllFlags).GetValue(titleTxt));
+
+                // Verify Main Menu buttons translated + auto-sized for balanced proportions
+                GameObject mainBtns = GameObject.Find("MainMenuButtons");
+                Assert.IsNotNull(mainBtns);
+                bool foundConfig = false;
+                foreach (Component t in mainBtns.GetComponentsInChildren(tmpType, true))
+                {
+                    string s = (string)tmpType.GetProperty("text", AllFlags).GetValue(t);
+                    bool autoSize = (bool)tmpType.GetProperty("enableAutoSizing", AllFlags).GetValue(t);
+                    Assert.IsTrue(autoSize, "F-056: Main Menu buttons must enable bounded auto-sizing for language proportions.");
+                    if (s == "CONFIGURACIÓ") foundConfig = true;
+                }
+                Assert.IsTrue(foundConfig, "Main Menu Settings button must translate to 'CONFIGURACIÓ'.");
+
+                // Open Mode Select modal & verify Catalan translations stay rock-solid with zero oscillation across 10 frames!
+                settingsMenu.gameObject.SetActive(false);
                 var modeUiType = GetGameType("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
                 var modeUi = UnityEngine.Object.FindObjectOfType(modeUiType, true) as Component;
                 Assert.IsNotNull(modeUi);
                 modeUiType.GetMethod("OpenModeMenu", AllFlags).Invoke(modeUi, new object[] { null, null });
                 yield return null;
 
-                // Switch language to Catalan and verify live translation across button & Mode Select modal!
-                MotorBrawl.Core.LocalizationManager.SetLanguage(MotorBrawl.Core.GameLanguage.Catalan, savePreference: false);
-                yield return null;
-
-                var tmpType = GetGameType("TMPro.TextMeshProUGUI");
-                Component quickTxt = quickBtn.GetComponentInChildren(tmpType, true);
-                Assert.IsNotNull(quickTxt);
-                Assert.AreEqual("IDIOMA: CATALÀ", (string)tmpType.GetProperty("text", AllFlags).GetValue(quickTxt));
-
                 GameObject raceCard = GameObject.Find("ModeCard_RaceMode");
                 Assert.IsNotNull(raceCard);
-                bool foundCatalanRaceTitle = false;
-                foreach (Component t in raceCard.GetComponentsInChildren(tmpType, true))
+                for (int f = 0; f < 10; f++)
                 {
-                    string s = (string)tmpType.GetProperty("text", AllFlags).GetValue(t);
-                    if (s == "MODE CURSA") foundCatalanRaceTitle = true;
+                    yield return null;
+                    bool foundCatalanRaceTitle = false;
+                    foreach (Component t in raceCard.GetComponentsInChildren(tmpType, true))
+                    {
+                        string s = (string)tmpType.GetProperty("text", AllFlags).GetValue(t);
+                        if (s == "MODE CURSA") foundCatalanRaceTitle = true;
+                    }
+                    Assert.IsTrue(foundCatalanRaceTitle, $"F-056: Frame {f}: Race Mode card must stay 'MODE CURSA' with zero flicker.");
                 }
-                Assert.IsTrue(foundCatalanRaceTitle, "Race Mode card title must translate live to 'MODE CURSA' in Catalan.");
 
-                // Switch back to English -> exact lossless restoration
+                // F-056 (2): Verify Lobby dynamic Update()-driven labels (HatPickerLobbyUI) NEVER flicker back to English!
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                GameObject hatTagObj = GameObject.Find("HatPicker_P1");
+                Assert.IsNotNull(hatTagObj);
+                for (int f = 0; f < 12; f++)
+                {
+                    yield return null;
+                    bool foundEnglishHatTag = false;
+                    bool foundCatalanHatTag = false;
+                    foreach (Component t in hatTagObj.GetComponentsInChildren(tmpType, true))
+                    {
+                        string s = (string)tmpType.GetProperty("text", AllFlags).GetValue(t);
+                        if (s == "HAT (UP/DN)" || s == "HAT  < >") foundEnglishHatTag = true;
+                        if (s == "BARRET (A/B)" || s == "BARRET < >") foundCatalanHatTag = true;
+                    }
+                    Assert.IsFalse(foundEnglishHatTag, $"F-056: Frame {f}: Lobby Hat tag flickered back to English!");
+                    Assert.IsTrue(foundCatalanHatTag, $"F-056: Frame {f}: Lobby Hat tag must remain Catalan ('BARRET (A/B)').");
+                }
+
+                // Toggle back to English -> exact lossless restoration
                 MotorBrawl.Core.LocalizationManager.SetLanguage(MotorBrawl.Core.GameLanguage.English, savePreference: false);
                 yield return null;
-                Assert.AreEqual("LANGUAGE: ENGLISH", (string)tmpType.GetProperty("text", AllFlags).GetValue(quickTxt));
+                bool restoredEnglish = false;
+                foreach (Component t in hatTagObj.GetComponentsInChildren(tmpType, true))
+                {
+                    string s = (string)tmpType.GetProperty("text", AllFlags).GetValue(t);
+                    if (s == "HAT (UP/DN)" || s == "HAT  < >") restoredEnglish = true;
+                }
+                Assert.IsTrue(restoredEnglish, "Toggling back to English must cleanly restore 'HAT (UP/DN)'.");
             }
             finally
             {

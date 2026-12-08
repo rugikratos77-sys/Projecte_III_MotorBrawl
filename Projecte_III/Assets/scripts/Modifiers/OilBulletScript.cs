@@ -28,8 +28,8 @@ public class OilBulletScript : MonoBehaviour
             if (player == null) return;
 
             consumed = true;
-            bool isDerby = GameModeConfig.IsDerbyArena;
-            player.ApplyOilSlip(isDerby ? 1.65f : 1.25f);
+            bool isDerbyOnly = GameModeConfig.IsDerbyArenaMapOnly;
+            player.ApplyOilSlip(isDerbyOnly ? 1.65f : 1.25f);
             Destroy(gameObject);
             return;
         }
@@ -68,9 +68,10 @@ public class OilBulletScript : MonoBehaviour
         FloorDecalScript fds = instancedGO.GetComponent<FloorDecalScript>();
         if (fds != null)
         {
-            bool isDerby = GameModeConfig.IsDerbyArena;
+            bool isDerbyOnly = GameModeConfig.IsDerbyArenaMapOnly;
+            bool isRace = GameModeConfig.IsRaceMode;
             float baseSize = Mathf.Clamp(transform.localScale.x * Mathf.Max(sizeInc, 2.6f), 1.85f, 3.3f);
-            float diameter = isDerby ? baseSize * 1.22f : baseSize;
+            float diameter = isDerbyOnly ? baseSize * 1.22f : (isRace ? baseSize * 0.82f : baseSize);
             fds.ConfigureFloorSplat(splatPos, splatNormal, diameter, 0);
         }
     }

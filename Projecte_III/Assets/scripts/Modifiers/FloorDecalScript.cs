@@ -167,14 +167,14 @@ public class FloorDecalScript : MonoBehaviour
         if (type == DecalType.PAINT && _shooterCar != null && player == _shooterCar && _ageSinceSpawn < _shooterGraceSeconds)
             return;
 
-        bool isDerby = GameModeConfig.IsDerbyArena;
+        bool isDerbyOnly = GameModeConfig.IsDerbyArenaMapOnly;
         if (type == DecalType.OIL)
         {
-            player.ApplyOilSlip(isDerby ? 1.55f : 1.15f);
+            player.ApplyOilSlip(isDerbyOnly ? 1.55f : 1.15f);
         }
         else if (type == DecalType.PAINT)
         {
-            player.ApplyPaintEffect(isDerby ? 2.6f : 1.85f, paintColorIndex);
+            player.ApplyPaintEffect(GameModeConfig.IsDerbyArena ? 2.6f : 1.85f, paintColorIndex);
         }
     }
 

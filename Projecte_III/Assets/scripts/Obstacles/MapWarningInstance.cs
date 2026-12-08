@@ -174,7 +174,13 @@ public class MapWarningInstance : MonoBehaviour
             bold: true,
             addShadow: true);
         if (lbl != null)
+        {
             lbl.raycastTarget = false;
+            lbl.enableWordWrapping = false;
+            lbl.enableAutoSizing = true;
+            lbl.fontSizeMin = 10.5f;
+            lbl.fontSizeMax = 15f;
+        }
 
         Transform pillBorder = pillObj.transform.Find("MB_ComicBorder");
         if (pillBorder != null)

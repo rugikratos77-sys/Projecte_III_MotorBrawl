@@ -300,12 +300,16 @@ namespace MotorBrawl.HotPotato
             hbRt.anchorMax = new Vector2(0.5f, 1f);
             hbRt.pivot = new Vector2(0.5f, 0.5f);
             hbRt.anchoredPosition = new Vector2(0f, 4f);
-            hbRt.sizeDelta = new Vector2(460f, 62f);
+            hbRt.sizeDelta = new Vector2(500f, 62f);
             Image hbImg = headerBadge.AddComponent<Image>();
             CartoonUITheme.StyleComicBox(hbImg, CartoonUITheme.SunGold, pill: true, shadowOffsetY: -5f, addInkBorder: true);
-            CartoonUITheme.CreateComicText("Title", headerBadge.transform,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+            TextMeshProUGUI modalTitleTxt = CartoonUITheme.CreateComicText("Title", headerBadge.transform,
+                Vector2.zero, Vector2.one, new Vector2(18f, 0f), new Vector2(-18f, 0f),
                 "SELECT GAME MODE", 30f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
+            modalTitleTxt.enableWordWrapping = false;
+            modalTitleTxt.enableAutoSizing = true;
+            modalTitleTxt.fontSizeMin = 20f;
+            modalTitleTxt.fontSizeMax = 30f;
 
             // Subtitle under header
             CartoonUITheme.CreateComicText("Subtitle", window.transform,
@@ -354,11 +358,15 @@ namespace MotorBrawl.HotPotato
                 CartoonUITheme.CreamCard, "<  BACK", 23f, CartoonUITheme.InkNavy,
                 CloseModeMenu, out _, out _, pill: true, shadowY: -5f);
 
-            CartoonUITheme.CreateComicText("ControlsLegend", window.transform,
+            TextMeshProUGUI legendTxt = CartoonUITheme.CreateComicText("ControlsLegend", window.transform,
                 new Vector2(0.18f, 0f), new Vector2(0.66f, 0f),
                 new Vector2(0f, 26f), new Vector2(0f, 74f),
                 "L/R: Mode  |  TAB / LB-RB: Map  |  U/D: Options  |  A / ENTER: Play",
                 15.5f, CartoonUITheme.SoftSlate, TextAlignmentOptions.Center, true, false);
+            legendTxt.enableWordWrapping = false;
+            legendTxt.enableAutoSizing = true;
+            legendTxt.fontSizeMin = 11.5f;
+            legendTxt.fontSizeMax = 15.5f;
 
             CartoonUITheme.CreateComicButton(
                 "ModeMenuPlayButton", window.transform,
@@ -435,22 +443,34 @@ namespace MotorBrawl.HotPotato
             bRt.anchorMax = new Vector2(0.5f, 1f);
             bRt.pivot = new Vector2(0.5f, 1f);
             bRt.anchoredPosition = new Vector2(0f, -10f);
-            bRt.sizeDelta = new Vector2(210f, 28f);
+            bRt.sizeDelta = new Vector2(260f, 28f);
             Image bImg = badge.AddComponent<Image>();
             CartoonUITheme.StyleComicBox(bImg, badgeBgColor, pill: true, shadowOffsetY: 0f, addInkBorder: false);
-            CartoonUITheme.CreateComicText("BadgeTxt", badge.transform,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+            TextMeshProUGUI badgeTmp = CartoonUITheme.CreateComicText("BadgeTxt", badge.transform,
+                Vector2.zero, Vector2.one, new Vector2(10f, 0f), new Vector2(-10f, 0f),
                 badgeLabel, 13.5f, badgeTextColor, TextAlignmentOptions.Center, true, false);
+            badgeTmp.enableWordWrapping = false;
+            badgeTmp.enableAutoSizing = true;
+            badgeTmp.fontSizeMin = 10.5f;
+            badgeTmp.fontSizeMax = 13.5f;
 
-            CartoonUITheme.CreateComicText("ModeTitle", header.transform,
+            TextMeshProUGUI titleTmp = CartoonUITheme.CreateComicText("ModeTitle", header.transform,
                 new Vector2(0f, 0f), new Vector2(1f, 0.72f),
-                new Vector2(12f, 24f), new Vector2(-12f, -4f),
+                new Vector2(14f, 24f), new Vector2(-14f, -4f),
                 modeTitle, 31f, (modeIndex == 2) ? CartoonUITheme.SunGold : Color.white, TextAlignmentOptions.Center, true, true);
+            titleTmp.enableWordWrapping = false;
+            titleTmp.enableAutoSizing = true;
+            titleTmp.fontSizeMin = 20f;
+            titleTmp.fontSizeMax = 31f;
 
-            CartoonUITheme.CreateComicText("Tagline", header.transform,
+            TextMeshProUGUI tagTmp = CartoonUITheme.CreateComicText("Tagline", header.transform,
                 new Vector2(0f, 0f), new Vector2(1f, 0f),
                 new Vector2(12f, 6f), new Vector2(-12f, 28f),
                 tagline, 14f, CartoonUITheme.CreamCard, TextAlignmentOptions.Center, true, false);
+            tagTmp.enableWordWrapping = false;
+            tagTmp.enableAutoSizing = true;
+            tagTmp.fontSizeMin = 10.5f;
+            tagTmp.fontSizeMax = 14f;
 
             Transform hBorder = header.transform.Find("MB_ComicBorder");
             if (hBorder != null) hBorder.SetAsLastSibling();
@@ -464,6 +484,9 @@ namespace MotorBrawl.HotPotato
                     new Vector2(24f, yTop - 36f), new Vector2(-20f, yTop),
                     "- " + bullets[i], 16.5f, CartoonUITheme.InkNavy, TextAlignmentOptions.MidlineLeft, true, false);
                 bt.enableWordWrapping = true;
+                bt.enableAutoSizing = true;
+                bt.fontSizeMin = 12.5f;
+                bt.fontSizeMax = 16.5f;
                 yTop -= 42f;
             }
 
@@ -600,6 +623,9 @@ namespace MotorBrawl.HotPotato
                 new Vector2(12f, 0f), new Vector2(-12f, -4f),
                 "BRONZE LEAGUE  |  1000 RP", 16.5f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, true, false);
             _rankPillText.enableWordWrapping = false;
+            _rankPillText.enableAutoSizing = true;
+            _rankPillText.fontSizeMin = 12.5f;
+            _rankPillText.fontSizeMax = 16.5f;
 
             // Mini rank progress bar inside the pill (compact crisp capsule sprite -> zero blobby clamping!)
             GameObject pTrack = new GameObject("MiniRankTrack");

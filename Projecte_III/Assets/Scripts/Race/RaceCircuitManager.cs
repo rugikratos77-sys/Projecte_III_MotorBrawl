@@ -81,6 +81,8 @@ namespace MotorBrawl.Race
         private TMP_Text _lapPopText;
         private Image _lapPopBg;
         private float _lapPopTimer;
+        private int _lastHudDisplayLap = -1;
+        private readonly string[] _lastHudStandings = new string[4];
 
         // Tracked GPU assets destroyed cleanly in OnDestroy (0 leaked materials/meshes/textures!)
         private readonly List<Object> _ownedAssets = new List<Object>();
@@ -1308,8 +1310,11 @@ namespace MotorBrawl.Race
             else if (standings.Count > 0)
                 displayLap = Mathf.Clamp(standings[0].CompletedLaps + 1, 1, RaceCircuitEngine.TotalLaps);
 
-            if (_lapText != null)
+            if (_lapText != null && _lastHudDisplayLap != displayLap)
+            {
+                _lastHudDisplayLap = displayLap;
                 _lapText.text = $"LAP {displayLap} / {RaceCircuitEngine.TotalLaps}";
+            }
 
             string[] ordinals = { "1ST", "2ND", "3RD", "4TH" };
             for (int i = 0; i < 4; i++)
@@ -1322,9 +1327,14 @@ namespace MotorBrawl.Race
                 RaceCarStanding s = standings[i];
                 int slotIdx = Mathf.Clamp(s.SlotIndex, 0, 3);
                 _standingBgs[i].color = s.Alive ? SlotBadgeColors[slotIdx] : new Color(0.28f, 0.30f, 0.36f, 0.85f);
-                _standingTexts[i].text = s.Alive
+                string nextStanding = s.Alive
                     ? $"{ordinals[Mathf.Clamp(s.Rank - 1, 0, 3)]} P{slotIdx + 1} L{Mathf.Clamp(s.CompletedLaps + 1, 1, RaceCircuitEngine.TotalLaps)}"
                     : $"KO   P{slotIdx + 1}";
+                if (_lastHudStandings[i] != nextStanding)
+                {
+                    _lastHudStandings[i] = nextStanding;
+                    _standingTexts[i].text = nextStanding;
+                }
             }
 
             if (_lapPopBanner != null && _lapPopBanner.gameObject.activeSelf)
@@ -1360,6 +1370,11 @@ namespace MotorBrawl.Race
             tmp.color = color;
             tmp.alignment = align;
             tmp.raycastTarget = false;
+            tmp.enableWordWrapping = false;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin = Mathf.Max(11f, fontSize * 0.65f);
+            tmp.fontSizeMax = fontSize;
+            LocalizationUIBridge.MarkDirty();
             return tmp;
         }
 
