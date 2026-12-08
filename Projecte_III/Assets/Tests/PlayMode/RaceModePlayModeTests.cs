@@ -283,11 +283,24 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.Greater(forwardProgress, 1.0f,
                     $"F-053: Race Mode Bomb Jump must propel the car forward in mid-air (progress={forwardProgress:F2}m).");
 
-                // 5. Verify completing 3 laps triggers Race Victory via RoundManager!
+                // 5. Verify F-055 trailing car gets a higher live catch-up multiplier than leader, then complete 3 laps!
                 var tracker = raceMgrType.GetProperty("ProgressTracker", AllFlags).GetValue(raceMgr) as RaceCircuitEngine.RaceProgressTracker;
                 Assert.IsNotNull(tracker);
                 RaceCheckpoint[] cps = RaceCircuitEngine.GetCheckpoints();
-                for (int lap = 0; lap < RaceCircuitEngine.TotalLaps; lap++)
+                tracker.UpdateCar(1, cps[1].Position, true); // Slot 1 pulls ahead into 1ST; Slot 0 is in LAST!
+                yield return null;
+
+                var getCatchUp = raceMgrType.GetMethod("GetCatchUpSpeedMultiplier", AllFlags);
+                float leaderMult = (float)getCatchUp.Invoke(raceMgr, new object[] { 1 });
+                float trailingMult = (float)getCatchUp.Invoke(raceMgr, new object[] { 0 });
+                Assert.AreEqual(1.00f, leaderMult, 0.01f, "Leader must stay at 1.00x catch-up multiplier.");
+                Assert.Greater(trailingMult, 1.05f, $"F-055: Trailing car in last place must get a speed catch-up boost (actual={trailingMult:F2}).");
+
+                // Finish 3 laps for Slot 1 -> Race Victory!
+                for (int c = 2; c < cps.Length; c++)
+                    tracker.UpdateCar(1, cps[c].Position, true);
+                tracker.UpdateCar(1, cps[0].Position, true);
+                for (int lap = 1; lap < RaceCircuitEngine.TotalLaps; lap++)
                 {
                     for (int c = 1; c < cps.Length; c++)
                         tracker.UpdateCar(1, cps[c].Position, true);

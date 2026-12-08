@@ -838,6 +838,58 @@ namespace MotorBrawl.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator F054_CatalanLocalization_AddsLanguageButtons_AndTranslatesUiLiveWithLosslessRoundTrip()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                MotorBrawl.Core.LocalizationManager.ResetToEnglishForTests();
+                SceneManager.LoadScene("Menu");
+                yield return null;
+                yield return null;
+
+                GameObject quickBtn = GameObject.Find("LanguageQuickButton");
+                Assert.IsNotNull(quickBtn, "Main Menu must display LanguageQuickButton.");
+
+                // Open Mode Select modal so we can inspect translated headings & cards live
+                var modeUiType = GetGameType("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
+                var modeUi = UnityEngine.Object.FindObjectOfType(modeUiType, true) as Component;
+                Assert.IsNotNull(modeUi);
+                modeUiType.GetMethod("OpenModeMenu", AllFlags).Invoke(modeUi, new object[] { null, null });
+                yield return null;
+
+                // Switch language to Catalan and verify live translation across button & Mode Select modal!
+                MotorBrawl.Core.LocalizationManager.SetLanguage(MotorBrawl.Core.GameLanguage.Catalan, savePreference: false);
+                yield return null;
+
+                var tmpType = GetGameType("TMPro.TextMeshProUGUI");
+                Component quickTxt = quickBtn.GetComponentInChildren(tmpType, true);
+                Assert.IsNotNull(quickTxt);
+                Assert.AreEqual("IDIOMA: CATALÀ", (string)tmpType.GetProperty("text", AllFlags).GetValue(quickTxt));
+
+                GameObject raceCard = GameObject.Find("ModeCard_RaceMode");
+                Assert.IsNotNull(raceCard);
+                bool foundCatalanRaceTitle = false;
+                foreach (Component t in raceCard.GetComponentsInChildren(tmpType, true))
+                {
+                    string s = (string)tmpType.GetProperty("text", AllFlags).GetValue(t);
+                    if (s == "MODE CURSA") foundCatalanRaceTitle = true;
+                }
+                Assert.IsTrue(foundCatalanRaceTitle, "Race Mode card title must translate live to 'MODE CURSA' in Catalan.");
+
+                // Switch back to English -> exact lossless restoration
+                MotorBrawl.Core.LocalizationManager.SetLanguage(MotorBrawl.Core.GameLanguage.English, savePreference: false);
+                yield return null;
+                Assert.AreEqual("LANGUAGE: ENGLISH", (string)tmpType.GetProperty("text", AllFlags).GetValue(quickTxt));
+            }
+            finally
+            {
+                MotorBrawl.Core.LocalizationManager.ResetToEnglishForTests();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator VisualCoherenceAndProportions_EnforcesAspectRatiosUniformScalesAndCohesiveIcons()
         {
             LogAssert.ignoreFailingMessages = true;

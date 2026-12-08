@@ -683,13 +683,16 @@ public class PlayerVehicleScript : MonoBehaviour
         float rawSteer = Mathf.Clamp(rMag - lMag, -1f, 1f);
 
         bool isRaceMode = MotorBrawl.Core.GameModeConfig.IsRaceMode;
+        float raceCatchUpMult = (isRaceMode && MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
+            ? MotorBrawl.Race.RaceCircuitManager.Instance.GetCatchUpSpeedMultiplier(playerNum)
+            : 1f;
 
         // 1. Throttle / Brake / Reverse (braking never locks out in Derby/Race!)
         bool activelyReversing = false;
         if (forward && !backward)
         {
             if (v.y <= vehicleMaxSpeed * 0.5f)
-                flatV += forwardHoriz * (vehicleAcceleration * accelScale);
+                flatV += forwardHoriz * (vehicleAcceleration * accelScale * Mathf.Lerp(1f, raceCatchUpMult, 0.7f));
         }
         else if (backward && !forward)
         {
@@ -828,8 +831,10 @@ public class PlayerVehicleScript : MonoBehaviour
             vehicleRB.angularVelocity = new Vector3(vehicleRB.angularVelocity.x, -maxYaw, vehicleRB.angularVelocity.z);
         }
 
-        // Direction-invariant horizontal magnitude clamp (sticky paint slows max speed clearly)
+        // Direction-invariant horizontal magnitude clamp (sticky paint slows max speed clearly; F-055 Race catch-up boosts trailing cars!)
         float effectiveMaxSpeed = _paintSlowTimer > 0f ? vehicleMaxSpeed * 0.68f : vehicleMaxSpeed;
+        if (MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
+            effectiveMaxSpeed *= MotorBrawl.Race.RaceCircuitManager.Instance.GetCatchUpSpeedMultiplier(playerNum);
         vehicleRB.velocity = ClampHorizontalVelocity(vehicleRB.velocity, effectiveMaxSpeed);
     }
 

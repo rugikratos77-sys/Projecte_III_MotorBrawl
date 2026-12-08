@@ -267,6 +267,20 @@ namespace MotorBrawl.Tests.EditMode
                 out float lightStun);
             Assert.AreEqual(Vector3.zero, lightRub, "Gentle side-by-side racing rubs should produce zero knockback.");
             Assert.AreEqual(0f, lightStun);
+
+            // F-055: Trailing racers in Race Mode receive a progressive catch-up speed bonus
+            float m1 = RaceCircuitEngine.GetRankCatchUpSpeedMultiplier(1, 4);
+            float m2 = RaceCircuitEngine.GetRankCatchUpSpeedMultiplier(2, 4);
+            float m3 = RaceCircuitEngine.GetRankCatchUpSpeedMultiplier(3, 4);
+            float m4 = RaceCircuitEngine.GetRankCatchUpSpeedMultiplier(4, 4);
+            Assert.AreEqual(1.00f, m1, 0.001f, "1st place must stay at 1.00x base speed.");
+            Assert.Greater(m2, m1, "2nd place should be slightly faster than 1st.");
+            Assert.Greater(m3, m2, "3rd place should be faster than 2nd.");
+            Assert.Greater(m4, m3, "4th place (last) should receive the highest catch-up boost.");
+            Assert.AreEqual(RaceCircuitEngine.RaceLastPlaceCatchUpMaxMultiplier, m4, 0.001f);
+            Assert.AreEqual(RaceCircuitEngine.RaceLastPlaceCatchUpMaxMultiplier,
+                RaceCircuitEngine.GetRankCatchUpSpeedMultiplier(2, 2), 0.001f,
+                "In a 2-car race, 2nd (last) should receive the full catch-up boost.");
         }
     }
 }

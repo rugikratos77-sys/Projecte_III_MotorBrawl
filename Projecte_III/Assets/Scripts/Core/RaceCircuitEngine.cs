@@ -74,6 +74,18 @@ namespace MotorBrawl.Core
         public const float RaceLateralGripRate = 18.5f;             // High rail-carving lateral grip for clean racing lines
         public const float RaceBrakeMultiplier = 2.40f;             // Crisp corner braking
         public const float RaceDashRamVelocityMultiplier = 1.45f;   // Controlled Race Dash shove (vs Derby 2.3x)
+        public const float RaceLastPlaceCatchUpMaxMultiplier = 1.15f; // F-055: +15% catch-up top speed for last place!
+
+        /// <summary>
+        /// F-055: Smooth Mario-Kart-style catch-up speed bonus for trailing positions in Race Mode.
+        /// 1st place = 1.00x; scales linearly up to 1.15x for last alive place (works cleanly for 2, 3, or 4 alive cars).
+        /// </summary>
+        public static float GetRankCatchUpSpeedMultiplier(int rank, int totalAlive)
+        {
+            if (totalAlive <= 1 || rank <= 1) return 1.00f;
+            float frac = Mathf.Clamp01((float)(rank - 1) / (totalAlive - 1));
+            return Mathf.Lerp(1.00f, RaceLastPlaceCatchUpMaxMultiplier, frac);
+        }
 
         // Much lighter car-on-car bumping in Race Mode (clean wheel-to-wheel rubbing without accidental flight!)
         public const float RaceBumpMinImpulse = 4.0f;

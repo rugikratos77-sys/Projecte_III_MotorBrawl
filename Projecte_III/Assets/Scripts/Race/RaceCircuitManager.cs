@@ -42,6 +42,7 @@ namespace MotorBrawl.Race
 
         private readonly RaceCircuitEngine.RaceProgressTracker _tracker =
             new RaceCircuitEngine.RaceProgressTracker(RaceCircuitEngine.TotalLaps);
+        private readonly float[] _slotCatchUpMultipliers = { 1f, 1f, 1f, 1f };
         private bool _carsPositioned;
         private bool _winnerDeclared;
 
@@ -938,6 +939,32 @@ namespace MotorBrawl.Race
             }
         }
 
+        public float GetCatchUpSpeedMultiplier(int slotIndex)
+        {
+            if (slotIndex < 0 || slotIndex >= _slotCatchUpMultipliers.Length) return 1f;
+            return _slotCatchUpMultipliers[slotIndex];
+        }
+
+        private void UpdateCatchUpMultipliers()
+        {
+            List<RaceCarStanding> standings = _tracker.GetRankedStandings();
+            int aliveCount = 0;
+            for (int i = 0; i < standings.Count; i++)
+                if (standings[i].Alive) aliveCount++;
+
+            for (int i = 0; i < _slotCatchUpMultipliers.Length; i++)
+                _slotCatchUpMultipliers[i] = 1f;
+
+            int aliveRank = 0;
+            for (int i = 0; i < standings.Count; i++)
+            {
+                RaceCarStanding s = standings[i];
+                if (!s.Alive || s.SlotIndex < 0 || s.SlotIndex >= _slotCatchUpMultipliers.Length) continue;
+                aliveRank++;
+                _slotCatchUpMultipliers[s.SlotIndex] = RaceCircuitEngine.GetRankCatchUpSpeedMultiplier(aliveRank, aliveCount);
+            }
+        }
+
         private void Update()
         {
             if (!_carsPositioned && _playersManager != null)
@@ -955,6 +982,7 @@ namespace MotorBrawl.Race
                 UpdateRaceProgressAndWinCondition();
             }
 
+            UpdateCatchUpMultipliers();
             UpdateRaceHud();
         }
 

@@ -995,3 +995,16 @@
 - **F-053 — Race Mode Forward-Leaping Bomb Jump (`SaltoBomba.cs`)**:
   - Switched Bomb Jump's in-place vertical-only launch & mid-air hold check from `GameModeConfig.IsDerbyArena` to `GameModeConfig.IsDerbyArenaMapOnly` so Race Mode leaps forward through the air (matching Road Mode) while circular Derby Arena keeps jumping straight up in place (F-023 preserved).
 - **Verification Results**: `44/44` EditMode passed, `59/59` PlayMode passed (added `F051_OnlineRaceMode_...`, `F052_DerbyArena_SpawnedSlippingPuddle_...`, and F-053 forward Bomb Jump assertions in `RaceModePlayModeTests`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with 0 errors.
+
+
+
+---
+
+## Features F-054 & F-055: Catalan JSON Localization (+ OS Auto-Detection) & Race Mode Trailing Catch-Up Speed
+- **F-054 — Catalan Language Support with Separate JSON Translation Files (`Resources/Localization/en.json`, `Resources/Localization/ca.json`, `LocalizationManager.cs`, `LocalizationUIBridge.cs`)**:
+  - Stored all English and Catalan translations cleanly in separate JSON files (`Resources/Localization/en.json` and `Resources/Localization/ca.json`), loaded dynamically via `JsonUtility` with zero external dependencies.
+  - Implemented automatic OS language detection (`ResolveInitialLanguage`): when `Application.systemLanguage == SystemLanguage.Catalan` and no manual preference is saved, MotorBrawl launches directly in Catalan; manual changes persist in `PlayerPrefs`.
+  - Added one-click language selector pills (`LANGUAGE: ENGLISH` / `IDIOMA: CATALÀ`) in both the Main Menu (`LanguageQuickButton`) and every Settings panel (`SettingsLanguageButton`), with live lossless UI translation across menus, Mode Select, Lobby, Online Room, Hats, Pause, Race HUD, Derby events, Road warnings, and Victory headlines.
+- **F-055 — Race Mode Trailing Position Catch-Up Speed Bonus (`RaceCircuitEngine.cs`, `RaceCircuitManager.cs`, `PlayerVehicleScript.cs`)**:
+  - Added `RaceCircuitEngine.GetRankCatchUpSpeedMultiplier(rank, totalAlive)` scaling smoothly from `1.00x` (1st place) up to `1.15x` (last alive place) across 2-, 3-, or 4-car races, applied live to both Race Mode top speed (`SpeedRegulation`) and corner-exit acceleration (`ApplyDerbyGroundedDriving`).
+- **Verification Results**: `45/45` EditMode passed (added `LocalizationEditModeTests` + F-055 catch-up curve assertions in `RaceModeEditModeTests`), `60/60` PlayMode passed (added `F054_CatalanLocalization_...` + live F-055 catch-up check in `RaceModePlayModeTests`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with 0 errors.
