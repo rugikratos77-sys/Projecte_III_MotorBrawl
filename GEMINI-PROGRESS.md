@@ -1109,3 +1109,15 @@
   - Added `PlayersHUD.PlayNetworkRollAnimation(finalIdx, initialIdx)` and `PlayersHUD.IsRolling` so every online Client plays `"ModifierBox_SFX"` and spins through the exact same item icon sequence in sync with Host without touching local gameplay state.
   - Guarded `OnlineMatchSync.HandleWorldSnapshot` (`!pHud.IsRolling`) so intermediate `NONE` snapshots during the 2.25s spin never clear the active roulette animation, while authoritative final-item snapshots lock cleanly onto the exact rolled item and `UpdateLifes` / `LoseHeldModifier` immediately cancel active spins on death/KO.
 - **Verification Results**: `46/46` EditMode passed, `61/61` PlayMode passed (added F-066 online item roulette spin start, intermediate `NONE` snapshot preservation, sprite cycling, and authoritative final-item lock assertions in `OnlineMultiplayerPlayModeTests`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with 0 errors.
+
+
+
+---
+
+## Fix F-067: Reworked Steam Trailers (Instant Explosive Road Mode Opening + Clean Original Gameplay OST)
+- **Instant High-Action Opening (`TrailerCapturePlayModeTests.cs`)**:
+  - Removed the static Main Menu opener so both English and Catalan trailers open immediately on Frame 1 (`0.0s`) with pre-warmed full-speed 4-car **Road Mode** gameplay packing Paintball Pistol, Shockwave, Bomb Jump, Plunger, and Oil chaos inside the first 2 seconds.
+  - Suppressed `StartAnimation` countdown overlays on mid-match action clips (Road Mode opener, Derby Arena, Crown Rush) while showcasing the real 3-2-1 Turbo Start cleanly inside the Race Mode segment.
+- **Consistent Original Gameplay Audio (`Trailers/MotorBrawl_Steam_Trailer_EN.mp4`, `Trailers/MotorBrawl_Steam_Trailer_CA.mp4`)**:
+  - Replaced `InGameTheme.mp3` + overlaid SFX cues with strictly the clean original in-game gameplay soundtrack (`Resources/Audio/OST/AudioFiles/bgSong.wav` / `InGameMusic_OST`, 48 kHz stereo) with smooth fade-in and fade-out (`53.00s`, `24.18 MB` EN & `24.19 MB` CA, also copied to `~/Code/MotorBrawl-builds/2026-12-08/`).
+- **Verification Results**: `46/46` EditMode passed, `61/61` PlayMode passed (`0` failures, `0` leaked materials), visual verification of extracted `0.6s` opening frames confirmed explosive Road Mode action on frame 1 in both EN and CA.
