@@ -565,33 +565,55 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
                     Vector3 velB = otherPlayer.PreCollisionVelocity.sqrMagnitude > otherPlayer.vehicleRB.velocity.sqrMagnitude
                         ? otherPlayer.PreCollisionVelocity : otherPlayer.vehicleRB.velocity;
 
-                    Vector3 impulseOnB = MotorBrawl.Core.DerbyArenaEngine.ComputeSmashKnockbackImpulse(
-                        transform.position, velA,
-                        otherPlayer.transform.position, velB,
-                        out float stunB);
-                    Vector3 impulseOnA = MotorBrawl.Core.DerbyArenaEngine.ComputeSmashKnockbackImpulse(
-                        otherPlayer.transform.position, velB,
-                        transform.position, velA,
-                        out float stunA);
+                    bool isRaceBump = MotorBrawl.Race.RaceCircuitManager.IsRaceActive;
+                    Vector3 impulseOnB = isRaceBump
+                        ? MotorBrawl.Core.RaceCircuitEngine.ComputeRaceBumpImpulse(
+                            transform.position, velA,
+                            otherPlayer.transform.position, velB,
+                            out float stunB)
+                        : MotorBrawl.Core.DerbyArenaEngine.ComputeSmashKnockbackImpulse(
+                            transform.position, velA,
+                            otherPlayer.transform.position, velB,
+                            out stunB);
+                    Vector3 impulseOnA = isRaceBump
+                        ? MotorBrawl.Core.RaceCircuitEngine.ComputeRaceBumpImpulse(
+                            otherPlayer.transform.position, velB,
+                            transform.position, velA,
+                            out float stunA)
+                        : MotorBrawl.Core.DerbyArenaEngine.ComputeSmashKnockbackImpulse(
+                            otherPlayer.transform.position, velB,
+                            transform.position, velA,
+                            out stunA);
 
                     if (impulseOnB.sqrMagnitude > 0.01f || impulseOnA.sqrMagnitude > 0.01f)
                     {
                         _lastDerbySmashTime[victimSlot] = Time.time;
 
-                        ApplyDerbySmashToCar(otherPlayer, impulseOnB, stunB, ((player.playerNum + otherPlayer.playerNum) % 2 == 0) ? 1f : -1f);
-                        ApplyDerbySmashToCar(player, impulseOnA, stunA, ((player.playerNum + otherPlayer.playerNum) % 2 == 0) ? -1f : 1f);
+                        if (isRaceBump)
+                        {
+                            ApplyRaceBumpToCar(otherPlayer, impulseOnB, stunB);
+                            ApplyRaceBumpToCar(player, impulseOnA, stunA);
+                        }
+                        else
+                        {
+                            ApplyDerbySmashToCar(otherPlayer, impulseOnB, stunB, ((player.playerNum + otherPlayer.playerNum) % 2 == 0) ? 1f : -1f);
+                            ApplyDerbySmashToCar(player, impulseOnA, stunA, ((player.playerNum + otherPlayer.playerNum) % 2 == 0) ? -1f : 1f);
+                        }
 
                         float peakPower = Mathf.Max(impulseOnB.magnitude, impulseOnA.magnitude);
-                        if (peakPower >= 14f)
+                        float fxThreshold = isRaceBump ? 7.5f : 14f;
+                        if (peakPower >= fxThreshold)
                         {
-                            float shakePower = Mathf.Clamp(peakPower / 24f, 0.55f, 1.35f);
-                            MotorBrawl.Derby.DerbyArenaManager.TriggerCameraShake(shakePower, 0.25f);
+                            float shakePower = isRaceBump
+                                ? Mathf.Clamp(peakPower / 22f, 0.20f, 0.45f)
+                                : Mathf.Clamp(peakPower / 24f, 0.55f, 1.35f);
+                            MotorBrawl.Derby.DerbyArenaManager.TriggerCameraShake(shakePower, isRaceBump ? 0.14f : 0.25f);
                             MotorBrawl.Derby.DerbyArenaManager.SpawnDerbySparkBurst(
                                 (transform.position + otherPlayer.transform.position) * 0.5f + Vector3.up * 0.9f,
-                                peakPower >= 26f ? MotorBrawl.Visuals.CartoonUITheme.HotCrimson : MotorBrawl.Visuals.CartoonUITheme.SunGold,
+                                (!isRaceBump && peakPower >= 26f) ? MotorBrawl.Visuals.CartoonUITheme.HotCrimson : MotorBrawl.Visuals.CartoonUITheme.SunGold,
                                 MotorBrawl.Visuals.CartoonUITheme.HotOrange,
-                                peakPower >= 26f ? 36 : 24,
-                                peakPower >= 26f ? 18f : 13f);
+                                isRaceBump ? 14 : (peakPower >= 26f ? 36 : 24),
+                                isRaceBump ? 8.5f : (peakPower >= 26f ? 18f : 13f));
                             if (AudioManager.Instance != null)
                                 AudioManager.Instance.Play_SFX("Hit_SFX", Mathf.Lerp(0.95f, 1.35f, Mathf.Clamp01(peakPower / 36f)));
                         }
@@ -607,26 +629,38 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             if (otherPlayer != null)
             {
                 otherPlayer.dashCollided = true;
-                bool isDashSmashArena = MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive || MotorBrawl.Race.RaceCircuitManager.IsRaceActive;
-                float ramMult = isDashSmashArena
-                    ? MotorBrawl.Core.DerbyArenaEngine.DerbyDashRamVelocityMultiplier
-                    : 2.0f;
+                bool isRaceDash = MotorBrawl.Race.RaceCircuitManager.IsRaceActive;
+                bool isDashSmashArena = MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive || isRaceDash;
+                float ramMult = isRaceDash
+                    ? MotorBrawl.Core.RaceCircuitEngine.RaceDashRamVelocityMultiplier
+                    : (isDashSmashArena ? MotorBrawl.Core.DerbyArenaEngine.DerbyDashRamVelocityMultiplier : 2.0f);
                 Vector3 ramVel = player.vehicleRB.velocity * ramMult;
                 if (isDashSmashArena)
                 {
-                    ramVel.y = Mathf.Max(ramVel.y, 4.5f);
-                    MotorBrawl.Derby.DerbyArenaManager.TriggerCameraShake(1.0f, 0.28f);
+                    ramVel.y = Mathf.Max(ramVel.y, isRaceDash ? 1.8f : 4.5f);
+                    MotorBrawl.Derby.DerbyArenaManager.TriggerCameraShake(isRaceDash ? 0.45f : 1.0f, isRaceDash ? 0.16f : 0.28f);
                     MotorBrawl.Derby.DerbyArenaManager.SpawnDerbySparkBurst(
                         otherPlayer.transform.position + Vector3.up * 0.9f,
-                        MotorBrawl.Visuals.CartoonUITheme.HotCrimson,
+                        isRaceDash ? MotorBrawl.Visuals.CartoonUITheme.SunGold : MotorBrawl.Visuals.CartoonUITheme.HotCrimson,
                         MotorBrawl.Visuals.CartoonUITheme.SunGold,
-                        28,
-                        16f);
+                        isRaceDash ? 16 : 28,
+                        isRaceDash ? 10f : 16f);
                 }
                 otherPlayer.vehicleRB.velocity = ramVel;
                 otherPlayer.GetComponent<VehicleTriggerAndCollisionEvents>().ResetDash(otherPlayer);
             }
         }
+    }
+
+    private static void ApplyRaceBumpToCar(PlayerVehicleScript target, Vector3 impulse, float stunDuration)
+    {
+        if (target == null || target.vehicleRB == null || impulse.sqrMagnitude <= 0.01f) return;
+
+        // Controlled trading-paint nudge: additive velocity change (capped) so racers stay planted & controllable!
+        Vector3 delta = new Vector3(impulse.x * 0.65f, impulse.y, impulse.z * 0.65f);
+        target.vehicleRB.AddForce(delta, ForceMode.VelocityChange);
+        if (stunDuration > 0f)
+            target.ApplyDerbyKnockbackStun(stunDuration);
     }
 
     private static void ApplyDerbySmashToCar(PlayerVehicleScript target, Vector3 impulse, float stunDuration, float spinSign)

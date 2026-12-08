@@ -225,11 +225,20 @@ public class PlayerVehicleScript : MonoBehaviour
             hasConfiguredHandling = true;
         }
 
+        bool isRace = MotorBrawl.Core.GameModeConfig.IsRaceMode;
         bool isDerby = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
-        float torqueMult = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyTorqueMultiplier : 1f;
-        float maxTorqueMult = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyMaxAngularVelocityMultiplier : 1f;
-        float accelMult = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyAccelerationMultiplier : 1f;
-        float speedMult = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyMaxSpeedMultiplier : 1f;
+        float torqueMult = isRace
+            ? MotorBrawl.Core.RaceCircuitEngine.RaceTorqueMultiplier
+            : (isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyTorqueMultiplier : 1f);
+        float maxTorqueMult = isRace
+            ? MotorBrawl.Core.RaceCircuitEngine.RaceMaxAngularVelocityMultiplier
+            : (isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyMaxAngularVelocityMultiplier : 1f);
+        float accelMult = isRace
+            ? MotorBrawl.Core.RaceCircuitEngine.RaceAccelerationMultiplier
+            : (isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyAccelerationMultiplier : 1f);
+        float speedMult = isRace
+            ? MotorBrawl.Core.RaceCircuitEngine.RaceMaxSpeedMultiplier
+            : (isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyMaxSpeedMultiplier : 1f);
 
         vehicleTorque = configuredTorque * torqueMult;
         vehicleMaxTorque = configuredMaxTorque * maxTorqueMult;
@@ -303,7 +312,7 @@ public class PlayerVehicleScript : MonoBehaviour
         }
         vehicleMaxSpeed = configuredMaxSpeed * topSpeedMultiplier * speedMult;
         baseMaxSpeed = vehicleMaxSpeed;
-        savedMaxSpeed = Mathf.Max(0f, baseMaxSpeed - 3f);
+        savedMaxSpeed = isRace ? baseMaxSpeed : Mathf.Max(0f, baseMaxSpeed - 3f);
         if (!hasConfiguredAngularDrag)
         {
             configuredAngularDrag = vehicleRB.angularDrag;
@@ -673,7 +682,9 @@ public class PlayerVehicleScript : MonoBehaviour
         float rMag = right ? Mathf.Clamp01(rightStrength > 0.01f ? rightStrength : 1f) : 0f;
         float rawSteer = Mathf.Clamp(rMag - lMag, -1f, 1f);
 
-        // 1. Throttle / Brake / Reverse (braking never locks out in Derby!)
+        bool isRaceMode = MotorBrawl.Core.GameModeConfig.IsRaceMode;
+
+        // 1. Throttle / Brake / Reverse (braking never locks out in Derby/Race!)
         bool activelyReversing = false;
         if (forward && !backward)
         {
@@ -685,7 +696,8 @@ public class PlayerVehicleScript : MonoBehaviour
             if (forwardDot > 0.75f)
             {
                 // Smooth brake first while moving forward (steer stays normal!)
-                float brakeStep = vehicleAcceleration * accelScale * 1.85f;
+                float brakeMult = isRaceMode ? MotorBrawl.Core.RaceCircuitEngine.RaceBrakeMultiplier : 1.85f;
+                float brakeStep = vehicleAcceleration * accelScale * brakeMult;
                 flatV = Vector3.MoveTowards(flatV, Vector3.zero, brakeStep);
             }
             else
@@ -707,7 +719,7 @@ public class PlayerVehicleScript : MonoBehaviour
 
         // 2. Steer front WheelColliders & visual front wheels smoothly in the actual turn direction
         float wheelTargetDeg = rawSteer * MotorBrawl.Core.DerbyArenaEngine.DerbyMaxWheelSteerAngle;
-        _derbyVisualSteerAngle = Mathf.MoveTowards(_derbyVisualSteerAngle, wheelTargetDeg, 240f * Time.fixedDeltaTime);
+        _derbyVisualSteerAngle = Mathf.MoveTowards(_derbyVisualSteerAngle, wheelTargetDeg, (isRaceMode ? 320f : 240f) * Time.fixedDeltaTime);
         if (wheelCollider != null)
         {
             for (int i = 0; i < wheelCollider.Length; i++)
@@ -719,14 +731,16 @@ public class PlayerVehicleScript : MonoBehaviour
             }
         }
 
-        // 3. Crisp, predictable yaw velocity (inverts naturally only when actively reversing)
+        // 3. Crisp, predictable yaw velocity (Race Mode uses faster, sharper arcade cornering; Derby & Road untouched!)
         if (!slippingOnOil)
         {
             float effectiveSteer = activelyReversing ? -rawSteer : rawSteer;
-            float targetYaw = MotorBrawl.Core.DerbyArenaEngine.ComputeDerbyTargetYawRate(
-                effectiveSteer, flatV.magnitude, vehicleMaxSpeed, coatedInPaint);
-            float nextYaw = MotorBrawl.Core.DerbyArenaEngine.StepDerbyYawVelocity(
-                vehicleRB.angularVelocity.y, targetYaw, Time.fixedDeltaTime);
+            float targetYaw = isRaceMode
+                ? MotorBrawl.Core.RaceCircuitEngine.ComputeRaceTargetYawRate(effectiveSteer, flatV.magnitude, vehicleMaxSpeed, coatedInPaint)
+                : MotorBrawl.Core.DerbyArenaEngine.ComputeDerbyTargetYawRate(effectiveSteer, flatV.magnitude, vehicleMaxSpeed, coatedInPaint);
+            float nextYaw = isRaceMode
+                ? MotorBrawl.Core.RaceCircuitEngine.StepRaceYawVelocity(vehicleRB.angularVelocity.y, targetYaw, Time.fixedDeltaTime)
+                : MotorBrawl.Core.DerbyArenaEngine.StepDerbyYawVelocity(vehicleRB.angularVelocity.y, targetYaw, Time.fixedDeltaTime);
             vehicleRB.angularVelocity = new Vector3(vehicleRB.angularVelocity.x, nextYaw, vehicleRB.angularVelocity.z);
         }
 
@@ -734,7 +748,9 @@ public class PlayerVehicleScript : MonoBehaviour
         float planarSpeed = flatV.magnitude;
         if (planarSpeed > 0.25f)
         {
-            float gripRate = slippingOnOil ? 0.16f : MotorBrawl.Core.DerbyArenaEngine.DerbyLateralGripRate;
+            float gripRate = slippingOnOil
+                ? 0.16f
+                : (isRaceMode ? MotorBrawl.Core.RaceCircuitEngine.RaceLateralGripRate : MotorBrawl.Core.DerbyArenaEngine.DerbyLateralGripRate);
             bool movingBackward = Vector3.Dot(flatV, forwardHoriz) < -0.35f;
             Vector3 travelDir = movingBackward ? -forwardHoriz : forwardHoriz;
             flatV = Vector3.Lerp(flatV, travelDir * planarSpeed, Mathf.Clamp01(Time.fixedDeltaTime * gripRate));
@@ -797,6 +813,8 @@ public class PlayerVehicleScript : MonoBehaviour
     {
         bool slippingOnOil = _oilSlipTimer > 0f;
         float maxYaw = slippingOnOil ? Mathf.Max(vehicleMaxTorque * 2.4f, 9.0f) : vehicleMaxTorque;
+        if (!slippingOnOil && MotorBrawl.Core.GameModeConfig.IsRaceMode)
+            maxYaw = Mathf.Max(maxYaw, MotorBrawl.Core.RaceCircuitEngine.RaceLowSpeedYawRate + 0.25f);
 
         if (!slippingOnOil && !left && !right)
             vehicleRB.angularVelocity = new Vector3(vehicleRB.angularVelocity.x, 0, vehicleRB.angularVelocity.z);

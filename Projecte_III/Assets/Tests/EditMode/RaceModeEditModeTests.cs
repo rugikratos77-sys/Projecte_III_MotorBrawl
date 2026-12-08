@@ -199,5 +199,50 @@ namespace MotorBrawl.Tests.EditMode
             RaceCircuitEngine.ProjectPosition(recoveryGoal, out float recLat);
             Assert.Less(recLat, 1.85f, "AI near cliff edge should steer back onto the safe centerline.");
         }
+
+        [Test]
+        public void F048_RaceModeHandling_IsFasterSharperAndBumpsMuchLighterThanDerby()
+        {
+            // 1. Faster top speed, punchier acceleration, and sharper steering/grip than Derby Mode
+            Assert.Greater(RaceCircuitEngine.RaceMaxSpeedMultiplier, DerbyArenaEngine.DerbyMaxSpeedMultiplier * 1.35f,
+                "Race Mode must be significantly faster than Derby Mode.");
+            Assert.Greater(RaceCircuitEngine.RaceAccelerationMultiplier, DerbyArenaEngine.DerbyAccelerationMultiplier * 1.40f,
+                "Race Mode must accelerate much faster out of corners.");
+            Assert.Greater(RaceCircuitEngine.RaceLateralGripRate, DerbyArenaEngine.DerbyLateralGripRate * 1.40f,
+                "Race Mode must have tighter rail-carving lateral grip.");
+
+            float raceYawHigh = RaceCircuitEngine.ComputeRaceTargetYawRate(1f, 26f, 26f, false);
+            float derbyYawHigh = DerbyArenaEngine.ComputeDerbyTargetYawRate(1f, 18f, 18f, false);
+            Assert.Greater(raceYawHigh, derbyYawHigh * 1.2f, "Race Mode high-speed cornering yaw should be sharper than Derby.");
+
+            // Crisp stop-turning damping when releasing steer
+            float dampedYaw = RaceCircuitEngine.StepRaceYawVelocity(raceYawHigh, 0f, 0.12f);
+            Assert.AreEqual(0f, dampedYaw, 0.001f, "Race Mode steering should stop cleanly with zero wobble on release.");
+
+            // 2. Much lighter car-on-car bump impulse than Derby Smash Bros knockback!
+            Vector3 raceBump = RaceCircuitEngine.ComputeRaceBumpImpulse(
+                Vector3.zero, new Vector3(14f, 0f, 0f),
+                new Vector3(2.5f, 0f, 0f), new Vector3(6f, 0f, 0f),
+                out float raceStun);
+            Vector3 derbySmash = DerbyArenaEngine.ComputeSmashKnockbackImpulse(
+                Vector3.zero, new Vector3(14f, 0f, 0f),
+                new Vector3(2.5f, 0f, 0f), new Vector3(6f, 0f, 0f),
+                out float derbyStun);
+
+            Assert.Greater(raceBump.magnitude, 0.5f, "Race Mode bump should still give noticeable contact feedback.");
+            Assert.Less(raceBump.magnitude, derbySmash.magnitude * 0.50f,
+                $"Race Mode bump ({raceBump.magnitude:F1}) must push much less than Derby Smash ({derbySmash.magnitude:F1}).");
+            Assert.Less(raceBump.y, 1.6f, "Race Mode bump must keep cars planted instead of launching skyward.");
+            Assert.LessOrEqual(raceStun, 0.12f, "Race Mode bump stun must be minimal so players stay in control.");
+            Assert.Less(raceStun, derbyStun * 0.5f, "Race Mode bump stun should be far shorter than Derby Smash stun.");
+
+            // Gentle side-by-side rub produces zero knockback
+            Vector3 lightRub = RaceCircuitEngine.ComputeRaceBumpImpulse(
+                Vector3.zero, new Vector3(10f, 0f, 1f),
+                new Vector3(0f, 0f, 2.2f), new Vector3(10f, 0f, 0.5f),
+                out float lightStun);
+            Assert.AreEqual(Vector3.zero, lightRub, "Gentle side-by-side racing rubs should produce zero knockback.");
+            Assert.AreEqual(0f, lightStun);
+        }
     }
 }

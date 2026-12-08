@@ -59,6 +59,29 @@ namespace MotorBrawl.Core
         public const float CamMinFov = 56.0f;
         public const float CamMaxFov = 64.0f;
 
+        // =========================================================================
+        // F-048: FAST, RAZOR-SHARP RACE-MODE-ONLY HANDLING & CONTROLLED BUMP TUNING
+        // (Derby Mode and Road Mode remain 100% untouched!)
+        // =========================================================================
+        public const float RaceMaxSpeedMultiplier = 1.72f;          // Much faster circuit racing pace vs Derby 1.16x
+        public const float RaceAccelerationMultiplier = 1.95f;      // Punchy corner-exit acceleration
+        public const float RaceTorqueMultiplier = 3.00f;
+        public const float RaceMaxAngularVelocityMultiplier = 3.80f;
+        public const float RaceLowSpeedYawRate = 3.85f;             // rad/s (~220 deg/s) crisp hairpin turn-in
+        public const float RaceHighSpeedYawRate = 3.35f;            // rad/s (~192 deg/s) agile high-speed carving
+        public const float RaceSteerResponseRate = 28.0f;           // rad/s^2 near-instant steering snap
+        public const float RaceSteerDampingRate = 34.0f;            // rad/s^2 zero wobble on release
+        public const float RaceLateralGripRate = 18.5f;             // High rail-carving lateral grip for clean racing lines
+        public const float RaceBrakeMultiplier = 2.40f;             // Crisp corner braking
+        public const float RaceDashRamVelocityMultiplier = 1.45f;   // Controlled Race Dash shove (vs Derby 2.3x)
+
+        // Much lighter car-on-car bumping in Race Mode (clean wheel-to-wheel rubbing without accidental flight!)
+        public const float RaceBumpMinImpulse = 4.0f;
+        public const float RaceBumpMaxImpulse = 10.5f;
+        public const float RaceBumpMinUpwardPop = 0.5f;
+        public const float RaceBumpMaxUpwardPop = 1.4f;
+        public const float RaceBumpStunMaxDuration = 0.11f;
+
         // Classic top-down Grand Prix loop (17 control points with dual-apex semicircular hairpins;
         // mathematically verified min edge forward dot = +0.644 -> ZERO inner-curb pinching anywhere!).
         private static readonly Vector3[] ControlPoints =
@@ -423,6 +446,74 @@ namespace MotorBrawl.Core
             completedLaps = (encoded >> 10) & 0x1F;
             passedCheckpoints = (encoded >> 6) & 0x0F;
             progress01 = (encoded & 0x3F) / 63f;
+        }
+
+        /// <summary>
+        /// F-048: Responsive, grippy arcade target yaw rate for Race Mode ONLY (faster & sharper than Derby).
+        /// </summary>
+        public static float ComputeRaceTargetYawRate(float steerInput, float planarSpeed, float maxSpeed, bool coatedInPaint = false)
+        {
+            float clampedSteer = Mathf.Clamp(steerInput, -1f, 1f);
+            if (Mathf.Abs(clampedSteer) < 0.01f)
+                return 0f;
+
+            float speedFrac = maxSpeed > 0.1f ? Mathf.Clamp01(planarSpeed / maxSpeed) : 0f;
+            float baseRate = Mathf.Lerp(RaceLowSpeedYawRate, RaceHighSpeedYawRate, speedFrac);
+            if (coatedInPaint) baseRate *= 0.72f;
+            return clampedSteer * baseRate;
+        }
+
+        /// <summary>
+        /// F-048: Rapid turn-in and crisp counter-damping for zero oversteer wobble in Race Mode.
+        /// </summary>
+        public static float StepRaceYawVelocity(float currentYawVel, float targetYawVel, float deltaTime)
+        {
+            float rate = Mathf.Abs(targetYawVel) > 0.01f ? RaceSteerResponseRate : RaceSteerDampingRate;
+            return Mathf.MoveTowards(currentYawVel, targetYawVel, rate * Mathf.Max(0f, deltaTime));
+        }
+
+        /// <summary>
+        /// F-048: Controlled wheel-to-wheel bump knockback for Race Mode ONLY (~3x lighter than Derby Smash)
+        /// so racers trade paint cleanly while still allowing deliberate cliff shoves & item KOs.
+        /// </summary>
+        public static Vector3 ComputeRaceBumpImpulse(
+            Vector3 attackerPos, Vector3 attackerVel,
+            Vector3 victimPos, Vector3 victimVel,
+            out float stunDuration)
+        {
+            stunDuration = 0f;
+            Vector3 pushDir = victimPos - attackerPos;
+            pushDir.y = 0f;
+            if (pushDir.sqrMagnitude < 0.0001f)
+                pushDir = new Vector3(attackerVel.x, 0f, attackerVel.z);
+            if (pushDir.sqrMagnitude < 0.0001f)
+                pushDir = Vector3.forward;
+            pushDir.Normalize();
+
+            Vector3 atkFlat = new Vector3(attackerVel.x, 0f, attackerVel.z);
+            Vector3 vicFlat = new Vector3(victimVel.x, 0f, victimVel.z);
+
+            float closingSpeed = Mathf.Max(0f, Vector3.Dot(atkFlat - vicFlat, pushDir));
+            float atkToward = Mathf.Max(0f, Vector3.Dot(atkFlat, pushDir));
+            float vicToward = Mathf.Max(0f, Vector3.Dot(vicFlat, -pushDir));
+
+            // Light incidental rubs stay gentle; only a dominant faster attacker delivers a crisp shove
+            if (closingSpeed < 2.2f && atkToward < 4.0f)
+                return Vector3.zero;
+
+            float impactScore = closingSpeed * 0.65f + Mathf.Max(0f, atkToward - vicToward) * 0.45f;
+            if (impactScore < 1.8f)
+                return Vector3.zero;
+
+            float t = Mathf.Clamp01((impactScore - 1.8f) / 18f);
+            float horizImpulse = Mathf.Lerp(RaceBumpMinImpulse, RaceBumpMaxImpulse, t);
+            float upPop = Mathf.Lerp(RaceBumpMinUpwardPop, RaceBumpMaxUpwardPop, t);
+
+            // Brief micro-stagger ONLY on strong direct hits (normal side-rubs keep 100% steering control!)
+            if (t > 0.45f)
+                stunDuration = Mathf.Lerp(0.05f, RaceBumpStunMaxDuration, (t - 0.45f) / 0.55f);
+
+            return new Vector3(pushDir.x * horizImpulse, upPop, pushDir.z * horizImpulse);
         }
 
         private static Vector3 ComputeCentroid(IReadOnlyList<Vector3> pts)

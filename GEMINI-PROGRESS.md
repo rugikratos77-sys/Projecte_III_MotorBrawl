@@ -944,3 +944,15 @@
   - Root cause: legacy `DeathScript` set `localEulerAngles` (compounding with the starting grid's `90°` parent rotation plus hardcoded `+180°/+90°` offsets), pointing respawned cars sideways off the cliff.
   - Fixed both fall and flip respawns in Race Mode to explicitly assign world-space `transform.rotation = raceRespawnRot`, `Rigidbody.rotation = raceRespawnRot`, zero `angularVelocity`, and `Physics.SyncTransforms()`, guaranteeing respawned cars face strictly forward along the checkpoint tangent (`dot > 0.98`).
 - **Verification Results**: `42/42` EditMode passed (added 160-sample inner/outer non-pinch invariant & all-player center camera check), `56/56` PlayMode passed (added unified curb mesh check & post-fall forward-heading check; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), visually verified all 4 live Metal GPU renders, macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with 0 errors.
+
+
+
+---
+
+## Fix F-048: Race Mode Faster Top Speed, Sharper Arcade Steering & Lighter Car-on-Car Bumping
+- **Race-Mode-Only High-Speed & Sharp Cornering Tuning (`RaceCircuitEngine.cs`, `PlayerVehicleScript.cs`)**:
+  - Boosted Race Mode speed and acceleration specifically for the 494m Grand Prix circuit (`RaceMaxSpeedMultiplier = 1.72f`, `RaceAccelerationMultiplier = 1.95f`, full `baseMaxSpeed` active immediately on GO instead of slow Road ramp-up) while keeping Derby Mode (`1.16x`) and Road Mode (`1.0x`) untouched.
+  - Added dedicated crisp arcade Race steering (`ComputeRaceTargetYawRate`, `StepRaceYawVelocity`, `RaceLowSpeedYawRate = 3.85 rad/s`, `RaceHighSpeedYawRate = 3.35 rad/s`, `RaceSteerResponseRate = 28`, `RaceSteerDampingRate = 34`, `RaceLateralGripRate = 18.5`, `RaceBrakeMultiplier = 2.40`) and ensured `SpeedRegulation` never clips Race yaw speed, making tight hairpin carving effortless with zero spin wobble.
+- **Controlled Race Mode Car-on-Car Bumping (`RaceCircuitEngine.cs`, `VehicleTriggerAndCollisionEvents.cs`)**:
+  - Added `ComputeRaceBumpImpulse` + `ApplyRaceBumpToCar` (~3x lighter than Derby Smash: `4.0..10.5 m/s` additive nudge, low `0.5..1.4 m/s` hop, zero knockback on gentle side rubs, brief `<= 0.11s` stagger only on heavy direct rams) and toned down Race Dash ram (`1.45x` vs Derby's `2.3x`) so side-by-side racing stays clean while cliff shoves and items still score KOs.
+- **Verification Results**: `43/43` EditMode passed (added `F048_RaceModeHandling_IsFasterSharperAndBumpsMuchLighterThanDerby`), `56/56` PlayMode passed (added live Race `vehicleMaxSpeed` & `vehicleAcceleration` assertions; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with 0 errors.

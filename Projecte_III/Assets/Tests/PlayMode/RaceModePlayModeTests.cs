@@ -174,6 +174,14 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsNotNull(wc);
                 Assert.Less(wc.sidewaysFriction.stiffness, 0.25f, "Race Mode cars must inherit F-040 Derby crisp steering WheelCollider tuning.");
 
+                // F-048: Verify Race Mode cars get boosted top speed & snappy acceleration (much faster than Derby!)
+                var pvCheckType = GetGameType("PlayerVehicleScript");
+                var pvCheck0 = car0.GetComponent(pvCheckType);
+                float raceMaxSpeed = (float)pvCheckType.GetField("vehicleMaxSpeed", AllFlags).GetValue(pvCheck0);
+                float raceAccel = (float)pvCheckType.GetField("vehicleAcceleration", AllFlags).GetValue(pvCheck0);
+                Assert.Greater(raceMaxSpeed, 22f, $"Race Mode top speed should be fast for circuit racing (actual={raceMaxSpeed:F1}).");
+                Assert.Greater(raceAccel, 1.2f, $"Race Mode acceleration should be punchy (actual={raceAccel:F2}).");
+
                 if (capturing)
                 {
                     var tutType = GetGameType("TutorialWindow");
