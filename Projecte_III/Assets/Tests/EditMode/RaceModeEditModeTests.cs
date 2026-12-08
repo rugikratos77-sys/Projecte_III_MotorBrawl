@@ -1,0 +1,193 @@
+using System.Collections.Generic;
+using MotorBrawl.Core;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace MotorBrawl.Tests.EditMode
+{
+    public class RaceModeEditModeTests
+    {
+        [TearDown]
+        public void TearDown()
+        {
+            GameModeConfig.ResetToDefaults();
+        }
+
+        [Test]
+        public void GameModeConfig_RaceMode_InheritsDerbyPhysics_AndSerializesOnline()
+        {
+            GameModeConfig.ResetToDefaults();
+            GameModeConfig.CurrentMapType = ArenaMapType.Road;
+            GameModeConfig.CurrentMode = MatchMode.RaceMode;
+
+            Assert.IsTrue(GameModeConfig.IsRaceMode, "IsRaceMode should be true for MatchMode.RaceMode.");
+            Assert.IsTrue(GameModeConfig.IsDerbyArena, "Race Mode must inherit exact Derby physics & item rules.");
+            Assert.IsFalse(GameModeConfig.IsDerbyArenaMapOnly, "Race Mode should spawn RaceCircuitManager, not DerbyArenaManager.");
+            Assert.AreEqual("RACE MODE", GameModeConfig.GetModeDisplayName(MatchMode.RaceMode));
+
+            var lobby = new OnlineLobbyState
+            {
+                RoomName = "Grand Prix",
+                Mode = MatchMode.RaceMode,
+                MapType = ArenaMapType.Road
+            };
+            var wire = OnlineLobbyState.Deserialize(lobby.Serialize());
+            Assert.AreEqual(MatchMode.RaceMode, wire.Mode);
+
+            // Cycle order: Deathmatch -> CrownRush -> RaceMode -> Deathmatch
+            GameModeConfig.ResetToDefaults();
+            Assert.AreEqual(MatchMode.Deathmatch, GameModeConfig.CurrentMode);
+            GameModeConfig.ToggleMatchMode();
+            Assert.AreEqual(MatchMode.CrownRush, GameModeConfig.CurrentMode);
+            GameModeConfig.ToggleMatchMode();
+            Assert.AreEqual(MatchMode.RaceMode, GameModeConfig.CurrentMode);
+            GameModeConfig.ToggleMatchMode();
+            Assert.AreEqual(MatchMode.Deathmatch, GameModeConfig.CurrentMode);
+        }
+
+        [Test]
+        public void RaceCircuitSpline_HasZeroSelfIntersections_AndCleanClearanceBetweenLegs()
+        {
+            RaceTrackSample[] samples = RaceCircuitEngine.GetCenterlineSamples();
+            Assert.AreEqual(RaceCircuitEngine.RibbonSampleCount, samples.Length);
+            Assert.Greater(RaceCircuitEngine.GetTotalTrackLength(), 350f, "Grand Prix loop should have generous lap length.");
+
+            int n = samples.Length;
+            float minNonAdjacentDist = float.MaxValue;
+            int minSepSteps = n / 6; // Ignore nearby samples along the same turn
+
+            for (int i = 0; i < n; i++)
+            {
+                Assert.AreEqual(1f, samples[i].Forward.magnitude, 0.01f);
+                Assert.AreEqual(1f, samples[i].Right.magnitude, 0.01f);
+
+                for (int j = i + minSepSteps; j < n; j++)
+                {
+                    int circularGap = Mathf.Min(j - i, n - (j - i));
+                    if (circularGap < minSepSteps) continue;
+
+                    float dist = Vector3.Distance(samples[i].Position, samples[j].Position);
+                    if (dist < minNonAdjacentDist)
+                        minNonAdjacentDist = dist;
+                }
+            }
+
+            float minRequired = RaceCircuitEngine.TrackHalfWidth * 2.15f;
+            Assert.GreaterOrEqual(minNonAdjacentDist, minRequired,
+                $"Non-adjacent circuit legs must stay separated by >= {minRequired:F1}m (actual: {minNonAdjacentDist:F2}m).");
+
+            // Verify 2x2 starting grid poses are distinct, well inside the road, and facing Start/Finish (+X)
+            Vector3[] grid = new Vector3[4];
+            for (int i = 0; i < 4; i++)
+            {
+                RaceCircuitEngine.ComputeStartingGridPose(i, out grid[i], out Quaternion rot);
+                RaceCircuitEngine.ProjectPosition(grid[i], out float latDist);
+                Assert.Less(latDist, RaceCircuitEngine.TrackHalfWidth * 0.65f, $"Grid slot {i} should sit cleanly on tarmac.");
+                Vector3 fwd = rot * Vector3.forward;
+                Assert.Greater(Vector3.Dot(fwd.normalized, Vector3.right), 0.90f, $"Grid slot {i} should face East toward Start/Finish.");
+            }
+            for (int a = 0; a < 4; a++)
+                for (int b = a + 1; b < 4; b++)
+                    Assert.Greater(Vector3.Distance(grid[a], grid[b]), 3.5f, "Grid cars must not overlap.");
+
+            // Verify all 12 item box stations lie on the tarmac
+            Vector3[] boxes = RaceCircuitEngine.ComputeItemBoxPositions();
+            Assert.AreEqual(RaceCircuitEngine.RaceItemBoxCount, boxes.Length);
+            for (int i = 0; i < boxes.Length; i++)
+            {
+                RaceCircuitEngine.ProjectPosition(boxes[i], out float lat);
+                Assert.Less(lat, RaceCircuitEngine.TrackHalfWidth * 0.65f, $"Item box {i} should be safely on tarmac.");
+            }
+        }
+
+        [Test]
+        public void RaceProgressTracker_EnforcesAntiCheatCheckpoints_3LapVictory_AndDualKoVictory()
+        {
+            RaceCheckpoint[] cps = RaceCircuitEngine.GetCheckpoints();
+            Assert.AreEqual(RaceCircuitEngine.CheckpointCount, cps.Length);
+
+            // 1. Anti-cheat & 3-lap victory test
+            var tracker = new RaceCircuitEngine.RaceProgressTracker(3);
+            tracker.RegisterActiveCars(4);
+
+            // Reversing over Start/Finish repeatedly without passing CP 1..7 must NEVER increment laps!
+            for (int k = 0; k < 5; k++)
+            {
+                Assert.IsFalse(tracker.UpdateCar(0, cps[0].Position, true), "Crossing Start/Finish without checkpoints must not count.");
+                Assert.AreEqual(0, tracker.GetCompletedLaps(0));
+            }
+            // Driving backwards to CP 7 then CP 0 must ALSO not count!
+            tracker.UpdateCar(0, cps[7].Position, true);
+            Assert.IsFalse(tracker.UpdateCar(0, cps[0].Position, true), "Reversing CP7 -> CP0 must not count as a lap.");
+            Assert.AreEqual(0, tracker.GetCompletedLaps(0));
+
+            // Completing all checkpoints in order 3 times wins the race!
+            for (int lap = 1; lap <= 3; lap++)
+            {
+                for (int c = 1; c < cps.Length; c++)
+                    Assert.IsFalse(tracker.UpdateCar(1, cps[c].Position, true));
+
+                Assert.IsTrue(tracker.UpdateCar(1, cps[0].Position, true), $"Crossing CP0 after CP1..7 should finish lap {lap}.");
+                Assert.AreEqual(lap, tracker.GetCompletedLaps(1));
+            }
+
+            Assert.IsTrue(tracker.TryGetWinner(out int raceWinner, out bool wonByRace));
+            Assert.AreEqual(1, raceWinner, "Player 2 (slot 1) should win after 3 laps.");
+            Assert.IsTrue(wonByRace, "Victory should be flagged as Race Victory.");
+
+            // Verify standings place winner 1ST
+            List<RaceCarStanding> standings = tracker.GetRankedStandings();
+            Assert.AreEqual(1, standings[0].SlotIndex);
+            Assert.AreEqual(1, standings[0].Rank);
+
+            // 2. Dual Need-for-Madness KO victory test (eliminate all other cars on Lap 1!)
+            var koTracker = new RaceCircuitEngine.RaceProgressTracker(3);
+            koTracker.RegisterActiveCars(3);
+            koTracker.UpdateCar(0, cps[1].Position, true);
+            koTracker.MarkEliminated(0);
+            Assert.IsFalse(koTracker.TryGetWinner(out _, out _), "2 cars still alive -> no KO winner yet.");
+
+            koTracker.MarkEliminated(2);
+            Assert.IsTrue(koTracker.TryGetWinner(out int koWinner, out bool koWonByRace), "Last car standing must win by KO!");
+            Assert.AreEqual(1, koWinner);
+            Assert.IsFalse(koWonByRace, "Victory should be flagged as KO Victory.");
+
+            // 3. Online progress bit-packing round-trip
+            ushort packed = RaceCircuitEngine.EncodeProgress(2, 6, 0.78f, true);
+            RaceCircuitEngine.DecodeProgress(packed, out int decLaps, out int decCps, out float decProg, out bool decAlive);
+            Assert.AreEqual(2, decLaps);
+            Assert.AreEqual(6, decCps);
+            Assert.IsTrue(decAlive);
+            Assert.AreEqual(0.78f, decProg, 0.03f);
+        }
+
+        [Test]
+        public void RaceCameraAndAi_TrackActiveCarsDynamically_AndSteerAlongCircuit()
+        {
+            // Close pack -> tighter zoom
+            var tightPack = new List<Vector3> { new Vector3(0f, 1f, -38f), new Vector3(6f, 1f, -38f) };
+            var tightRig = RaceCircuitEngine.ComputeRaceCameraRig(tightPack, tightPack);
+
+            // Spread pack -> higher zoom-out
+            var widePack = new List<Vector3> { new Vector3(-15f, 1f, -38f), new Vector3(15f, 1f, -38f) };
+            var wideRig = RaceCircuitEngine.ComputeRaceCameraRig(widePack, widePack);
+            Assert.Greater(wideRig.CameraOffset.y, tightRig.CameraOffset.y, "Dynamic Race camera should zoom out as cars spread.");
+
+            // Huge opposite-side spread -> camera focuses smoothly toward human player
+            var hugePack = new List<Vector3> { new Vector3(0f, 1f, -38f), new Vector3(0f, 1f, 38f) };
+            var humanOnly = new List<Vector3> { new Vector3(0f, 1f, -38f) };
+            var focusedRig = RaceCircuitEngine.ComputeRaceCameraRig(hugePack, humanOnly);
+            Assert.Less(focusedRig.FocusPoint.z, -20f, "When AI is across the map, camera should bias toward the human player.");
+
+            // AI target at Start/Finish (0,0,-38) should look ahead East (+X) along the straight!
+            Vector3 aiGoal = RaceCircuitEngine.ComputeRaceAiTarget(new Vector3(0f, 0f, -38f), 0f, null, null);
+            Assert.Greater(aiGoal.x, 8f, "AI at Start/Finish should target ahead along the +X straight.");
+
+            // Edge recovery: AI close to outer curb pulls back safely toward centerline
+            Vector3 nearEdge = new Vector3(0f, 0f, -38f - RaceCircuitEngine.TrackHalfWidth * 0.9f);
+            Vector3 recoveryGoal = RaceCircuitEngine.ComputeRaceAiTarget(nearEdge, 2.5f, null, null);
+            RaceCircuitEngine.ProjectPosition(recoveryGoal, out float recLat);
+            Assert.Less(recLat, 1.0f, "AI near cliff edge should steer back onto the safe centerline.");
+        }
+    }
+}

@@ -151,7 +151,15 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             player.timerReversed += Time.deltaTime;
             if (player.timerReversed >= 1f)
             {
-                respawnPosition = PickRandomSafeRespawnPosition();
+                if (MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
+                {
+                    MotorBrawl.Race.RaceCircuitManager.Instance.PickSafeRaceRespawnPose(transform, out respawnPosition, out Quaternion flipRot);
+                    respawnRotation = flipRot.eulerAngles;
+                }
+                else
+                {
+                    respawnPosition = PickRandomSafeRespawnPosition();
+                }
             }
             if (DeathScript.DeathByFlipping(player.timerReversed, transform, player.vehicleRB, respawnPosition, respawnRotation, respawnVelocity, out outTransform, out outVehicleRB))
             {
@@ -165,10 +173,19 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             //_________________________________________________________________________________________________________________________________________________________________
         }
         else if (player.vehicleRB.velocity.y <= -30f || exitCamera
-            || (MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive && transform.position.y <= MotorBrawl.Core.DerbyArenaEngine.FallDeathHeightY))
+            || ((MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive || MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
+                && transform.position.y <= MotorBrawl.Core.DerbyArenaEngine.FallDeathHeightY))
         {
-            respawnPosition = PickRandomSafeRespawnPosition();
-            bool derbyFellOff = MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive
+            if (MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
+            {
+                MotorBrawl.Race.RaceCircuitManager.Instance.PickSafeRaceRespawnPose(transform, out respawnPosition, out Quaternion raceRespawnRot);
+                respawnRotation = raceRespawnRot.eulerAngles;
+            }
+            else
+            {
+                respawnPosition = PickRandomSafeRespawnPosition();
+            }
+            bool derbyFellOff = (MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive || MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
                 && transform.position.y <= MotorBrawl.Core.DerbyArenaEngine.FallDeathHeightY;
             if (DeathScript.DeathByFalling(false, transform, player.vehicleRB, respawnPosition, respawnRotation, respawnVelocity, out outTransform, out outVehicleRB)
                 || DeathScript.DeathByExitCamera(exitCamera || derbyFellOff, transform, player.vehicleRB, respawnPosition, respawnRotation, respawnVelocity, out outTransform, out outVehicleRB))
@@ -304,6 +321,8 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
     /// </summary>
     public Vector3 PickRandomSafeRespawnPosition()
     {
+        if (MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
+            return MotorBrawl.Race.RaceCircuitManager.Instance.PickSafeRaceRespawnPosition(transform);
         if (MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive)
             return MotorBrawl.Derby.DerbyArenaManager.Instance.PickSafeDerbyRespawnPosition(transform);
 
@@ -477,7 +496,7 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
                 player.vehicleMaxSpeed = player.savedMaxSpeed;
         }
 
-        if (!MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive)
+        if (!MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive && !MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
         {
             if (other.CompareTag("CamLimit") && other.name.Equals("Backward"))
             {
@@ -517,7 +536,8 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             // Smash Bros-style explosive directional car-on-car knockback in Derby Arena ONLY (F-015; Road Mode untouched!)
             // Single-authority pair resolution (lower playerNum resolves BOTH cars atomically from pre-impact velocities
             // so PhysX callback order NEVER corrupts attacker/victim dominance!)
-            if (MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive
+            bool isSmashArena = MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive || MotorBrawl.Race.RaceCircuitManager.IsRaceActive;
+            if (isSmashArena
                 && player.playerNum < otherPlayer.playerNum
                 && player.vehicleRB != null && !player.vehicleRB.isKinematic
                 && otherPlayer.vehicleRB != null && !otherPlayer.vehicleRB.isKinematic)
@@ -575,11 +595,12 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             if (otherPlayer != null)
             {
                 otherPlayer.dashCollided = true;
-                float ramMult = MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive
+                bool isDashSmashArena = MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive || MotorBrawl.Race.RaceCircuitManager.IsRaceActive;
+                float ramMult = isDashSmashArena
                     ? MotorBrawl.Core.DerbyArenaEngine.DerbyDashRamVelocityMultiplier
                     : 2.0f;
                 Vector3 ramVel = player.vehicleRB.velocity * ramMult;
-                if (MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive)
+                if (isDashSmashArena)
                 {
                     ramVel.y = Mathf.Max(ramVel.y, 4.5f);
                     MotorBrawl.Derby.DerbyArenaManager.TriggerCameraShake(1.0f, 0.28f);

@@ -76,7 +76,7 @@ namespace MotorBrawl.Core
                 RoomName = parts[2],
                 HostAddress = string.IsNullOrEmpty(senderAddress) ? "127.0.0.1" : senderAddress,
                 GamePort = port,
-                Mode = (MatchMode)Mathf.Clamp(modeInt, 0, 1),
+                Mode = (MatchMode)Mathf.Clamp(modeInt, 0, 3),
                 CurrentPlayers = Mathf.Clamp(curPlayers, 0, 4),
                 MaxPlayers = Mathf.Clamp(maxPlayers, 1, 4),
                 InProgress = inProgInt != 0,

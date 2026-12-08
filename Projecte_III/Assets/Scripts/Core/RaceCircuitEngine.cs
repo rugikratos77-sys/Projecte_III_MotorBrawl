@@ -1,0 +1,678 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace MotorBrawl.Core
+{
+    public struct RaceTrackSample
+    {
+        public Vector3 Position;
+        public Vector3 Forward;
+        public Vector3 Right;
+        public float DistanceFromStart;
+        public float Progress01;
+    }
+
+    public struct RaceCheckpoint
+    {
+        public int Index;
+        public Vector3 Position;
+        public Vector3 Forward;
+        public Vector3 Right;
+        public float Progress01;
+    }
+
+    public struct RaceCarStanding
+    {
+        public int SlotIndex;
+        public int CompletedLaps;
+        public int PassedCheckpoints;
+        public float SplineProgress01;
+        public bool Alive;
+        public int Rank; // 1-based (1 = 1ST)
+    }
+
+    /// <summary>
+    /// Pure deterministic core for F-045 Race Mode:
+    /// - Closed Mediterranean Grand Prix top-down circuit spline with sweeping corners,
+    ///   middle infield hairpin, and open cliff edges (exact Derby physics + Smash KOs).
+    /// - Anti-cheat sequential checkpoint & 3-lap progression tracker.
+    /// - Dual Need-for-Madness win condition: first to finish 3 laps OR last car standing by KO.
+    /// - Derby-style dynamic centroid camera rig & circuit-aware CPU AI steering planner.
+    /// Zero scene or Unity runtime dependencies so EditMode tests validate every invariant.
+    /// </summary>
+    public static class RaceCircuitEngine
+    {
+        public const int TotalLaps = 3;
+        public const int CheckpointCount = 8;
+        public const int RibbonSampleCount = 160;
+        public const float TrackHalfWidth = 7.4f;
+        public const float TrackDeckThickness = 2.6f;
+        public const float CheckpointTriggerRadius = 11.5f;
+        public const int RaceItemBoxCount = 12;
+        public const float RaceItemBoxRespawnSeconds = 5.5f;
+
+        // Dynamic Derby-style top-down camera envelope tailored to the circuit
+        public const float CamMinHeight = 25.0f;
+        public const float CamMaxHeight = 52.0f;
+        public const float CamMinBackZ = -19.0f;
+        public const float CamMaxBackZ = -38.0f;
+        public const float CamMinFov = 54.0f;
+        public const float CamMaxFov = 64.0f;
+        public const float CamHumanFocusSpreadThreshold = 42.0f;
+
+        // Classic top-down Grand Prix loop (14 control points, bottom Start/Finish straight heading +X,
+        // SE sweeper into middle infield hairpin, NE sweeper onto top back straight, West straight back to Start).
+        private static readonly Vector3[] ControlPoints =
+        {
+            new Vector3(  0f, 0f, -38f), // P0: Start/Finish line center (heading East +X)
+            new Vector3( 28f, 0f, -38f), // P1: Bottom straight end
+            new Vector3( 52f, 0f, -30f), // P2: SE sweeper entry
+            new Vector3( 54f, 0f, -15f), // P3: SE sweeper exit
+            new Vector3( 36f, 0f,  -9f), // P4: Infield lower straight (heading West)
+            new Vector3(  4f, 0f,  -9f), // P5: Hairpin entry
+            new Vector3(-12f, 0f,   2.5f), // P6: Middle infield hairpin apex
+            new Vector3(  4f, 0f,  14f), // P7: Hairpin exit (heading East)
+            new Vector3( 36f, 0f,  14f), // P8: Infield upper straight
+            new Vector3( 52f, 0f,  26f), // P9: NE sweeper
+            new Vector3( 26f, 0f,  38f), // P10: Top back straight East (heading West)
+            new Vector3(-24f, 0f,  38f), // P11: Top back straight West
+            new Vector3(-48f, 0f,  22f), // P12: NW corner into West drop-off straight
+            new Vector3(-48f, 0f, -20f), // P13: SW corner feeding back to Start/Finish straight
+        };
+
+        private static RaceTrackSample[] _cachedSamples;
+        private static RaceCheckpoint[] _cachedCheckpoints;
+        private static float _cachedTotalLength;
+
+        public static RaceTrackSample[] GetCenterlineSamples()
+        {
+            EnsureBuilt();
+            return _cachedSamples;
+        }
+
+        public static RaceCheckpoint[] GetCheckpoints()
+        {
+            EnsureBuilt();
+            return _cachedCheckpoints;
+        }
+
+        public static float GetTotalTrackLength()
+        {
+            EnsureBuilt();
+            return _cachedTotalLength;
+        }
+
+        private static void EnsureBuilt()
+        {
+            if (_cachedSamples != null && _cachedCheckpoints != null)
+                return;
+
+            // 1. Oversample raw Catmull-Rom curve for uniform arc-length parameterization
+            const int oversample = 640;
+            Vector3[] rawPts = new Vector3[oversample];
+            float[] rawCumDist = new float[oversample + 1];
+            int cpCount = ControlPoints.Length;
+
+            for (int i = 0; i < oversample; i++)
+            {
+                float u = (float)i / oversample * cpCount;
+                int seg = Mathf.FloorToInt(u) % cpCount;
+                float localT = u - Mathf.Floor(u);
+                Vector3 p0 = ControlPoints[(seg - 1 + cpCount) % cpCount];
+                Vector3 p1 = ControlPoints[seg];
+                Vector3 p2 = ControlPoints[(seg + 1) % cpCount];
+                Vector3 p3 = ControlPoints[(seg + 2) % cpCount];
+                rawPts[i] = EvaluateCatmullRom(p0, p1, p2, p3, localT);
+                rawPts[i].y = 0f;
+            }
+
+            rawCumDist[0] = 0f;
+            for (int i = 0; i < oversample; i++)
+            {
+                Vector3 next = rawPts[(i + 1) % oversample];
+                rawCumDist[i + 1] = rawCumDist[i] + Vector3.Distance(rawPts[i], next);
+            }
+            _cachedTotalLength = rawCumDist[oversample];
+
+            // 2. Resample uniformly into RibbonSampleCount evenly-spaced arc-length samples
+            _cachedSamples = new RaceTrackSample[RibbonSampleCount];
+            int rawIdx = 0;
+            for (int i = 0; i < RibbonSampleCount; i++)
+            {
+                float targetDist = ((float)i / RibbonSampleCount) * _cachedTotalLength;
+                while (rawIdx < oversample - 1 && rawCumDist[rawIdx + 1] < targetDist)
+                    rawIdx++;
+
+                float segLen = Mathf.Max(0.0001f, rawCumDist[rawIdx + 1] - rawCumDist[rawIdx]);
+                float frac = Mathf.Clamp01((targetDist - rawCumDist[rawIdx]) / segLen);
+                Vector3 pos = Vector3.Lerp(rawPts[rawIdx], rawPts[(rawIdx + 1) % oversample], frac);
+                pos.y = 0f;
+
+                _cachedSamples[i] = new RaceTrackSample
+                {
+                    Position = pos,
+                    DistanceFromStart = targetDist,
+                    Progress01 = (float)i / RibbonSampleCount
+                };
+            }
+
+            // 3. Compute smooth tangents & right normals for each uniform sample
+            for (int i = 0; i < RibbonSampleCount; i++)
+            {
+                Vector3 prev = _cachedSamples[(i - 1 + RibbonSampleCount) % RibbonSampleCount].Position;
+                Vector3 next = _cachedSamples[(i + 1) % RibbonSampleCount].Position;
+                Vector3 fwd = next - prev;
+                fwd.y = 0f;
+                if (fwd.sqrMagnitude < 0.0001f) fwd = Vector3.right;
+                fwd.Normalize();
+                Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+
+                _cachedSamples[i].Forward = fwd;
+                _cachedSamples[i].Right = right;
+            }
+
+            // 4. Build evenly spaced checkpoints (CP 0 = Start/Finish line at sample 0)
+            _cachedCheckpoints = new RaceCheckpoint[CheckpointCount];
+            for (int c = 0; c < CheckpointCount; c++)
+            {
+                int sampleIdx = (c * RibbonSampleCount) / CheckpointCount;
+                RaceTrackSample s = _cachedSamples[sampleIdx];
+                _cachedCheckpoints[c] = new RaceCheckpoint
+                {
+                    Index = c,
+                    Position = s.Position,
+                    Forward = s.Forward,
+                    Right = s.Right,
+                    Progress01 = s.Progress01
+                };
+            }
+        }
+
+        private static Vector3 EvaluateCatmullRom(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, float t)
+        {
+            float t2 = t * t;
+            float t3 = t2 * t;
+            return 0.5f * (
+                (2f * p1) +
+                (-p0 + p2) * t +
+                (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 +
+                (-p0 + 3f * p1 - 3f * p2 + p3) * t3
+            );
+        }
+
+        public static RaceTrackSample SampleAtProgress(float progress01)
+        {
+            EnsureBuilt();
+            float wrapped = progress01 - Mathf.Floor(progress01);
+            float fIdx = wrapped * RibbonSampleCount;
+            int idx0 = Mathf.FloorToInt(fIdx) % RibbonSampleCount;
+            int idx1 = (idx0 + 1) % RibbonSampleCount;
+            float frac = fIdx - Mathf.Floor(fIdx);
+
+            RaceTrackSample a = _cachedSamples[idx0];
+            RaceTrackSample b = _cachedSamples[idx1];
+
+            Vector3 pos = Vector3.Lerp(a.Position, b.Position, frac);
+            Vector3 fwd = Vector3.Slerp(a.Forward, b.Forward, frac);
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 0.0001f) fwd = a.Forward;
+            fwd.Normalize();
+            Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+
+            return new RaceTrackSample
+            {
+                Position = pos,
+                Forward = fwd,
+                Right = right,
+                DistanceFromStart = wrapped * _cachedTotalLength,
+                Progress01 = wrapped
+            };
+        }
+
+        /// <summary>
+        /// Projects a world position onto the closest centerline sample on the circuit.
+        /// </summary>
+        public static RaceTrackSample ProjectPosition(Vector3 worldPos, out float lateralDistance)
+        {
+            EnsureBuilt();
+            int bestIdx = 0;
+            float bestDistSqr = float.MaxValue;
+            Vector3 flat = new Vector3(worldPos.x, 0f, worldPos.z);
+
+            for (int i = 0; i < RibbonSampleCount; i++)
+            {
+                Vector3 d = _cachedSamples[i].Position - flat;
+                float sqr = d.x * d.x + d.z * d.z;
+                if (sqr < bestDistSqr)
+                {
+                    bestDistSqr = sqr;
+                    bestIdx = i;
+                }
+            }
+
+            RaceTrackSample best = _cachedSamples[bestIdx];
+            lateralDistance = Mathf.Sqrt(bestDistSqr);
+            return best;
+        }
+
+        /// <summary>
+        /// Computes 2x2 F1 starting grid poses just behind Start/Finish (CP 0), facing East (+X) toward the gantry.
+        /// </summary>
+        public static void ComputeStartingGridPose(int slotIndex, out Vector3 position, out Quaternion rotation)
+        {
+            EnsureBuilt();
+            int clamped = Mathf.Clamp(slotIndex, 0, 3);
+            int row = clamped / 2;   // 0 = front row, 1 = back row
+            int col = clamped % 2;   // 0 = left lane, 1 = right lane
+
+            float metersBehind = 5.5f + row * 6.4f + col * 1.1f;
+            float progressBehind = 1.0f - (metersBehind / Mathf.Max(1f, _cachedTotalLength));
+            RaceTrackSample sample = SampleAtProgress(progressBehind);
+
+            float lateralOffset = (col == 0 ? -2.7f : 2.7f);
+            position = sample.Position + sample.Right * lateralOffset + Vector3.up * 1.35f;
+            rotation = Quaternion.LookRotation(sample.Forward, Vector3.up);
+        }
+
+        /// <summary>
+        /// Computes 12 well-spaced item box positions around the circuit (skipping the start grid zone).
+        /// </summary>
+        public static Vector3[] ComputeItemBoxPositions()
+        {
+            EnsureBuilt();
+            Vector3[] positions = new Vector3[RaceItemBoxCount];
+            // Distribute across 6 stations (pairs of 2 boxes side-by-side) at iconic straights & corners!
+            float[] stationProgress = { 0.08f, 0.22f, 0.37f, 0.54f, 0.72f, 0.86f };
+            int idx = 0;
+            for (int s = 0; s < stationProgress.Length && idx < RaceItemBoxCount; s++)
+            {
+                RaceTrackSample sample = SampleAtProgress(stationProgress[s]);
+                positions[idx++] = sample.Position - sample.Right * 2.6f + Vector3.up * 1.35f;
+                if (idx < RaceItemBoxCount)
+                    positions[idx++] = sample.Position + sample.Right * 2.6f + Vector3.up * 1.35f;
+            }
+            return positions;
+        }
+
+        /// <summary>
+        /// Computes a Derby-style dynamic top-down camera rig tracking active cars around the circuit.
+        /// Uses centroid + spread auto-zoom (matching Derby Mode feel); when cars spread very far apart
+        /// across opposite sides of the circuit, gently focuses on human players so they stay crisp & visible.
+        /// </summary>
+        public static DerbyCameraRigTarget ComputeRaceCameraRig(
+            IReadOnlyList<Vector3> allActivePositions,
+            IReadOnlyList<Vector3> humanPositions)
+        {
+            if (allActivePositions == null || allActivePositions.Count == 0)
+            {
+                return new DerbyCameraRigTarget
+                {
+                    FocusPoint = new Vector3(0f, 1.0f, -38f),
+                    CameraOffset = new Vector3(0f, 30f, -23f),
+                    TargetFov = 58f
+                };
+            }
+
+            // Compute centroid and spread of all active cars
+            Vector3 allCentroid = ComputeCentroid(allActivePositions);
+            float allSpread = ComputeMaxSpread(allActivePositions, allCentroid);
+
+            IReadOnlyList<Vector3> chosen = allActivePositions;
+            Vector3 centroid = allCentroid;
+            float spread = allSpread;
+
+            // If AI/rivals are on the opposite side of the huge circuit (> threshold), track human cars closely
+            // so the player's own car never becomes a tiny speck!
+            if (allSpread > CamHumanFocusSpreadThreshold && humanPositions != null && humanPositions.Count > 0)
+            {
+                Vector3 humanCentroid = ComputeCentroid(humanPositions);
+                float humanSpread = ComputeMaxSpread(humanPositions, humanCentroid);
+                float blend = Mathf.Clamp01((allSpread - CamHumanFocusSpreadThreshold) / 18f);
+                centroid = Vector3.Lerp(allCentroid, humanCentroid, blend);
+                spread = Mathf.Lerp(allSpread, Mathf.Max(humanSpread, 12f), blend);
+            }
+
+            float zoomT = Mathf.Clamp01((spread - 8f) / 36f);
+            float height = Mathf.Lerp(CamMinHeight, CamMaxHeight, zoomT);
+            float backZ = Mathf.Lerp(CamMinBackZ, CamMaxBackZ, zoomT);
+            float fov = Mathf.Lerp(CamMinFov, CamMaxFov, zoomT);
+
+            return new DerbyCameraRigTarget
+            {
+                FocusPoint = new Vector3(centroid.x, 1.0f, centroid.z),
+                CameraOffset = new Vector3(0f, height, backZ),
+                TargetFov = fov
+            };
+        }
+
+        /// <summary>
+        /// Computes the world target point for CPU AI cars racing on the circuit:
+        /// follows spline look-ahead (+14m along track), detours slightly for nearby item boxes,
+        /// and aggressively nudges close side-by-side rivals toward the drop-off edge!
+        /// </summary>
+        public static Vector3 ComputeRaceAiTarget(
+            Vector3 carPos,
+            float laneBias,
+            Vector3? nearbyBoxPos,
+            Vector3? nearbyRivalPos)
+        {
+            EnsureBuilt();
+            RaceTrackSample nearest = ProjectPosition(carPos, out float lateralDist);
+
+            // If close to the cliff edge, pull back smoothly onto the safe centerline first!
+            if (lateralDist > TrackHalfWidth * 0.72f)
+            {
+                float safeLookAhead = (11f / Mathf.Max(1f, _cachedTotalLength));
+                return SampleAtProgress(nearest.Progress01 + safeLookAhead).Position;
+            }
+
+            float lookAheadProgress = nearest.Progress01 + (13.5f / Mathf.Max(1f, _cachedTotalLength));
+            RaceTrackSample ahead = SampleAtProgress(lookAheadProgress);
+            float clampedBias = Mathf.Clamp(laneBias, -2.6f, 2.6f);
+            Vector3 baseGoal = ahead.Position + ahead.Right * clampedBias;
+
+            // Opportunistic item box pickup if it lies cleanly ahead on the track
+            if (nearbyBoxPos.HasValue)
+            {
+                Vector3 toBox = nearbyBoxPos.Value - carPos;
+                toBox.y = 0f;
+                float boxDist = toBox.magnitude;
+                if (boxDist > 1.5f && boxDist < 14f && Vector3.Dot(toBox / boxDist, nearest.Forward) > 0.55f)
+                {
+                    ProjectPosition(nearbyBoxPos.Value, out float boxLat);
+                    if (boxLat <= TrackHalfWidth * 0.75f)
+                        return nearbyBoxPos.Value;
+                }
+            }
+
+            // Aggressive Need-for-Madness side-ram if a rival is right beside/ahead and safely on track
+            if (nearbyRivalPos.HasValue)
+            {
+                Vector3 toRival = nearbyRivalPos.Value - carPos;
+                toRival.y = 0f;
+                float rivalDist = toRival.magnitude;
+                if (rivalDist > 1.8f && rivalDist < 7.5f && Vector3.Dot(toRival / rivalDist, nearest.Forward) > 0.45f)
+                {
+                    ProjectPosition(nearbyRivalPos.Value, out float rivalLat);
+                    if (rivalLat <= TrackHalfWidth * 0.65f)
+                        return Vector3.Lerp(baseGoal, nearbyRivalPos.Value, 0.52f);
+                }
+            }
+
+            return baseGoal;
+        }
+
+        /// <summary>
+        /// Encodes a car's race progress into a single ushort for lightweight online snapshot streaming.
+        /// Format: (alive ? 0x8000 : 0) | (completedLaps << 10) | (passedCheckpoints << 6) | progress6Bit.
+        /// </summary>
+        public static ushort EncodeProgress(int completedLaps, int passedCheckpoints, float progress01, bool alive)
+        {
+            int laps = Mathf.Clamp(completedLaps, 0, 15);
+            int cps = Mathf.Clamp(passedCheckpoints, 0, 15);
+            int p6 = Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(progress01) * 63f), 0, 63);
+            int bits = (alive ? 0x8000 : 0) | (laps << 10) | (cps << 6) | p6;
+            return (ushort)bits;
+        }
+
+        public static void DecodeProgress(ushort encoded, out int completedLaps, out int passedCheckpoints, out float progress01, out bool alive)
+        {
+            alive = (encoded & 0x8000) != 0;
+            completedLaps = (encoded >> 10) & 0x1F;
+            passedCheckpoints = (encoded >> 6) & 0x0F;
+            progress01 = (encoded & 0x3F) / 63f;
+        }
+
+        private static Vector3 ComputeCentroid(IReadOnlyList<Vector3> pts)
+        {
+            Vector3 sum = Vector3.zero;
+            for (int i = 0; i < pts.Count; i++)
+                sum += pts[i];
+            return sum / pts.Count;
+        }
+
+        private static float ComputeMaxSpread(IReadOnlyList<Vector3> pts, Vector3 centroid)
+        {
+            float maxDist = 0f;
+            for (int i = 0; i < pts.Count; i++)
+            {
+                Vector3 d = pts[i] - centroid;
+                d.y = 0f;
+                float dist = d.magnitude;
+                if (dist > maxDist) maxDist = dist;
+            }
+            return maxDist * 2f;
+        }
+
+        /// <summary>
+        /// Deterministic per-match checkpoint, lap, standing, and dual win-condition state machine.
+        /// </summary>
+        public class RaceProgressTracker
+        {
+            private readonly int _totalLaps;
+            private readonly RaceCheckpoint[] _checkpoints;
+
+            private readonly bool[] _registered = new bool[4];
+            private readonly bool[] _alive = new bool[4];
+            private readonly int[] _completedLaps = new int[4];
+            private readonly int[] _nextCheckpoint = new int[4];
+            private readonly int[] _lastPassedCheckpoint = new int[4];
+            private readonly float[] _splineProgress = new float[4];
+
+            private int _initialActiveCount;
+            private int _raceWinnerSlot = -1;
+
+            public int TotalLapsTarget => _totalLaps;
+            public int InitialActiveCount => _initialActiveCount;
+
+            public RaceProgressTracker(int totalLaps = TotalLaps)
+            {
+                _totalLaps = Mathf.Max(1, totalLaps);
+                _checkpoints = GetCheckpoints();
+            }
+
+            public void RegisterActiveCars(int activeCount)
+            {
+                int count = Mathf.Clamp(activeCount, 1, 4);
+                _initialActiveCount = count;
+                _raceWinnerSlot = -1;
+
+                for (int i = 0; i < 4; i++)
+                {
+                    bool active = i < count;
+                    _registered[i] = active;
+                    _alive[i] = active;
+                    _completedLaps[i] = 0;
+                    _nextCheckpoint[i] = 1; // Cars begin right behind CP 0 (Start/Finish)
+                    _lastPassedCheckpoint[i] = 0;
+                    _splineProgress[i] = 0f;
+                }
+            }
+
+            /// <summary>
+            /// Updates a car's position & alive state; returns true if the car just completed a full lap!
+            /// </summary>
+            public bool UpdateCar(int slot, Vector3 worldPos, bool isAlive)
+            {
+                if (slot < 0 || slot >= 4 || !_registered[slot])
+                    return false;
+
+                _alive[slot] = isAlive;
+                if (!isAlive)
+                    return false;
+
+                // Continuous spline progress for tie-breaking standings within the same checkpoint sector
+                RaceTrackSample projected = ProjectPosition(worldPos, out _);
+                _splineProgress[slot] = projected.Progress01;
+
+                int expected = _nextCheckpoint[slot];
+                // Allow matching expected CP OR skipping 1 intermediate CP (e.g. if launched over an apex by Spatula/Bomb),
+                // EXCEPT never allow skipping straight to Start/Finish (0) before hitting the final sector!
+                bool matchedExpected = IsNearCheckpoint(worldPos, _checkpoints[expected]);
+                int skipCandidate = (expected + 1) % _checkpoints.Length;
+                bool allowSkip = expected != 0 && skipCandidate != 0;
+                bool matchedSkip = allowSkip && IsNearCheckpoint(worldPos, _checkpoints[skipCandidate]);
+
+                if (!matchedExpected && !matchedSkip)
+                    return false;
+
+                int hitIndex = matchedExpected ? expected : skipCandidate;
+                _lastPassedCheckpoint[slot] = hitIndex;
+
+                if (hitIndex == 0)
+                {
+                    // Crossed Start/Finish after completing all checkpoints in order!
+                    _completedLaps[slot]++;
+                    _nextCheckpoint[slot] = 1;
+                    if (_completedLaps[slot] >= _totalLaps && _raceWinnerSlot < 0)
+                        _raceWinnerSlot = slot;
+                    return true;
+                }
+
+                _nextCheckpoint[slot] = (hitIndex + 1) % _checkpoints.Length;
+                return false;
+            }
+
+            public void MarkEliminated(int slot)
+            {
+                if (slot < 0 || slot >= 4 || !_registered[slot]) return;
+                _alive[slot] = false;
+            }
+
+            public int GetCompletedLaps(int slot) => (slot >= 0 && slot < 4) ? _completedLaps[slot] : 0;
+
+            public int GetDisplayLap(int slot)
+            {
+                if (slot < 0 || slot >= 4) return 1;
+                return Mathf.Clamp(_completedLaps[slot] + 1, 1, _totalLaps);
+            }
+
+            public int GetPassedCheckpoints(int slot)
+            {
+                if (slot < 0 || slot >= 4) return 0;
+                // When NextCheckpoint == 0, car has passed CP 1..7 (7 checkpoints this lap).
+                // When NextCheckpoint == 1, car has passed 0 checkpoints this lap.
+                int next = _nextCheckpoint[slot];
+                return next == 0 ? (_checkpoints.Length - 1) : (next - 1);
+            }
+
+            public int GetLastPassedCheckpointIndex(int slot)
+            {
+                if (slot < 0 || slot >= 4) return 0;
+                return _lastPassedCheckpoint[slot];
+            }
+
+            public RaceCheckpoint GetRespawnCheckpoint(int slot)
+            {
+                int idx = GetLastPassedCheckpointIndex(slot);
+                return _checkpoints[Mathf.Clamp(idx, 0, _checkpoints.Length - 1)];
+            }
+
+            public bool IsCarAlive(int slot) => slot >= 0 && slot < 4 && _registered[slot] && _alive[slot];
+
+            public ushort GetEncodedProgress(int slot)
+            {
+                if (slot < 0 || slot >= 4 || !_registered[slot]) return 0;
+                return EncodeProgress(_completedLaps[slot], GetPassedCheckpoints(slot), _splineProgress[slot], _alive[slot]);
+            }
+
+            public void ApplyEncodedProgress(int slot, ushort encoded)
+            {
+                if (slot < 0 || slot >= 4) return;
+                DecodeProgress(encoded, out int laps, out int cps, out float prog, out bool alive);
+                _registered[slot] = true;
+                _completedLaps[slot] = laps;
+                _nextCheckpoint[slot] = (cps >= _checkpoints.Length - 1) ? 0 : (cps + 1);
+                _lastPassedCheckpoint[slot] = Mathf.Clamp(cps, 0, _checkpoints.Length - 1);
+                _splineProgress[slot] = prog;
+                _alive[slot] = alive;
+            }
+
+            /// <summary>
+            /// Dual Need-for-Madness win condition:
+            /// 1) First car to complete TotalLaps (3) wins by race (wonByRace = true).
+            /// 2) If started with >= 2 cars and only 1 car remains alive, last car standing wins by KO (wonByRace = false).
+            /// </summary>
+            public bool TryGetWinner(out int winnerSlot, out bool wonByRace)
+            {
+                if (_raceWinnerSlot >= 0)
+                {
+                    winnerSlot = _raceWinnerSlot;
+                    wonByRace = true;
+                    return true;
+                }
+
+                if (_initialActiveCount >= 2)
+                {
+                    int aliveCount = 0;
+                    int lastAlive = -1;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        if (_registered[i] && _alive[i])
+                        {
+                            aliveCount++;
+                            lastAlive = i;
+                        }
+                    }
+                    if (aliveCount == 1 && lastAlive >= 0)
+                    {
+                        winnerSlot = lastAlive;
+                        wonByRace = false;
+                        return true;
+                    }
+                }
+
+                winnerSlot = -1;
+                wonByRace = false;
+                return false;
+            }
+
+            public List<RaceCarStanding> GetRankedStandings()
+            {
+                var list = new List<RaceCarStanding>(4);
+                for (int i = 0; i < 4; i++)
+                {
+                    if (!_registered[i]) continue;
+                    list.Add(new RaceCarStanding
+                    {
+                        SlotIndex = i,
+                        CompletedLaps = _completedLaps[i],
+                        PassedCheckpoints = GetPassedCheckpoints(i),
+                        SplineProgress01 = _splineProgress[i],
+                        Alive = _alive[i],
+                        Rank = 1
+                    });
+                }
+
+                list.Sort((a, b) =>
+                {
+                    if (a.Alive != b.Alive) return a.Alive ? -1 : 1;
+                    if (a.CompletedLaps != b.CompletedLaps) return b.CompletedLaps.CompareTo(a.CompletedLaps);
+                    if (a.PassedCheckpoints != b.PassedCheckpoints) return b.PassedCheckpoints.CompareTo(a.PassedCheckpoints);
+
+                    // Avoid wrap-around glitch right behind CP0 (t ~ 0.97 when PassedCheckpoints == 0)
+                    float progA = (a.PassedCheckpoints == 0 && a.SplineProgress01 > 0.75f) ? a.SplineProgress01 - 1f : a.SplineProgress01;
+                    float progB = (b.PassedCheckpoints == 0 && b.SplineProgress01 > 0.75f) ? b.SplineProgress01 - 1f : b.SplineProgress01;
+                    int cmp = progB.CompareTo(progA);
+                    return cmp != 0 ? cmp : a.SlotIndex.CompareTo(b.SlotIndex);
+                });
+
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var s = list[i];
+                    s.Rank = i + 1;
+                    list[i] = s;
+                }
+                return list;
+            }
+
+            private static bool IsNearCheckpoint(Vector3 worldPos, RaceCheckpoint cp)
+            {
+                float dx = worldPos.x - cp.Position.x;
+                float dz = worldPos.z - cp.Position.z;
+                return (dx * dx + dz * dz) <= (CheckpointTriggerRadius * CheckpointTriggerRadius);
+            }
+        }
+    }
+}

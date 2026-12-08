@@ -7,7 +7,8 @@ namespace MotorBrawl.Core
     {
         Deathmatch = 0,
         HotPotato = 1,
-        CrownRush = 2
+        CrownRush = 2,
+        RaceMode = 3
     }
 
     public enum ArenaMapType
@@ -193,7 +194,10 @@ namespace MotorBrawl.Core
 
         public static bool IsHotPotato => CurrentMode == MatchMode.HotPotato;
         public static bool IsCrownRush => CurrentMode == MatchMode.CrownRush;
-        public static bool IsDerbyArena => CurrentMapType == ArenaMapType.DerbyArena;
+        public static bool IsRaceMode => CurrentMode == MatchMode.RaceMode;
+        // F-045: Race Mode uses exact Derby physics, steering, Smash knockback, camera-relative item throws & exaggerated items!
+        public static bool IsDerbyArena => CurrentMapType == ArenaMapType.DerbyArena || IsRaceMode;
+        public static bool IsDerbyArenaMapOnly => CurrentMapType == ArenaMapType.DerbyArena && !IsRaceMode;
 
         public static void CycleAiPlayerCount(int direction = 1)
         {
@@ -237,17 +241,33 @@ namespace MotorBrawl.Core
             {
                 case MatchMode.HotPotato: return "HOT POTATO";
                 case MatchMode.CrownRush: return "CROWN RUSH";
+                case MatchMode.RaceMode: return "RACE MODE";
                 default: return "DEATHMATCH";
             }
         }
 
+        private static readonly MatchMode[] SelectableModes =
+        {
+            MatchMode.Deathmatch,
+            MatchMode.CrownRush,
+            MatchMode.RaceMode
+        };
+
         public static void CycleMatchMode(int direction = 1)
         {
-            // F-024: Hot Potato is now an item-box pickup rather than a separate selectable game mode.
-            // Cycle cleanly between Deathmatch and Crown Rush.
-            CurrentMode = CurrentMode == MatchMode.CrownRush
-                ? MatchMode.Deathmatch
-                : MatchMode.CrownRush;
+            // F-024 / F-045: Cycle cleanly across Deathmatch, Crown Rush, and Race Mode (Hot Potato is an item pickup).
+            int idx = 0;
+            for (int i = 0; i < SelectableModes.Length; i++)
+            {
+                if (SelectableModes[i] == CurrentMode)
+                {
+                    idx = i;
+                    break;
+                }
+            }
+            int step = direction >= 0 ? 1 : -1;
+            int next = (idx + step + SelectableModes.Length) % SelectableModes.Length;
+            CurrentMode = SelectableModes[next];
         }
 
         public static void ToggleMatchMode()
@@ -303,7 +323,7 @@ namespace MotorBrawl.Core
         {
             if (_loaded) return;
             _loaded = true;
-            _currentMode = (MatchMode)Mathf.Clamp(PlayerPrefs.GetInt(PrefMatchMode, (int)MatchMode.Deathmatch), 0, 2);
+            _currentMode = (MatchMode)Mathf.Clamp(PlayerPrefs.GetInt(PrefMatchMode, (int)MatchMode.Deathmatch), 0, 3);
             // F-024: Upgrade any legacy saved HotPotato mode cleanly to Deathmatch (Hot Potato is now an item pickup).
             if (_currentMode == MatchMode.HotPotato)
                 _currentMode = MatchMode.Deathmatch;

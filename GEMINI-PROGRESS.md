@@ -910,3 +910,20 @@
   - Fixed `PlayerVehicleScript.FixedUpdate()` (`else if (!raceStarted && timerStartRace <= 0)` + `else if (!raceStarted && touchingGround)`) so remote human (`parsecEnabled`) cars fire their start-boost launch exactly once on GO instead of re-triggering on subsequent FixedUpdates.
   - Wired `OnlineMatchSync` on Clients to mirror every human car's live `RoadStartBoostFeedback` engine-heat gauge, exhaust smoke color, rev-bounce animation, and launch result toast (`PERFECT TURBO!!` / `GOOD START!` / `OVERHEAT STALL!`) directly from Host.
 - **Verification Results**: `38/38` EditMode passed, `54/54` PlayMode passed (added `F044_RoadModeStartBoost_SyncsCountdownHeatGaugeAndLaunchResultFromHostToClient`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build succeeded with 0 errors.
+
+
+
+---
+
+## Feature F-045: Race Mode (Top-Down 3-Lap Grand Prix Circuit + Derby Physics & Dual Win Condition)
+- **Mode Config, UI & Online Selection (`GameModeConfig.cs`, `OnlineProtocol.cs`, `MainMenuModeSelectorUI.cs`, `OnlineMenuUI.cs`, `HotPotatoBootstrap.cs`)**:
+  - Added `MatchMode.RaceMode = 3` (`IsRaceMode`, `IsDerbyArenaMapOnly`) inheriting `IsDerbyArena` so Race Mode automatically uses Derby Mode's exact steering, F-040 handling, Smash Bros knockback, camera-relative item throws, amplified items, and zero Road warning signs.
+  - Added the 3rd showcase card (`ModeCard_RaceMode` — Emerald/Gold Grand Prix card) in the Main Menu Mode Select modal, Lobby header ribbon (`MAP: CIRCUIT`), and Online Browser/Room mode toggle, cycling cleanly `Deathmatch -> CrownRush -> RaceMode -> Deathmatch`.
+- **Deterministic Grand Prix Circuit Core (`RaceCircuitEngine.cs`)**:
+  - Built a 14-control-point, 160-sample uniform closed Catmull-Rom circuit (`TrackHalfWidth = 7.4m`, zero self-intersections, sweeping corners, middle infield hairpin, 2x2 F1 starting grid, and 12 item box stations).
+  - Implemented `RaceProgressTracker` with anti-cheat sequential 8-checkpoint lap progression (`TotalLaps = 3`), live 1ST–4TH standings, compact `ushort` progress bit-packing for online snapshots, and the **dual Need-for-Madness win condition** (first to finish 3 laps wins the race OR last car standing after knocking all opponents off the circuit wins by KO).
+  - Added Derby-style dynamic centroid/spread auto-zoom camera rig (`ComputeRaceCameraRig`) and circuit-aware CPU AI planner (`ComputeRaceAiTarget`) with item-box hunting and side-ram combat.
+- **Mediterranean Top-Down Circuit & Match Manager (`RaceCircuitManager.cs`, `DerbyArenaManager.cs`, `VehicleTriggerAndCollisionEvents.cs`, `HotPotatoBombModifier.cs`, `IA.cs`, `OnlineMatchSync.cs`)**:
+  - Procedurally builds the elevated `WorldToonCel` circuit tarmac ribbon with non-convex `MeshCollider`, visual-only alternating red/cream 3D racing curbs (open cliff drop-offs), checkered Start/Finish gantry arch, painted 2x2 F1 grid boxes, turquoise coastal bay, limestone viaduct piers, and green grass islands decorated with cloned full `LowPolyMegapolis` village houses, cartoon trees, and streetlamps (all runtime assets tracked & destroyed in `OnDestroy` for 0 leaked materials).
+  - Spawns 12 respawning item boxes (`5.5s` respawn), drives the dynamic top-down Derby camera + impact shake, renders a top-center cartoon Race HUD (`LAP X / 3` + live `1ST–4TH` pills + celebratory lap pop banners), respawns fallen cars cleanly onto their last passed checkpoint facing forward, and syncs item boxes & live lap standings across Online Host and Clients.
+- **Verification Results**: `42/42` EditMode passed (added `RaceModeEditModeTests`), `56/56` PlayMode passed (added `RaceModePlayModeTests`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with 0 errors.

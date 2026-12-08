@@ -645,18 +645,28 @@ namespace MotorBrawl.Online
 
             MatchMode curMode = GameModeConfig.CurrentMode;
             string modeStr = "MODE: " + GameModeConfig.GetModeDisplayName(curMode);
-            Color modeCol = curMode == MatchMode.HotPotato
-                ? CartoonUITheme.HotOrange
-                : (curMode == MatchMode.CrownRush ? CartoonUITheme.RoyalPurple : CartoonUITheme.ArcadeBlue);
+            Color modeCol = curMode == MatchMode.RaceMode
+                ? CartoonUITheme.Emerald
+                : (curMode == MatchMode.HotPotato
+                    ? CartoonUITheme.HotOrange
+                    : (curMode == MatchMode.CrownRush ? CartoonUITheme.RoyalPurple : CartoonUITheme.ArcadeBlue));
             if (_hostModeButtonText != null) _hostModeButtonText.text = modeStr;
             if (_hostModeButtonBg != null) _hostModeButtonBg.color = modeCol;
             if (_lobbyModeButtonText != null) _lobbyModeButtonText.text = modeStr;
             if (_lobbyModeButtonBg != null) _lobbyModeButtonBg.color = modeCol;
             if (_lobbyMapButtonText != null && _lobbyMapButtonBg != null)
             {
-                bool isDerby = GameModeConfig.IsDerbyArena;
-                _lobbyMapButtonText.text = isDerby ? "MAP: DERBY ARENA" : "MAP: ROAD MODE";
-                _lobbyMapButtonBg.color = isDerby ? CartoonUITheme.HotOrange : CartoonUITheme.Emerald;
+                if (curMode == MatchMode.RaceMode)
+                {
+                    _lobbyMapButtonText.text = "MAP: CIRCUIT";
+                    _lobbyMapButtonBg.color = CartoonUITheme.Emerald;
+                }
+                else
+                {
+                    bool isDerby = GameModeConfig.CurrentMapType == ArenaMapType.DerbyArena;
+                    _lobbyMapButtonText.text = isDerby ? "MAP: DERBY ARENA" : "MAP: ROAD MODE";
+                    _lobbyMapButtonBg.color = isDerby ? CartoonUITheme.HotOrange : CartoonUITheme.Emerald;
+                }
             }
 
             int aiCount = (connected && net != null) ? net.LobbyState.AiPlayerCount : GameModeConfig.AiPlayerCount;

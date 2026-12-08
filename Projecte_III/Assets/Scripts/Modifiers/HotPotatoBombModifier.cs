@@ -95,7 +95,7 @@ namespace MotorBrawl.Modifiers
                 _clientMirrorVisual.AttachToCar(holderCar);
                 PlayBeepSfx(wasPassed ? 1.45f : 1.15f);
 
-                if (DerbyArenaManager.IsDerbyActive)
+                if (GameModeConfig.IsDerbyArena)
                 {
                     if (wasPassed) DerbyArenaManager.TriggerCameraShake(0.45f, 0.16f);
                     DerbyArenaManager.SpawnDerbySparkBurst(
@@ -127,7 +127,7 @@ namespace MotorBrawl.Modifiers
             HotPotatoBombVisual.SpawnExplosionBurst(worldPos);
             if (AudioManager.Instance != null)
                 AudioManager.Instance.Play_SFX("Hit_SFX", 0.72f);
-            if (DerbyArenaManager.IsDerbyActive)
+            if (GameModeConfig.IsDerbyArena)
             {
                 DerbyArenaManager.TriggerCameraShake(1.3f, 0.35f);
                 DerbyArenaManager.SpawnDerbySparkBurst(
@@ -198,7 +198,7 @@ namespace MotorBrawl.Modifiers
             ActiveBombs.Add(tag);
 
             PlayBeepSfx(1.15f);
-            if (DerbyArenaManager.IsDerbyActive)
+            if (GameModeConfig.IsDerbyArena)
             {
                 DerbyArenaManager.SpawnDerbySparkBurst(
                     _ownerVehicle.transform.position + Vector3.up * 2.2f,
@@ -254,7 +254,7 @@ namespace MotorBrawl.Modifiers
                     tag.Visual.AttachToCar(targetCar);
 
                 PlayBeepSfx(1.45f);
-                if (DerbyArenaManager.IsDerbyActive)
+                if (GameModeConfig.IsDerbyArena)
                 {
                     DerbyArenaManager.TriggerCameraShake(0.45f, 0.16f);
                     DerbyArenaManager.SpawnDerbySparkBurst(
@@ -364,7 +364,7 @@ namespace MotorBrawl.Modifiers
             VehicleTriggerAndCollisionEvents events = victim.GetComponent<VehicleTriggerAndCollisionEvents>();
             Rigidbody rb = pv != null ? pv.vehicleRB : victim.GetComponent<Rigidbody>();
 
-            if (DerbyArenaManager.IsDerbyActive)
+            if (GameModeConfig.IsDerbyArena)
             {
                 // Massive Derby Smash blast sending the bomb holder sky-high & outward toward the rim!
                 Vector3 outward = victim.position;

@@ -228,9 +228,25 @@ public class IA : MonoBehaviour
         bool huntingCrownHolder = false;
         bool defendingCrown = false;
 
-        bool urgentCatchUp = !MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive && signedAheadOfCamera < -5.5f;
+        bool urgentCatchUp = !MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive
+            && !MotorBrawl.Race.RaceCircuitManager.IsRaceActive
+            && signedAheadOfCamera < -5.5f;
 
-        if (MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive)
+        if (MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
+        {
+            UpdateCachedPickupTarget(transform.forward);
+            Vector3? boxPos = cachedPickupTarget != null ? (Vector3?)cachedPickupTarget.position : null;
+            Vector3? rivalPos = (nearestRival != null && nearestRivalDist < 8.0f) ? (Vector3?)nearestRival.position : null;
+
+            desiredWorldGoal = RaceCircuitEngine.ComputeRaceAiTarget(
+                transform.position,
+                laneBiasOffset * 0.65f,
+                boxPos,
+                rivalPos);
+            signedAheadOfCamera = 0f;
+            sharpTurnAhead = false;
+        }
+        else if (MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive)
         {
             var derby = MotorBrawl.Derby.DerbyArenaManager.Instance;
             Vector3? primaryObj = null;

@@ -20,7 +20,7 @@ namespace MotorBrawl.Derby
     public class DerbyArenaManager : MonoBehaviour
     {
         public static DerbyArenaManager Instance { get; private set; }
-        public static bool IsDerbyActive => Instance != null && Instance.enabled && GameModeConfig.IsDerbyArena;
+        public static bool IsDerbyActive => Instance != null && Instance.enabled && GameModeConfig.IsDerbyArenaMapOnly;
 
         public Vector3 ArenaCenter => _arenaCenter;
         public float ArenaRadius => _arenaRadius;
@@ -119,6 +119,11 @@ namespace MotorBrawl.Derby
 
         public static void TriggerCameraShake(float intensity, float duration = 0.28f)
         {
+            if (MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
+            {
+                MotorBrawl.Race.RaceCircuitManager.TriggerCameraShake(intensity, duration);
+                return;
+            }
             if (Instance == null || !IsDerbyActive) return;
             if (intensity > Instance._shakeIntensity || Instance._shakeTimer <= 0f)
             {
@@ -130,6 +135,11 @@ namespace MotorBrawl.Derby
 
         public static void NotifyCarRingOut(Vector3 worldPos)
         {
+            if (MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
+            {
+                MotorBrawl.Race.RaceCircuitManager.NotifyCarRingOut(worldPos);
+                return;
+            }
             if (Instance == null || !IsDerbyActive) return;
             Vector3 edgePos = DerbyArenaEngine.ClampInsideRadius(worldPos, Instance._arenaCenter, Instance._arenaRadius + 0.5f);
             edgePos.y = Instance._arenaCenter.y + 1.8f;
@@ -632,7 +642,7 @@ namespace MotorBrawl.Derby
             }
         }
 
-        private List<Transform> ExtractRoadHouseTemplates()
+        internal static List<Transform> ExtractRoadHouseTemplates()
         {
             var list = new List<Transform>();
             GameObject straightPrefab = Resources.Load<GameObject>("Prefabs/ProceduralMap/Obstacle_Straight_1");
@@ -693,7 +703,7 @@ namespace MotorBrawl.Derby
             return true;
         }
 
-        private static void StripCollidersAndScripts(GameObject root)
+        internal static void StripCollidersAndScripts(GameObject root)
         {
             if (root == null) return;
             foreach (Collider c in root.GetComponentsInChildren<Collider>(true))

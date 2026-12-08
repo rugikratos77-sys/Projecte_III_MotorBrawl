@@ -262,6 +262,16 @@ namespace MotorBrawl.Online
                 return;
             }
 
+            if (GameModeConfig.IsRaceMode)
+            {
+                var race = MotorBrawl.Race.RaceCircuitManager.Instance ?? FindObjectOfType<MotorBrawl.Race.RaceCircuitManager>();
+                if (race != null)
+                    race.ApplyNetworkWorldObject(pkt);
+                else
+                    _deferredDerbyPackets.Add(pkt);
+                return;
+            }
+
             var derby = MotorBrawl.Derby.DerbyArenaManager.Instance ?? FindObjectOfType<MotorBrawl.Derby.DerbyArenaManager>();
             if (derby != null)
             {
@@ -276,6 +286,17 @@ namespace MotorBrawl.Online
         private void FlushDeferredDerbyPackets()
         {
             if (_deferredDerbyPackets.Count == 0) return;
+
+            if (GameModeConfig.IsRaceMode)
+            {
+                var race = MotorBrawl.Race.RaceCircuitManager.Instance ?? FindObjectOfType<MotorBrawl.Race.RaceCircuitManager>();
+                if (race == null) return;
+                for (int i = 0; i < _deferredDerbyPackets.Count; i++)
+                    race.ApplyNetworkWorldObject(_deferredDerbyPackets[i]);
+                _deferredDerbyPackets.Clear();
+                return;
+            }
+
             var derby = MotorBrawl.Derby.DerbyArenaManager.Instance ?? FindObjectOfType<MotorBrawl.Derby.DerbyArenaManager>();
             if (derby == null) return;
 
@@ -440,6 +461,10 @@ namespace MotorBrawl.Online
             {
                 snap.CrownRushActive = false;
                 snap.CrownHolderId = -1;
+                if (MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
+                {
+                    MotorBrawl.Race.RaceCircuitManager.Instance.FillHostProgressSnapshot(snap.CrownScores);
+                }
             }
 
             if (_roundManager != null)
@@ -672,7 +697,7 @@ namespace MotorBrawl.Online
                     snap.HotPotatoActive, snap.BombHolderId, snap.BombTimeRemaining, snap.PassCooldownRemaining);
             }
 
-            // Mirror Crown Rush HUD & 3D Golden Crown directly from Host
+            // Mirror Crown Rush HUD & 3D Golden Crown directly from Host (or Race Mode lap standings when Race is active!)
             CrownRushManager cr = CrownRushManager.Instance;
             if (cr != null)
             {
@@ -684,6 +709,10 @@ namespace MotorBrawl.Online
                     snap.CrownIsOvertime,
                     snap.CrownTargetScore,
                     snap.CrownScores);
+            }
+            else if (MotorBrawl.Race.RaceCircuitManager.IsRaceActive && !snap.CrownRushActive)
+            {
+                MotorBrawl.Race.RaceCircuitManager.Instance.ApplyNetworkProgressSnapshot(snap.CrownScores);
             }
 
             if (snap.RoundFinished && _roundManager != null && !_roundManager.roundFinished)

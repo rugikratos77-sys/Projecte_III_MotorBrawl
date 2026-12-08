@@ -1,0 +1,1357 @@
+using System.Collections.Generic;
+using System.Reflection;
+using MotorBrawl.Core;
+using MotorBrawl.Derby;
+using MotorBrawl.Visuals;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace MotorBrawl.Race
+{
+    /// <summary>
+    /// F-045 Race Mode Arena & Match Manager:
+    /// - Builds a sunny Mediterranean top-down 3-lap Grand Prix circuit (open drop-off cliff edges,
+    ///   red/cream racing curbs, checkered Start/Finish gantry, infield & coastal village scenery)
+    ///   with ZERO leaked runtime GPU assets.
+    /// - Uses the exact same driving physics, F-040 steering, Smash Bros knockback, items, and dynamic
+    ///   centroid auto-zoom top-down camera as Derby Mode.
+    /// - Enforces the dual Need-for-Madness win condition:
+    ///     1) First car to complete 3 laps wins the race, OR
+    ///     2) Last car standing after knocking all opponents off the circuit wins by KO!
+    /// - Spawns 12 respawning item boxes around the circuit and replicates boxes & lap standings online.
+    /// </summary>
+    public class RaceCircuitManager : MonoBehaviour
+    {
+        public static RaceCircuitManager Instance { get; private set; }
+        public static bool IsRaceActive => Instance != null && Instance.enabled && GameModeConfig.IsRaceMode;
+
+        public GameObject CircuitRoot => _circuitRoot;
+        public RaceCircuitEngine.RaceProgressTracker ProgressTracker => _tracker;
+        public int ActiveBoxCount => CountActiveBoxes();
+        public int TotalSpawnedBoxes { get; private set; }
+        public Vector3 CurrentCameraFocus => _currentCameraFocus;
+        public Vector3 CurrentCameraOffset => _currentCameraOffset;
+        public bool HasDeclaredWinner => _winnerDeclared;
+
+        private GameObject _circuitRoot;
+        private PlayersManager _playersManager;
+        private RoundManager _roundManager;
+        private FinishRoundMenu _finishMenu;
+        private GameObject _boxPrefab;
+
+        private readonly RaceCircuitEngine.RaceProgressTracker _tracker =
+            new RaceCircuitEngine.RaceProgressTracker(RaceCircuitEngine.TotalLaps);
+        private bool _carsPositioned;
+        private bool _winnerDeclared;
+
+        // Cached dynamic Derby-style camera references (0 per-frame reflection/Find)
+        private Transform _cameraTarget;
+        private Camera _mainCam;
+        private CameraFollow _cameraFollow;
+        private FieldInfo _camPosOffsetField;
+        private FieldInfo _camRotOffsetField;
+        private FieldInfo _camLerpSpeedField;
+        private Vector3 _currentCameraFocus;
+        private Vector3 _currentCameraOffset;
+        private float _currentFov = 58f;
+        private float _shakeIntensity;
+        private float _shakeTimer;
+        private float _shakeDuration;
+        private readonly List<Vector3> _allCarPosBuffer = new List<Vector3>(8);
+        private readonly List<Vector3> _humanCarPosBuffer = new List<Vector3>(8);
+
+        // Respawning circuit item box stations (Host-authoritative online sync via DerbyBox packets!)
+        private Vector3[] _boxStationPositions;
+        private GameObject[] _stationBoxes;
+        private int[] _stationNetIds;
+        private float[] _stationRespawnTimers;
+        private int _nextNetBoxId;
+        private readonly Dictionary<int, GameObject> _clientNetBoxes = new Dictionary<int, GameObject>();
+
+        // Race Mode Cartoon Comic HUD
+        private GameObject _hudCanvasObj;
+        private GameObject _hudTopPanel;
+        private TMP_Text _lapText;
+        private TMP_Text _subtitleText;
+        private readonly TMP_Text[] _standingTexts = new TMP_Text[4];
+        private readonly Image[] _standingBgs = new Image[4];
+        private RectTransform _lapPopBanner;
+        private TMP_Text _lapPopText;
+        private Image _lapPopBg;
+        private float _lapPopTimer;
+
+        // Tracked GPU assets destroyed cleanly in OnDestroy (0 leaked materials/meshes/textures!)
+        private readonly List<Object> _ownedAssets = new List<Object>();
+        private readonly Dictionary<string, Material> _cachedMats = new Dictionary<string, Material>();
+
+        private static readonly Color[] SlotBadgeColors =
+        {
+            new Color(0.95f, 0.28f, 0.28f, 1f), // P1 Coral Red
+            new Color(0.18f, 0.62f, 0.98f, 1f), // P2 Sky Blue
+            new Color(0.24f, 0.80f, 0.40f, 1f), // P3 Emerald
+            new Color(0.98f, 0.74f, 0.16f, 1f), // P4 Sun Gold
+        };
+
+        public static void TriggerCameraShake(float intensity, float duration = 0.28f)
+        {
+            if (Instance == null || !IsRaceActive) return;
+            if (intensity > Instance._shakeIntensity || Instance._shakeTimer <= 0f)
+            {
+                Instance._shakeIntensity = Mathf.Clamp(intensity, 0.1f, 3.2f);
+                Instance._shakeDuration = Mathf.Max(0.08f, duration);
+                Instance._shakeTimer = Instance._shakeDuration;
+            }
+        }
+
+        public static void NotifyCarRingOut(Vector3 worldPos)
+        {
+            if (Instance == null || !IsRaceActive) return;
+            RaceTrackSample edge = RaceCircuitEngine.ProjectPosition(worldPos, out _);
+            Vector3 sparkPos = edge.Position + Vector3.up * 1.8f;
+            DerbyArenaManager.SpawnDerbySparkBurst(sparkPos, CartoonUITheme.HotCrimson, CartoonUITheme.SunGold, 44, 18f);
+            TriggerCameraShake(1.35f, 0.36f);
+        }
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            Instance = this;
+
+            // Immediately stop Road Mode tile generation & camera scrolling BEFORE their Start() runs!
+            GenerateNewTile gen = FindObjectOfType<GenerateNewTile>();
+            if (gen != null) gen.enabled = false;
+
+            CameraNavFollowScript camNav = FindObjectOfType<CameraNavFollowScript>();
+            if (camNav != null) camNav.enabled = false;
+
+            GameObject targetObj = GameObject.FindGameObjectWithTag("CameraObjective");
+            if (targetObj != null)
+            {
+                Transform camLimitsGroup = targetObj.transform.Find("CamLimits");
+                if (camLimitsGroup != null)
+                    camLimitsGroup.gameObject.SetActive(false);
+            }
+        }
+
+        private void Start()
+        {
+            _boxPrefab = Resources.Load<GameObject>("Prefabs/Obstacles/ObjectRoll");
+
+            GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+            if (pmObj != null) _playersManager = pmObj.GetComponent<PlayersManager>();
+            _roundManager = FindObjectOfType<RoundManager>();
+
+            HideLegacyRoadAndCameraLimits();
+            BuildRaceCircuitWorld();
+            BuildRaceHud();
+            ConfigureRaceCamera();
+            PositionCarsOnStartingGrid();
+
+            if (VisualPolishManager.Instance != null && _circuitRoot != null)
+                VisualPolishManager.Instance.StylizeHierarchy(_circuitRoot.transform);
+            ProceduralTileBeautifier.EnsureAmbientSunMotes();
+
+            InitItemBoxStations();
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+            if (_hudCanvasObj != null) Destroy(_hudCanvasObj);
+            if (_circuitRoot != null) Destroy(_circuitRoot);
+
+            for (int i = 0; i < _ownedAssets.Count; i++)
+            {
+                if (_ownedAssets[i] != null)
+                    Destroy(_ownedAssets[i]);
+            }
+            _ownedAssets.Clear();
+            _cachedMats.Clear();
+            _clientNetBoxes.Clear();
+        }
+
+        private void HideLegacyRoadAndCameraLimits()
+        {
+            GenerateNewTile gen = FindObjectOfType<GenerateNewTile>();
+            if (gen != null) gen.enabled = false;
+
+            GameObject startRoad = GameObject.Find("StartRoad");
+            if (startRoad != null)
+                startRoad.SetActive(false);
+
+            // Disable procedural grass/ground planes that would prevent cliff ring-outs
+            foreach (MeshRenderer mr in FindObjectsOfType<MeshRenderer>(false))
+            {
+                if (mr == null || mr.gameObject == null) continue;
+                string n = mr.gameObject.name.ToLowerInvariant();
+                if (n.Contains("plane") || n.Contains("ground") || n.Contains("grass") || n.Contains("floor") || n.Contains("terrain"))
+                {
+                    if (mr.transform.parent == null || !mr.transform.IsChildOf(transform))
+                        mr.gameObject.SetActive(false);
+                }
+            }
+
+            // Disable Road Mode camera limit walls & triggers so cars race freely around the full circuit
+            GameObject targetObj = GameObject.FindGameObjectWithTag("CameraObjective");
+            if (targetObj != null)
+            {
+                Transform camLimitsGroup = targetObj.transform.Find("CamLimits");
+                if (camLimitsGroup != null)
+                    camLimitsGroup.gameObject.SetActive(false);
+
+                foreach (Collider col in targetObj.GetComponentsInChildren<Collider>(true))
+                {
+                    if (col != null) col.enabled = false;
+                }
+            }
+
+            GameObject[] camLimits = GameObject.FindGameObjectsWithTag("CamLimit");
+            for (int i = 0; i < camLimits.Length; i++)
+                if (camLimits[i] != null) camLimits[i].SetActive(false);
+
+            GameObject[] topColliders = GameObject.FindGameObjectsWithTag("TopCollider");
+            for (int i = 0; i < topColliders.Length; i++)
+                if (topColliders[i] != null) topColliders[i].SetActive(false);
+
+            foreach (RoadData rd in FindObjectsOfType<RoadData>(false))
+                if (rd != null && rd.gameObject != null) rd.gameObject.SetActive(false);
+        }
+
+        private void BuildRaceCircuitWorld()
+        {
+            _circuitRoot = new GameObject("RaceCircuitWorld");
+            _circuitRoot.transform.position = Vector3.zero;
+
+            RaceTrackSample[] samples = RaceCircuitEngine.GetCenterlineSamples();
+
+            // 1. Extruded solid drivable Circuit Tarmac Deck (tagged "Road" for WheelCollider grip!)
+            GameObject deck = new GameObject("RaceCircuitDeck");
+            deck.transform.SetParent(_circuitRoot.transform, false);
+            deck.tag = "Road";
+
+            Mesh deckMesh = BuildCircuitRibbonMesh(samples, RaceCircuitEngine.TrackHalfWidth, RaceCircuitEngine.TrackDeckThickness);
+            _ownedAssets.Add(deckMesh);
+
+            deck.AddComponent<MeshFilter>().sharedMesh = deckMesh;
+
+            Texture2D tarmacTex = BuildCircuitTarmacTexture(512);
+            _ownedAssets.Add(tarmacTex);
+            Material tarmacMat = CreateTexturedRoadMaterial(tarmacTex);
+            Material limestoneSideMat = GetCachedSolidMat("RaceViaductLimestone", new Color(0.91f, 0.86f, 0.75f, 1f), 0.18f);
+
+            MeshRenderer deckRenderer = deck.AddComponent<MeshRenderer>();
+            deckRenderer.sharedMaterials = new[] { tarmacMat, limestoneSideMat };
+
+            MeshCollider deckCol = deck.AddComponent<MeshCollider>();
+            deckCol.sharedMesh = deckMesh;
+            deckCol.convex = false;
+
+            // 2. Visual-only alternating Cherry-Red & Cream-White 3D Racing Curbs along inner & outer rims (open cliff drop-offs!)
+            BuildCircuitRacingCurbs(samples);
+
+            // 3. Checkered Start/Finish Strip, Grand Prix Overhead Gantry Arch & 2x2 F1 Grid Markings (visual-only!)
+            BuildStartFinishGantryAndGrid();
+
+            // 4. Sunlit Coastal Bay, Limestone Viaduct Piers & Mediterranean Infield/Perimeter Village Scenery (visual-only!)
+            BuildMediterraneanCircuitScenery(samples);
+        }
+
+        private static Mesh BuildCircuitRibbonMesh(RaceTrackSample[] samples, float halfWidth, float thickness)
+        {
+            int n = samples.Length;
+            int ringCount = n + 1; // Duplicate first ring at end for seamless tiled UV wrap
+            float totalLen = RaceCircuitEngine.GetTotalTrackLength();
+
+            // Top surface: 2 verts per ring (left, right)
+            // Outer-left wall, outer-right wall, bottom underside: separate submesh 1 (limestone) for crisp edge normals!
+            int topVertCount = ringCount * 2;
+            int sideVertCount = ringCount * 4; // 2 left wall (top/bot) + 2 right wall (top/bot)
+            int botVertCount = ringCount * 2;
+            int totalVerts = topVertCount + sideVertCount + botVertCount;
+
+            Vector3[] verts = new Vector3[totalVerts];
+            Vector2[] uvs = new Vector2[totalVerts];
+
+            int topStart = 0;
+            int leftWallStart = topVertCount;
+            int rightWallStart = leftWallStart + ringCount * 2;
+            int botStart = topVertCount + sideVertCount;
+
+            for (int i = 0; i < ringCount; i++)
+            {
+                RaceTrackSample s = samples[i % n];
+                float dist = (i == n) ? totalLen : s.DistanceFromStart;
+                float vCoord = dist / 10.5f;
+
+                Vector3 leftTop = s.Position - s.Right * halfWidth;
+                Vector3 rightTop = s.Position + s.Right * halfWidth;
+                Vector3 leftBot = leftTop + Vector3.down * thickness;
+                Vector3 rightBot = rightTop + Vector3.down * thickness;
+
+                // Submesh 0: Top tarmac deck
+                verts[topStart + i * 2] = leftTop;
+                verts[topStart + i * 2 + 1] = rightTop;
+                uvs[topStart + i * 2] = new Vector2(0f, vCoord);
+                uvs[topStart + i * 2 + 1] = new Vector2(1f, vCoord);
+
+                // Submesh 1: Left limestone cliff edge
+                verts[leftWallStart + i * 2] = leftTop;
+                verts[leftWallStart + i * 2 + 1] = leftBot;
+                uvs[leftWallStart + i * 2] = new Vector2(vCoord, 1f);
+                uvs[leftWallStart + i * 2 + 1] = new Vector2(vCoord, 0f);
+
+                // Submesh 1: Right limestone cliff edge
+                verts[rightWallStart + i * 2] = rightTop;
+                verts[rightWallStart + i * 2 + 1] = rightBot;
+                uvs[rightWallStart + i * 2] = new Vector2(vCoord, 1f);
+                uvs[rightWallStart + i * 2 + 1] = new Vector2(vCoord, 0f);
+
+                // Submesh 1: Underside
+                verts[botStart + i * 2] = leftBot;
+                verts[botStart + i * 2 + 1] = rightBot;
+                uvs[botStart + i * 2] = new Vector2(0f, vCoord);
+                uvs[botStart + i * 2 + 1] = new Vector2(1f, vCoord);
+            }
+
+            var topTris = new List<int>(n * 6);
+            var sideTris = new List<int>(n * 18);
+
+            for (int i = 0; i < n; i++)
+            {
+                int t0 = topStart + i * 2;
+                int t1 = t0 + 1;
+                int t2 = topStart + (i + 1) * 2;
+                int t3 = t2 + 1;
+                // Winding facing +Y up (left -> nextLeft -> right, right -> nextLeft -> nextRight)
+                topTris.Add(t0); topTris.Add(t2); topTris.Add(t1);
+                topTris.Add(t1); topTris.Add(t2); topTris.Add(t3);
+
+                // Left outer wall (facing -Right)
+                int l0 = leftWallStart + i * 2;
+                int l1 = l0 + 1;
+                int l2 = leftWallStart + (i + 1) * 2;
+                int l3 = l2 + 1;
+                sideTris.Add(l0); sideTris.Add(l1); sideTris.Add(l2);
+                sideTris.Add(l2); sideTris.Add(l1); sideTris.Add(l3);
+
+                // Right outer wall (facing +Right)
+                int r0 = rightWallStart + i * 2;
+                int r1 = r0 + 1;
+                int r2 = rightWallStart + (i + 1) * 2;
+                int r3 = r2 + 1;
+                sideTris.Add(r0); sideTris.Add(r2); sideTris.Add(r1);
+                sideTris.Add(r1); sideTris.Add(r2); sideTris.Add(r3);
+
+                // Underside (facing -Y)
+                int b0 = botStart + i * 2;
+                int b1 = b0 + 1;
+                int b2 = botStart + (i + 1) * 2;
+                int b3 = b2 + 1;
+                sideTris.Add(b0); sideTris.Add(b1); sideTris.Add(b2);
+                sideTris.Add(b1); sideTris.Add(b3); sideTris.Add(b2);
+            }
+
+            Mesh mesh = new Mesh { name = "RaceCircuitRibbonMesh" };
+            mesh.subMeshCount = 2;
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.SetTriangles(topTris, 0);
+            mesh.SetTriangles(sideTris, 1);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private void BuildCircuitRacingCurbs(RaceTrackSample[] samples)
+        {
+            Material curbRed = GetCachedSolidMat("RaceCurbRed", new Color(0.95f, 0.24f, 0.24f, 1f), 0.25f);
+            Material curbCream = GetCachedSolidMat("RaceCurbCream", new Color(0.99f, 0.97f, 0.91f, 1f), 0.25f);
+
+            GameObject curbRoot = new GameObject("RaceCircuitCurbs");
+            curbRoot.transform.SetParent(_circuitRoot.transform, false);
+
+            int n = samples.Length;
+            float curbOffset = RaceCircuitEngine.TrackHalfWidth - 0.38f;
+
+            // Step by 2 samples -> 80 crisp racing curb blocks per edge
+            for (int i = 0; i < n; i += 2)
+            {
+                RaceTrackSample a = samples[i];
+                RaceTrackSample b = samples[(i + 2) % n];
+                Vector3 mid = (a.Position + b.Position) * 0.5f;
+                Vector3 span = b.Position - a.Position;
+                float segLen = span.magnitude;
+                if (segLen < 0.05f) continue;
+
+                Vector3 fwd = span / segLen;
+                Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+                Quaternion rot = Quaternion.LookRotation(fwd, Vector3.up);
+                Material mat = ((i / 2) % 2 == 0) ? curbRed : curbCream;
+
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    GameObject seg = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    seg.name = $"RaceCurb_{(side < 0 ? "L" : "R")}_{i}";
+                    Destroy(seg.GetComponent<Collider>());
+                    seg.transform.SetParent(curbRoot.transform, false);
+                    seg.transform.localPosition = mid + right * (side * curbOffset) + Vector3.up * 0.05f;
+                    seg.transform.localRotation = rot;
+                    seg.transform.localScale = new Vector3(0.76f, 0.10f, segLen + 0.12f);
+                    MeshRenderer mr = seg.GetComponent<MeshRenderer>();
+                    mr.sharedMaterial = mat;
+                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+            }
+        }
+
+        private void BuildStartFinishGantryAndGrid()
+        {
+            RaceCheckpoint startCp = RaceCircuitEngine.GetCheckpoints()[0];
+            Quaternion startRot = Quaternion.LookRotation(startCp.Forward, Vector3.up);
+
+            GameObject gantry = new GameObject("RaceStartFinishGantry");
+            gantry.transform.SetParent(_circuitRoot.transform, false);
+            gantry.transform.position = startCp.Position;
+            gantry.transform.rotation = startRot;
+
+            // 1. Checkered Start/Finish road line overlay (visual-only)
+            Texture2D checkerTex = BuildCheckerboardTexture(256, 64, 16, 4);
+            _ownedAssets.Add(checkerTex);
+            Material checkerMat = CreateTexturedRoadMaterial(checkerTex);
+
+            GameObject strip = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            strip.name = "StartFinishLineStrip";
+            Destroy(strip.GetComponent<Collider>());
+            strip.transform.SetParent(gantry.transform, false);
+            strip.transform.localPosition = new Vector3(0f, 0.03f, 0f);
+            strip.transform.localScale = new Vector3(RaceCircuitEngine.TrackHalfWidth * 1.92f, 0.02f, 2.6f);
+            MeshRenderer stripMr = strip.GetComponent<MeshRenderer>();
+            stripMr.sharedMaterial = checkerMat;
+            stripMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            // 2. Twin Grand Prix pillars safely outside cliff edges + checkered overhead banner arch
+            Material pillarRed = GetCachedSolidMat("GantryRed", new Color(0.94f, 0.22f, 0.24f, 1f), 0.3f);
+            Material pillarCream = GetCachedSolidMat("GantryCream", new Color(0.99f, 0.96f, 0.90f, 1f), 0.3f);
+            Material goldAccent = GetCachedSolidMat("GantryGold", new Color(0.98f, 0.80f, 0.18f, 1f), 0.45f);
+
+            float pillarX = RaceCircuitEngine.TrackHalfWidth + 1.25f;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                CreateVisualBox(gantry.transform, $"GantryPillar_{(side < 0 ? "L" : "R")}",
+                    new Vector3(side * pillarX, 3.8f, 0f), new Vector3(1.1f, 8.2f, 1.1f), pillarCream);
+                CreateVisualBox(gantry.transform, $"GantryBase_{(side < 0 ? "L" : "R")}",
+                    new Vector3(side * pillarX, 0.5f, 0f), new Vector3(1.5f, 1.6f, 1.5f), pillarRed);
+                CreateVisualBox(gantry.transform, $"GantryTopFlag_{(side < 0 ? "L" : "R")}",
+                    new Vector3(side * pillarX, 8.4f, 0f), new Vector3(1.4f, 0.8f, 1.4f), goldAccent);
+            }
+
+            CreateVisualBox(gantry.transform, "GantryOverheadBanner",
+                new Vector3(0f, 7.6f, 0f), new Vector3(pillarX * 2f + 1.2f, 1.85f, 0.9f), checkerMat);
+            CreateVisualBox(gantry.transform, "GantryTopTrim",
+                new Vector3(0f, 8.65f, 0f), new Vector3(pillarX * 2f + 1.4f, 0.32f, 1.05f), pillarRed);
+
+            // 3. 4 Painted White F1 Starting Grid Boxes behind Start/Finish
+            Material gridWhite = GetCachedSolidMat("GridPaintWhite", new Color(0.98f, 0.97f, 0.93f, 1f), 0.15f, unlit: true);
+            for (int slot = 0; slot < 4; slot++)
+            {
+                RaceCircuitEngine.ComputeStartingGridPose(slot, out Vector3 posePos, out Quaternion poseRot);
+                Vector3 gridFloor = new Vector3(posePos.x, 0.035f, posePos.z);
+
+                GameObject boxRoot = new GameObject($"StartingGridBox_{slot}");
+                boxRoot.transform.SetParent(_circuitRoot.transform, false);
+                boxRoot.transform.position = gridFloor;
+                boxRoot.transform.rotation = poseRot;
+
+                // Front bar + twin side brackets (classic F1 painted grid slot)
+                CreateVisualBox(boxRoot.transform, "GridFront", new Vector3(0f, 0f, 2.2f), new Vector3(3.0f, 0.02f, 0.28f), gridWhite, false);
+                CreateVisualBox(boxRoot.transform, "GridLeft", new Vector3(-1.45f, 0f, 1.1f), new Vector3(0.24f, 0.02f, 2.2f), gridWhite, false);
+                CreateVisualBox(boxRoot.transform, "GridRight", new Vector3(1.45f, 0f, 1.1f), new Vector3(0.24f, 0.02f, 2.2f), gridWhite, false);
+            }
+        }
+
+        private void BuildMediterraneanCircuitScenery(RaceTrackSample[] samples)
+        {
+            Material seaMat = GetCachedSolidMat("RaceCoastalSea", new Color(0.16f, 0.66f, 0.78f, 1f), 0.35f);
+            Material limestoneMat = GetCachedSolidMat("RacePierLimestone", new Color(0.89f, 0.84f, 0.73f, 1f), 0.18f);
+            Material grassMat = CreateStylizedGrassMaterial();
+            Material trunkMat = GetCachedSolidMat("RaceTreeTrunk", new Color(0.54f, 0.34f, 0.20f, 1f), 0.25f);
+            Material poleMat = GetCachedSolidMat("RaceLampPole", new Color(0.18f, 0.22f, 0.32f, 1f), 0.30f);
+            Material lampGlowMat = GetCachedSolidMat("RaceLampGlow", new Color(1.0f, 0.90f, 0.52f, 1f), 0.9f, unlit: true);
+
+            Color[] treeColors =
+            {
+                new Color(0.28f, 0.78f, 0.32f, 1f),
+                new Color(0.50f, 0.84f, 0.22f, 1f),
+                new Color(0.20f, 0.70f, 0.38f, 1f),
+                new Color(0.95f, 0.58f, 0.22f, 1f),
+            };
+
+            // 1. Wide sunlit turquoise coastal sea below the elevated circuit (ZERO collider!)
+            GameObject sea = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            sea.name = "RaceCoastalBay";
+            Destroy(sea.GetComponent<Collider>());
+            sea.transform.SetParent(_circuitRoot.transform, false);
+            sea.transform.localPosition = new Vector3(0f, -12.5f, 0f);
+            sea.transform.localScale = new Vector3(260f, 0.5f, 220f);
+            sea.GetComponent<MeshRenderer>().sharedMaterial = seaMat;
+
+            // 2. Limestone viaduct support piers under every 10th sample descending into the bay
+            for (int i = 0; i < samples.Length; i += 10)
+            {
+                RaceTrackSample s = samples[i];
+                GameObject pier = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                pier.name = $"RaceViaductPier_{i}";
+                Destroy(pier.GetComponent<Collider>());
+                pier.transform.SetParent(_circuitRoot.transform, false);
+                pier.transform.localPosition = new Vector3(s.Position.x, -7.2f, s.Position.z);
+                pier.transform.localScale = new Vector3(3.4f, 5.2f, 3.4f);
+                pier.GetComponent<MeshRenderer>().sharedMaterial = limestoneMat;
+            }
+
+            // 3. Scenic Green Grass Islands (safely BELOW track height y = -2.2f with ZERO colliders!)
+            //    Placed in the spacious infield pockets & outer corners just like Xavi's reference circuit!
+            List<Transform> houseTemplates = DerbyArenaManager.ExtractRoadHouseTemplates();
+
+            Vector3[] scenicIslands =
+            {
+                new Vector3( 18f, -2.3f, -23.5f), // South infield pocket
+                new Vector3( 18f, -2.3f,  26.0f), // North infield pocket
+                new Vector3(-28f, -2.3f,   2.5f), // West infield meadow (facing middle hairpin)
+                new Vector3(-68f, -2.0f,  24.0f), // NW outer coastal terrace
+                new Vector3(-68f, -2.0f, -18.0f), // SW outer coastal terrace
+                new Vector3( 72f, -2.0f,  24.0f), // NE outer coastal terrace
+                new Vector3( 72f, -2.0f, -22.0f), // SE outer coastal terrace
+                new Vector3(  0f, -2.0f,  58.0f), // North grand village overlook
+            };
+            Vector3[] islandScales =
+            {
+                new Vector3(26f, 0.8f, 10.5f),
+                new Vector3(26f, 0.8f, 10.0f),
+                new Vector3(16f, 0.8f, 34.0f),
+                new Vector3(19f, 0.8f, 19f),
+                new Vector3(19f, 0.8f, 19f),
+                new Vector3(19f, 0.8f, 19f),
+                new Vector3(19f, 0.8f, 19f),
+                new Vector3(34f, 0.8f, 16f),
+            };
+
+            for (int idx = 0; idx < scenicIslands.Length; idx++)
+            {
+                Vector3 pos = scenicIslands[idx];
+                Vector3 sc = islandScales[idx];
+
+                // Stone cliff base + lush stylized grass cap
+                CreateVisualCylinder(_circuitRoot.transform, $"CircuitIslandCliff_{idx}",
+                    pos + Vector3.up * -5.0f, new Vector3(sc.x * 0.94f, 5.0f, sc.z * 0.94f), limestoneMat);
+                CreateVisualCylinder(_circuitRoot.transform, $"CircuitIslandGrass_{idx}",
+                    pos, sc, grassMat);
+
+                // Place cloned full LowPolyMegapolis houses on outer overlooks & spacious west meadow
+                bool allowHouse = idx >= 2 && houseTemplates.Count > 0;
+                if (allowHouse)
+                {
+                    Transform tpl = houseTemplates[idx % houseTemplates.Count];
+                    GameObject houseClone = Instantiate(tpl.gameObject, _circuitRoot.transform, false);
+                    houseClone.name = $"RaceVillageHouse_{idx}";
+                    DerbyArenaManager.StripCollidersAndScripts(houseClone);
+
+                    Vector3 lookDir = -new Vector3(pos.x, 0f, pos.z);
+                    if (lookDir.sqrMagnitude < 0.01f) lookDir = Vector3.back;
+                    houseClone.transform.localPosition = pos + Vector3.up * 0.75f;
+                    houseClone.transform.localRotation = Quaternion.LookRotation(lookDir.normalized, Vector3.up);
+                    houseClone.transform.localScale = tpl.lossyScale * 0.85f;
+                }
+
+                // Flanking cheerful multi-puff cartoon trees on every grass island
+                for (int t = -1; t <= 1; t += 2)
+                {
+                    Vector3 offset = (sc.x >= sc.z)
+                        ? new Vector3(t * sc.x * 0.32f, 0.7f, 0f)
+                        : new Vector3(0f, 0.7f, t * sc.z * 0.30f);
+                    BuildCartoonTree(pos + offset, trunkMat, treeColors[(idx + (t > 0 ? 1 : 0)) % treeColors.Length], 1.05f);
+                }
+            }
+
+            // 4. Retro glowing streetlamps around outer corners (visual-only, well outside tarmac)
+            for (int i = 0; i < samples.Length; i += 20)
+            {
+                RaceTrackSample s = samples[i];
+                Vector3 lampPos = s.Position - s.Right * (RaceCircuitEngine.TrackHalfWidth + 3.0f) + Vector3.up * -1.4f;
+                // Only place lamps where far enough from other track legs
+                RaceCircuitEngine.ProjectPosition(lampPos, out float checkDist);
+                if (checkDist < RaceCircuitEngine.TrackHalfWidth + 1.8f) continue;
+
+                CreateVisualCylinder(_circuitRoot.transform, $"RaceLampPole_{i}",
+                    lampPos + Vector3.up * 3.8f, new Vector3(0.26f, 3.8f, 0.26f), poleMat);
+                CreateVisualSphere(_circuitRoot.transform, $"RaceLampGlow_{i}",
+                    lampPos + Vector3.up * 7.6f, new Vector3(0.95f, 0.95f, 0.95f), lampGlowMat, castShadows: false);
+            }
+        }
+
+        private void BuildCartoonTree(Vector3 basePos, Material trunkMat, Color crownColor, float scale)
+        {
+            Material crownMat = GetCachedSolidMat($"RaceTreeCrown_{crownColor.r:F2}_{crownColor.g:F2}", crownColor, 0.25f);
+            Color hiCol = Color.Lerp(crownColor, new Color(0.92f, 0.97f, 0.36f, 1f), 0.35f);
+            Material hiMat = GetCachedSolidMat($"RaceTreeHi_{hiCol.r:F2}_{hiCol.g:F2}", hiCol, 0.25f);
+
+            CreateVisualCylinder(_circuitRoot.transform, "RaceTreeTrunk",
+                basePos + Vector3.up * (1.2f * scale), new Vector3(0.45f * scale, 1.2f * scale, 0.45f * scale), trunkMat);
+            CreateVisualSphere(_circuitRoot.transform, "RaceTreeCrownA",
+                basePos + Vector3.up * (2.65f * scale), new Vector3(2.55f * scale, 2.05f * scale, 2.55f * scale), crownMat);
+            CreateVisualSphere(_circuitRoot.transform, "RaceTreeCrownB",
+                basePos + new Vector3(0.7f, 3.1f, -0.45f) * scale, new Vector3(1.75f * scale, 1.55f * scale, 1.75f * scale), hiMat);
+        }
+
+        private void ConfigureRaceCamera()
+        {
+            GameObject targetObj = GameObject.FindGameObjectWithTag("CameraObjective");
+            if (targetObj != null)
+            {
+                _cameraTarget = targetObj.transform;
+                CameraNavFollowScript nav = targetObj.GetComponent<CameraNavFollowScript>();
+                if (nav != null) nav.enabled = false;
+
+                RaceCircuitEngine.ComputeStartingGridPose(0, out Vector3 startFocus, out _);
+                _currentCameraFocus = new Vector3(startFocus.x, 1.0f, startFocus.z);
+                _cameraTarget.position = _currentCameraFocus;
+                _cameraTarget.rotation = Quaternion.identity;
+            }
+
+            _mainCam = Camera.main;
+            _currentCameraOffset = new Vector3(0f, 30f, -23f);
+            if (_mainCam != null)
+            {
+                _cameraFollow = _mainCam.GetComponent<CameraFollow>();
+                if (_cameraFollow != null)
+                {
+                    var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+                    _camPosOffsetField = _cameraFollow.GetType().GetField("posOffset", flags);
+                    _camRotOffsetField = _cameraFollow.GetType().GetField("rotOffset", flags);
+                    _camLerpSpeedField = _cameraFollow.GetType().GetField("maxLerpSpeed", flags);
+
+                    _camPosOffsetField?.SetValue(_cameraFollow, _currentCameraOffset);
+                    _camRotOffsetField?.SetValue(_cameraFollow, new Vector3(0f, -1.2f, 0f));
+                    _camLerpSpeedField?.SetValue(_cameraFollow, 6.8f);
+                }
+
+                _currentFov = 58f;
+                _mainCam.fieldOfView = _currentFov;
+                _mainCam.transform.position = _currentCameraFocus + _currentCameraOffset;
+                _mainCam.transform.LookAt(_currentCameraFocus);
+            }
+        }
+
+        private void PositionCarsOnStartingGrid()
+        {
+            if (_playersManager == null || _playersManager.players == null) return;
+
+            int count = Mathf.Clamp(_playersManager.numOfPlayers, 1, _playersManager.players.Length);
+            _tracker.RegisterActiveCars(count);
+
+            for (int i = 0; i < count; i++)
+            {
+                Transform car = _playersManager.GetPlayer(i);
+                if (car == null) continue;
+
+                RaceCircuitEngine.ComputeStartingGridPose(i, out Vector3 spawnPos, out Quaternion spawnRot);
+
+                if (car.parent != null)
+                {
+                    car.parent.position = spawnPos;
+                    car.parent.rotation = spawnRot;
+                    car.localPosition = Vector3.zero;
+                    car.localRotation = Quaternion.identity;
+
+                    if (car.parent.childCount > 1)
+                    {
+                        Transform wheelsRoot = car.parent.GetChild(1);
+                        wheelsRoot.localPosition = Vector3.zero;
+                        wheelsRoot.localRotation = Quaternion.identity;
+                    }
+                }
+                car.position = spawnPos;
+                car.rotation = spawnRot;
+
+                Rigidbody rb = car.GetComponent<Rigidbody>();
+                if (rb != null)
+                {
+                    if (!rb.isKinematic)
+                    {
+                        rb.velocity = Vector3.zero;
+                        rb.angularVelocity = Vector3.zero;
+                    }
+                    rb.position = spawnPos;
+                    rb.rotation = spawnRot;
+                }
+            }
+
+            Physics.SyncTransforms();
+            _carsPositioned = true;
+        }
+
+        private void InitItemBoxStations()
+        {
+            _boxStationPositions = RaceCircuitEngine.ComputeItemBoxPositions();
+            int n = _boxStationPositions.Length;
+            _stationBoxes = new GameObject[n];
+            _stationNetIds = new int[n];
+            _stationRespawnTimers = new float[n];
+
+            bool isOnlineClient = MotorBrawl.Online.OnlineMultiplayerManager.Instance != null
+                && MotorBrawl.Online.OnlineMultiplayerManager.Instance.IsClientOnly;
+            if (isOnlineClient) return;
+
+            for (int i = 0; i < n; i++)
+                SpawnBoxAtStation(i);
+        }
+
+        private void SpawnBoxAtStation(int stationIdx)
+        {
+            if (_boxStationPositions == null || stationIdx < 0 || stationIdx >= _boxStationPositions.Length) return;
+
+            Vector3 pos = _boxStationPositions[stationIdx];
+            int netId = ++_nextNetBoxId;
+            GameObject box = CreateRaceBoxAt(pos, netId);
+
+            _stationBoxes[stationIdx] = box;
+            _stationNetIds[stationIdx] = netId;
+            _stationRespawnTimers[stationIdx] = 0f;
+
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            if (onlineNet != null && onlineNet.IsHost)
+            {
+                onlineNet.RecordAndBroadcastWorldObject(new OnlineWorldObjectPacket
+                {
+                    Action = OnlineWorldObjectAction.SpawnDerbyBox,
+                    NetId = netId,
+                    Position = pos,
+                    Rotation = Quaternion.identity
+                });
+            }
+        }
+
+        private GameObject CreateRaceBoxAt(Vector3 pos, int netId)
+        {
+            GameObject box;
+            if (_boxPrefab != null)
+            {
+                box = Instantiate(_boxPrefab, pos, Quaternion.identity, _circuitRoot != null ? _circuitRoot.transform : null);
+            }
+            else
+            {
+                box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                box.name = "RaceModifierBox";
+                box.transform.SetParent(_circuitRoot != null ? _circuitRoot.transform : null, false);
+                box.transform.position = pos;
+                box.transform.localScale = Vector3.one * 1.4f;
+                Collider col = box.GetComponent<Collider>();
+                if (col != null) col.isTrigger = true;
+                box.AddComponent<BoxModifierScript>();
+            }
+
+            BoxModifierScript bms = box.GetComponentInChildren<BoxModifierScript>(true);
+            if (bms != null) bms.NetworkBoxId = netId;
+
+            TotalSpawnedBoxes++;
+            return box;
+        }
+
+        /// <summary>
+        /// Mirrors Host's item box spawn/removal packets on Online Clients in Race Mode.
+        /// </summary>
+        public void ApplyNetworkWorldObject(OnlineWorldObjectPacket pkt)
+        {
+            if (pkt.Action == OnlineWorldObjectAction.SpawnDerbyBox)
+            {
+                if (_clientNetBoxes.ContainsKey(pkt.NetId) && _clientNetBoxes[pkt.NetId] != null) return;
+                GameObject box = CreateRaceBoxAt(pkt.Position, pkt.NetId);
+                _clientNetBoxes[pkt.NetId] = box;
+            }
+            else if (pkt.Action == OnlineWorldObjectAction.RemoveDerbyBox)
+            {
+                if (_clientNetBoxes.TryGetValue(pkt.NetId, out GameObject boxObj))
+                {
+                    _clientNetBoxes.Remove(pkt.NetId);
+                    if (boxObj != null)
+                    {
+                        BoxModifierScript bms = boxObj.GetComponentInChildren<BoxModifierScript>(true);
+                        if (bms != null) bms.TriggerNetworkPickup();
+                        else Destroy(boxObj);
+                    }
+                }
+            }
+        }
+
+        public void FillHostProgressSnapshot(ushort[] targetScores)
+        {
+            if (targetScores == null) return;
+            int len = Mathf.Min(targetScores.Length, 4);
+            for (int i = 0; i < len; i++)
+                targetScores[i] = _tracker.GetEncodedProgress(i);
+        }
+
+        public void ApplyNetworkProgressSnapshot(ushort[] encodedScores)
+        {
+            if (encodedScores == null) return;
+            int len = Mathf.Min(encodedScores.Length, 4);
+            for (int i = 0; i < len; i++)
+            {
+                if (encodedScores[i] != 0)
+                    _tracker.ApplyEncodedProgress(i, encodedScores[i]);
+            }
+        }
+
+        private void Update()
+        {
+            if (!_carsPositioned && _playersManager != null)
+                PositionCarsOnStartingGrid();
+
+            float dt = Time.deltaTime;
+            bool isOnlineClient = MotorBrawl.Online.OnlineMultiplayerManager.Instance != null
+                && MotorBrawl.Online.OnlineMultiplayerManager.Instance.IsClientOnly;
+
+            UpdateDynamicRaceCamera(dt, isOnlineClient);
+
+            if (!isOnlineClient)
+            {
+                UpdateItemBoxStations(dt);
+                UpdateRaceProgressAndWinCondition();
+            }
+
+            UpdateRaceHud();
+        }
+
+        private void UpdateItemBoxStations(float dt)
+        {
+            if (_stationBoxes == null) return;
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            bool isHost = onlineNet != null && onlineNet.IsHost;
+
+            for (int i = 0; i < _stationBoxes.Length; i++)
+            {
+                GameObject box = _stationBoxes[i];
+                if (box != null)
+                {
+                    if (box.GetComponentInChildren<BoxModifierScript>() == null)
+                    {
+                        // Box picked up! Clean up wrapper, broadcast removal, and start respawn timer
+                        Destroy(box);
+                        _stationBoxes[i] = null;
+                        _stationRespawnTimers[i] = RaceCircuitEngine.RaceItemBoxRespawnSeconds;
+
+                        int deadNetId = _stationNetIds[i];
+                        _stationNetIds[i] = 0;
+                        if (isHost && deadNetId > 0)
+                        {
+                            onlineNet.RecordAndBroadcastWorldObject(new OnlineWorldObjectPacket
+                            {
+                                Action = OnlineWorldObjectAction.RemoveDerbyBox,
+                                NetId = deadNetId,
+                                Position = _boxStationPositions[i],
+                                Rotation = Quaternion.identity
+                            });
+                        }
+                    }
+                }
+                else
+                {
+                    _stationRespawnTimers[i] -= dt;
+                    if (_stationRespawnTimers[i] <= 0f)
+                        SpawnBoxAtStation(i);
+                }
+            }
+        }
+
+        private void UpdateRaceProgressAndWinCondition()
+        {
+            if (_playersManager == null || _playersManager.players == null || _winnerDeclared) return;
+
+            int count = Mathf.Clamp(_playersManager.numOfPlayers, 1, Mathf.Min(4, _playersManager.players.Length));
+            for (int i = 0; i < count; i++)
+            {
+                Transform car = _playersManager.GetPlayer(i);
+                if (car == null)
+                {
+                    _tracker.MarkEliminated(i);
+                    continue;
+                }
+
+                PlayerVehicleScript pv = car.GetComponent<PlayerVehicleScript>();
+                bool alive = car.parent != null && car.parent.gameObject.activeSelf && (pv == null || pv.lifes > 0);
+                bool completedLap = _tracker.UpdateCar(i, car.position, alive);
+
+                if (completedLap)
+                {
+                    int doneLaps = _tracker.GetCompletedLaps(i);
+                    if (doneLaps < RaceCircuitEngine.TotalLaps)
+                    {
+                        string banner = (doneLaps == RaceCircuitEngine.TotalLaps - 1)
+                            ? $"P{i + 1}: FINAL LAP!!"
+                            : $"P{i + 1}: LAP {doneLaps + 1} / {RaceCircuitEngine.TotalLaps}!";
+                        Color col = (doneLaps == RaceCircuitEngine.TotalLaps - 1)
+                            ? CartoonUITheme.HotCrimson
+                            : CartoonUITheme.SunGold;
+                        ShowLapPopBanner(banner, col);
+                        if (AudioManager.Instance != null)
+                            AudioManager.Instance.Play_SFX("CountdownNumbers_SFX", 1.25f);
+                    }
+                }
+            }
+
+            if (_tracker.TryGetWinner(out int winnerSlot, out bool wonByRace))
+            {
+                _winnerDeclared = true;
+                if (_roundManager == null) _roundManager = FindObjectOfType<RoundManager>();
+                if (_roundManager != null && !_roundManager.roundFinished)
+                {
+                    string headline = wonByRace
+                        ? $"PLAYER {winnerSlot + 1} WINS THE RACE!"
+                        : $"PLAYER {winnerSlot + 1} WINS BY KO!";
+                    _roundManager.FinishRoundWithWinner(winnerSlot, headline);
+                }
+            }
+        }
+
+        private void UpdateDynamicRaceCamera(float dt, bool isOnlineClient)
+        {
+            if (_cameraTarget == null)
+            {
+                GameObject targetObj = GameObject.FindGameObjectWithTag("CameraObjective");
+                if (targetObj != null) _cameraTarget = targetObj.transform;
+            }
+            if (_mainCam == null)
+            {
+                _mainCam = Camera.main;
+                if (_mainCam != null && _cameraFollow == null)
+                    _cameraFollow = _mainCam.GetComponent<CameraFollow>();
+            }
+
+            _allCarPosBuffer.Clear();
+            _humanCarPosBuffer.Clear();
+            if (_playersManager != null && _playersManager.players != null)
+            {
+                int limit = Mathf.Min(4, _playersManager.players.Length);
+                for (int i = 0; i < limit; i++)
+                {
+                    Transform p = _playersManager.GetPlayer(i);
+                    if (p == null) continue;
+                    if (p.parent != null && !p.parent.gameObject.activeSelf) continue;
+                    if (!p.gameObject.activeInHierarchy) continue;
+
+                    _allCarPosBuffer.Add(p.position);
+                    PlayerVehicleScript pv = p.GetComponent<PlayerVehicleScript>();
+                    if (pv != null && !pv.iaEnabled)
+                        _humanCarPosBuffer.Add(p.position);
+                }
+            }
+
+            DerbyCameraRigTarget rig = RaceCircuitEngine.ComputeRaceCameraRig(_allCarPosBuffer, _humanCarPosBuffer);
+
+            float focusSmooth = Mathf.Clamp01(dt * 5.6f);
+            float zoomSmooth = Mathf.Clamp01(dt * 4.2f);
+            _currentCameraFocus = Vector3.Lerp(_currentCameraFocus, rig.FocusPoint, focusSmooth);
+            _currentCameraOffset = Vector3.Lerp(_currentCameraOffset, rig.CameraOffset, zoomSmooth);
+            _currentFov = Mathf.Lerp(_currentFov, rig.TargetFov, zoomSmooth);
+
+            Vector3 shakeOffset = Vector3.zero;
+            if (_shakeTimer > 0f)
+            {
+                _shakeTimer = Mathf.Max(0f, _shakeTimer - Time.unscaledDeltaTime);
+                float falloff = _shakeDuration > 0.001f ? (_shakeTimer / _shakeDuration) : 0f;
+                float amp = _shakeIntensity * falloff;
+                float t = Time.unscaledTime * 55f;
+                shakeOffset = new Vector3(Mathf.Sin(t * 1.1f) * amp, Mathf.Cos(t * 1.7f) * amp * 0.45f, Mathf.Sin(t * 1.4f + 1.3f) * amp);
+            }
+
+            if (_cameraTarget != null && !isOnlineClient)
+            {
+                _cameraTarget.position = _currentCameraFocus + shakeOffset;
+                _cameraTarget.rotation = Quaternion.identity;
+            }
+
+            if (_cameraFollow != null && _camPosOffsetField != null)
+                _camPosOffsetField.SetValue(_cameraFollow, _currentCameraOffset);
+
+            if (_mainCam != null)
+                _mainCam.fieldOfView = _currentFov;
+        }
+
+        /// <summary>
+        /// Picks a safe checkpoint centerline respawn position and forward track rotation for a car that fell off.
+        /// </summary>
+        public void PickSafeRaceRespawnPose(Transform car, out Vector3 respawnPos, out Quaternion respawnRot)
+        {
+            int slot = 0;
+            if (car != null)
+            {
+                PlayerVehicleScript pv = car.GetComponent<PlayerVehicleScript>();
+                if (pv != null) slot = pv.playerNum;
+            }
+
+            RaceCheckpoint cp = _tracker.GetRespawnCheckpoint(slot);
+            respawnRot = Quaternion.LookRotation(cp.Forward, Vector3.up);
+
+            // Slight per-slot lateral offset so simultaneous falls don't stack on the exact same pixel
+            float[] offsets = { -2.2f, 2.2f, -1.0f, 1.0f };
+            float lat = offsets[Mathf.Abs(slot) % offsets.Length];
+            respawnPos = cp.Position + cp.Right * lat + Vector3.up * 1.35f;
+        }
+
+        public Vector3 PickSafeRaceRespawnPosition(Transform car)
+        {
+            PickSafeRaceRespawnPose(car, out Vector3 pos, out _);
+            return pos;
+        }
+
+        private int CountActiveBoxes()
+        {
+            bool isOnlineClient = MotorBrawl.Online.OnlineMultiplayerManager.Instance != null
+                && MotorBrawl.Online.OnlineMultiplayerManager.Instance.IsClientOnly;
+            if (isOnlineClient)
+            {
+                int c = 0;
+                foreach (var kv in _clientNetBoxes)
+                    if (kv.Value != null) c++;
+                return c;
+            }
+
+            if (_stationBoxes == null) return 0;
+            int count = 0;
+            for (int i = 0; i < _stationBoxes.Length; i++)
+                if (_stationBoxes[i] != null) count++;
+            return count;
+        }
+
+        private void BuildRaceHud()
+        {
+            _hudCanvasObj = new GameObject("RaceHudCanvas");
+            Canvas canvas = _hudCanvasObj.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 55;
+
+            CanvasScaler scaler = _hudCanvasObj.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            // Top-center compact comic strip: LAP X / 3 + 4 standings badges
+            _hudTopPanel = new GameObject("RaceTopBar", typeof(RectTransform));
+            _hudTopPanel.transform.SetParent(_hudCanvasObj.transform, false);
+            RectTransform barRt = _hudTopPanel.GetComponent<RectTransform>();
+            barRt.anchorMin = new Vector2(0.5f, 1f);
+            barRt.anchorMax = new Vector2(0.5f, 1f);
+            barRt.pivot = new Vector2(0.5f, 1f);
+            barRt.anchoredPosition = new Vector2(0f, -14f);
+            barRt.sizeDelta = new Vector2(640f, 94f);
+
+            Image barBg = _hudTopPanel.AddComponent<Image>();
+            barBg.color = new Color(0.11f, 0.14f, 0.22f, 0.90f);
+            barBg.raycastTarget = false;
+            Outline barOutline = _hudTopPanel.AddComponent<Outline>();
+            barOutline.effectColor = CartoonUITheme.SunGold;
+            barOutline.effectDistance = new Vector2(3f, -3f);
+
+            // Lap counter headline
+            _lapText = CreateHudText(_hudTopPanel.transform, "LapHeadline", "LAP 1 / 3",
+                new Vector2(-190f, 14f), new Vector2(230f, 44f), 32f, CartoonUITheme.SunGold, TextAlignmentOptions.MidlineLeft);
+
+            // Dual win-condition subtitle
+            _subtitleText = CreateHudText(_hudTopPanel.transform, "RaceGoalHint", "3 LAPS OR KO ALL!",
+                new Vector2(115f, 16f), new Vector2(360f, 34f), 20f, new Color(0.76f, 0.96f, 0.84f, 1f), TextAlignmentOptions.MidlineRight);
+
+            // 4 live standing pills (1ST..4TH)
+            for (int i = 0; i < 4; i++)
+            {
+                GameObject pill = new GameObject($"StandingPill_{i}", typeof(RectTransform));
+                pill.transform.SetParent(_hudTopPanel.transform, false);
+                RectTransform prt = pill.GetComponent<RectTransform>();
+                prt.anchorMin = new Vector2(0.5f, 0.5f);
+                prt.anchorMax = new Vector2(0.5f, 0.5f);
+                prt.anchoredPosition = new Vector2(-225f + i * 150f, -24f);
+                prt.sizeDelta = new Vector2(138f, 32f);
+
+                Image pBg = pill.AddComponent<Image>();
+                pBg.color = SlotBadgeColors[i];
+                pBg.raycastTarget = false;
+                _standingBgs[i] = pBg;
+
+                _standingTexts[i] = CreateHudText(pill.transform, "Txt", $"{i + 1}ST  P{i + 1}",
+                    Vector2.zero, new Vector2(134f, 30f), 19f, Color.white, TextAlignmentOptions.Center);
+            }
+
+            // Celebratory Lap Pop Banner (hidden until lap completion!)
+            GameObject popObj = new GameObject("RaceLapPopBanner", typeof(RectTransform));
+            popObj.transform.SetParent(_hudCanvasObj.transform, false);
+            _lapPopBanner = popObj.GetComponent<RectTransform>();
+            _lapPopBanner.anchorMin = new Vector2(0.5f, 1f);
+            _lapPopBanner.anchorMax = new Vector2(0.5f, 1f);
+            _lapPopBanner.pivot = new Vector2(0.5f, 0.5f);
+            _lapPopBanner.anchoredPosition = new Vector2(0f, -148f);
+            _lapPopBanner.sizeDelta = new Vector2(440f, 58f);
+
+            _lapPopBg = popObj.AddComponent<Image>();
+            _lapPopBg.color = CartoonUITheme.SunGold;
+            _lapPopBg.raycastTarget = false;
+            Outline popOut = popObj.AddComponent<Outline>();
+            popOut.effectColor = CartoonUITheme.InkNavy;
+            popOut.effectDistance = new Vector2(3f, -3f);
+
+            _lapPopText = CreateHudText(popObj.transform, "PopText", "LAP 2 / 3!",
+                Vector2.zero, new Vector2(420f, 52f), 32f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center);
+            popObj.SetActive(false);
+        }
+
+        private void ShowLapPopBanner(string text, Color bgColor)
+        {
+            if (_lapPopBanner == null || _lapPopText == null || _lapPopBg == null) return;
+            _lapPopText.text = text;
+            _lapPopBg.color = bgColor;
+            _lapPopText.color = (bgColor == CartoonUITheme.SunGold) ? CartoonUITheme.InkNavy : Color.white;
+            _lapPopTimer = 1.9f;
+            _lapPopBanner.gameObject.SetActive(true);
+        }
+
+        private void UpdateRaceHud()
+        {
+            if (_hudTopPanel == null) return;
+
+            if (_finishMenu == null) _finishMenu = FindObjectOfType<FinishRoundMenu>(true);
+            bool hideForVictory = _finishMenu != null && _finishMenu.gameObject.activeInHierarchy;
+            if (_hudTopPanel.activeSelf == hideForVictory)
+                _hudTopPanel.SetActive(!hideForVictory);
+
+            if (hideForVictory)
+            {
+                if (_lapPopBanner != null && _lapPopBanner.gameObject.activeSelf)
+                    _lapPopBanner.gameObject.SetActive(false);
+                return;
+            }
+
+            List<RaceCarStanding> standings = _tracker.GetRankedStandings();
+
+            // Display leader's lap (or P1/local player's lap if alive!)
+            int displayLap = 1;
+            int localSlot = 0;
+            var net = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            if (net != null && net.IsOnlineSessionActive && net.LocalSlotIndex >= 0)
+                localSlot = net.LocalSlotIndex;
+
+            if (_tracker.IsCarAlive(localSlot))
+                displayLap = _tracker.GetDisplayLap(localSlot);
+            else if (standings.Count > 0)
+                displayLap = Mathf.Clamp(standings[0].CompletedLaps + 1, 1, RaceCircuitEngine.TotalLaps);
+
+            if (_lapText != null)
+                _lapText.text = $"LAP {displayLap} / {RaceCircuitEngine.TotalLaps}";
+
+            string[] ordinals = { "1ST", "2ND", "3RD", "4TH" };
+            for (int i = 0; i < 4; i++)
+            {
+                if (_standingBgs[i] == null || _standingTexts[i] == null) continue;
+                bool activeSlot = i < standings.Count;
+                _standingBgs[i].gameObject.SetActive(activeSlot);
+                if (!activeSlot) continue;
+
+                RaceCarStanding s = standings[i];
+                int slotIdx = Mathf.Clamp(s.SlotIndex, 0, 3);
+                _standingBgs[i].color = s.Alive ? SlotBadgeColors[slotIdx] : new Color(0.28f, 0.30f, 0.36f, 0.85f);
+                _standingTexts[i].text = s.Alive
+                    ? $"{ordinals[Mathf.Clamp(s.Rank - 1, 0, 3)]} P{slotIdx + 1} L{Mathf.Clamp(s.CompletedLaps + 1, 1, RaceCircuitEngine.TotalLaps)}"
+                    : $"KO   P{slotIdx + 1}";
+            }
+
+            if (_lapPopBanner != null && _lapPopBanner.gameObject.activeSelf)
+            {
+                _lapPopTimer -= Time.unscaledDeltaTime;
+                if (_lapPopTimer <= 0f)
+                {
+                    _lapPopBanner.gameObject.SetActive(false);
+                }
+                else
+                {
+                    float pop = _lapPopTimer > 1.55f ? 1f + Mathf.Sin(((1.9f - _lapPopTimer) / 0.35f) * Mathf.PI) * 0.22f : 1f;
+                    _lapPopBanner.localScale = Vector3.one * pop;
+                }
+            }
+        }
+
+        private static TMP_Text CreateHudText(Transform parent, string name, string text, Vector2 pos, Vector2 size,
+            float fontSize, Color color, TextAlignmentOptions align)
+        {
+            GameObject obj = new GameObject(name, typeof(RectTransform));
+            obj.transform.SetParent(parent, false);
+            RectTransform rt = obj.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+
+            TextMeshProUGUI tmp = obj.AddComponent<TextMeshProUGUI>();
+            tmp.text = text;
+            tmp.fontSize = fontSize;
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.color = color;
+            tmp.alignment = align;
+            tmp.raycastTarget = false;
+            return tmp;
+        }
+
+        private void CreateVisualBox(Transform parent, string objName, Vector3 localPos, Vector3 localScale, Material mat, bool castShadows = true)
+        {
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = objName;
+            Destroy(go.GetComponent<Collider>());
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localScale = localScale;
+            MeshRenderer mr = go.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = castShadows ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        private void CreateVisualCylinder(Transform parent, string objName, Vector3 localPos, Vector3 localScale, Material mat)
+        {
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            go.name = objName;
+            Destroy(go.GetComponent<Collider>());
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localScale = localScale;
+            go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+        }
+
+        private void CreateVisualSphere(Transform parent, string objName, Vector3 localPos, Vector3 localScale, Material mat, bool castShadows = true)
+        {
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            go.name = objName;
+            Destroy(go.GetComponent<Collider>());
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localScale = localScale;
+            MeshRenderer mr = go.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = castShadows ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        private Material GetCachedSolidMat(string key, Color color, float smoothness = 0.35f, bool unlit = false)
+        {
+            if (_cachedMats.TryGetValue(key, out Material existing) && existing != null)
+                return existing;
+
+            Shader s = unlit
+                ? (Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"))
+                : (Shader.Find("MotorBrawl/URP/CarToonOutline") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
+            Material m = new Material(s);
+            m.color = color;
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", color);
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smoothness);
+            if (m.HasProperty("_OutlinePixels")) m.SetFloat("_OutlinePixels", 2.0f);
+            if (m.HasProperty("_OutlineWidth")) m.SetFloat("_OutlineWidth", 0.018f);
+            if (m.HasProperty("_OutlineColor")) m.SetColor("_OutlineColor", CartoonUITheme.InkNavy);
+            _ownedAssets.Add(m);
+            _cachedMats[key] = m;
+            return m;
+        }
+
+        private Material CreateStylizedGrassMaterial()
+        {
+            if (_cachedMats.TryGetValue("RaceStylizedGrass", out Material existing) && existing != null)
+                return existing;
+
+            Shader s = Shader.Find("MotorBrawl/URP/StylizedGrass")
+                ?? Shader.Find("MotorBrawl/URP/WorldToonCel")
+                ?? Shader.Find("Universal Render Pipeline/Lit")
+                ?? Shader.Find("Standard");
+            Material m = new Material(s);
+            m.color = new Color(0.40f, 0.78f, 0.28f, 1f);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
+            _ownedAssets.Add(m);
+            _cachedMats["RaceStylizedGrass"] = m;
+            return m;
+        }
+
+        private Material CreateTexturedRoadMaterial(Texture2D tex)
+        {
+            Shader s = Shader.Find("MotorBrawl/URP/WorldToonCel")
+                ?? Shader.Find("Universal Render Pipeline/Lit")
+                ?? Shader.Find("Standard");
+            Material m = new Material(s);
+            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
+            if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", tex);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.16f);
+            _ownedAssets.Add(m);
+            return m;
+        }
+
+        private static Texture2D BuildCircuitTarmacTexture(int size)
+        {
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            tex.wrapMode = TextureWrapMode.Repeat;
+            tex.filterMode = FilterMode.Bilinear;
+
+            Color32[] pixels = new Color32[size * size];
+            Color asphaltBase = new Color(0.26f, 0.30f, 0.40f, 1f);
+            Color asphaltGrain = new Color(0.30f, 0.34f, 0.45f, 1f);
+            Color edgeCream = new Color(0.98f, 0.96f, 0.90f, 1f);
+            Color centerDash = new Color(0.96f, 0.84f, 0.38f, 1f);
+            Color edgeInk = new Color(0.12f, 0.14f, 0.22f, 1f);
+
+            for (int y = 0; y < size; y++)
+            {
+                float v = (float)y / size;
+                bool isDash = (v < 0.45f);
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (float)x / size;
+                    float grain = Mathf.Sin(u * 62f + v * 48f) * Mathf.Cos(u * 37f - v * 51f) * 0.5f + 0.5f;
+                    Color c = Color.Lerp(asphaltBase, asphaltGrain, grain * 0.42f);
+
+                    // Crisp ink cliff rim + cream-white edge lines + golden dashed racing centerline
+                    if (u < 0.02f || u > 0.98f)
+                        c = edgeInk;
+                    else if ((u >= 0.055f && u <= 0.080f) || (u >= 0.920f && u <= 0.945f))
+                        c = edgeCream;
+                    else if (isDash && u >= 0.486f && u <= 0.514f)
+                        c = centerDash;
+
+                    pixels[y * size + x] = c;
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(true, false);
+            return tex;
+        }
+
+        private static Texture2D BuildCheckerboardTexture(int width, int height, int cols, int rows)
+        {
+            Texture2D tex = new Texture2D(width, height, TextureFormat.RGBA32, true);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Point;
+
+            Color32 white = new Color32(252, 248, 236, 255);
+            Color32 black = new Color32(26, 30, 44, 255);
+            Color32[] pixels = new Color32[width * height];
+
+            for (int y = 0; y < height; y++)
+            {
+                int r = (y * rows) / height;
+                for (int x = 0; x < width; x++)
+                {
+                    int c = (x * cols) / width;
+                    pixels[y * width + x] = ((r + c) & 1) == 0 ? white : black;
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(true, false);
+            return tex;
+        }
+    }
+}
