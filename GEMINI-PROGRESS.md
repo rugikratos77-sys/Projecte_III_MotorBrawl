@@ -969,3 +969,13 @@
   - Added `MapWarningObstacle.RegisterTrackedObstacle(Transform, label, color)` updating active warning badges every `LateUpdate()` from each obstacle's live collider bounds center (handling straight roads, 90° curves, and rolling `MOBIL` barrels continuously), plus `MapWarningInstance.SetExternallyManaged` / `SetTrackedLocalPosition` / `DismissSmoothly` (unscaled pop-out fade).
   - Updated `VoidObstacleScript` and `BarrelScript` to register live tracked obstacles instead of firing premature warnings on tile instantiation (while keeping `InstantiateWarning` backward-compatible).
 - **Verification Results**: `44/44` EditMode passed (added `RoadWarningEditModeTests`), `57/57` PlayMode passed (added `F049_RoadWarning_TracksAccurateHorizontalScreenPosition_ShowsOnlyOffScreenClose_AndHidesInView`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with 0 errors.
+
+
+
+---
+
+## Feature F-050: Slipping Floor (Puddle) Live Off-Screen Warning Sign in Road Mode
+- **Slipping Floor Warning Registration (`PuddleObstacleScript.cs`, `MapWarningObstacle.cs`)**:
+  - Wired `PuddleObstacleScript.Start()` to register with `MapWarningObstacle.RegisterTrackedObstacle(transform, "SLIP!", CartoonUITheme.ArcadeBlue)` so approaching slipping-floor puddles in Road Mode display a distinct blue `SLIP!` warning aligned accurately to their screen-space horizontal lane while close ahead off-screen and vanish once visible (staying disabled in Derby and Race Mode).
+  - Added `4.5m` same-label proximity deduplication in `MapWarningObstacle.RegisterTrackedObstacle` so clustered puddles display one clean warning instead of overlapping badges.
+- **Verification Results**: `44/44` EditMode passed, `57/57` PlayMode passed (extended `F049_RoadWarning` test in `VisualPolishPlayModeTests` to verify `PuddleObstacleScript` auto-registers and renders the `SLIP!` warning; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with 0 errors.

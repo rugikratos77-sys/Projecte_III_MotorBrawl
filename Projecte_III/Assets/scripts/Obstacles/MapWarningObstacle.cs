@@ -64,9 +64,15 @@ public class MapWarningObstacle : MonoBehaviour
         if (GameModeConfig.IsDerbyArena || MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive || MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
             return;
 
+        string normalizedLabel = string.IsNullOrWhiteSpace(label) ? "HAZARD!" : label;
         for (int i = 0; i < _trackedObstacles.Count; i++)
         {
-            if (_trackedObstacles[i].Target == obstacleTransform)
+            TrackedRoadObstacle existing = _trackedObstacles[i];
+            if (existing.Target == obstacleTransform)
+                return;
+            // Avoid overlapping duplicate badges when two identical hazards spawn right next to each other
+            if (existing.Target != null && existing.Label == normalizedLabel &&
+                Vector3.Distance(existing.Target.position, obstacleTransform.position) < 4.5f)
                 return;
         }
 
@@ -74,7 +80,7 @@ public class MapWarningObstacle : MonoBehaviour
         {
             Target = obstacleTransform,
             BoundsCollider = obstacleTransform.GetComponentInChildren<Collider>(),
-            Label = string.IsNullOrWhiteSpace(label) ? "HAZARD!" : label,
+            Label = normalizedLabel,
             AccentColor = accentColor,
             ActiveBadge = null,
             DismissedAfterViewing = false

@@ -808,6 +808,28 @@ namespace MotorBrawl.Tests.PlayMode
                     $"Warning sign must disappear once obstacle enters camera view (vpInView={vpInView}, childCount={mapWarnT.childCount}).");
 
                 UnityEngine.Object.Destroy(dummyObs);
+
+                // F-050: Verify a real PuddleObstacleScript (slipping floor) auto-registers a SLIP! warning in Road Mode!
+                warnObsType.GetMethod("ClearAllTrackedWarnings", AllFlags).Invoke(warnObs, null);
+                yield return null;
+
+                GameObject puddleObj = new GameObject("F050_TestSlippingPuddle");
+                puddleObj.transform.position = targetObj.transform.position + fwd * 26f + right * 3.5f;
+                puddleObj.AddComponent(GetGameType("PuddleObstacleScript"));
+                yield return null;
+                yield return null;
+
+                int trackedCount = (int)warnObsType.GetProperty("TrackedObstacleCount", AllFlags).GetValue(warnObs);
+                Assert.GreaterOrEqual(trackedCount, 1, "PuddleObstacleScript must auto-register with MapWarningObstacle in Road Mode.");
+                Assert.GreaterOrEqual(mapWarnT.childCount, 1, "Approaching off-screen slipping floor puddle must show a SLIP! warning badge.");
+                Transform puddleBadge = mapWarnT.GetChild(mapWarnT.childCount - 1);
+                var tmpType = GetGameType("TMPro.TextMeshProUGUI");
+                Component pillTxt = puddleBadge.GetComponentInChildren(tmpType, true);
+                Assert.IsNotNull(pillTxt);
+                string badgeLabel = (string)tmpType.GetProperty("text", AllFlags).GetValue(pillTxt);
+                Assert.AreEqual("SLIP!", badgeLabel, "Slipping floor warning label should read SLIP!.");
+
+                UnityEngine.Object.Destroy(puddleObj);
             }
             finally
             {

@@ -24,6 +24,18 @@ public class PuddleObstacleScript : MonoBehaviour
     void Start()
     {
         transform.rotation = Quaternion.Euler(-90.0f, Random.Range(0.0f, 360.0f), 0.0f);
+
+        // F-050: Warn players in Road Mode when a slipping floor puddle is approaching just off-screen
+        GameObject hudObj = GameObject.Find("HUD");
+        Transform warnT = hudObj != null ? hudObj.transform.Find("MapEventWarning") : null;
+        MapWarningObstacle warningSystem = warnT != null ? warnT.GetComponent<MapWarningObstacle>() : null;
+        if (warningSystem != null)
+        {
+            warningSystem.RegisterTrackedObstacle(
+                transform,
+                "SLIP!",
+                MotorBrawl.Visuals.CartoonUITheme.ArcadeBlue);
+        }
     }
 
     private void FixedUpdate()
