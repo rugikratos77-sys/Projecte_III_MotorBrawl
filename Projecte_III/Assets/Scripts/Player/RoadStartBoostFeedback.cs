@@ -27,6 +27,8 @@ namespace MotorBrawl.Player
         private bool _showingLaunchToast;
         private string _lastRawStatus;
         private string _lastRawHint;
+        private PlayerVehicleScript _ownerVehicle;
+        private FinishRoundMenu _finishMenu;
 
         public bool IsGaugeVisible => _canvasObj != null && _canvasObj.activeSelf;
         public bool IsShowingLaunchToast => _showingLaunchToast;
@@ -46,7 +48,7 @@ namespace MotorBrawl.Player
 
             _canvas = _canvasObj.AddComponent<Canvas>();
             _canvas.renderMode = RenderMode.WorldSpace;
-            _canvas.sortingOrder = 45;
+            _canvas.sortingOrder = 2;
 
             _rootRt = _canvasObj.GetComponent<RectTransform>();
             _rootRt.sizeDelta = new Vector2(270f, 92f);
@@ -311,6 +313,25 @@ namespace MotorBrawl.Player
             {
                 HideImmediate();
                 return;
+            }
+
+            if (_finishMenu == null)
+                _finishMenu = FindObjectOfType<FinishRoundMenu>(true);
+            if (_finishMenu != null && _finishMenu.gameObject.activeInHierarchy)
+            {
+                HideImmediate();
+                return;
+            }
+
+            if (!_showingLaunchToast)
+            {
+                if (_ownerVehicle == null)
+                    _ownerVehicle = GetComponent<PlayerVehicleScript>();
+                if (_ownerVehicle != null && _ownerVehicle.enabled && (_ownerVehicle.raceStarted || _ownerVehicle.iaEnabled || _ownerVehicle.timerStartRace <= 0f))
+                {
+                    HideImmediate();
+                    return;
+                }
             }
 
             FaceCamera();

@@ -198,8 +198,8 @@ namespace MotorBrawl.Tests.PlayMode
                 cars = GetAllCars(pm, pmType);
                 StartAllCarsAiImmediately(cars, pvType, iaType);
 
-                // Pre-warm 135 frames (~2.25s) so all 4 cars are blasting side-by-side through Turn 1!
-                for (int w = 0; w < 135; w++)
+                // Pre-warm 55 frames (~0.9s) so all 4 cars are tearing cleanly down the straight & sweeping into Turn 1!
+                for (int w = 0; w < 55; w++)
                 {
                     HideBlackFadesAndCutscene(hideCountdown: true);
                     yield return null;
@@ -208,7 +208,6 @@ namespace MotorBrawl.Tests.PlayMode
                 {
                     HideBlackFadesAndCutscene(hideCountdown: true);
                     if (f == 18 && cars[0] != null) TriggerBombJump(cars[0]);
-                    if (f == 48 && cars[1] != null) TriggerShockwave(cars[1]);
                     CaptureCurrentFrame(writeFile: true);
                     yield return null;
                 }
@@ -403,19 +402,18 @@ namespace MotorBrawl.Tests.PlayMode
                 cars = GetAllCars(pm, pmType);
                 StartAllCarsAiImmediately(cars, pvType, iaType);
 
-                // Pre-warm 60 frames so cars are already launching down the straight into Turn 1
-                for (int w = 0; w < 60; w++)
+                // Pre-warm 20 frames so all 4 cars launch cleanly off the Start/Finish gantry and race through Turns 1-3!
+                for (int w = 0; w < 20; w++)
                 {
                     HideBlackFadesAndCutscene(hideCountdown: true);
                     yield return null;
                 }
 
-                // 5.0s (300 frames) intense full-speed cornering & overtakes!
+                // 5.0s (300 frames) intense full-speed wheel-to-wheel circuit racing (zero artificial mid-corner knock-offs!)
                 for (int f = 0; f < 300; f++)
                 {
                     HideBlackFadesAndCutscene(hideCountdown: true);
-                    if (f == 90  && cars[0] != null) TriggerBombJump(cars[0]);
-                    if (f == 195 && cars[1] != null) TriggerShockwave(cars[1]);
+                    if (f == 45 && cars[0] != null) TriggerBombJump(cars[0]);
                     CaptureCurrentFrame(writeFile: true);
                     yield return null;
                 }
@@ -488,12 +486,18 @@ namespace MotorBrawl.Tests.PlayMode
 
                 // =========================================================================
                 // CLIP 09 (32.0s - 35.5s, 210 frames @ 60fps): GARAGE PAINTS & 3D HATS
+                // Unlock all 7 hats inside isolated test save so UI labels & 7/7 badge match 3D hats 100%!
                 // =========================================================================
                 CleanupPlayersManagers();
                 yield return null;
                 GameModeConfig.ResetToDefaults();
                 GameModeConfig.CurrentMode = MatchMode.Deathmatch;
                 GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
+
+                CosmeticProgressStore.Shared.Data.matchesPlayed = 10;
+                CosmeticProgressStore.Shared.Data.wins = 10;
+                CosmeticProgressStore.Shared.Data.eliminations = 10;
+                CosmeticProgressStore.Shared.Data.pendingLobbyUnlocks.Clear();
 
                 yield return PrepareLobbyWithStyledCars(
                     new[] { "Cars_Red", "Cars_Blue", "Cars_Yellow", "Cars_Green" },
@@ -508,20 +512,29 @@ namespace MotorBrawl.Tests.PlayMode
                 {
                     new[] { "Cars_Red", "Cars_Blue", "Cars_Yellow", "Cars_Green" },
                     new[] { "Cars_Violet", "Cars_Orange", "Cars_Turquoise", "Cars_Pink" },
-                    new[] { "Cars_White", "Cars_Red", "Cars_BlueDark", "Cars_Yellow" }
+                    new[] { "Cars_Red", "Cars_White", "Cars_BlueDark", "Cars_Yellow" }
                 };
                 HatId[][] hatSets =
                 {
                     new[] { HatId.TrafficCone, HatId.TopHat, HatId.VikingHelmet, HatId.PropellerCap },
                     new[] { HatId.RoyalCrown, HatId.ChampionHalo, HatId.PropellerCap, HatId.VikingHelmet },
-                    new[] { HatId.ChampionHalo, HatId.RoyalCrown, HatId.TopHat, HatId.TrafficCone }
+                    new[] { HatId.RoyalCrown, HatId.ChampionHalo, HatId.TopHat, HatId.TrafficCone }
                 };
+                SyncStoreAndLobbyHats(hatSets[0], hatUi, hatUiType);
 
                 for (int f = 0; f < 210; f++)
                 {
                     HideBlackFadesAndCutscene(hideCountdown: true);
-                    if (f == 45)  ApplyCarsStyle(cars, paintSets[1], hatSets[1]);
-                    if (f == 90)  ApplyCarsStyle(cars, paintSets[2], hatSets[2]);
+                    if (f == 45)
+                    {
+                        ApplyCarsStyle(cars, paintSets[1], hatSets[1]);
+                        SyncStoreAndLobbyHats(hatSets[1], hatUi, hatUiType);
+                    }
+                    if (f == 90)
+                    {
+                        ApplyCarsStyle(cars, paintSets[2], hatSets[2]);
+                        SyncStoreAndLobbyHats(hatSets[2], hatUi, hatUiType);
+                    }
                     if (f == 135 && hatUi != null)
                         hatUiType.GetMethod("ToggleGalleryModal", AllFlags)?.Invoke(hatUi, null);
                     CaptureCurrentFrame(writeFile: true);
@@ -552,8 +565,9 @@ namespace MotorBrawl.Tests.PlayMode
                     onlineUiType.GetMethod("CloseModal", AllFlags)?.Invoke(onlineUi, null);
                 }
 
-                // Clean Victory celebration (1.5s = 90 frames, hiding any start-boost gauges behind the modal!)
-                GameModeConfig.CurrentMode = MatchMode.RaceMode;
+                // Clean Victory celebration over the sunny Derby Arena (1.5s = 90 frames, zero gauge bleed!)
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
                 SceneManager.LoadScene("ProceduralMapSceneTest");
                 yield return null;
                 yield return null;
@@ -574,7 +588,7 @@ namespace MotorBrawl.Tests.PlayMode
                 {
                     GameObject winUi = rmType.GetField("WinnerUI", AllFlags)?.GetValue(rm) as GameObject;
                     object winTxt = rmType.GetField("WinnerText", AllFlags)?.GetValue(rm);
-                    winTxt?.GetType().GetProperty("text", AllFlags)?.SetValue(winTxt, "PLAYER 1 WINS THE RACE!");
+                    winTxt?.GetType().GetProperty("text", AllFlags)?.SetValue(winTxt, "PLAYER 1 WINS!");
                     if (winUi != null) winUi.SetActive(true);
                 }
                 for (int f = 0; f < 90; f++)
@@ -683,6 +697,14 @@ namespace MotorBrawl.Tests.PlayMode
                 ApplyCarsStyle(cars, matNames, hats);
             }
             yield return null;
+        }
+
+        private static void SyncStoreAndLobbyHats(HatId[] hats, Component hatUi, Type hatUiType)
+        {
+            for (int i = 0; i < hats.Length && i < 4; i++)
+                CosmeticProgressStore.Shared.SetEquippedHat(i, hats[i]);
+            if (hatUi != null && hatUiType != null)
+                hatUiType.GetMethod("RefreshUI", AllFlags)?.Invoke(hatUi, null);
         }
 
         private static void ApplyCarsStyle(Transform[] cars, string[] matNames, HatId[] hats)

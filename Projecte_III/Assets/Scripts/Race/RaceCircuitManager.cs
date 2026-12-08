@@ -699,22 +699,13 @@ namespace MotorBrawl.Race
                         : new Vector3(0f, 0.7f, t * sc.z * 0.30f);
                     BuildCartoonTree(pos + offset, trunkMat, treeColors[(idx + (t > 0 ? 1 : 0)) % treeColors.Length], 1.05f);
                 }
-            }
 
-            // 4. Retro glowing streetlamps strictly along the OUTER perimeter with generous clearance (never clipping curbs!)
-            for (int i = 0; i < samples.Length; i += 20)
-            {
-                RaceTrackSample s = samples[i];
-                Vector3 lampPos = s.Position + s.Right * (RaceCircuitEngine.TrackHalfWidth + 4.8f) + Vector3.up * -1.8f;
-                RaceCircuitEngine.ProjectPosition(lampPos, out float checkDist);
-                if (checkDist < RaceCircuitEngine.TrackHalfWidth + 4.0f) continue;
-
-                CreateVisualCylinder(_circuitRoot.transform, $"RaceLampPlinth_{i}",
-                    lampPos + Vector3.up * -5.2f, new Vector3(1.1f, 5.2f, 1.1f), limestoneMat);
-                CreateVisualCylinder(_circuitRoot.transform, $"RaceLampPole_{i}",
-                    lampPos + Vector3.up * 3.8f, new Vector3(0.26f, 3.8f, 0.26f), poleMat);
-                CreateVisualSphere(_circuitRoot.transform, $"RaceLampGlow_{i}",
-                    lampPos + Vector3.up * 7.6f, new Vector3(0.95f, 0.95f, 0.95f), lampGlowMat, castShadows: false);
+                // F-069: Seat retro glowing streetlamps firmly ON each scenic grass island (never floating in the sea!)
+                Vector3 lampBase = pos + new Vector3(0f, 0.7f, sc.z * 0.24f);
+                CreateVisualCylinder(_circuitRoot.transform, $"RaceLampPole_{idx}",
+                    lampBase + Vector3.up * 2.6f, new Vector3(0.24f, 2.6f, 0.24f), poleMat);
+                CreateVisualSphere(_circuitRoot.transform, $"RaceLampGlow_{idx}",
+                    lampBase + Vector3.up * 5.2f, new Vector3(0.85f, 0.85f, 0.85f), lampGlowMat, castShadows: false);
             }
         }
 
@@ -1219,12 +1210,10 @@ namespace MotorBrawl.Race
             barRt.anchoredPosition = new Vector2(0f, -14f);
             barRt.sizeDelta = new Vector2(640f, 94f);
 
+            // F-069: Crisp opaque NavyPanel comic box with SunGold border (eliminates olive-brown alpha+Outline bleed!)
             Image barBg = _hudTopPanel.AddComponent<Image>();
-            barBg.color = new Color(0.11f, 0.14f, 0.22f, 0.90f);
             barBg.raycastTarget = false;
-            Outline barOutline = _hudTopPanel.AddComponent<Outline>();
-            barOutline.effectColor = CartoonUITheme.SunGold;
-            barOutline.effectDistance = new Vector2(3f, -3f);
+            CartoonUITheme.StyleComicBox(barBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -6f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
 
             // Lap counter headline
             _lapText = CreateHudText(_hudTopPanel.transform, "LapHeadline", "LAP 1 / 3",
@@ -1246,6 +1235,8 @@ namespace MotorBrawl.Race
                 prt.sizeDelta = new Vector2(138f, 32f);
 
                 Image pBg = pill.AddComponent<Image>();
+                pBg.sprite = CartoonUITheme.CompactBarFillSprite;
+                pBg.type = Image.Type.Sliced;
                 pBg.color = ResolvePlayerCarColor(i);
                 pBg.raycastTarget = false;
                 _standingBgs[i] = pBg;

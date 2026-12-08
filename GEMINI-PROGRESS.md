@@ -1134,3 +1134,16 @@
 - **Single-Pass High-Bitrate Passthrough Mastering (`Trailers/MotorBrawl_Steam_Trailer_EN.mp4`, `Trailers/MotorBrawl_Steam_Trailer_CA.mp4`)**:
   - Eliminated double video re-encoding by encoding a single pristine `9.12 Mbps` 1080p60 H.264 High Profile stream and muxing the clean faded `bgSong.wav` (`248 kbps` AAC stereo) via `AVAssetExportPresetPassthrough` (`44.00s`, `60.00 fps`, `49.17 MB` EN & `49.20 MB` CA, also copied to `~/Code/MotorBrawl-builds/2026-12-08/`).
 - **Verification Results**: `46/46` EditMode passed, `61/61` PlayMode passed (`0` failures, `0` leaked materials), AVFoundation stream inspection verified `60.00 fps` / `1920×1080` / `9.12 Mbps` video + `248 kbps` audio on both MP4s, and visual inspection confirmed crisp 4x-MSAA opening highlight cuts.
+
+
+
+---
+
+## Fix F-069: Race Mode Visual Bug Fixes (Islands Lamps, Crisp Navy HUD, Start-Boost Auto-Hide) & Spotless 1080p60 Steam Trailers Rebuild
+- **Real In-Game Race Mode & HUD Visual Fixes (`RaceCircuitManager.cs`, `RoadStartBoostFeedback.cs`)**:
+  - Seated all Race Mode retro glowing streetlamps firmly ON the scenic Mediterranean green islands instead of floating on thin poles out in the turquoise sea.
+  - Replaced `RaceTopBar`'s semi-transparent untextured background + `Outline` (which caused muddy olive-brown color bleed) with opaque `CartoonUITheme.StyleComicBox(..., NavyPanel, ..., SunGold)` and rounded `CompactBarFillSprite` standing pills so Race HUD matches Crown Rush's crisp cartoon-arcade finish.
+  - Lowered `RoadStartBoostFeedback` world-space canvas `sortingOrder` (`45 -> 2`) and added `LateUpdate()` auto-hide guards whenever a car is racing (`raceStarted`), AI-controlled (`iaEnabled`), past countdown (`timerStartRace <= 0`), or `FinishRoundMenu` is open — permanently eliminating stuck `HOLD GAS!` bars over racing cars and Victory modals.
+- **Rebuilt Spotless 1080p60 Steam Trailers (`TrailerCapturePlayModeTests.cs`, `Trailers/MotorBrawl_Steam_Trailer_EN.mp4`, `Trailers/MotorBrawl_Steam_Trailer_CA.mp4`)**:
+  - Re-captured and re-encoded both `EN` (`49.10 MB`) and `CA` (`49.25 MB`) 1080p60 4x-MSAA single-pass passthrough trailers with clean 4-wide Race Mode racing & aerial circuit reveal, 100% consistent Garage & Online Room hat labels (`7/7` unlocked in isolated test save matching the 3D hats on every car), and a clean Victory cut over Derby Arena with zero banner overlap.
+- **Verification Results**: `46/46` EditMode passed, `61/61` PlayMode passed (`0` failures, `0` leaked materials), macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with `0` errors, and visual audit confirmed every Race Mode, Garage, Online, and Victory frame is spotless in both EN and CA.
