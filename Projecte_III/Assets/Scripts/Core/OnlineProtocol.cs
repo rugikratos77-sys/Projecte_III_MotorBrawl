@@ -155,6 +155,7 @@ namespace MotorBrawl.Core
         public float BombDuration = GameModeConfig.DefaultBombDuration;
         public ushort CrownRushTargetScore = GameModeConfig.DefaultCrownRushTarget;
         public byte AiPlayerCount = (byte)GameModeConfig.DefaultAiPlayers;
+        public bool ChatTtsEnabled = true;
         public OnlineSlotInfo[] Slots = new OnlineSlotInfo[MaxSlots];
 
         public OnlineLobbyState()
@@ -279,6 +280,7 @@ namespace MotorBrawl.Core
                 w.Write(CrownRushTargetScore);
                 w.Write((byte)MapType);
                 w.Write(AiPlayerCount);
+                w.Write(ChatTtsEnabled);
                 return ms.ToArray();
             }
         }
@@ -313,6 +315,8 @@ namespace MotorBrawl.Core
                     state.MapType = (ArenaMapType)Mathf.Clamp(r.ReadByte(), 0, 1);
                 if (ms.Position + 1 <= ms.Length)
                     state.AiPlayerCount = (byte)Mathf.Clamp(r.ReadByte(), GameModeConfig.MinAiPlayers, GameModeConfig.MaxAiPlayers);
+                if (ms.Position + 1 <= ms.Length)
+                    state.ChatTtsEnabled = r.ReadBoolean();
             }
             return state;
         }
@@ -707,6 +711,73 @@ namespace MotorBrawl.Core
                 pkt.Position = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
                 pkt.Rotation = new Quaternion(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
                 pkt.ExtraFloat = r.ReadSingle();
+            }
+            return pkt;
+        }
+    }
+
+    /// <summary>
+    /// F-070: Online Mode text chat packet carrying sanitized player message and silly TTS voice persona.
+    /// </summary>
+    public struct OnlineChatPacket
+    {
+        public const int MaxMessageLength = 120;
+        public const int MaxSenderNameLength = 24;
+
+        public byte SenderSlot;
+        public string SenderName;
+        public string Message;
+        public byte VoiceStyle;
+
+        public static string SanitizeMessage(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+            var sb = new StringBuilder(Math.Min(raw.Length, MaxMessageLength));
+            for (int i = 0; i < raw.Length && sb.Length < MaxMessageLength; i++)
+            {
+                char ch = raw[i];
+                if (ch == '\r' || ch == '\n' || ch == '\t')
+                    sb.Append(' ');
+                else if (!char.IsControl(ch))
+                    sb.Append(ch);
+            }
+            return sb.ToString().Trim();
+        }
+
+        public static string SanitizeName(string raw, int fallbackSlot)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return $"Player {fallbackSlot + 1}";
+            string clean = raw.Replace("\r", "").Replace("\n", "").Trim();
+            if (clean.Length > MaxSenderNameLength)
+                clean = clean.Substring(0, MaxSenderNameLength);
+            return string.IsNullOrEmpty(clean) ? $"Player {fallbackSlot + 1}" : clean;
+        }
+
+        public byte[] Serialize()
+        {
+            using (var ms = new MemoryStream(160))
+            using (var w = new BinaryWriter(ms, Encoding.UTF8))
+            {
+                w.Write(SenderSlot);
+                w.Write(SanitizeName(SenderName, SenderSlot));
+                w.Write(SanitizeMessage(Message));
+                w.Write(VoiceStyle);
+                return ms.ToArray();
+            }
+        }
+
+        public static OnlineChatPacket Deserialize(byte[] data)
+        {
+            var pkt = new OnlineChatPacket();
+            if (data == null || data.Length < 4) return pkt;
+            using (var ms = new MemoryStream(data))
+            using (var r = new BinaryReader(ms, Encoding.UTF8))
+            {
+                pkt.SenderSlot = r.ReadByte();
+                pkt.SenderName = SanitizeName(r.ReadString(), pkt.SenderSlot);
+                pkt.Message = SanitizeMessage(r.ReadString());
+                if (ms.Position + 1 <= ms.Length)
+                    pkt.VoiceStyle = r.ReadByte();
             }
             return pkt;
         }

@@ -1167,5 +1167,97 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator F070_OnlineTextChat_WithSillyFunnyTts_AndHostServerToggle_WorksEndToEnd()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            GameModeConfig.ResetToDefaults();
+            try
+            {
+                // 1. Verify procedural silly TTS synthesizer produces crisp non-silent waveforms across all 4 personas
+                var ttsType = GetGameType("MotorBrawl.Online.SillyChatTtsSynthesizer");
+                Assert.IsNotNull(ttsType, "SillyChatTtsSynthesizer type must exist.");
+                MethodInfo synthMethod = ttsType.GetMethod("SynthesizeFunnySamples", AllFlags);
+                for (int persona = 0; persona < 4; persona++)
+                {
+                    float[] pcm = synthMethod.Invoke(null, new object[] { "haha gg! why?", persona, 22050 }) as float[];
+                    Assert.IsNotNull(pcm);
+                    Assert.Greater(pcm.Length, 4000, $"Persona {persona} must generate audible cartoon speech samples.");
+                    float peak = 0f;
+                    for (int s = 0; s < pcm.Length; s++)
+                        peak = Mathf.Max(peak, Mathf.Abs(pcm[s]));
+                    Assert.Greater(peak, 0.10f, $"Persona {persona} waveform must be clearly audible (peak={peak:F3}).");
+                    Assert.LessOrEqual(peak, 1.0f, $"Persona {persona} waveform must never clip.");
+                }
+
+                // 2. Load Lobby, open Online Room & Host with default TTS: ON
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var mgrType = GetGameType("MotorBrawl.Online.OnlineMultiplayerManager");
+                var menuType = GetGameType("MotorBrawl.Online.OnlineMenuUI");
+                var chatType = GetGameType("MotorBrawl.Online.OnlineChatUI");
+                var net = mgrType.GetMethod("EnsureInstance", AllFlags).Invoke(null, null) as Component;
+                var menu = UnityEngine.Object.FindObjectOfType(menuType, true) as Component;
+                Assert.IsNotNull(net);
+                Assert.IsNotNull(menu);
+
+                // Chat must stay hidden when offline
+                var chatUi = net.GetComponent(chatType);
+                Assert.IsNotNull(chatUi, "OnlineChatUI must auto-attach to OnlineMultiplayerManager.");
+
+                bool hosted = (bool)mgrType.GetMethod("StartHost", AllFlags)
+                    .Invoke(net, new object[] { "Silly TTS Room", (ushort)17822, (int?)47922 });
+                Assert.IsTrue(hosted);
+                yield return null;
+
+                Assert.IsTrue((bool)mgrType.GetProperty("IsChatTtsEnabled", AllFlags).GetValue(net),
+                    "F-070: Hosted room must start with server TTS ON by default.");
+
+                // 3. Open chat input -> IsTypingChat pauses driving controls -> send message -> delivers + speaks silly TTS!
+                chatType.GetMethod("OpenChatInput", AllFlags).Invoke(chatUi, null);
+                Assert.IsTrue((bool)chatType.GetProperty("IsTypingChat", AllFlags).GetValue(null),
+                    "F-070: IsTypingChat must be true while chat input is open so keyboard controls pause.");
+
+                mgrType.GetMethod("SendChatMessage", AllFlags).Invoke(net, new object[] { "lol nice bump!" });
+                chatType.GetMethod("CloseChatInput", AllFlags).Invoke(chatUi, null);
+                yield return null;
+
+                Assert.IsFalse((bool)chatType.GetProperty("IsTypingChat", AllFlags).GetValue(null));
+                Assert.AreEqual(1, (int)chatType.GetProperty("DisplayedMessageCount", AllFlags).GetValue(chatUi),
+                    "F-070: Sent online chat message must appear in OnlineChatUI feed.");
+
+                Component ttsComp = chatType.GetProperty("Tts", AllFlags).GetValue(chatUi) as Component;
+                Assert.IsNotNull(ttsComp);
+                Assert.AreEqual(1, (int)ttsType.GetProperty("SpokenCount", AllFlags).GetValue(ttsComp),
+                    "F-070: Silly TTS must speak incoming chat message when server TTS is ON.");
+
+                // 4. Host disables TTS via Server Options (OnlineMenuUI.OnToggleOnlineChatTts) -> next message appears in chat WITHOUT speaking!
+                menuType.GetMethod("OnToggleOnlineChatTts", AllFlags).Invoke(menu, null);
+                yield return null;
+                Assert.IsFalse((bool)mgrType.GetProperty("IsChatTtsEnabled", AllFlags).GetValue(net),
+                    "F-070: Host server option must disable ChatTtsEnabled.");
+
+                mgrType.GetMethod("SendChatMessage", AllFlags).Invoke(net, new object[] { "silent message test" });
+                yield return null;
+                Assert.AreEqual(2, (int)chatType.GetProperty("DisplayedMessageCount", AllFlags).GetValue(chatUi),
+                    "F-070: Text chat must still deliver messages when server TTS is OFF.");
+                Assert.AreEqual(1, (int)ttsType.GetProperty("SpokenCount", AllFlags).GetValue(ttsComp),
+                    "F-070: Silly TTS must stay completely silent when Host disables TTS via server options.");
+
+                // 5. Disconnect cleans up history cleanly
+                mgrType.GetMethod("Disconnect", AllFlags).Invoke(net, null);
+                yield return null;
+                Assert.AreEqual(0, (int)chatType.GetProperty("DisplayedMessageCount", AllFlags).GetValue(chatUi),
+                    "F-070: Disconnecting must clear online chat feed cleanly.");
+            }
+            finally
+            {
+                GameModeConfig.ResetToDefaults();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }

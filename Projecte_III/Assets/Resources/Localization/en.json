@@ -253,6 +253,11 @@
     { "key": "word.ord_3", "value": "3RD" },
     { "key": "word.ord_4", "value": "4TH" },
     { "key": "word.open", "value": "Open" },
-    { "key": "word.in_match", "value": "In Match" }
+    { "key": "word.in_match", "value": "In Match" },
+    { "key": "online.tts_on", "value": "TTS: ON" },
+    { "key": "online.tts_off", "value": "TTS: OFF" },
+    { "key": "online.chat_open", "value": "CHAT  (T)" },
+    { "key": "online.chat_send", "value": "SEND" },
+    { "key": "online.chat_placeholder", "value": "TYPE A MESSAGE..." }
   ]
 }

@@ -505,6 +505,13 @@ namespace MotorBrawl.Online
 
         private static void ReadLocalControls(out bool fwd, out bool back, out bool left, out bool right, out bool drift, out byte shootDir)
         {
+            if (OnlineChatUI.IsTypingChat)
+            {
+                fwd = back = left = right = drift = false;
+                shootDir = 0;
+                return;
+            }
+
             fwd = Input.GetKey(KeyCode.W);
             back = Input.GetKey(KeyCode.S);
             left = Input.GetKey(KeyCode.A);

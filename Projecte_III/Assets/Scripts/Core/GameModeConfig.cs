@@ -35,6 +35,7 @@ namespace MotorBrawl.Core
         private const string PrefCrownRushTarget = "MotorBrawl_CrownRushTarget_v2";
         private const string PrefCrownRushDuration = "MotorBrawl_CrownRushDuration_v2";
         private const string PrefAiPlayerCount = "MotorBrawl_AiPlayerCount";
+        private const string PrefOnlineChatTts = "MotorBrawl_OnlineChatTts";
 
         public const float DefaultBombDuration = 15f;
         public const float DefaultPassCooldown = 0.75f;
@@ -53,6 +54,7 @@ namespace MotorBrawl.Core
         private static int _crownRushTargetScore = DefaultCrownRushTarget;
         private static float _crownRushMatchDuration = DefaultCrownRushDuration;
         private static int _aiPlayerCount = DefaultAiPlayers;
+        private static bool _onlineChatTtsEnabled = true;
 
         public static event Action OnConfigChanged;
 
@@ -297,6 +299,29 @@ namespace MotorBrawl.Core
             else HotPotatoBombDuration = 10f;
         }
 
+        public static bool OnlineChatTtsEnabled
+        {
+            get
+            {
+                EnsureLoaded();
+                return _onlineChatTtsEnabled;
+            }
+            set
+            {
+                EnsureLoaded();
+                if (_onlineChatTtsEnabled == value) return;
+                _onlineChatTtsEnabled = value;
+                PlayerPrefs.SetInt(PrefOnlineChatTts, _onlineChatTtsEnabled ? 1 : 0);
+                PlayerPrefs.Save();
+                OnConfigChanged?.Invoke();
+            }
+        }
+
+        public static void ToggleOnlineChatTts()
+        {
+            OnlineChatTtsEnabled = !OnlineChatTtsEnabled;
+        }
+
         public static void ResetToDefaults()
         {
             _loaded = true;
@@ -308,6 +333,7 @@ namespace MotorBrawl.Core
             _crownRushTargetScore = DefaultCrownRushTarget;
             _crownRushMatchDuration = DefaultCrownRushDuration;
             _aiPlayerCount = DefaultAiPlayers;
+            _onlineChatTtsEnabled = true;
             PlayerPrefs.SetInt(PrefMatchMode, (int)_currentMode);
             PlayerPrefs.SetInt(PrefMapType, (int)_currentMapType);
             PlayerPrefs.SetInt(PrefHotPotatoRule, (int)_hotPotatoRule);
@@ -315,6 +341,7 @@ namespace MotorBrawl.Core
             PlayerPrefs.SetInt(PrefCrownRushTarget, _crownRushTargetScore);
             PlayerPrefs.SetFloat(PrefCrownRushDuration, _crownRushMatchDuration);
             PlayerPrefs.SetInt(PrefAiPlayerCount, _aiPlayerCount);
+            PlayerPrefs.SetInt(PrefOnlineChatTts, 1);
             PlayerPrefs.Save();
             OnConfigChanged?.Invoke();
         }
@@ -334,6 +361,7 @@ namespace MotorBrawl.Core
             _crownRushTargetScore = Mathf.Clamp(PlayerPrefs.GetInt(PrefCrownRushTarget, DefaultCrownRushTarget), 25, 1000);
             _crownRushMatchDuration = Mathf.Clamp(PlayerPrefs.GetFloat(PrefCrownRushDuration, DefaultCrownRushDuration), 30f, 360f);
             _aiPlayerCount = Mathf.Clamp(PlayerPrefs.GetInt(PrefAiPlayerCount, DefaultAiPlayers), MinAiPlayers, MaxAiPlayers);
+            _onlineChatTtsEnabled = PlayerPrefs.GetInt(PrefOnlineChatTts, 1) != 0;
         }
     }
 }

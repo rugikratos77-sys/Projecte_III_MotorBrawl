@@ -1147,3 +1147,19 @@
 - **Rebuilt Spotless 1080p60 Steam Trailers (`TrailerCapturePlayModeTests.cs`, `Trailers/MotorBrawl_Steam_Trailer_EN.mp4`, `Trailers/MotorBrawl_Steam_Trailer_CA.mp4`)**:
   - Re-captured and re-encoded both `EN` (`49.10 MB`) and `CA` (`49.25 MB`) 1080p60 4x-MSAA single-pass passthrough trailers with clean 4-wide Race Mode racing & aerial circuit reveal, 100% consistent Garage & Online Room hat labels (`7/7` unlocked in isolated test save matching the 3D hats on every car), and a clean Victory cut over Derby Arena with zero banner overlap.
 - **Verification Results**: `46/46` EditMode passed, `61/61` PlayMode passed (`0` failures, `0` leaked materials), macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with `0` errors, and visual audit confirmed every Race Mode, Garage, Online, and Victory frame is spotless in both EN and CA.
+
+
+
+---
+
+## Fix F-070: Online Mode Text Chat with Silly Funny TTS & Host Server Toggle
+- **Online Chat Protocol & Server Option (`GameModeConfig.cs`, `OnlineProtocol.cs`, `OnlineMultiplayerManager.cs`)**:
+  - Added persisted Host server setting `GameModeConfig.OnlineChatTtsEnabled` (default `true`) synced inside `OnlineLobbyState.ChatTtsEnabled` across lobby snapshots, match start, and return-to-lobby transitions (backward-compatible binary deserialization).
+  - Added `OnlineChatPacket` (`SenderSlot`, `SenderName`, `Message`, `VoiceStyle`) with strict sanitization (120-char message cap, 24-char sender cap, control-character stripping) and reliable `MB_Chat` routing (Host delivers locally + broadcasts to all Clients; Client sends to Host for slot-verified rebroadcast with Host self-echo suppression).
+- **Silly Funny Multi-Voice TTS Engine (`SillyChatTtsSynthesizer.cs`)**:
+  - Interactive macOS builds speak incoming chat lines via `/usr/bin/say` using `ProcessStartInfo.ArgumentList` (zero shell injection, playful slang expansions like `gg`, `lol`, `rip`, `omg`) across 4 distinct built-in novelty voices (`Zarvox`, `Boing`, `Wobble`, `Trinoids`) paired with a short cartoon bubble pop cue.
+  - Cross-platform / fallback / batchmode path synthesizes pure-C# procedural cartoon formant-vowel voices (Helium Squeaker, Moonbase Wobble Robot, Goofy Duck Kazoo, Grumpy Tuba Giant; rising squeak on `?`, high squawk on `!`, goofy boing tail on laughs) directly into a 2D Unity `AudioSource` with clean temporary `AudioClip` disposal and immediate `StopSpeaking()` cancellation when TTS is disabled or on disconnect.
+- **Online Chat Overlay, Host Toggle & Input Guards (`OnlineChatUI.cs`, `OnlineMenuUI.cs`, `OnlineMatchSync.cs`, `PlayerInputs.cs`, `LocalizationManager.cs`, `en.json`, `ca.json`)**:
+  - Added compact bottom-left `OnlineChatUI` overlay (`DontDestroyOnLoad`, visible only during active online sessions in both the Online Room and live Arena matches) with car-color-coded feed (auto-dims after idle), `CHAT (T)` toggle, `TTS: ON / OFF` badge, `T` shortcut to type, `Enter` to send, `Esc` to cancel, and full keyboard driving/shooting/escape input locking while `OnlineChatUI.IsTypingChat` is active.
+  - Added Host `TTS: ON / OFF` server toggle in both the Host Room creation panel and the connected Online Room Host controls, plus localized `| TTS: ON` / `| TTS: OFF` (`| VEU: SÍ` / `| VEU: NO`) room header status and strict EN/CA key parity (`online.tts_on`, `online.tts_off`, `online.chat_open`, `online.chat_send`, `online.chat_placeholder`).
+- **Verification Results**: `47/47` EditMode passed (added `F070_OnlineChatPacket_AndServerChatTtsOption_SerializeAndSanitizeCleanly`; `F056_Localization_StrictKeyParity_AndIdempotencyPreventInfiniteLoops` verified), `62/62` PlayMode passed (added `F070_OnlineTextChat_WithSillyFunnyTts_AndHostServerToggle_WorksEndToEnd`; `MemoryBudgetPlayModeTests` confirmed `0` leaked materials), macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with `0` errors.

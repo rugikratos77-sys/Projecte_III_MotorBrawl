@@ -345,8 +345,10 @@ namespace MotorBrawl.Core
                 string occ = m.Groups[2].Value.Trim();
                 string mTr = TranslateText(m.Groups[3].Value.Trim());
                 string mapTr = TranslateText(m.Groups[4].Value.Trim());
-                string aiTr = TranslateText(m.Groups[5].Value.Trim());
-                return $"{Get("word.room", "ROOM")}: {rName} ({occ}) | {mTr} | {mapTr} | {aiTr}";
+                string[] tailParts = m.Groups[5].Value.Split(new[] { " | " }, StringSplitOptions.None);
+                for (int i = 0; i < tailParts.Length; i++)
+                    tailParts[i] = TranslateText(tailParts[i].Trim());
+                return $"{Get("word.room", "ROOM")}: {rName} ({occ}) | {mTr} | {mapTr} | {string.Join(" | ", tailParts)}";
             }
             if ((m = LanIpRx.Match(trimmed)).Success)
                 return $"{Get("word.lan_ip", "LAN IP")}: {m.Groups[1].Value}";

@@ -253,6 +253,11 @@
     { "key": "word.ord_3", "value": "3R" },
     { "key": "word.ord_4", "value": "4T" },
     { "key": "word.open", "value": "Oberta" },
-    { "key": "word.in_match", "value": "En partida" }
+    { "key": "word.in_match", "value": "En partida" },
+    { "key": "online.tts_on", "value": "VEU: SÍ" },
+    { "key": "online.tts_off", "value": "VEU: NO" },
+    { "key": "online.chat_open", "value": "XAT  (T)" },
+    { "key": "online.chat_send", "value": "ENVIA" },
+    { "key": "online.chat_placeholder", "value": "ESCRIU UN MISSATGE..." }
   ]
 }

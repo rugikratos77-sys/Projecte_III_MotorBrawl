@@ -32,6 +32,7 @@ namespace MotorBrawl.Online
         public const string MsgTileSpawned = "MB_TileSpawned";
         public const string MsgWorldObject = "MB_WorldObject";
         public const string MsgClientArenaReady = "MB_ClientArenaReady";
+        public const string MsgChat = "MB_Chat";
 
         public static OnlineMultiplayerManager Instance { get; private set; }
 
@@ -54,6 +55,11 @@ namespace MotorBrawl.Online
         public event Action<OnlineItemEventPacket> OnItemEventReceived;
         public event Action<OnlineTileSpawnPacket> OnTileSpawnedReceived;
         public event Action<OnlineWorldObjectPacket> OnWorldObjectReceived;
+        public event Action<OnlineChatPacket> OnChatMessageReceived;
+
+        private const int MaxChatHistory = 30;
+        public System.Collections.Generic.List<OnlineChatPacket> ChatHistory { get; } = new System.Collections.Generic.List<OnlineChatPacket>();
+        public bool IsChatTtsEnabled => LobbyState != null ? LobbyState.ChatTtsEnabled : GameModeConfig.OnlineChatTtsEnabled;
 
         private const int MaxStoredHostTileHistory = 32;
         private int _nextHostTileSequence;
@@ -131,6 +137,7 @@ namespace MotorBrawl.Online
             _serverId = Guid.NewGuid().ToString("N").Substring(0, 8);
             Discovery = gameObject.AddComponent<LanDiscoveryService>();
             EnsureNetcodeComponents();
+            OnlineChatUI.EnsureAttached(this);
             SceneManager.sceneLoaded += HandleSceneLoaded;
         }
 
@@ -190,7 +197,8 @@ namespace MotorBrawl.Online
                 HotPotatoRule = GameModeConfig.HotPotatoRule,
                 BombDuration = GameModeConfig.HotPotatoBombDuration,
                 CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore,
-                AiPlayerCount = (byte)GameModeConfig.AiPlayerCount
+                AiPlayerCount = (byte)GameModeConfig.AiPlayerCount,
+                ChatTtsEnabled = GameModeConfig.OnlineChatTtsEnabled
             };
 
             MatchInProgress = false;
@@ -276,6 +284,7 @@ namespace MotorBrawl.Online
             _autoOpenRoomOnLobbyLoad = false;
             LocalSlotIndex = 0;
             ClearWorldReplicationBuffers();
+            ChatHistory.Clear();
             LobbyState = new OnlineLobbyState();
             SetStatus("Local Play");
             OnLobbyStateChanged?.Invoke();
@@ -290,8 +299,56 @@ namespace MotorBrawl.Online
             LobbyState.BombDuration = GameModeConfig.HotPotatoBombDuration;
             LobbyState.CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore;
             LobbyState.AiPlayerCount = (byte)GameModeConfig.AiPlayerCount;
+            LobbyState.ChatTtsEnabled = GameModeConfig.OnlineChatTtsEnabled;
             BroadcastLobbySnapshot();
             OnLobbyStateChanged?.Invoke();
+        }
+
+        public void SetHostChatTtsEnabled(bool enabled)
+        {
+            GameModeConfig.OnlineChatTtsEnabled = enabled;
+            if (!IsHost) return;
+            LobbyState.ChatTtsEnabled = enabled;
+            BroadcastLobbySnapshot();
+            OnLobbyStateChanged?.Invoke();
+        }
+
+        public void SendChatMessage(string rawMessage)
+        {
+            if (!IsOnlineSessionActive) return;
+            string clean = OnlineChatPacket.SanitizeMessage(rawMessage);
+            if (string.IsNullOrEmpty(clean)) return;
+
+            int slot = Mathf.Clamp(LocalSlotIndex, 0, OnlineLobbyState.MaxSlots - 1);
+            string senderName = (LobbyState != null && slot < LobbyState.Slots.Length && !string.IsNullOrWhiteSpace(LobbyState.Slots[slot].PlayerName))
+                ? LobbyState.Slots[slot].PlayerName
+                : (IsHost ? "Host (P1)" : $"Player {slot + 1}");
+
+            var pkt = new OnlineChatPacket
+            {
+                SenderSlot = (byte)slot,
+                SenderName = senderName,
+                Message = clean,
+                VoiceStyle = (byte)slot
+            };
+
+            if (IsHost)
+            {
+                RecordAndDeliverChatLocally(pkt);
+                SendNamedMessageToAllClients(MsgChat, pkt.Serialize(), NetworkDelivery.ReliableSequenced);
+            }
+            else if (IsClientOnly)
+            {
+                SendNamedMessage(MsgChat, NetworkManager.ServerClientId, pkt.Serialize(), NetworkDelivery.ReliableSequenced);
+            }
+        }
+
+        private void RecordAndDeliverChatLocally(OnlineChatPacket pkt)
+        {
+            ChatHistory.Add(pkt);
+            while (ChatHistory.Count > MaxChatHistory)
+                ChatHistory.RemoveAt(0);
+            OnChatMessageReceived?.Invoke(pkt);
         }
 
         public void CycleLocalHat(int direction)
@@ -422,6 +479,7 @@ namespace MotorBrawl.Online
             LobbyState.BombDuration = GameModeConfig.HotPotatoBombDuration;
             LobbyState.CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore;
             LobbyState.AiPlayerCount = (byte)GameModeConfig.AiPlayerCount;
+            LobbyState.ChatTtsEnabled = GameModeConfig.OnlineChatTtsEnabled;
             LobbyState.EnsureDistinctBotColors(OnlineCarColorUtility.Count);
 
             BroadcastLobbySnapshot();
@@ -546,6 +604,7 @@ namespace MotorBrawl.Online
             cmm.RegisterNamedMessageHandler(MsgTileSpawned, OnReceiveTileSpawned);
             cmm.RegisterNamedMessageHandler(MsgWorldObject, OnReceiveWorldObject);
             cmm.RegisterNamedMessageHandler(MsgClientArenaReady, OnReceiveClientArenaReady);
+            cmm.RegisterNamedMessageHandler(MsgChat, OnReceiveChat);
             _messagesRegistered = true;
         }
 
@@ -568,6 +627,7 @@ namespace MotorBrawl.Online
             cmm.UnregisterNamedMessageHandler(MsgTileSpawned);
             cmm.UnregisterNamedMessageHandler(MsgWorldObject);
             cmm.UnregisterNamedMessageHandler(MsgClientArenaReady);
+            cmm.UnregisterNamedMessageHandler(MsgChat);
             _messagesRegistered = false;
         }
 
@@ -737,6 +797,7 @@ namespace MotorBrawl.Online
             if (LobbyState.CrownRushTargetScore >= 25)
                 GameModeConfig.CrownRushTargetScore = LobbyState.CrownRushTargetScore;
             GameModeConfig.AiPlayerCount = LobbyState.AiPlayerCount;
+            GameModeConfig.OnlineChatTtsEnabled = LobbyState.ChatTtsEnabled;
 
             SetStatus($"Connected to '{LobbyState.RoomName}' as P{LocalSlotIndex + 1}");
             OnLobbyStateChanged?.Invoke();
@@ -756,12 +817,43 @@ namespace MotorBrawl.Online
             if (LobbyState.CrownRushTargetScore >= 25)
                 GameModeConfig.CrownRushTargetScore = LobbyState.CrownRushTargetScore;
             GameModeConfig.AiPlayerCount = LobbyState.AiPlayerCount;
+            GameModeConfig.OnlineChatTtsEnabled = LobbyState.ChatTtsEnabled;
             MatchInProgress = true;
             _returningToLobby = false;
             _autoOpenRoomOnLobbyLoad = false;
             _pendingClientTiles.Clear();
 
             StartCoroutine(TransitionToOnlineArenaCoroutine());
+        }
+
+        private void OnReceiveChat(ulong senderClientId, FastBufferReader reader)
+        {
+            byte[] data = ReadBytes(reader);
+            if (data.Length < 4) return;
+            OnlineChatPacket pkt = OnlineChatPacket.Deserialize(data);
+            if (string.IsNullOrEmpty(pkt.Message)) return;
+
+            if (IsHost)
+            {
+                // Host already delivered its own local broadcast when SendChatMessage ran
+                if (_networkManager != null && senderClientId == _networkManager.LocalClientId)
+                    return;
+
+                int verifiedSlot = LobbyState.FindSlotByClientId(senderClientId);
+                if (verifiedSlot >= 0 && verifiedSlot < OnlineLobbyState.MaxSlots)
+                {
+                    pkt.SenderSlot = (byte)verifiedSlot;
+                    pkt.SenderName = OnlineChatPacket.SanitizeName(LobbyState.Slots[verifiedSlot].PlayerName, verifiedSlot);
+                    pkt.VoiceStyle = (byte)verifiedSlot;
+                }
+
+                RecordAndDeliverChatLocally(pkt);
+                SendNamedMessageToAllClients(MsgChat, pkt.Serialize(), NetworkDelivery.ReliableSequenced);
+            }
+            else if (IsClientOnly)
+            {
+                RecordAndDeliverChatLocally(pkt);
+            }
         }
 
         private void OnReceiveReturnToLobby(ulong senderClientId, FastBufferReader reader)
@@ -779,6 +871,7 @@ namespace MotorBrawl.Online
                 if (LobbyState.CrownRushTargetScore >= 25)
                     GameModeConfig.CrownRushTargetScore = LobbyState.CrownRushTargetScore;
                 GameModeConfig.AiPlayerCount = LobbyState.AiPlayerCount;
+                GameModeConfig.OnlineChatTtsEnabled = LobbyState.ChatTtsEnabled;
             }
 
             if (_returningToLobby) return;

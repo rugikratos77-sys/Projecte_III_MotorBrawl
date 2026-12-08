@@ -308,5 +308,50 @@ namespace MotorBrawl.Tests.EditMode
                 GameModeConfig.ResetToDefaults();
             }
         }
+
+        [Test]
+        public void F070_OnlineChatPacket_AndServerChatTtsOption_SerializeAndSanitizeCleanly()
+        {
+            GameModeConfig.ResetToDefaults();
+            try
+            {
+                Assert.IsTrue(GameModeConfig.OnlineChatTtsEnabled, "Online chat silly TTS should default to ON.");
+                GameModeConfig.ToggleOnlineChatTts();
+                Assert.IsFalse(GameModeConfig.OnlineChatTtsEnabled, "ToggleOnlineChatTts must disable server TTS.");
+
+                var lobbyOff = new OnlineLobbyState
+                {
+                    RoomName = "TTS Off Room",
+                    Mode = MatchMode.RaceMode,
+                    AiPlayerCount = 2,
+                    ChatTtsEnabled = false
+                };
+                var wireOff = OnlineLobbyState.Deserialize(lobbyOff.Serialize());
+                Assert.IsFalse(wireOff.ChatTtsEnabled, "OnlineLobbyState must round-trip ChatTtsEnabled=false.");
+
+                var lobbyOn = new OnlineLobbyState { RoomName = "TTS On Room", ChatTtsEnabled = true };
+                var wireOn = OnlineLobbyState.Deserialize(lobbyOn.Serialize());
+                Assert.IsTrue(wireOn.ChatTtsEnabled, "OnlineLobbyState must round-trip ChatTtsEnabled=true.");
+
+                var pkt = new OnlineChatPacket
+                {
+                    SenderSlot = 2,
+                    SenderName = "Player 3\nEvil",
+                    Message = "  haha\tgg!\n\r" + new string('x', 200),
+                    VoiceStyle = 2
+                };
+                var decoded = OnlineChatPacket.Deserialize(pkt.Serialize());
+                Assert.AreEqual(2, decoded.SenderSlot);
+                Assert.AreEqual(2, decoded.VoiceStyle);
+                Assert.IsFalse(decoded.SenderName.Contains("\n"));
+                Assert.IsFalse(decoded.Message.Contains("\n"));
+                Assert.LessOrEqual(decoded.Message.Length, OnlineChatPacket.MaxMessageLength);
+                Assert.IsTrue(decoded.Message.StartsWith("haha gg!"));
+            }
+            finally
+            {
+                GameModeConfig.ResetToDefaults();
+            }
+        }
     }
 }

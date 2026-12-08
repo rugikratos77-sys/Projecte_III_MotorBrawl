@@ -35,6 +35,8 @@ namespace MotorBrawl.Online
         private Image _hostModeButtonBg;
         private TextMeshProUGUI _hostAiButtonText;
         private Image _hostAiButtonBg;
+        private TextMeshProUGUI _hostTtsButtonText;
+        private Image _hostTtsButtonBg;
         private Transform _serverListContainer;
         private TextMeshProUGUI _emptyListLabel;
 
@@ -51,6 +53,8 @@ namespace MotorBrawl.Online
         private Image _lobbyMapButtonBg;
         private TextMeshProUGUI _lobbyAiButtonText;
         private Image _lobbyAiButtonBg;
+        private TextMeshProUGUI _lobbyTtsButtonText;
+        private Image _lobbyTtsButtonBg;
 
         private MainMenuManageInputs _mainMenuInputs;
         private bool _isMainMenu;
@@ -211,6 +215,17 @@ namespace MotorBrawl.Online
             GameModeConfig.CycleAiPlayerCount(1);
             if (OnlineMultiplayerManager.Instance != null && OnlineMultiplayerManager.Instance.IsHost)
                 OnlineMultiplayerManager.Instance.UpdateHostMatchSettings();
+            PlayClickSfx();
+            RefreshView();
+        }
+
+        public void OnToggleOnlineChatTts()
+        {
+            bool next = !GameModeConfig.OnlineChatTtsEnabled;
+            if (OnlineMultiplayerManager.Instance != null && OnlineMultiplayerManager.Instance.IsHost)
+                OnlineMultiplayerManager.Instance.SetHostChatTtsEnabled(next);
+            else
+                GameModeConfig.OnlineChatTtsEnabled = next;
             PlayClickSfx();
             RefreshView();
         }
@@ -382,16 +397,23 @@ namespace MotorBrawl.Online
             CartoonUITheme.CreateComicButton(
                 "HostModeBtn", col.transform,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(22f, -152f), new Vector2(254f, 46f),
-                CartoonUITheme.ArcadeBlue, "MODE: DEATHMATCH", 15.5f, Color.white,
+                new Vector2(22f, -152f), new Vector2(198f, 46f),
+                CartoonUITheme.ArcadeBlue, "MODE: DEATHMATCH", 14.5f, Color.white,
                 OnToggleOnlineMatchMode, out _hostModeButtonBg, out _hostModeButtonText, pill: true, shadowY: -4f);
 
             CartoonUITheme.CreateComicButton(
                 "HostAiBtn", col.transform,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(284f, -152f), new Vector2(168f, 46f),
-                CartoonUITheme.SunGold, "AI BOTS: 3", 15.5f, CartoonUITheme.InkNavy,
+                new Vector2(228f, -152f), new Vector2(110f, 46f),
+                CartoonUITheme.SunGold, "AI BOTS: 3", 14.5f, CartoonUITheme.InkNavy,
                 OnCycleOnlineAiCount, out _hostAiButtonBg, out _hostAiButtonText, pill: true, shadowY: -4f);
+
+            CartoonUITheme.CreateComicButton(
+                "HostTtsBtn", col.transform,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(346f, -152f), new Vector2(106f, 46f),
+                CartoonUITheme.Emerald, "TTS: ON", 14.5f, Color.white,
+                OnToggleOnlineChatTts, out _hostTtsButtonBg, out _hostTtsButtonText, pill: true, shadowY: -4f);
 
             CartoonUITheme.CreateComicButton(
                 "HostStartBtn", col.transform,
@@ -573,24 +595,29 @@ namespace MotorBrawl.Online
                 new Vector2(-22f, 88f), new Vector2(248f, 46f), CartoonUITheme.ArcadeBlue, "MODE: DEATHMATCH", 16f, Color.white,
                 OnToggleOnlineMatchMode, out _lobbyModeButtonBg, out _lobbyModeButtonText, pill: true, shadowY: -4f);
 
+            CartoonUITheme.CreateComicButton("LobbyTtsBtn", _hostControlsGroup.transform,
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(-668f, 20f), new Vector2(162f, 54f), CartoonUITheme.Emerald, "TTS: ON", 16.5f, Color.white,
+                OnToggleOnlineChatTts, out _lobbyTtsButtonBg, out _lobbyTtsButtonText, pill: true, shadowY: -4f);
+
             CartoonUITheme.CreateComicButton("LobbyAiBtn", _hostControlsGroup.transform,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
-                new Vector2(-572f, 20f), new Vector2(246f, 54f), CartoonUITheme.SunGold, "AI BOTS: 3", 17f, CartoonUITheme.InkNavy,
+                new Vector2(-494f, 20f), new Vector2(174f, 54f), CartoonUITheme.SunGold, "AI BOTS: 3", 16.5f, CartoonUITheme.InkNavy,
                 OnCycleOnlineAiCount, out _lobbyAiButtonBg, out _lobbyAiButtonText, pill: true, shadowY: -4f);
 
             CartoonUITheme.CreateComicButton("LobbyMapBtn", _hostControlsGroup.transform,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
-                new Vector2(-312f, 20f), new Vector2(246f, 54f), CartoonUITheme.Emerald, "MAP: ROAD MODE", 17f, Color.white,
+                new Vector2(-264f, 20f), new Vector2(218f, 54f), CartoonUITheme.Emerald, "MAP: ROAD MODE", 16.5f, Color.white,
                 OnToggleOnlineMapType, out _lobbyMapButtonBg, out _lobbyMapButtonText, pill: true, shadowY: -4f);
 
             CartoonUITheme.CreateComicButton("StartOnlineMatchBtn", _hostControlsGroup.transform,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
-                new Vector2(-22f, 20f), new Vector2(276f, 54f), CartoonUITheme.Emerald, "START MATCH", 22f, Color.white,
+                new Vector2(-22f, 20f), new Vector2(230f, 54f), CartoonUITheme.Emerald, "START MATCH", 21f, Color.white,
                 OnStartOnlineMatchClicked, out _, out _, pill: true, shadowY: -5f);
 
             CartoonUITheme.CreateComicButton("DisconnectBtn", parent,
                 new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(22f, 20f), new Vector2(226f, 52f), CartoonUITheme.CoralRed, "LEAVE ROOM", 19f, Color.white,
+                new Vector2(22f, 20f), new Vector2(190f, 52f), CartoonUITheme.CoralRed, "LEAVE ROOM", 18f, Color.white,
                 OnDisconnectClicked, out _, out _, pill: true, shadowY: -5f);
 
             Transform border = parent.Find("MB_ComicBorder");
@@ -686,6 +713,22 @@ namespace MotorBrawl.Online
                 _lobbyAiButtonText.color = aiFg;
             }
 
+            bool ttsOn = (connected && net != null) ? net.IsChatTtsEnabled : GameModeConfig.OnlineChatTtsEnabled;
+            string ttsLabel = ttsOn ? "TTS: ON" : "TTS: OFF";
+            Color ttsBg = ttsOn ? CartoonUITheme.Emerald : CartoonUITheme.CoralRed;
+            if (_hostTtsButtonText != null && _hostTtsButtonBg != null)
+            {
+                _hostTtsButtonText.text = ttsLabel;
+                _hostTtsButtonBg.color = ttsBg;
+                _hostTtsButtonText.color = Color.white;
+            }
+            if (_lobbyTtsButtonText != null && _lobbyTtsButtonBg != null)
+            {
+                _lobbyTtsButtonText.text = ttsLabel;
+                _lobbyTtsButtonBg.color = ttsBg;
+                _lobbyTtsButtonText.color = Color.white;
+            }
+
             if (net != null)
                 UpdateStatusText(net.StatusMessage);
 
@@ -714,7 +757,8 @@ namespace MotorBrawl.Online
                     string mapTitle = net.LobbyState.Mode == MatchMode.RaceMode
                         ? "CIRCUIT"
                         : GameModeConfig.GetMapDisplayName(net.LobbyState.MapType);
-                    _lobbyTitleText.text = $"ROOM: {net.LobbyState.RoomName.ToUpperInvariant()} ({net.LobbyState.OccupiedCount}/4) | {GameModeConfig.GetModeDisplayName(net.LobbyState.Mode)} | {mapTitle} | {GameModeConfig.GetAiCountDisplayLabel(net.LobbyState.AiPlayerCount)}";
+                    string ttsTitle = net.IsChatTtsEnabled ? "TTS: ON" : "TTS: OFF";
+                    _lobbyTitleText.text = $"ROOM: {net.LobbyState.RoomName.ToUpperInvariant()} ({net.LobbyState.OccupiedCount}/4) | {GameModeConfig.GetModeDisplayName(net.LobbyState.Mode)} | {mapTitle} | {GameModeConfig.GetAiCountDisplayLabel(net.LobbyState.AiPlayerCount)} | {ttsTitle}";
                 }
 
                 if (_hostControlsGroup != null)

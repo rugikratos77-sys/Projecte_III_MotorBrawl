@@ -197,6 +197,13 @@ public class PlayerInputs : MonoBehaviour
 
     void UpdateInputs()
     {
+        if (MotorBrawl.Online.OnlineChatUI.IsTypingChat)
+        {
+            forward = backward = right = left = drift = 0f;
+            start = escape = shootForward = shootBackward = shootLeft = shootRight = false;
+            return;
+        }
+
         /// General Inputs
         if (generalInputsEnabled)
         {
