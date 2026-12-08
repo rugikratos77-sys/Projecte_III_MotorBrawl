@@ -32,10 +32,124 @@ namespace MotorBrawl.Modifiers
 
         private static readonly List<ActiveBombTag> ActiveBombs = new List<ActiveBombTag>(4);
         private static HotPotatoBombTagRunner _runner;
+        private static HotPotatoBombVisual _clientMirrorVisual;
+        private static int _clientMirrorHolderId = -1;
+        private static int _clientMirrorLastBeepSec = -1;
 
         private PlayerVehicleScript _ownerVehicle;
 
         public static int ActiveBombCount => ActiveBombs.Count;
+        public static int ClientMirrorHolderId => _clientMirrorHolderId;
+        public static bool IsClientMirrorActive => _clientMirrorVisual != null && _clientMirrorHolderId >= 0;
+
+        /// <summary>
+        /// F-043: Exposes the active ticking Hot Potato Bomb item state on Host for OnlineWorldSnapshot streaming.
+        /// </summary>
+        public static bool TryGetPrimaryBombState(out int holderId, out float timeRemaining, out float passCooldown)
+        {
+            if (ActiveBombs.Count > 0)
+            {
+                ActiveBombTag tag = ActiveBombs[0];
+                holderId = tag.HolderId;
+                timeRemaining = Mathf.Max(0f, tag.TimeRemaining);
+                passCooldown = Mathf.Max(0f, tag.PassCooldown);
+                return true;
+            }
+            holderId = -1;
+            timeRemaining = 0f;
+            passCooldown = 0f;
+            return false;
+        }
+
+        /// <summary>
+        /// F-043: Mirrors Host's authoritative Hot Potato Bomb item onto the exact holder car on Online Clients
+        /// (3D ticking bomb visual, pass sparks, countdown beeps, and clean removal when exploded/cleared).
+        /// </summary>
+        public static void ApplyNetworkBombSnapshot(bool active, int holderId, float timeRemaining, float passCooldown)
+        {
+            if (!active || holderId < 0)
+            {
+                ClearClientMirrorBomb();
+                return;
+            }
+
+            PlayersManager pm = FindPlayersManager();
+            Transform holderCar = pm != null ? GetActiveCarTransform(pm, holderId) : null;
+            if (holderCar == null)
+            {
+                ClearClientMirrorBomb();
+                return;
+            }
+
+            bool holderChanged = _clientMirrorHolderId != holderId;
+            if (_clientMirrorVisual == null)
+            {
+                _clientMirrorVisual = HotPotatoBombVisual.Create();
+                holderChanged = true;
+            }
+
+            if (holderChanged || !_clientMirrorVisual.transform.IsChildOf(holderCar))
+            {
+                bool wasPassed = _clientMirrorHolderId >= 0 && _clientMirrorHolderId != holderId;
+                _clientMirrorHolderId = holderId;
+                _clientMirrorVisual.AttachToCar(holderCar);
+                PlayBeepSfx(wasPassed ? 1.45f : 1.15f);
+
+                if (DerbyArenaManager.IsDerbyActive)
+                {
+                    if (wasPassed) DerbyArenaManager.TriggerCameraShake(0.45f, 0.16f);
+                    DerbyArenaManager.SpawnDerbySparkBurst(
+                        holderCar.position + Vector3.up * 1.6f,
+                        CartoonUITheme.SunGold,
+                        wasPassed ? CartoonUITheme.HotCrimson : CartoonUITheme.HotOrange,
+                        18,
+                        11f);
+                }
+            }
+
+            int sec = Mathf.CeilToInt(timeRemaining);
+            if (sec <= 3 && sec > 0 && sec != _clientMirrorLastBeepSec)
+            {
+                _clientMirrorLastBeepSec = sec;
+                PlayBeepSfx(1.1f + (4 - sec) * 0.2f);
+            }
+            else if (sec > 3)
+            {
+                _clientMirrorLastBeepSec = -1;
+            }
+
+            _clientMirrorVisual.UpdateState(Mathf.Max(0f, timeRemaining), DefaultFuseDuration, Mathf.Max(0f, passCooldown));
+        }
+
+        public static void PlayNetworkDetonationEffects(Vector3 worldPos)
+        {
+            ClearClientMirrorBomb();
+            HotPotatoBombVisual.SpawnExplosionBurst(worldPos);
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.Play_SFX("Hit_SFX", 0.72f);
+            if (DerbyArenaManager.IsDerbyActive)
+            {
+                DerbyArenaManager.TriggerCameraShake(1.3f, 0.35f);
+                DerbyArenaManager.SpawnDerbySparkBurst(
+                    worldPos + Vector3.up * 1.1f,
+                    CartoonUITheme.HotCrimson,
+                    CartoonUITheme.SunGold,
+                    40,
+                    20f);
+            }
+        }
+
+        public static void ClearClientMirrorBomb()
+        {
+            if (_clientMirrorVisual != null)
+            {
+                _clientMirrorVisual.Detach();
+                Destroy(_clientMirrorVisual.gameObject);
+                _clientMirrorVisual = null;
+            }
+            _clientMirrorHolderId = -1;
+            _clientMirrorLastBeepSec = -1;
+        }
 
         private void Awake()
         {
@@ -234,6 +348,18 @@ namespace MotorBrawl.Modifiers
             if (AudioManager.Instance != null)
                 AudioManager.Instance.Play_SFX("Hit_SFX", 0.72f);
 
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            if (onlineNet != null && onlineNet.IsHost)
+            {
+                onlineNet.BroadcastItemEvent(new OnlineItemEventPacket
+                {
+                    EventType = OnlineItemEventType.HotPotatoBombDetonate,
+                    CasterSlot = (byte)Mathf.Clamp(tag.HolderId, 0, 3),
+                    Origin = victim.position,
+                    Seed = 0
+                });
+            }
+
             PlayerVehicleScript pv = victim.GetComponent<PlayerVehicleScript>();
             VehicleTriggerAndCollisionEvents events = victim.GetComponent<VehicleTriggerAndCollisionEvents>();
             Rigidbody rb = pv != null ? pv.vehicleRB : victim.GetComponent<Rigidbody>();
@@ -303,6 +429,7 @@ namespace MotorBrawl.Modifiers
             for (int i = 0; i < ActiveBombs.Count; i++)
                 DestroyTagVisual(ActiveBombs[i]);
             ActiveBombs.Clear();
+            ClearClientMirrorBomb();
         }
 
         private static void DestroyTagVisual(ActiveBombTag tag)

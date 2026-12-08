@@ -95,13 +95,17 @@ public class InGameMenu : MonoBehaviour
             else
             {
                 menuSet.SetActive(!menuSet.activeSelf);
+                var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+                bool isOnlineClient = onlineNet != null && onlineNet.IsClientOnly;
                 if (menuSet.activeSelf)
                 {
                     _openedFrame = Time.frameCount;
                     idx = 0;
                     ResetButtonColors();
                     SetButtonColor(0, idx);
-                    Time.timeScale = 0.0f;
+                    UpdateOnlinePauseLabels();
+                    if (!isOnlineClient)
+                        Time.timeScale = 0.0f;
                     EnableModifiers(false);
                 }
                 else
@@ -123,6 +127,11 @@ public class InGameMenu : MonoBehaviour
 
     void EnableModifiers(bool _enabled)
     {
+        // F-043: Never re-enable local RandomModifierGet on Online Clients (Host is authoritative)!
+        var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+        if (_enabled && onlineNet != null && onlineNet.IsClientOnly)
+            return;
+
         if (playersManager == null) return;
         if (!_enabled)
         {
@@ -145,6 +154,8 @@ public class InGameMenu : MonoBehaviour
     IEnumerator EnableModifiersCoroutine()
     {
         yield return new WaitForSecondsRealtime(0.3f);
+        var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+        if (onlineNet != null && onlineNet.IsClientOnly) yield break;
         if (playersManager == null) yield break;
         for (int i = 0; i < playersManager.numOfPlayers; i++)
         {
@@ -174,6 +185,12 @@ public class InGameMenu : MonoBehaviour
     bool CheckStarted()
     {
         if (gameStarted) return true;
+        var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+        if (onlineNet != null && onlineNet.IsClientOnly)
+        {
+            gameStarted = true;
+            return true;
+        }
         if (playersManager == null) return false;
         Transform p0 = playersManager.GetPlayer(0);
         if (p0 != null)
@@ -212,9 +229,46 @@ public class InGameMenu : MonoBehaviour
             AudioManager.Instance.Play_SFX("Click_SFX");
     }
 
+    private void UpdateOnlinePauseLabels()
+    {
+        var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+        if (onlineNet == null || !onlineNet.IsOnlineSessionActive || buttons == null) return;
+
+        Button replayBtn = buttons[(int)InGameButton.REPLAY];
+        if (replayBtn == null) return;
+        TMPro.TextMeshProUGUI tmp = replayBtn.GetComponentInChildren<TMPro.TextMeshProUGUI>(true);
+        if (tmp != null)
+            tmp.text = onlineNet.IsClientOnly ? "HOST CONTROLS LOBBY" : "RETURN TO LOBBY";
+    }
+
     public void ReplayButton()
     {
         if (_transitioning) return;
+
+        // F-043: Route Online Pause -> Return to Lobby through HostReturnToLobby() so every connected
+        // Client follows Host back to the Lobby cleanly without breaking or losing connection!
+        var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+        if (onlineNet != null && onlineNet.IsOnlineSessionActive)
+        {
+            if (onlineNet.IsClientOnly)
+            {
+                if (AudioManager.Instance != null)
+                    AudioManager.Instance.Play_SFX("Hover_SFX");
+                return;
+            }
+            if (onlineNet.IsHost)
+            {
+                _transitioning = true;
+                if (AudioManager.Instance != null)
+                    AudioManager.Instance.Play_SFX("Click_SFX");
+                if (menuSet != null) menuSet.SetActive(false);
+                playerManaging = null;
+                Time.timeScale = 1.0f;
+                onlineNet.HostReturnToLobby();
+                return;
+            }
+        }
+
         _transitioning = true;
         if (AudioManager.Instance != null)
             AudioManager.Instance.Play_SFX("Click_SFX");

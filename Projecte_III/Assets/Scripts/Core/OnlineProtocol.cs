@@ -574,7 +574,15 @@ namespace MotorBrawl.Core
     public enum OnlineItemEventType : byte
     {
         Shockwave = 1,
-        GravityChaos = 2
+        GravityChaos = 2,
+        Plunger = 3,
+        Spatula = 4,
+        OilGun = 5,
+        PaintGun = 6,
+        SaltoBombaBlast = 7,
+        Boost = 8,
+        HotPotatoBombDetonate = 9,
+        PaintCoatCar = 10
     }
 
     public struct OnlineItemEventPacket

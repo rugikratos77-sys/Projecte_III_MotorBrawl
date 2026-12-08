@@ -169,6 +169,18 @@ public class SaltoBomba : MonoBehaviour
                     18f);
             }
 
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            if (onlineNet != null && onlineNet.IsHost && player != null)
+            {
+                onlineNet.BroadcastItemEvent(new MotorBrawl.Core.OnlineItemEventPacket
+                {
+                    EventType = MotorBrawl.Core.OnlineItemEventType.SaltoBombaBlast,
+                    CasterSlot = (byte)Mathf.Clamp(player.playerNum, 0, 3),
+                    Origin = transform.position,
+                    Seed = isDerby ? 1 : 0
+                });
+            }
+
             if (radius != null)
                 Destroy(radius.gameObject);
 
@@ -194,5 +206,11 @@ public class SaltoBomba : MonoBehaviour
             AudioManager.Instance.Play_SFX("JumpFall_SFX");
             fallSoundPlayed = true;
         }
+    }
+
+    public void PlayBlastParticles()
+    {
+        if (SaltoBombaPS != null)
+            SaltoBombaPS.Play();
     }
 }

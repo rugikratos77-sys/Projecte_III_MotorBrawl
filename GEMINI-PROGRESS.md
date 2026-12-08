@@ -886,3 +886,16 @@
   - Added binary `OnlineWorldObjectPacket` & reliable `MsgWorldObject` channel with Host active-object state tracking and automatic full replay on `MsgClientArenaReady` (plus deferred queue in `OnlineMatchSync` so startup ordering never drops a packet).
   - Suppressed local random starter-box spawning on Derby Clients and wired Host `DerbyArenaManager` to broadcast every box spawn/pickup, obstacle spawn/expiry (`ExplosiveBarrel`, `MobileBarrel`, `JumpPad`, `Puddle`, `BumperPillar`, `BombardmentDrop`), and Chaos Event (`SpinningSweeper` with exact spin speed, `BoxFrenzy`, `TurboOverdrive`, `BombardmentBarrage`, and event end) to all Clients.
 - **Verification Results**: `38/38` EditMode passed (added `OnlineWorldObjectPacket` binary round-trip assertion), `52/52` PlayMode passed (added `F042_RoadModeAndDerbyMode_ReplicateExactTilesObstaclesBoxesPickupsAndChaosEvents`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build succeeded with 0 errors.
+
+
+
+---
+
+## Fix F-043: Online Sync for Hot Potato Bomb & All 9 Modifier Items + Pause Return-to-Lobby Fix
+- **Hot Potato Bomb Item & All 9 Modifier Items Synced Online (`OnlineProtocol.cs`, `HotPotatoBombModifier.cs`, `RandomModifierGet.cs`, `SaltoBomba.cs`, `PlayerVehicleScript.cs`, `OnlineMatchSync.cs`)**:
+  - Wired `HotPotatoBombModifier.TryGetPrimaryBombState` -> `OnlineWorldSnapshot` -> `HotPotatoBombModifier.ApplyNetworkBombSnapshot` so Online Clients see the live 3D ticking bomb mounted on the exact holder car, bomb passes with spark bursts, countdown beeps, and authoritative detonation burst (`OnlineItemEventType.HotPotatoBombDetonate`).
+  - Expanded `OnlineItemEventType` to cover every modifier item in the game (`Plunger`, `Spatula`, `OilGun`, `PaintGun`, `PaintCoatCar`, `SaltoBombaBlast`, `Boost`, `Shockwave`, `GravityChaos`, `HotPotatoBombDetonate`) so Host broadcasts every item activation/effect and Clients mirror all 9 items cleanly with zero errors.
+- **Pause Menu Return-to-Lobby & Host-Disconnect Client Safety (`InGameMenu.cs`, `OnlineMultiplayerManager.cs`, `RoundManager.cs`)**:
+  - Wired `InGameMenu.ReplayButton()` on Host to restore `Time.timeScale = 1f` and call `OnlineMultiplayerManager.Instance.HostReturnToLobby()` so Host and all connected Clients return to `Current Building Scene` together still connected with the Online Room modal open (instead of stranding Clients in a broken match).
+  - Hardened Client Pause Menu so opening Pause never freezes `Time.timeScale`, never re-enables local `RandomModifierGet`, and never breaks out of the session solo (`"HOST CONTROLS LOBBY"`), added null-safety to `RoundManager.CheckPlayersAlive()`/`GetPlayerWinner()` during scene cleanup, and ensured Clients gracefully return to `Menu` if Host disconnects unexpectedly.
+- **Verification Results**: `38/38` EditMode passed, `53/53` PlayMode passed (added `F043_HotPotatoBombAndAllItemsSyncOnline_AndHostPauseReturnToLobbyKeepsRoomConnected`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build succeeded with 0 errors.

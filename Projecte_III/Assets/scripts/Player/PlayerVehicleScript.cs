@@ -168,6 +168,18 @@ public class PlayerVehicleScript : MonoBehaviour
         if (coat == null)
             coat = gameObject.AddComponent<MotorBrawl.Modifiers.CarPaintCoatEffect>();
         coat.ApplyCoat(_paintSlowTimer, _paintColorIndex);
+
+        var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+        if (onlineNet != null && onlineNet.IsHost)
+        {
+            onlineNet.BroadcastItemEvent(new MotorBrawl.Core.OnlineItemEventPacket
+            {
+                EventType = MotorBrawl.Core.OnlineItemEventType.PaintCoatCar,
+                CasterSlot = (byte)Mathf.Clamp(playerNum, 0, 3),
+                Origin = transform.position,
+                Seed = _paintColorIndex
+            });
+        }
     }
 
     private IA iaComponent;

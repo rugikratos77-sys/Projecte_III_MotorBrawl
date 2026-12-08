@@ -27,6 +27,10 @@ namespace MotorBrawl.Tests.PlayMode
                     UnityEngine.Object.Destroy(inst.gameObject);
                 }
             }
+            foreach (var pm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+            {
+                if (pm != null) UnityEngine.Object.Destroy(pm);
+            }
             yield return null;
         }
 
@@ -493,7 +497,7 @@ namespace MotorBrawl.Tests.PlayMode
                 var pktA = new OnlineTileSpawnPacket
                 {
                     SequenceIndex = 501,
-                    PrefabName = "Obstacle_Straight 1",
+                    PrefabName = "Obstacle_Straight_1",
                     Position = new Vector3(0f, 0f, 240f),
                     Rotation = Quaternion.identity,
                     ObstacleSeed = 77742
@@ -501,16 +505,15 @@ namespace MotorBrawl.Tests.PlayMode
                 var pktB = new OnlineTileSpawnPacket
                 {
                     SequenceIndex = 502,
-                    PrefabName = "Obstacle_Straight 1",
+                    PrefabName = "Obstacle_Straight_1",
                     Position = new Vector3(120f, 0f, 240f),
                     Rotation = Quaternion.identity,
                     ObstacleSeed = 77742
                 };
-                int childBefore = gen.transform.childCount;
                 Assert.IsTrue((bool)genType.GetMethod("SpawnExactTileFromHost", AllFlags).Invoke(gen, new object[] { pktA }));
-                Transform tileA = gen.transform.GetChild(childBefore);
+                Transform tileA = gen.transform.GetChild(gen.transform.childCount - 1);
                 Assert.IsTrue((bool)genType.GetMethod("SpawnExactTileFromHost", AllFlags).Invoke(gen, new object[] { pktB }));
-                Transform tileB = gen.transform.GetChild(childBefore + 1);
+                Transform tileB = gen.transform.GetChild(gen.transform.childCount - 1);
                 yield return null;
 
                 var odType = GetGameType("ObstacleData");
@@ -624,6 +627,156 @@ namespace MotorBrawl.Tests.PlayMode
             }
             finally
             {
+                Time.timeScale = 1f;
+                GameModeConfig.ResetToDefaults();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator F043_HotPotatoBombAndAllItemsSyncOnline_AndHostPauseReturnToLobbyKeepsRoomConnected()
+        {
+            var unexpectedErrors = new List<string>();
+            Application.LogCallback logHandler = (condition, stackTrace, type) =>
+            {
+                if (type != LogType.Error && type != LogType.Exception && type != LogType.Assert) return;
+                if (condition.Contains("ParsecStreamFull") || condition.Contains("DllNotFoundException: parsec")) return;
+                unexpectedErrors.Add($"[{type}] {condition}\n{stackTrace}");
+            };
+
+            LogAssert.ignoreFailingMessages = true;
+            Application.logMessageReceived += logHandler;
+            try
+            {
+                const ushort testGamePort = 17811;
+                const int testDiscoveryPort = 47933;
+
+                var netType = GetGameType("MotorBrawl.Online.OnlineMultiplayerManager");
+                var uiType = GetGameType("MotorBrawl.Online.OnlineMenuUI");
+                var syncType = GetGameType("MotorBrawl.Online.OnlineMatchSync");
+                var bombModType = GetGameType("MotorBrawl.Modifiers.HotPotatoBombModifier");
+                var paintCoatType = GetGameType("MotorBrawl.Modifiers.CarPaintCoatEffect");
+                var inGameMenuType = GetGameType("InGameMenu");
+                var pmType = GetGameType("PlayersManager");
+
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var net = netType.GetMethod("EnsureInstance", AllFlags).Invoke(null, null) as Component;
+                Assert.IsTrue((bool)netType.GetMethod("StartHost", AllFlags).Invoke(net, new object[] { "Pause & Items Room", testGamePort, (int?)testDiscoveryPort }));
+
+                netType.GetMethod("HostStartMatch", AllFlags).Invoke(net, null);
+                float deadline = Time.realtimeSinceStartup + 4f;
+                while (Time.realtimeSinceStartup < deadline && !SceneManager.GetActiveScene().name.Contains("ProceduralMap"))
+                    yield return null;
+                Assert.IsTrue(SceneManager.GetActiveScene().name.Contains("ProceduralMap"));
+                yield return null;
+                yield return null;
+
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                Transform p1 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 1 });
+
+                Component sync = UnityEngine.Object.FindObjectOfType(syncType, true) as Component;
+                Assert.IsNotNull(sync, "OnlineMatchSync must exist during online match.");
+
+                // 1. Hot Potato Bomb item activates on Host -> snapshot streams HotPotatoActive=true + HolderId=0 -> Client mirror attaches 3D bomb!
+                Component hpBomb = p0.GetComponent(bombModType) ?? p0.gameObject.AddComponent(bombModType);
+                bombModType.GetMethod("Activate", AllFlags).Invoke(hpBomb, new object[] { 9.0f });
+                OnlineWorldSnapshot hostSnap = (OnlineWorldSnapshot)syncType.GetMethod("BuildCurrentHostSnapshot", AllFlags).Invoke(sync, null);
+                Assert.IsTrue(hostSnap.HotPotatoActive, "F-043: Host snapshot must stream HotPotatoActive=true when Hot Potato Bomb item is active.");
+                Assert.AreEqual(0, hostSnap.BombHolderId);
+
+                // Clear Host local active list before simulating Client mirror on same scene
+                bombModType.GetMethod("ClearAllActiveBombs", AllFlags).Invoke(null, null);
+
+                // Feed serialized snapshot as Client -> mirror visual mounts onto P0, then transfers to P1, then detonates cleanly!
+                OnlineWorldSnapshot wire0 = OnlineWorldSnapshot.Deserialize(hostSnap.Serialize());
+                syncType.GetMethod("HandleWorldSnapshot", AllFlags).Invoke(sync, new object[] { wire0 });
+                Assert.IsTrue((bool)bombModType.GetProperty("IsClientMirrorActive", AllFlags).GetValue(null),
+                    "F-043: Client mirror bomb must activate from Host snapshot.");
+                Assert.AreEqual(0, (int)bombModType.GetProperty("ClientMirrorHolderId", AllFlags).GetValue(null));
+
+                hostSnap.Tick++;
+                hostSnap.BombHolderId = 1;
+                hostSnap.BombTimeRemaining = 4.5f;
+                syncType.GetMethod("HandleWorldSnapshot", AllFlags).Invoke(sync, new object[] { OnlineWorldSnapshot.Deserialize(hostSnap.Serialize()) });
+                Assert.AreEqual(1, (int)bombModType.GetProperty("ClientMirrorHolderId", AllFlags).GetValue(null),
+                    "F-043: Client mirror bomb must transfer cleanly when BombHolderId changes to P2.");
+
+                MethodInfo handleItemEv = syncType.GetMethod("HandleItemEvent", AllFlags);
+                handleItemEv.Invoke(sync, new object[]
+                {
+                    OnlineItemEventPacket.Deserialize(new OnlineItemEventPacket
+                    {
+                        EventType = OnlineItemEventType.HotPotatoBombDetonate,
+                        CasterSlot = 1,
+                        Origin = p1.position
+                    }.Serialize())
+                });
+                Assert.IsFalse((bool)bombModType.GetProperty("IsClientMirrorActive", AllFlags).GetValue(null),
+                    "F-043: HotPotatoBombDetonate event must clear Client mirror bomb after explosion.");
+
+                // 2. Verify all remaining modifier item events mirror cleanly without errors on Clients!
+                OnlineItemEventType[] allEvents =
+                {
+                    OnlineItemEventType.Plunger,
+                    OnlineItemEventType.Spatula,
+                    OnlineItemEventType.OilGun,
+                    OnlineItemEventType.PaintGun,
+                    OnlineItemEventType.PaintCoatCar,
+                    OnlineItemEventType.SaltoBombaBlast,
+                    OnlineItemEventType.Boost,
+                    OnlineItemEventType.Shockwave,
+                    OnlineItemEventType.GravityChaos
+                };
+                foreach (OnlineItemEventType evType in allEvents)
+                {
+                    var pkt = OnlineItemEventPacket.Deserialize(new OnlineItemEventPacket
+                    {
+                        EventType = evType,
+                        CasterSlot = 0,
+                        Origin = Vector3.forward,
+                        Seed = 1
+                    }.Serialize());
+                    handleItemEv.Invoke(sync, new object[] { pkt });
+                }
+                yield return null;
+                Assert.IsNotNull(p0.GetComponent(paintCoatType), "F-043: PaintCoatCar event must apply CarPaintCoatEffect onto Client car.");
+
+                // 3. Simulate Host pausing (Time.timeScale = 0) and clicking Pause -> Return to Lobby (InGameMenu.ReplayButton)!
+                Component pauseMenu = UnityEngine.Object.FindObjectOfType(inGameMenuType, true) as Component;
+                Assert.IsNotNull(pauseMenu, "InGameMenu must exist in Arena.");
+                Time.timeScale = 0f;
+                inGameMenuType.GetMethod("ReplayButton", AllFlags).Invoke(pauseMenu, null);
+
+                deadline = Time.realtimeSinceStartup + 4f;
+                while (Time.realtimeSinceStartup < deadline && !SceneManager.GetActiveScene().name.Contains("Building Scene"))
+                    yield return null;
+                Assert.IsTrue(SceneManager.GetActiveScene().name.Contains("Building Scene"),
+                    "F-043: Host Pause -> Return to Lobby must return cleanly to Current Building Scene.");
+                yield return null;
+                yield return null;
+
+                Assert.AreEqual(1f, Time.timeScale, 0.01f, "F-043: Time.timeScale must restore to 1.0 after Pause -> Return to Lobby.");
+                Assert.IsTrue((bool)netType.GetProperty("IsOnlineSessionActive", AllFlags).GetValue(net),
+                    "F-043: Online session must stay connected when Host returns to Lobby from Pause Menu.");
+                Assert.IsFalse((bool)netType.GetProperty("MatchInProgress", AllFlags).GetValue(net));
+
+                Component lobbyUi = UnityEngine.Object.FindObjectOfType(uiType, true) as Component;
+                Assert.IsNotNull(lobbyUi);
+                Assert.IsTrue((bool)uiType.GetProperty("IsModalOpen", AllFlags).GetValue(lobbyUi),
+                    "F-043: Connected Online Room modal must auto-open when Host returns to Lobby from Pause Menu.");
+
+                Assert.IsEmpty(unexpectedErrors, "Unexpected errors in F-043 online test:\n" + string.Join("\n---\n", unexpectedErrors));
+            }
+            finally
+            {
+                Application.logMessageReceived -= logHandler;
                 Time.timeScale = 1f;
                 GameModeConfig.ResetToDefaults();
                 LogAssert.ignoreFailingMessages = false;

@@ -80,6 +80,10 @@ public class RandomModifierGet : MonoBehaviour
                     camFwd, camUp, shootUp, shootDown, shootLeft, shootRight);
             }
 
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            bool broadcastHostItem = onlineNet != null && onlineNet.IsHost;
+            byte casterSlot = (byte)Mathf.Clamp(player.playerNum, 0, 3);
+
             switch (currentModifier)
             {
                 case ModifierTypes.PLUNGER:
@@ -87,18 +91,30 @@ public class RandomModifierGet : MonoBehaviour
                     if (plunger != null)
                     {
                         plunger.hasPlunger = true;
+                        Vector3 plungerDir;
                         if (useCameraRelative)
-                            plunger.Activate(cameraAimDir);
+                            plungerDir = cameraAimDir;
                         else if (shootUp)
-                            plunger.Activate(transform.TransformDirection(0, 0, 1));
+                            plungerDir = transform.TransformDirection(0, 0, 1);
                         else if (shootDown)
-                            plunger.Activate(transform.TransformDirection(0, 0, -1));
+                            plungerDir = transform.TransformDirection(0, 0, -1);
                         else if (shootLeft)
-                            plunger.Activate(transform.TransformDirection(-1, 0, 0));
+                            plungerDir = transform.TransformDirection(-1, 0, 0);
                         else if (shootRight)
-                            plunger.Activate(transform.TransformDirection(1, 0, 0));
+                            plungerDir = transform.TransformDirection(1, 0, 0);
                         else
-                            plunger.Activate(transform.forward);
+                            plungerDir = transform.forward;
+
+                        plunger.Activate(plungerDir);
+                        if (broadcastHostItem)
+                        {
+                            onlineNet.BroadcastItemEvent(new MotorBrawl.Core.OnlineItemEventPacket
+                            {
+                                EventType = MotorBrawl.Core.OnlineItemEventType.Plunger,
+                                CasterSlot = casterSlot,
+                                Origin = plungerDir
+                            });
+                        }
                     }
 
                     timerModifier = INIT_TIMER_MODIFIER;
@@ -107,6 +123,15 @@ public class RandomModifierGet : MonoBehaviour
                 case ModifierTypes.SPATULA:
                     Spatula spatula = GetComponent<Spatula>();
                     spatula.ActivateSpatula(Quaternion.Euler(90, 180, 0), true);
+                    if (broadcastHostItem)
+                    {
+                        onlineNet.BroadcastItemEvent(new MotorBrawl.Core.OnlineItemEventPacket
+                        {
+                            EventType = MotorBrawl.Core.OnlineItemEventType.Spatula,
+                            CasterSlot = casterSlot,
+                            Origin = transform.position
+                        });
+                    }
                     timerModifier = INIT_TIMER_MODIFIER;
                     break;
 
@@ -119,6 +144,17 @@ public class RandomModifierGet : MonoBehaviour
                             oilGun.ActivateInDirection(cameraAimDir);
                         else
                             oilGun.Activate();
+
+                        if (broadcastHostItem)
+                        {
+                            onlineNet.BroadcastItemEvent(new MotorBrawl.Core.OnlineItemEventPacket
+                            {
+                                EventType = MotorBrawl.Core.OnlineItemEventType.OilGun,
+                                CasterSlot = casterSlot,
+                                Origin = useCameraRelative ? cameraAimDir : -transform.forward,
+                                Seed = useCameraRelative ? 1 : 0
+                            });
+                        }
                     }
 
                     timerModifier = INIT_TIMER_MODIFIER;
@@ -129,18 +165,48 @@ public class RandomModifierGet : MonoBehaviour
                     if (paintGun != null)
                     {
                         paintGun.hasPaintGun = true;
+                        int paintDirCode = 1;
                         if (useCameraRelative)
+                        {
+                            paintDirCode = 0;
                             paintGun.ActivateInWorldDirection(cameraAimDir);
+                        }
                         else if (shootUp)
+                        {
+                            paintDirCode = 1;
                             paintGun.Activate(Quaternion.Euler(0, 180, 0));
+                        }
                         else if (shootDown)
+                        {
+                            paintDirCode = 2;
                             paintGun.Activate(Quaternion.Euler(0, 0, 0));
+                        }
                         else if (shootLeft)
+                        {
+                            paintDirCode = 3;
                             paintGun.Activate(Quaternion.Euler(0, 90, 0));
+                        }
                         else if (shootRight)
+                        {
+                            paintDirCode = 4;
                             paintGun.Activate(Quaternion.Euler(0, -90, 0));
+                        }
                         else
+                        {
+                            paintDirCode = 1;
                             paintGun.Activate(Quaternion.Euler(0, 180, 0));
+                        }
+
+                        if (broadcastHostItem)
+                        {
+                            onlineNet.BroadcastItemEvent(new MotorBrawl.Core.OnlineItemEventPacket
+                            {
+                                EventType = MotorBrawl.Core.OnlineItemEventType.PaintGun,
+                                CasterSlot = casterSlot,
+                                Origin = cameraAimDir,
+                                Seed = paintDirCode
+                            });
+                        }
                     }
 
                     timerModifier = INIT_TIMER_MODIFIER;
@@ -167,6 +233,16 @@ public class RandomModifierGet : MonoBehaviour
                         boost.Active(-transform.right, 0.5f, 1.0f);
                     else if (shootRight)
                         boost.Active(transform.right, 0.5f, 1.0f);
+
+                    if (broadcastHostItem)
+                    {
+                        onlineNet.BroadcastItemEvent(new MotorBrawl.Core.OnlineItemEventPacket
+                        {
+                            EventType = MotorBrawl.Core.OnlineItemEventType.Boost,
+                            CasterSlot = casterSlot,
+                            Origin = transform.position
+                        });
+                    }
 
                     timerModifier = INIT_TIMER_MODIFIER;
                     break;

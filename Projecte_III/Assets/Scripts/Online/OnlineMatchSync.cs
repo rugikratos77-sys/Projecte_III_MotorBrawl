@@ -121,6 +121,7 @@ namespace MotorBrawl.Online
                 _net.OnTileSpawnedReceived -= HandleTileSpawned;
                 _net.OnWorldObjectReceived -= HandleWorldObject;
             }
+            HotPotatoBombModifier.ClearClientMirrorBomb();
         }
 
         private byte ResolveCarColorIndex(Transform carTransform)
@@ -393,12 +394,20 @@ namespace MotorBrawl.Online
             }
 
             HotPotatoManager hp = HotPotatoManager.Instance;
-            if (hp != null)
+            if (hp != null && hp.IsActive)
             {
-                snap.HotPotatoActive = hp.IsActive;
+                snap.HotPotatoActive = true;
                 snap.BombHolderId = (sbyte)hp.CurrentHolderId;
                 snap.BombTimeRemaining = hp.TimeRemaining;
                 snap.PassCooldownRemaining = hp.PassCooldownRemaining;
+            }
+            else if (HotPotatoBombModifier.TryGetPrimaryBombState(out int itemBombHolder, out float itemBombTime, out float itemPassCd))
+            {
+                // F-043: Stream active Hot Potato Bomb item (holder, fuse timer & pass cooldown) live to all Clients!
+                snap.HotPotatoActive = true;
+                snap.BombHolderId = (sbyte)itemBombHolder;
+                snap.BombTimeRemaining = itemBombTime;
+                snap.PassCooldownRemaining = itemPassCd;
             }
             else
             {
@@ -639,11 +648,16 @@ namespace MotorBrawl.Online
                     hat.EquipHat((HatId)cs.HatId);
             }
 
-            // Mirror Hot Potato HUD & 3D bomb visual directly from Host
+            // Mirror Hot Potato mode OR Hot Potato Bomb item directly from Host (F-043!)
             HotPotatoManager hp = HotPotatoManager.Instance;
-            if (hp != null)
+            if (hp != null && GameModeConfig.IsHotPotato)
             {
                 hp.ApplyNetworkSnapshot(snap.HotPotatoActive, snap.BombHolderId, snap.BombTimeRemaining, snap.PassCooldownRemaining);
+            }
+            else
+            {
+                HotPotatoBombModifier.ApplyNetworkBombSnapshot(
+                    snap.HotPotatoActive, snap.BombHolderId, snap.BombTimeRemaining, snap.PassCooldownRemaining);
             }
 
             // Mirror Crown Rush HUD & 3D Golden Crown directly from Host
@@ -794,21 +808,120 @@ namespace MotorBrawl.Online
             }
         }
 
-        private void HandleItemEvent(OnlineItemEventPacket ev)
+        public void HandleItemEvent(OnlineItemEventPacket ev)
         {
+            if (ev.EventType == OnlineItemEventType.HotPotatoBombDetonate)
+            {
+                HotPotatoBombModifier.PlayNetworkDetonationEffects(ev.Origin);
+                return;
+            }
+
+            if (_playersManager == null)
+            {
+                GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+                if (pmObj != null) _playersManager = pmObj.GetComponent<PlayersManager>();
+            }
             if (_playersManager == null) return;
             Transform caster = _playersManager.GetPlayer(ev.CasterSlot);
             if (caster == null) return;
 
-            if (ev.EventType == OnlineItemEventType.Shockwave)
+            switch (ev.EventType)
             {
-                var sw = caster.GetComponent<ShockwaveModifier>() ?? caster.gameObject.AddComponent<ShockwaveModifier>();
-                sw.Activate();
-            }
-            else if (ev.EventType == OnlineItemEventType.GravityChaos)
-            {
-                var gc = caster.GetComponent<GravityChaosModifier>() ?? caster.gameObject.AddComponent<GravityChaosModifier>();
-                gc.Activate(null, ev.Seed);
+                case OnlineItemEventType.Shockwave:
+                {
+                    var sw = caster.GetComponent<ShockwaveModifier>() ?? caster.gameObject.AddComponent<ShockwaveModifier>();
+                    sw.Activate();
+                    break;
+                }
+                case OnlineItemEventType.GravityChaos:
+                {
+                    var gc = caster.GetComponent<GravityChaosModifier>() ?? caster.gameObject.AddComponent<GravityChaosModifier>();
+                    gc.Activate(null, ev.Seed);
+                    break;
+                }
+                case OnlineItemEventType.Plunger:
+                {
+                    PlayerThrowPlunger plunger = caster.GetComponent<PlayerThrowPlunger>();
+                    if (plunger != null)
+                    {
+                        plunger.hasPlunger = true;
+                        plunger.Activate(ev.Origin.sqrMagnitude > 0.001f ? ev.Origin : caster.forward);
+                    }
+                    break;
+                }
+                case OnlineItemEventType.Spatula:
+                {
+                    Spatula spatula = caster.GetComponent<Spatula>();
+                    if (spatula != null)
+                        spatula.ActivateSpatula(Quaternion.Euler(90, 180, 0), true);
+                    break;
+                }
+                case OnlineItemEventType.OilGun:
+                {
+                    PlayerOilGun oilGun = caster.GetComponent<PlayerOilGun>();
+                    if (oilGun != null)
+                    {
+                        oilGun.hasOilGun = true;
+                        if (ev.Seed != 0 && ev.Origin.sqrMagnitude > 0.001f)
+                            oilGun.ActivateInDirection(ev.Origin);
+                        else
+                            oilGun.Activate();
+                    }
+                    break;
+                }
+                case OnlineItemEventType.PaintGun:
+                {
+                    PlayerPaintGun paintGun = caster.GetComponent<PlayerPaintGun>();
+                    if (paintGun != null)
+                    {
+                        paintGun.hasPaintGun = true;
+                        if (ev.Seed == 0 && ev.Origin.sqrMagnitude > 0.001f)
+                            paintGun.ActivateInWorldDirection(ev.Origin);
+                        else if (ev.Seed == 2)
+                            paintGun.Activate(Quaternion.Euler(0, 0, 0));
+                        else if (ev.Seed == 3)
+                            paintGun.Activate(Quaternion.Euler(0, 90, 0));
+                        else if (ev.Seed == 4)
+                            paintGun.Activate(Quaternion.Euler(0, -90, 0));
+                        else
+                            paintGun.Activate(Quaternion.Euler(0, 180, 0));
+                    }
+                    break;
+                }
+                case OnlineItemEventType.PaintCoatCar:
+                {
+                    var coat = caster.GetComponent<CarPaintCoatEffect>() ?? caster.gameObject.AddComponent<CarPaintCoatEffect>();
+                    coat.ApplyCoat(2.6f, ev.Seed);
+                    break;
+                }
+                case OnlineItemEventType.SaltoBombaBlast:
+                {
+                    SaltoBomba salto = caster.GetComponent<SaltoBomba>();
+                    if (salto != null)
+                        salto.PlayBlastParticles();
+                    if (AudioManager.Instance != null)
+                        AudioManager.Instance.Play_SFX("JumpFall_SFX");
+                    if (ev.Seed != 0 || MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive)
+                    {
+                        MotorBrawl.Derby.DerbyArenaManager.TriggerCameraShake(1.25f, 0.34f);
+                        MotorBrawl.Derby.DerbyArenaManager.SpawnDerbySparkBurst(
+                            ev.Origin + Vector3.up * 0.7f,
+                            MotorBrawl.Visuals.CartoonUITheme.SunGold,
+                            MotorBrawl.Visuals.CartoonUITheme.HotOrange,
+                            36,
+                            18f);
+                    }
+                    break;
+                }
+                case OnlineItemEventType.Boost:
+                {
+                    PlayerVehicleScript pv = caster.GetComponent<PlayerVehicleScript>();
+                    if (pv != null && pv.smokeBoostParticlesStart != null)
+                        pv.smokeBoostParticlesStart.Play();
+                    if (AudioManager.Instance != null)
+                        AudioManager.Instance.Play_SFX("JumpSpring_SFX", 1.25f);
+                    break;
+                }
             }
         }
     }

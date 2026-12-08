@@ -614,7 +614,21 @@ namespace MotorBrawl.Online
                 SetStatus("Disconnected from server.");
                 Role = OnlineRole.OfflineLocal;
                 MatchInProgress = false;
+                _returningToLobby = false;
+                _autoOpenRoomOnLobbyLoad = false;
+                ClearWorldReplicationBuffers();
                 OnLobbyStateChanged?.Invoke();
+
+                // F-043: Never leave a disconnected Client stranded with frozen kinematic cars in the Arena!
+                if (SceneManager.GetActiveScene().name.Contains("ProceduralMap"))
+                {
+                    Time.timeScale = 1f;
+                    foreach (GameObject oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+                    {
+                        if (oldPm != null) Destroy(oldPm);
+                    }
+                    SceneManager.LoadScene("Menu");
+                }
             }
         }
 
