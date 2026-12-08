@@ -479,50 +479,20 @@ namespace MotorBrawl.Cosmetics
         }
 
         // -------------------------------------------------------------------------
-        // 6. CHAMPION HALO — Smooth radiant golden torus + sculpted feathered angel wings + orbiting star gems
+        // 6. CHAMPION HALO — Simple, clean floating golden halo ring (F-062)
         // -------------------------------------------------------------------------
         private void BuildChampionHalo(Transform root)
         {
             GameObject floatRoot = new GameObject("HaloFloatRoot");
             floatRoot.transform.SetParent(root, false);
-            floatRoot.transform.localPosition = new Vector3(0f, 0.44f, 0f);
+            floatRoot.transform.localPosition = new Vector3(0f, 0.42f, 0f);
             _haloFloatRoot = floatRoot.transform;
 
-            Color radiantGold = new Color(1.00f, 0.88f, 0.24f, 1f);
-            Color wingWhite = new Color(0.99f, 0.98f, 0.95f, 1f);
-            Color warmGold = new Color(1.00f, 0.76f, 0.14f, 1f);
+            Color radiantGold = new Color(1.00f, 0.85f, 0.18f, 1f);
 
-            // Smooth 32-segment sculpted golden halo ring + subtle inner gleam ring
-            Mesh haloRing = CarHatMeshFactory.BuildTorusMesh("ChampionHaloTorus", 0.39f, 0.056f, 32, 14);
-            CreateMeshPart(haloRing, floatRoot.transform, "HaloRing", Vector3.zero, radiantGold, unlit: true);
-
-            Mesh innerRing = CarHatMeshFactory.BuildTorusMesh("ChampionHaloInner", 0.39f, 0.068f, 32, 10);
-            CreateMeshPart(innerRing, floatRoot.transform, "HaloOutlineTrim", new Vector3(0f, -0.015f, 0f), warmGold, scale: new Vector3(1.01f, 0.55f, 1.01f));
-
-            // Pair of graceful layered cartoon angel wings flanking the halo!
-            float[] featherLens = { 0.34f, 0.29f, 0.23f };
-            float[] featherAngles = { 24f, 6f, -12f };
-            for (int side = -1; side <= 1; side += 2)
-            {
-                for (int f = 0; f < featherLens.Length; f++)
-                {
-                    Mesh fMesh = CarHatMeshFactory.BuildFeatherBlade($"HaloFeather_{f}", featherLens[f], 0.095f);
-                    Vector3 fPos = new Vector3(side * 0.41f, -0.02f - f * 0.045f, -0.04f * f);
-                    Quaternion fRot = side > 0
-                        ? Quaternion.Euler(0f, -12f, featherAngles[f])
-                        : Quaternion.Euler(0f, 192f, featherAngles[f]);
-                    CreateMeshPart(fMesh, floatRoot.transform, $"Wing_{(side > 0 ? "R" : "L")}_{f}", fPos, wingWhite, fRot);
-                }
-            }
-
-            // 4 sparkling golden diamond stars orbiting the halo
-            Mesh starGem = CarHatMeshFactory.BuildFacetedGem("HaloSparkleStar");
-            for (int i = 0; i < 4; i++)
-            {
-                float a = (i * 90f + 45f) * Mathf.Deg2Rad;
-                Vector3 sp = new Vector3(Mathf.Cos(a) * 0.52f, (i % 2 == 0 ? 0.10f : -0.07f), Mathf.Sin(a) * 0.52f);
-                CreateMeshPart(starGem, floatRoot.transform, $"HaloSparkle_{i}", sp, radiantGold, Quaternion.identity, Vector3.one * 0.72f, unlit: true);
-            }
+            // Clean, simple sculpted golden halo torus with cartoon cel outline — no extra wings or ornaments
+            Mesh haloRing = CarHatMeshFactory.BuildTorusMesh("ChampionHaloTorus", 0.39f, 0.062f, 36, 16);
+            CreateMeshPart(haloRing, floatRoot.transform, "HaloRing", Vector3.zero, radiantGold, unlit: false);
         }
     }
 }

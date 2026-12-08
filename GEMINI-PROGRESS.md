@@ -1044,3 +1044,12 @@
   - Updated Race Mode standing pills (`1ST..4TH` / `1R..4T`) to tint with each player's actual car color and automatically pick contrast-safe text (`InkNavy` on bright White/Yellow/Turquoise cars, crisp white otherwise).
   - Hid `_hudTopPanel` cleanly while `TutorialWindow` or Pause (`MenuSet`) is open so the Race HUD no longer sits behind the top border of the Tutorial card.
 - **Verification Results**: `46/46` EditMode passed, `60/60` PlayMode passed (added F-061 assertions for `Tutorial_ca` 1920×1080 sprite loading, live EN↔CA `TutorialWindow` sprite switching in `VisualPolishPlayModeTests`, and dynamic Violet/Orange actual-car-color standing pills in `RaceModePlayModeTests`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with 0 errors.
+
+
+
+---
+
+## Fix F-062: Simplified Champion Halo Hat (Pure Floating Halo Ring)
+- **Clean Single-Ring Halo (`CarHatAttachment.cs`)**:
+  - Simplified `BuildChampionHalo` to render strictly a single smooth sculpted floating golden halo ring (`HaloRing`, `36×16` torus with `CarToonOutline` cel shading and crisp outline), removing the angel wings, orbiting star gems, and secondary outline trim.
+- **Verification Results**: `46/46` EditMode passed, `60/60` PlayMode passed (updated `CosmeticHatsPlayModeTests` to assert `HatId.ChampionHalo` has strictly 1 `MeshFilter` named `HaloRing` with zero extra parts; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with 0 errors.

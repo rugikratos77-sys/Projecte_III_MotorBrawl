@@ -349,7 +349,16 @@ namespace MotorBrawl.Tests.PlayMode
                         $"Hat {hatId} must have zero colliders.");
 
                     MeshFilter[] filters = mount.GetComponentsInChildren<MeshFilter>(true);
-                    Assert.GreaterOrEqual(filters.Length, 3, $"Sculpted hat {hatId} should have rich multi-part sculpted geometry.");
+                    if (hatId == HatId.ChampionHalo)
+                    {
+                        // F-062: Champion Halo must be strictly the simple floating halo ring with zero extra wings/stars!
+                        Assert.AreEqual(1, filters.Length, "F-062: ChampionHalo must consist strictly of the single simple halo ring.");
+                        Assert.AreEqual("HaloRing", filters[0].name, "F-062: ChampionHalo mesh object must be HaloRing.");
+                    }
+                    else
+                    {
+                        Assert.GreaterOrEqual(filters.Length, 3, $"Sculpted hat {hatId} should have rich multi-part sculpted geometry.");
+                    }
 
                     int totalTris = 0;
                     foreach (MeshFilter mf in filters)
