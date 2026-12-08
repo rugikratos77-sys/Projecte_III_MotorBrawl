@@ -782,5 +782,114 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator F044_RoadModeStartBoost_SyncsCountdownHeatGaugeAndLaunchResultFromHostToClient()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.Road;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pvType = GetGameType("PlayerVehicleScript");
+                var iaType = GetGameType("IA");
+                var inputsType = GetGameType("PlayerInputs");
+                var syncType = GetGameType("MotorBrawl.Online.OnlineMatchSync");
+                var feedbackType = GetGameType("MotorBrawl.Player.RoadStartBoostFeedback");
+
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+
+                Transform p1 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 1 });
+                Component pv1 = p1.GetComponent(pvType);
+                Component ia1 = p1.GetComponent(iaType);
+                Component inp1 = p1.GetComponent(inputsType);
+
+                // Configure P2 as a remote human online client car on Host (iaEnabled=false, parsecEnabled=true)
+                pvType.GetField("iaEnabled", AllFlags).SetValue(pv1, false);
+                iaType.GetField("parsecEnabled", AllFlags).SetValue(ia1, true);
+                pvType.GetField("raceStarted", AllFlags).SetValue(pv1, false);
+                pvType.GetField("timerStartRace", AllFlags).SetValue(pv1, 2.5f);
+                pvType.GetField("touchingGround", AllFlags).SetValue(pv1, true);
+
+                // Remote client holds gas (parsecP.forward = true) -> Host steps StartBoost into SweetSpot (~0.75)
+                var parsecField = inputsType.GetField("parsecP", AllFlags);
+                object parsecStruct = parsecField.GetValue(inp1);
+                parsecStruct.GetType().GetField("forward", AllFlags).SetValue(parsecStruct, true);
+                parsecField.SetValue(inp1, parsecStruct);
+
+                var startBoostProp = pvType.GetField("StartBoost", AllFlags).GetValue(pv1) as StartBoostEngine;
+                startBoostProp.Reset();
+                startBoostProp.Step(true, 1.65f); // 1.65 * 0.46 = 0.759 -> SweetSpot!
+                Assert.AreEqual(StartBoostZone.SweetSpot, startBoostProp.CurrentZone);
+
+                // Host builds snapshot -> packs StartBoostState for P2 -> round-trip over binary wire -> Client mirrors live gauge!
+                GameObject syncObj = new GameObject("F044_RoadStartBoostSync");
+                Component sync = syncObj.AddComponent(syncType);
+                yield return null;
+
+                OnlineWorldSnapshot hostSnap = (OnlineWorldSnapshot)syncType.GetMethod("BuildCurrentHostSnapshot", AllFlags).Invoke(sync, null);
+                Assert.Greater(hostSnap.Cars[1].StartBoostState, (byte)102,
+                    "F-044: Host snapshot must pack active revving StartBoostState for Road Mode countdown.");
+
+                OnlineWorldSnapshot wireSnap = OnlineWorldSnapshot.Deserialize(hostSnap.Serialize());
+                syncType.GetMethod("HandleWorldSnapshot", AllFlags).Invoke(sync, new object[] { wireSnap });
+
+                Component fb1 = p1.GetComponent(feedbackType);
+                Assert.IsNotNull(fb1, "F-044: Client mirror must attach RoadStartBoostFeedback onto revving car.");
+                Assert.IsTrue((bool)feedbackType.GetProperty("IsGaugeVisible", AllFlags).GetValue(fb1),
+                    "F-044: Client must display RoadStartBoostGauge during Road Mode countdown.");
+                Assert.AreEqual("TURBO READY!", (string)feedbackType.GetProperty("DisplayedStatus", AllFlags).GetValue(fb1),
+                    "F-044: Client gauge must reflect Host's SweetSpot status ('TURBO READY!').");
+
+                // Broadcast StartBoostLaunch event -> Client displays PERFECT TURBO!! launch banner cleanly!
+                var launchPkt = OnlineItemEventPacket.Deserialize(new OnlineItemEventPacket
+                {
+                    EventType = OnlineItemEventType.StartBoostLaunch,
+                    CasterSlot = 1,
+                    Origin = p1.position,
+                    Seed = (int)StartBoostResult.BigTurbo
+                }.Serialize());
+                syncType.GetMethod("HandleItemEvent", AllFlags).Invoke(sync, new object[] { launchPkt });
+
+                Assert.IsTrue((bool)feedbackType.GetProperty("IsShowingLaunchToast", AllFlags).GetValue(fb1),
+                    "F-044: StartBoostLaunch event must display the launch toast on Clients.");
+                Assert.AreEqual("PERFECT TURBO!!", (string)feedbackType.GetProperty("DisplayedStatus", AllFlags).GetValue(fb1));
+
+                // Verify Host's FixedUpdate launch guard fires ONCE for parsecEnabled remote cars (never stuck re-launching!)
+                pvType.GetField("timerStartRace", AllFlags).SetValue(pv1, 0f);
+                yield return new WaitForFixedUpdate();
+                Assert.IsTrue((bool)pvType.GetField("raceStarted", AllFlags).GetValue(pv1),
+                    "F-044: Remote client car must transition cleanly to raceStarted=true on GO.");
+                Rigidbody rb1 = p1.GetComponent<Rigidbody>();
+                rb1.velocity = new Vector3(0f, 0f, 3f);
+                yield return new WaitForFixedUpdate();
+                Assert.Less(rb1.velocity.z, 15f,
+                    "F-044: Remote client car must NOT re-trigger BigTurbo (+22 m/s) on every FixedUpdate after GO!");
+
+                UnityEngine.Object.Destroy(syncObj);
+            }
+            finally
+            {
+                Time.timeScale = 1f;
+                GameModeConfig.ResetToDefaults();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }

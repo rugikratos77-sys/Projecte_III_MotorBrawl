@@ -27,6 +27,7 @@ namespace MotorBrawl.Player
         private bool _showingLaunchToast;
 
         public bool IsGaugeVisible => _canvasObj != null && _canvasObj.activeSelf;
+        public bool IsShowingLaunchToast => _showingLaunchToast;
         public string DisplayedStatus => _statusText != null ? _statusText.text : string.Empty;
 
         public void EnsureBuilt()

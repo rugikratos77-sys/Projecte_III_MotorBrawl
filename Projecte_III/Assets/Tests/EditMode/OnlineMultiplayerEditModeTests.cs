@@ -234,6 +234,23 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual(-7.5f, decWo.Position.x, 0.001f);
             Assert.AreEqual(14.25f, decWo.Position.z, 0.001f);
             Assert.AreEqual(-54f, decWo.ExtraFloat, 0.001f);
+
+            // F-044: StartBoostState compact pack/unpack and OnlineWorldSnapshot round-trip
+            byte packedIdle = OnlineCarState.PackStartBoost(true, 0.45f, false);
+            OnlineCarState.UnpackStartBoost(packedIdle, out bool a1, out float h1, out bool r1);
+            Assert.IsTrue(a1);
+            Assert.AreEqual(0.45f, h1, 0.011f);
+            Assert.IsFalse(r1);
+
+            byte packedSweet = OnlineCarState.PackStartBoost(true, 0.78f, true);
+            OnlineCarState.UnpackStartBoost(packedSweet, out bool a2, out float h2, out bool r2);
+            Assert.IsTrue(a2);
+            Assert.AreEqual(0.78f, h2, 0.011f);
+            Assert.IsTrue(r2);
+
+            snap.Cars[0].StartBoostState = packedSweet;
+            var decSnap2 = OnlineWorldSnapshot.Deserialize(snap.Serialize());
+            Assert.AreEqual(packedSweet, decSnap2.Cars[0].StartBoostState);
         }
 
         [Test]

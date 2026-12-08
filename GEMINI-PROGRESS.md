@@ -899,3 +899,14 @@
   - Wired `InGameMenu.ReplayButton()` on Host to restore `Time.timeScale = 1f` and call `OnlineMultiplayerManager.Instance.HostReturnToLobby()` so Host and all connected Clients return to `Current Building Scene` together still connected with the Online Room modal open (instead of stranding Clients in a broken match).
   - Hardened Client Pause Menu so opening Pause never freezes `Time.timeScale`, never re-enables local `RandomModifierGet`, and never breaks out of the session solo (`"HOST CONTROLS LOBBY"`), added null-safety to `RoundManager.CheckPlayersAlive()`/`GetPlayerWinner()` during scene cleanup, and ensured Clients gracefully return to `Menu` if Host disconnects unexpectedly.
 - **Verification Results**: `38/38` EditMode passed, `53/53` PlayMode passed (added `F043_HotPotatoBombAndAllItemsSyncOnline_AndHostPauseReturnToLobbyKeepsRoomConnected`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build succeeded with 0 errors.
+
+
+
+---
+
+## Fix F-044: Online Sync for Road Mode 3-2-1 Mario-Kart Start Turbo Mechanic
+- **Packed Countdown Heat State & Launch Event (`OnlineProtocol.cs`, `RoadStartBoostFeedback.cs`, `PlayerVehicleScript.cs`, `OnlineMatchSync.cs`)**:
+  - Added compact 1-byte `OnlineCarState.StartBoostState` (`PackStartBoost`/`UnpackStartBoost` encoding inactive, idle heat `0..100%`, or revving heat `0..100%`) and `OnlineItemEventType.StartBoostLaunch` (`SmallTurbo`, `BigTurbo`, `OverheatStall`).
+  - Fixed `PlayerVehicleScript.FixedUpdate()` (`else if (!raceStarted && timerStartRace <= 0)` + `else if (!raceStarted && touchingGround)`) so remote human (`parsecEnabled`) cars fire their start-boost launch exactly once on GO instead of re-triggering on subsequent FixedUpdates.
+  - Wired `OnlineMatchSync` on Clients to mirror every human car's live `RoadStartBoostFeedback` engine-heat gauge, exhaust smoke color, rev-bounce animation, and launch result toast (`PERFECT TURBO!!` / `GOOD START!` / `OVERHEAT STALL!`) directly from Host.
+- **Verification Results**: `38/38` EditMode passed, `54/54` PlayMode passed (added `F044_RoadModeStartBoost_SyncsCountdownHeatGaugeAndLaunchResultFromHostToClient`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build succeeded with 0 errors.

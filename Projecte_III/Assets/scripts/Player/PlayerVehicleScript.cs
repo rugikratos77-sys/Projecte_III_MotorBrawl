@@ -69,6 +69,9 @@ public class PlayerVehicleScript : MonoBehaviour
 
     public readonly MotorBrawl.Core.StartBoostEngine StartBoost = new MotorBrawl.Core.StartBoostEngine();
     private MotorBrawl.Player.RoadStartBoostFeedback _startBoostFeedback;
+    public bool IsStartBoostCountdownActive =>
+        !raceStarted && timerStartRace > 0f && !iaEnabled && !MotorBrawl.Core.GameModeConfig.IsDerbyArena
+        && UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.Contains("ProceduralMap");
 
     [SerializeField] private AudioClip normalClip;
 
@@ -406,7 +409,7 @@ public class PlayerVehicleScript : MonoBehaviour
                     startAcceleration = true;
             }
         }
-        else if (timerStartRace <= 0)
+        else if (!raceStarted && timerStartRace <= 0)
         {
             bool inArenaScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.Contains("ProceduralMap");
             raceStarted = true;
@@ -420,6 +423,18 @@ public class PlayerVehicleScript : MonoBehaviour
                     _startBoostFeedback = GetComponent<MotorBrawl.Player.RoadStartBoostFeedback>()
                         ?? gameObject.AddComponent<MotorBrawl.Player.RoadStartBoostFeedback>();
                 _startBoostFeedback.ShowLaunchResult(boostRes);
+
+                var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+                if (onlineNet != null && onlineNet.IsHost && boostRes != MotorBrawl.Core.StartBoostResult.None)
+                {
+                    onlineNet.BroadcastItemEvent(new MotorBrawl.Core.OnlineItemEventPacket
+                    {
+                        EventType = MotorBrawl.Core.OnlineItemEventType.StartBoostLaunch,
+                        CasterSlot = (byte)Mathf.Clamp(playerNum, 0, 3),
+                        Origin = transform.position,
+                        Seed = (int)boostRes
+                    });
+                }
 
                 Vector3 launchFwd = new Vector3(transform.forward.x, 0f, transform.forward.z);
                 if (launchFwd.sqrMagnitude < 0.001f) launchFwd = Vector3.forward;
@@ -450,7 +465,7 @@ public class PlayerVehicleScript : MonoBehaviour
                 if (smokeBoostParticlesStart != null) smokeBoostParticlesStart.Stop();
             }
         }
-        else if (touchingGround)
+        else if (!raceStarted && touchingGround)
         {
             timerStartRace -= Time.fixedDeltaTime;
             vehicleRB.velocity = Vector3.zero;

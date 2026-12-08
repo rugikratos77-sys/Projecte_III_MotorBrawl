@@ -414,6 +414,37 @@ namespace MotorBrawl.Core
         public byte HatId;
         public bool Immune;
         public byte ColorIndex;
+        // F-044: Compact Road Mode 3-2-1 start boost state (0=inactive, 1..101=idle heat 0..100%, 102..202=revving heat 0..100%)
+        public byte StartBoostState;
+
+        public static byte PackStartBoost(bool countdownActive, float heat01, bool isRevving)
+        {
+            if (!countdownActive) return 0;
+            int pct = Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(heat01) * 100f), 0, 100);
+            return (byte)((isRevving ? 102 : 1) + pct);
+        }
+
+        public static void UnpackStartBoost(byte packed, out bool countdownActive, out float heat01, out bool isRevving)
+        {
+            if (packed == 0)
+            {
+                countdownActive = false;
+                heat01 = 0f;
+                isRevving = false;
+                return;
+            }
+            countdownActive = true;
+            if (packed >= 102)
+            {
+                isRevving = true;
+                heat01 = Mathf.Clamp01((packed - 102) / 100f);
+            }
+            else
+            {
+                isRevving = false;
+                heat01 = Mathf.Clamp01((packed - 1) / 100f);
+            }
+        }
     }
 
     public sealed class OnlineWorldSnapshot
@@ -458,6 +489,7 @@ namespace MotorBrawl.Core
                     w.Write(c.HatId);
                     w.Write(c.Immune);
                     w.Write(c.ColorIndex);
+                    w.Write(c.StartBoostState);
                 }
                 w.Write(CameraTargetPos.x); w.Write(CameraTargetPos.y); w.Write(CameraTargetPos.z);
                 w.Write(CameraTargetRot.x); w.Write(CameraTargetRot.y); w.Write(CameraTargetRot.z); w.Write(CameraTargetRot.w);
@@ -504,7 +536,8 @@ namespace MotorBrawl.Core
                         ModifierType = r.ReadByte(),
                         HatId = r.ReadByte(),
                         Immune = r.ReadBoolean(),
-                        ColorIndex = r.ReadByte()
+                        ColorIndex = r.ReadByte(),
+                        StartBoostState = r.ReadByte()
                     };
                     snap.Cars[i] = c;
                 }
@@ -582,7 +615,8 @@ namespace MotorBrawl.Core
         SaltoBombaBlast = 7,
         Boost = 8,
         HotPotatoBombDetonate = 9,
-        PaintCoatCar = 10
+        PaintCoatCar = 10,
+        StartBoostLaunch = 11
     }
 
     public struct OnlineItemEventPacket

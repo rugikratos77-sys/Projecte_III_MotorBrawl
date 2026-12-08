@@ -38,6 +38,7 @@ namespace MotorBrawl.Online
         private readonly byte[] _appliedColorIdx = { 255, 255, 255, 255 };
         private readonly sbyte[] _appliedBlinkState = { -1, -1, -1, -1 };
         private readonly byte[] _appliedModType = { 255, 255, 255, 255 };
+        private readonly bool[] _clientStartBoostRevving = new bool[4];
         private readonly float[] _wheelSpinAngles = new float[4];
 
         // Cached per-slot components to eliminate per-snapshot GetComponent/Renderer traversal GC & stutter
@@ -361,6 +362,11 @@ namespace MotorBrawl.Online
             bool refreshColors = _hostColorRefreshTimer <= 0f;
             if (refreshColors) _hostColorRefreshTimer = 0.5f;
 
+            if (_playersManager == null)
+            {
+                GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+                if (pmObj != null) _playersManager = pmObj.GetComponent<PlayersManager>();
+            }
             if (_playersManager != null)
             {
                 for (int i = 0; i < OnlineLobbyState.MaxSlots; i++)
@@ -388,7 +394,10 @@ namespace MotorBrawl.Online
                         ModifierType = (byte)(rmg != null ? (int)rmg.currentModifier : (int)RandomModifierGet.ModifierTypes.NONE),
                         HatId = (byte)(hat != null ? (int)hat.CurrentHat : 0),
                         Immune = ev != null && ev.inmunity,
-                        ColorIndex = _cachedHostColorIdx[i]
+                        ColorIndex = _cachedHostColorIdx[i],
+                        StartBoostState = v != null
+                            ? OnlineCarState.PackStartBoost(v.IsStartBoostCountdownActive, v.StartBoost.Heat, v.StartBoost.IsRevving)
+                            : (byte)0
                     };
                 }
             }
@@ -646,6 +655,9 @@ namespace MotorBrawl.Online
                 CarHatAttachment hat = _cachedHats[i] ?? (_cachedHats[i] = p.GetComponent<CarHatAttachment>() ?? p.gameObject.AddComponent<CarHatAttachment>());
                 if ((byte)hat.CurrentHat != cs.HatId)
                     hat.EquipHat((HatId)cs.HatId);
+
+                // F-044: Mirror Road Mode 3-2-1 Mario-Kart countdown engine-heat gauge, rev smoke & bounce on Clients!
+                MirrorClientStartBoostState(i, p, v, cs.StartBoostState);
             }
 
             // Mirror Hot Potato mode OR Hot Potato Bomb item directly from Host (F-043!)
@@ -922,6 +934,63 @@ namespace MotorBrawl.Online
                         AudioManager.Instance.Play_SFX("JumpSpring_SFX", 1.25f);
                     break;
                 }
+                case OnlineItemEventType.StartBoostLaunch:
+                {
+                    PlayerVehicleScript pv = caster.GetComponent<PlayerVehicleScript>();
+                    if (pv != null)
+                    {
+                        if (pv.smokeBoostParticlesStart != null) pv.smokeBoostParticlesStart.Stop();
+                        if (pv.bounceScript != null) pv.bounceScript.Deactivate();
+                    }
+                    if (ev.CasterSlot < _clientStartBoostRevving.Length)
+                        _clientStartBoostRevving[ev.CasterSlot] = false;
+
+                    var feedback = caster.GetComponent<MotorBrawl.Player.RoadStartBoostFeedback>()
+                        ?? caster.gameObject.AddComponent<MotorBrawl.Player.RoadStartBoostFeedback>();
+                    feedback.ShowLaunchResult((StartBoostResult)ev.Seed);
+                    break;
+                }
+            }
+        }
+
+        private void MirrorClientStartBoostState(int slotIdx, Transform carTransform, PlayerVehicleScript v, byte packedState)
+        {
+            OnlineCarState.UnpackStartBoost(packedState, out bool countdownActive, out float heat, out bool isRevving);
+
+            if (countdownActive)
+            {
+                var feedback = carTransform.GetComponent<MotorBrawl.Player.RoadStartBoostFeedback>()
+                    ?? carTransform.gameObject.AddComponent<MotorBrawl.Player.RoadStartBoostFeedback>();
+                StartBoostZone zone = StartBoostEngine.ClassifyZone(heat);
+                ParticleSystem smoke = v != null ? v.smokeBoostParticlesStart : null;
+                feedback.UpdateCountdownGauge(heat, zone, isRevving, smoke);
+
+                if (isRevving && !_clientStartBoostRevving[slotIdx])
+                {
+                    _clientStartBoostRevving[slotIdx] = true;
+                    if (v != null && v.bounceScript != null) v.bounceScript.Activate(new Vector3(1, 1, 0));
+                    if (smoke != null && !smoke.isPlaying) smoke.Play();
+                }
+                else if (!isRevving && _clientStartBoostRevving[slotIdx])
+                {
+                    _clientStartBoostRevving[slotIdx] = false;
+                    if (v != null && v.bounceScript != null) v.bounceScript.Deactivate();
+                    if (smoke != null && smoke.isPlaying) smoke.Stop();
+                }
+            }
+            else
+            {
+                if (_clientStartBoostRevving[slotIdx])
+                {
+                    _clientStartBoostRevving[slotIdx] = false;
+                    if (v != null && v.bounceScript != null) v.bounceScript.Deactivate();
+                    if (v != null && v.smokeBoostParticlesStart != null && v.smokeBoostParticlesStart.isPlaying)
+                        v.smokeBoostParticlesStart.Stop();
+                }
+
+                var feedback = carTransform.GetComponent<MotorBrawl.Player.RoadStartBoostFeedback>();
+                if (feedback != null && !feedback.IsShowingLaunchToast && feedback.IsGaugeVisible)
+                    feedback.HideImmediate();
             }
         }
     }
