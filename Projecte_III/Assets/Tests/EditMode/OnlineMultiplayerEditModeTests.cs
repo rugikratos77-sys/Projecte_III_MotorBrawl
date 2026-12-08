@@ -347,9 +347,20 @@ namespace MotorBrawl.Tests.EditMode
                 Assert.IsFalse(decoded.Message.Contains("\n"));
                 Assert.LessOrEqual(decoded.Message.Length, OnlineChatPacket.MaxMessageLength);
                 Assert.IsTrue(decoded.Message.StartsWith("haha gg!"));
+
+                // F-071: Verify Catalan localization translates TTS & Chat labels and Room Header tail cleanly!
+                LocalizationManager.SetLanguage(GameLanguage.Catalan, savePreference: false);
+                Assert.AreEqual("VEU: SÍ", LocalizationManager.TranslateText("TTS: ON"));
+                Assert.AreEqual("VEU: NO", LocalizationManager.TranslateText("TTS: OFF"));
+                Assert.AreEqual("XAT  (T)", LocalizationManager.TranslateText("CHAT  (T)"));
+                Assert.AreEqual("ENVIA", LocalizationManager.TranslateText("SEND"));
+                string roomCa = LocalizationManager.TranslateText("ROOM: MOTORBRAWL ROOM (1/4) | RACE MODE | CIRCUIT | AI BOTS: 3 | TTS: ON");
+                Assert.IsTrue(roomCa.Contains("VEU: SÍ"), $"F-071: Catalan room header must translate TTS: ON (got '{roomCa}').");
+                Assert.IsFalse(roomCa.Contains("TTS: ON"), $"F-071: Catalan room header must not leave untranslated TTS: ON (got '{roomCa}').");
             }
             finally
             {
+                LocalizationManager.ResetToEnglishForTests();
                 GameModeConfig.ResetToDefaults();
             }
         }

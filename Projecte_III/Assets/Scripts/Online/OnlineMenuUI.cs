@@ -127,7 +127,7 @@ namespace MotorBrawl.Online
                     _entryButtonObj.SetActive(show);
             }
 
-            if (IsModalOpen)
+            if (IsModalOpen && !OnlineChatUI.IsTypingChat && !OnlineChatUI.WasClosedThisFrame)
             {
                 bool close = Input.GetKeyDown(KeyCode.Escape)
                     || (UnityEngine.InputSystem.Gamepad.current != null && UnityEngine.InputSystem.Gamepad.current.buttonEast.wasPressedThisFrame);

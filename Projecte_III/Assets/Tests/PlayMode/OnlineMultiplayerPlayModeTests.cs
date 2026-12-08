@@ -1175,20 +1175,29 @@ namespace MotorBrawl.Tests.PlayMode
             GameModeConfig.ResetToDefaults();
             try
             {
-                // 1. Verify procedural silly TTS synthesizer produces crisp non-silent waveforms across all 4 personas
+                // 1. F-072: Verify Moonbase Alpha DECtalk Klatt formant synthesizer produces crisp non-silent waveforms across all 4 personas
                 var ttsType = GetGameType("MotorBrawl.Online.SillyChatTtsSynthesizer");
                 Assert.IsNotNull(ttsType, "SillyChatTtsSynthesizer type must exist.");
+                MethodInfo expandMethod = ttsType.GetMethod("ExpandComicalSlang", AllFlags);
+                string expandedAeiou = (string)expandMethod.Invoke(null, new object[] { "aeiou 999?!" });
+                Assert.IsTrue(expandedAeiou.Contains("ay ee eye oh you"), $"F-072: 'aeiou' must expand Moonbase Alpha style (got '{expandedAeiou}').");
+                Assert.IsTrue(expandedAeiou.Contains("nine nine nine"), $"F-072: '999' must expand to spoken digits (got '{expandedAeiou}').");
+                Assert.IsTrue(expandedAeiou.Contains("question mark exclamation point"), $"F-072: '?!' must expand Moonbase Alpha style (got '{expandedAeiou}').");
+
                 MethodInfo synthMethod = ttsType.GetMethod("SynthesizeFunnySamples", AllFlags);
                 for (int persona = 0; persona < 4; persona++)
                 {
-                    float[] pcm = synthMethod.Invoke(null, new object[] { "haha gg! why?", persona, 22050 }) as float[];
+                    float[] pcm = synthMethod.Invoke(null, new object[] { "john madden! aeiou [la<250,25>][la<250,29>] uuuuuu", persona, 22050 }) as float[];
                     Assert.IsNotNull(pcm);
-                    Assert.Greater(pcm.Length, 4000, $"Persona {persona} must generate audible cartoon speech samples.");
+                    Assert.Greater(pcm.Length, 12000, $"F-072: DECtalk persona {persona} must generate audible speech samples.");
                     float peak = 0f;
                     for (int s = 0; s < pcm.Length; s++)
+                    {
+                        Assert.IsFalse(float.IsNaN(pcm[s]) || float.IsInfinity(pcm[s]), $"F-072: Persona {persona} sample {s} must be finite.");
                         peak = Mathf.Max(peak, Mathf.Abs(pcm[s]));
-                    Assert.Greater(peak, 0.10f, $"Persona {persona} waveform must be clearly audible (peak={peak:F3}).");
-                    Assert.LessOrEqual(peak, 1.0f, $"Persona {persona} waveform must never clip.");
+                    }
+                    Assert.Greater(peak, 0.12f, $"F-072: DECtalk persona {persona} waveform must be clearly audible (peak={peak:F3}).");
+                    Assert.LessOrEqual(peak, 1.0f, $"F-072: DECtalk persona {persona} waveform must never clip.");
                 }
 
                 // 2. Load Lobby, open Online Room & Host with default TTS: ON
@@ -1212,6 +1221,20 @@ namespace MotorBrawl.Tests.PlayMode
                     .Invoke(net, new object[] { "Silly TTS Room", (ushort)17822, (int?)47922 });
                 Assert.IsTrue(hosted);
                 yield return null;
+
+                // F-071: Verify chat dock sits strictly in the bottom-left margin (x + width < 370 = Online Room modal left edge)
+                // and that the feed card is hidden when chat is closed & empty!
+                RectTransform dockRect = chatType.GetProperty("DockRect", AllFlags).GetValue(chatUi) as RectTransform;
+                Assert.IsNotNull(dockRect, "F-071: OnlineChatUI must expose its bottom-left DockRect.");
+                float dockRightEdge = dockRect.anchoredPosition.x + dockRect.sizeDelta.x;
+                Assert.Less(dockRightEdge, 370f,
+                    $"F-071: Chat dock right edge ({dockRightEdge:F1}) must stay strictly clear of the Online Room modal (left edge 370).");
+                Assert.LessOrEqual(dockRect.anchoredPosition.y, 24f,
+                    $"F-071: Chat dock must sit flush at bottom-left corner (y={dockRect.anchoredPosition.y:F1}).");
+                GameObject feedCard = chatType.GetField("_feedCardObj", AllFlags).GetValue(chatUi) as GameObject;
+                Assert.IsNotNull(feedCard);
+                Assert.IsFalse(feedCard.activeSelf,
+                    "F-071: Chat feed card must stay hidden when chat is closed and empty (only bottom-left bar visible).");
 
                 Assert.IsTrue((bool)mgrType.GetProperty("IsChatTtsEnabled", AllFlags).GetValue(net),
                     "F-070: Hosted room must start with server TTS ON by default.");
