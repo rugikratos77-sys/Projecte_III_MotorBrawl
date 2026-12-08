@@ -1065,6 +1065,53 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsFalse((bool)saltoType.GetProperty("HasActiveAura", AllFlags).GetValue(salto1),
                     "F-063: SaltoBombaBlast packet must clear the mirrored Bomb Jump ground aura on Clients.");
 
+                // F-066: Verify ItemRouletteStart spins the item roulette on Clients, survives NONE snapshots mid-spin, and locks on final item!
+                var hudMgrType = GetGameType("PlayersHUDManager");
+                var hudType = GetGameType("PlayersHUD");
+                GameObject hudRoot = GameObject.Find("HUD");
+                Assert.IsNotNull(hudRoot);
+                Component hudMgr = hudRoot.GetComponentInChildren(hudMgrType);
+                Assert.IsNotNull(hudMgr);
+                Component p1Hud = hudMgrType.GetMethod("GetPlayerHUD", AllFlags).Invoke(hudMgr, new object[] { 1 }) as Component;
+                Assert.IsNotNull(p1Hud);
+
+                int targetModIdx = (int)Enum.Parse(GetGameType("RandomModifierGet+ModifierTypes"), "SHOCKWAVE");
+                int packedRollSeed = (targetModIdx & 0xFF) | ((0 & 0xFF) << 8);
+                var roulettePkt = OnlineItemEventPacket.Deserialize(new OnlineItemEventPacket
+                {
+                    EventType = OnlineItemEventType.ItemRouletteStart,
+                    CasterSlot = 1,
+                    Origin = Vector3.zero,
+                    Seed = packedRollSeed
+                }.Serialize());
+                syncType.GetMethod("HandleItemEvent", AllFlags).Invoke(sync, new object[] { roulettePkt });
+                yield return null;
+
+                Assert.IsTrue((bool)hudType.GetProperty("IsRolling", AllFlags).GetValue(p1Hud),
+                    "F-066: ItemRouletteStart must begin spinning the item roulette on Clients.");
+                var modImg = hudType.GetField("modifier", AllFlags).GetValue(p1Hud) as UnityEngine.UI.Image;
+                Assert.IsNotNull(modImg);
+                Assert.IsTrue(modImg.gameObject.activeSelf, "F-066: Spinning roulette icon must be visible on Clients.");
+                Sprite firstSpinSprite = modImg.sprite;
+
+                // Intermediate NONE snapshot during spin must NOT cancel or hide the roulette animation!
+                var midSpinSnap = syncType.GetMethod("BuildCurrentHostSnapshot", AllFlags).Invoke(sync, null) as OnlineWorldSnapshot;
+                midSpinSnap.Cars[1].ModifierType = (byte)(int)Enum.Parse(GetGameType("RandomModifierGet+ModifierTypes"), "NONE");
+                syncType.GetMethod("HandleWorldSnapshot", AllFlags).Invoke(sync, new object[] { OnlineWorldSnapshot.Deserialize(midSpinSnap.Serialize()) });
+                yield return new WaitForSeconds(0.08f);
+                Assert.IsTrue((bool)hudType.GetProperty("IsRolling", AllFlags).GetValue(p1Hud),
+                    "F-066: NONE snapshots during the spin must NOT prematurely cancel the roulette.");
+                Assert.AreNotEqual(firstSpinSprite, modImg.sprite,
+                    "F-066: Roulette icon must actively cycle sprites while spinning on Clients.");
+
+                // Authoritative snapshot carrying final rolled item must lock onto that exact item cleanly!
+                midSpinSnap.Tick++;
+                midSpinSnap.Cars[1].ModifierType = (byte)targetModIdx;
+                syncType.GetMethod("HandleWorldSnapshot", AllFlags).Invoke(sync, new object[] { OnlineWorldSnapshot.Deserialize(midSpinSnap.Serialize()) });
+                Assert.IsFalse((bool)hudType.GetProperty("IsRolling", AllFlags).GetValue(p1Hud),
+                    "F-066: Authoritative final item snapshot must stop spin and lock onto final item.");
+                Assert.IsTrue(modImg.gameObject.activeSelf);
+
                 // 6. Verify binary snapshot round-trip syncs Lap 2 progress, Lap 1 KO, lap pop banner, and Race Victory headline!
                 var tracker = raceMgrType.GetProperty("ProgressTracker", AllFlags).GetValue(raceMgr) as RaceCircuitEngine.RaceProgressTracker;
                 Assert.IsNotNull(tracker);

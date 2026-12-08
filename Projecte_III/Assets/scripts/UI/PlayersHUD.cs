@@ -32,6 +32,9 @@ public class PlayersHUD : MonoBehaviour
 
     Transform camLimit;
 
+    public bool IsRolling { get; private set; }
+    private Coroutine _rollCoroutine;
+
     void Awake()
     {
         EnsureModifierSpritesInitialized();
@@ -173,6 +176,7 @@ public class PlayersHUD : MonoBehaviour
 
         if (lostLife && modifier != null)
         {
+            StopActiveRoll();
             modifier.gameObject.SetActive(false);
             if (player != null) player.ResetModifiers();
         }
@@ -191,17 +195,29 @@ public class PlayersHUD : MonoBehaviour
     //Method that activates the roll couroutine
     public void RollModifiers()
     {
-        if(!modifier.gameObject.activeSelf)
+        if (modifier != null && !modifier.gameObject.activeSelf && !IsRolling)
         {
-            AudioManager.Instance.Play_SFX("ModifierBox_SFX");
-            IEnumerator roll = RollModifier();
-            StartCoroutine(roll);
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.Play_SFX("ModifierBox_SFX");
+            _rollCoroutine = StartCoroutine(RollModifier());
         }
+    }
+
+    private void StopActiveRoll()
+    {
+        if (_rollCoroutine != null)
+        {
+            StopCoroutine(_rollCoroutine);
+            _rollCoroutine = null;
+        }
+        IsRolling = false;
     }
 
     //Roll animation and set of the final modifier ingame
     IEnumerator RollModifier()
     {
+        EnsureModifierSpritesInitialized();
+        IsRolling = true;
         int _modifierIdx = GetModifierRolled();
         int timesShown = 0;
         int initial;
@@ -210,6 +226,20 @@ public class PlayersHUD : MonoBehaviour
             initial = Random.Range(0, possibleModifiers.Length);
 
         } while (initial == _modifierIdx);
+
+        // F-066: Broadcast roulette spin start (exact target & start index) so all online Clients spin in sync!
+        var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+        if (onlineNet != null && onlineNet.IsHost)
+        {
+            int packedSeed = (_modifierIdx & 0xFF) | ((initial & 0xFF) << 8);
+            onlineNet.BroadcastItemEvent(new MotorBrawl.Core.OnlineItemEventPacket
+            {
+                EventType = MotorBrawl.Core.OnlineItemEventType.ItemRouletteStart,
+                CasterSlot = (byte)Mathf.Clamp(id, 0, 3),
+                Origin = Vector3.zero,
+                Seed = packedSeed
+            });
+        }
 
         if (initial >= possibleModifiers.Length) initial -= possibleModifiers.Length;
         int currentSprite = initial + 1;
@@ -230,9 +260,67 @@ public class PlayersHUD : MonoBehaviour
 
         modifier.sprite = possibleModifiers[_modifierIdx];
         RandomModifierGet.ModifierTypes _mod = (RandomModifierGet.ModifierTypes)_modifierIdx;
-        player.SetModifier(_mod);
+        if (player != null)
+            player.SetModifier(_mod);
 
+        IsRolling = false;
+        _rollCoroutine = null;
         yield return 0;
+    }
+
+    /// <summary>
+    /// F-066: Mirrors the Host's exact item roulette spin animation & SFX on Online Clients
+    /// without mutating local gameplay state (Host stays authoritative for item activation).
+    /// </summary>
+    public void PlayNetworkRollAnimation(int finalModifierIdx, int initialSpriteIdx)
+    {
+        EnsureModifierSpritesInitialized();
+        if (modifier == null || possibleModifiers == null || possibleModifiers.Length == 0)
+            return;
+
+        StopActiveRoll();
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("ModifierBox_SFX");
+        _rollCoroutine = StartCoroutine(NetworkRollCoroutine(finalModifierIdx, initialSpriteIdx));
+    }
+
+    private IEnumerator NetworkRollCoroutine(int finalModifierIdx, int initialSpriteIdx)
+    {
+        IsRolling = true;
+        int len = possibleModifiers.Length;
+        int targetIdx = Mathf.Clamp(finalModifierIdx, 0, len - 1);
+        int initial = ((initialSpriteIdx % len) + len) % len;
+        if (initial == targetIdx)
+            initial = (targetIdx + 1) % len;
+
+        int timesShown = 0;
+        int currentSprite = initial + 1;
+        while (timesShown < 5)
+        {
+            if (currentSprite >= len) currentSprite = 0;
+            if (currentSprite == initial)
+                timesShown++;
+
+            if (modifier != null)
+            {
+                modifier.sprite = possibleModifiers[currentSprite];
+                if (!modifier.gameObject.activeSelf)
+                    modifier.gameObject.SetActive(true);
+            }
+
+            currentSprite++;
+            yield return new WaitForSeconds(0.05f);
+        }
+
+        if (modifier != null)
+        {
+            modifier.sprite = possibleModifiers[targetIdx];
+            if (!modifier.gameObject.activeSelf)
+                modifier.gameObject.SetActive(true);
+        }
+
+        IsRolling = false;
+        _rollCoroutine = null;
     }
 
     //Calculate all percentages and returns the resulting modifier
@@ -470,6 +558,7 @@ public class PlayersHUD : MonoBehaviour
     /// </summary>
     public void LoseHeldModifier()
     {
+        StopActiveRoll();
         StopAllCoroutines();
         ClearModifiers();
         if (player != null)
@@ -479,6 +568,7 @@ public class PlayersHUD : MonoBehaviour
     public void SetModifierImage(int _modIdx)
     {
         EnsureModifierSpritesInitialized();
+        StopActiveRoll();
         ClearModifiers();
         modifier.gameObject.SetActive(true);
         modifier.sprite = possibleModifiers[_modIdx];

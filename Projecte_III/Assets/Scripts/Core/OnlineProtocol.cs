@@ -617,7 +617,8 @@ namespace MotorBrawl.Core
         HotPotatoBombDetonate = 9,
         PaintCoatCar = 10,
         StartBoostLaunch = 11,
-        SaltoBombaLaunch = 12
+        SaltoBombaLaunch = 12,
+        ItemRouletteStart = 13
     }
 
     public struct OnlineItemEventPacket

@@ -670,7 +670,7 @@ namespace MotorBrawl.Online
                             _appliedModType[i] = cs.ModifierType;
                             if (cs.ModifierType < (byte)RandomModifierGet.ModifierTypes.COUNT)
                                 pHud.SetModifierImage(cs.ModifierType);
-                            else
+                            else if (!pHud.IsRolling)
                                 pHud.ClearModifiers();
                         }
                     }
@@ -1004,6 +1004,27 @@ namespace MotorBrawl.Online
                     var feedback = caster.GetComponent<MotorBrawl.Player.RoadStartBoostFeedback>()
                         ?? caster.gameObject.AddComponent<MotorBrawl.Player.RoadStartBoostFeedback>();
                     feedback.ShowLaunchResult((StartBoostResult)ev.Seed);
+                    break;
+                }
+                case OnlineItemEventType.ItemRouletteStart:
+                {
+                    if (_hudManager == null)
+                    {
+                        GameObject hudObj = GameObject.Find("HUD");
+                        if (hudObj != null) _hudManager = hudObj.GetComponentInChildren<PlayersHUDManager>();
+                    }
+                    if (_hudManager != null)
+                    {
+                        PlayersHUD pHud = _hudManager.GetPlayerHUD(ev.CasterSlot);
+                        if (pHud != null)
+                        {
+                            if (ev.CasterSlot < _appliedModType.Length)
+                                _appliedModType[ev.CasterSlot] = (byte)RandomModifierGet.ModifierTypes.NONE;
+                            int targetMod = ev.Seed & 0xFF;
+                            int startIdx = (ev.Seed >> 8) & 0xFF;
+                            pHud.PlayNetworkRollAnimation(targetMod, startIdx);
+                        }
+                    }
                     break;
                 }
             }

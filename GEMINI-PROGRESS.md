@@ -1098,3 +1098,14 @@
   - Hardware-encoded 1920×1080 H.264 High Profile @ 30fps with fast-start streaming (`moov` atom), cartoon-arcade animated lower-thirds, and mastered stereo AAC audio combining real MotorBrawl `InGameTheme.mp3` OST with synchronized in-game SFX (`321GO`, Boost, Explosion, Boing, Fast Car, Crown Payout, Finish & Fireworks).
   - Delivered both `MotorBrawl_Steam_Trailer_EN.mp4` (`26.36 MB`, `57.50s`) and `MotorBrawl_Steam_Trailer_CA.mp4` (`26.23 MB`, `57.50s`) in `Trailers/` and `~/Code/MotorBrawl-builds/2026-12-08/`.
 - **Verification Results**: `46/46` EditMode passed, `61/61` PlayMode passed (`0` failures, `0` leaked materials), visual inspection of extracted frames from both final EN and CA MP4 files confirmed crisp typography, localized in-game HUDs, and clean Steam CTA outros.
+
+
+
+---
+
+## Fix F-066: Online Multiplayer Item Roulette Spin Animation Sync
+- **Synchronized Item Roulette Spin (`OnlineProtocol.cs`, `PlayersHUD.cs`, `OnlineMatchSync.cs`)**:
+  - Added `OnlineItemEventType.ItemRouletteStart = 13` so when any player picks up an item box on Host (`PlayersHUD.RollModifier`), Host broadcasts `ItemRouletteStart` reliably to all Clients with both the target rolled item index and initial roulette sprite index packed into `Seed`.
+  - Added `PlayersHUD.PlayNetworkRollAnimation(finalIdx, initialIdx)` and `PlayersHUD.IsRolling` so every online Client plays `"ModifierBox_SFX"` and spins through the exact same item icon sequence in sync with Host without touching local gameplay state.
+  - Guarded `OnlineMatchSync.HandleWorldSnapshot` (`!pHud.IsRolling`) so intermediate `NONE` snapshots during the 2.25s spin never clear the active roulette animation, while authoritative final-item snapshots lock cleanly onto the exact rolled item and `UpdateLifes` / `LoseHeldModifier` immediately cancel active spins on death/KO.
+- **Verification Results**: `46/46` EditMode passed, `61/61` PlayMode passed (added F-066 online item roulette spin start, intermediate `NONE` snapshot preservation, sprite cycling, and authoritative final-item lock assertions in `OnlineMultiplayerPlayModeTests`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with 0 errors.
