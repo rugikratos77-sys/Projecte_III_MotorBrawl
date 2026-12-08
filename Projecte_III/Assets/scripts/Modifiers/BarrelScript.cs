@@ -29,16 +29,15 @@ public class BarrelScript : MonoBehaviour
 
         if (warningSystem != null)
         {
-            if (type.Equals(BarrelType.MOBIL) && transform.parent != null && transform.parent.parent != null)
-                warningSystem.InstantiateWarning(
-                    new Vector3(Mathf.Clamp(transform.parent.parent.localPosition.x * 50, -400, 400), 430, 0),
-                    1.5f,
+            // F-049: Live camera-projected off-screen proximity warning tracking real world position
+            if (type.Equals(BarrelType.MOBIL))
+                warningSystem.RegisterTrackedObstacle(
+                    transform,
                     "BARREL!",
                     MotorBrawl.Visuals.CartoonUITheme.HotOrange);
             else if (type.Equals(BarrelType.EXPLOSIVE))
-                warningSystem.InstantiateWarning(
-                    new Vector3(Mathf.Clamp(transform.localPosition.x * 50, -400, 400), 430, 0),
-                    1.5f,
+                warningSystem.RegisterTrackedObstacle(
+                    transform,
                     "BOMB!",
                     MotorBrawl.Visuals.CartoonUITheme.HotCrimson);
         }

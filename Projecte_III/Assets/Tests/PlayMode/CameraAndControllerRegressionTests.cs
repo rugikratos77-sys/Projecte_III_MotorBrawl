@@ -205,10 +205,10 @@ namespace MotorBrawl.Tests.PlayMode
                 float totalTravelled = 0f;
                 int stuckWindows = 0;
 
-                // Simulate continuous travel across multiple tiles automatically without manually calling SpawnNextTile
+                // Simulate continuous travel across multiple tiles automatically (enough distance even if RNG picks long straight tiles)
                 Time.timeScale = 4f;
-                float deadline = Time.realtimeSinceStartup + 15f;
-                for (int step = 0; step < 30; step++)
+                float deadline = Time.realtimeSinceStartup + 18f;
+                for (int step = 0; step < 38; step++)
                 {
                     Assert.Less(Time.realtimeSinceStartup, deadline, $"Endurance step {step} timed out (Time.timeScale={Time.timeScale}).");
                     yield return new WaitForSeconds(0.5f);

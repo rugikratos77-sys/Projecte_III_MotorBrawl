@@ -711,6 +711,111 @@ namespace MotorBrawl.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator F049_RoadWarning_TracksAccurateHorizontalScreenPosition_ShowsOnlyOffScreenClose_AndHidesInView()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                MotorBrawl.Core.GameModeConfig.ResetToDefaults();
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                yield return null;
+
+                GameObject hud = GameObject.Find("HUD");
+                Assert.IsNotNull(hud);
+                Transform mapWarnT = hud.transform.Find("MapEventWarning");
+                Assert.IsNotNull(mapWarnT);
+
+                var warnObsType = GetGameType("MapWarningObstacle");
+                Component warnObs = mapWarnT.GetComponent(warnObsType);
+                Assert.IsNotNull(warnObs);
+
+                // Clear any existing scene-tile tracked obstacles & badges so our test isolates only our controlled obstacle
+                warnObsType.GetMethod("ClearAllTrackedWarnings", AllFlags).Invoke(warnObs, null);
+                for (int i = mapWarnT.childCount - 1; i >= 0; i--)
+                    UnityEngine.Object.Destroy(mapWarnT.GetChild(i).gameObject);
+                yield return null;
+
+                GameObject targetObj = GameObject.FindGameObjectWithTag("CameraObjective");
+                Assert.IsNotNull(targetObj);
+                Camera cam = Camera.main;
+                Assert.IsNotNull(cam);
+
+                // Disable road scrolling during this deterministic camera projection test
+                var camNav = targetObj.GetComponent(GetGameType("CameraNavFollowScript")) as Behaviour;
+                if (camNav != null) camNav.enabled = false;
+
+                Vector3 fwd = targetObj.transform.forward;
+                fwd.y = 0f;
+                if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
+                fwd.Normalize();
+                Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+
+                // 1. Spawn obstacle 85m ahead (far off-screen) -> must NOT spawn warning yet!
+                GameObject dummyObs = new GameObject("F049_TestObstacle");
+                dummyObs.transform.position = targetObj.transform.position + fwd * 85f + right * 4f;
+                warnObsType.GetMethod("RegisterTrackedObstacle", AllFlags)
+                    .Invoke(warnObs, new object[] { dummyObs.transform, "HOLE!", Color.magenta });
+                yield return null;
+                yield return null;
+
+                Assert.AreEqual(0, mapWarnT.childCount, "Far-away obstacle (85m) must not show a premature warning.");
+
+                // 2. Move obstacle close ahead (26m) on the RIGHT lane (just past top edge of view) -> warning appears at accurate +X!
+                dummyObs.transform.position = targetObj.transform.position + fwd * 26f + right * 4.5f;
+                yield return null;
+                yield return null;
+
+                Assert.AreEqual(1, mapWarnT.childCount, "Close off-screen obstacle ahead must show a warning badge.");
+                RectTransform badgeRt = mapWarnT.GetChild(0).GetComponent<RectTransform>();
+                Canvas rootCanvas = mapWarnT.GetComponentInParent<Canvas>().rootCanvas;
+                Vector2 canvasSize = rootCanvas.GetComponent<RectTransform>().rect.size;
+                if (canvasSize.x < 100f) canvasSize = new Vector2(1920f, 1080f);
+
+                Vector3 vpRight = cam.WorldToViewportPoint(dummyObs.transform.position);
+                float expectedRightX = (vpRight.x - 0.5f) * canvasSize.x;
+                Assert.Greater(badgeRt.localPosition.x, 40f, "Right-lane obstacle warning must sit on the right half of screen.");
+                Assert.AreEqual(expectedRightX, badgeRt.localPosition.x, 4.0f,
+                    $"Right-lane warning X ({badgeRt.localPosition.x:F1}) must match projected viewport X ({expectedRightX:F1}).");
+
+                // 3. Move same obstacle to the LEFT lane -> warning glides horizontally to exact negative X!
+                dummyObs.transform.position = targetObj.transform.position + fwd * 26f - right * 4.5f;
+                yield return null;
+                yield return null;
+
+                Vector3 vpLeft = cam.WorldToViewportPoint(dummyObs.transform.position);
+                float expectedLeftX = (vpLeft.x - 0.5f) * canvasSize.x;
+                Assert.Less(badgeRt.localPosition.x, -40f, "Left-lane obstacle warning must sit on the left half of screen.");
+                Assert.AreEqual(expectedLeftX, badgeRt.localPosition.x, 4.0f,
+                    $"Left-lane warning X ({badgeRt.localPosition.x:F1}) must match projected viewport X ({expectedLeftX:F1}).");
+
+                // 4. Move obstacle INSIDE the visible camera viewport -> OUR warning badge must smoothly dismiss & vanish!
+                dummyObs.transform.position = targetObj.transform.position + fwd * 2f;
+                Vector3 vpInView = cam.WorldToViewportPoint(dummyObs.transform.position);
+                yield return new WaitForSecondsRealtime(0.35f);
+                yield return null;
+
+                Assert.IsTrue(badgeRt == null,
+                    $"Warning sign must disappear once obstacle enters camera view (vpInView={vpInView}, childCount={mapWarnT.childCount}).");
+
+                UnityEngine.Object.Destroy(dummyObs);
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator VisualCoherenceAndProportions_EnforcesAspectRatiosUniformScalesAndCohesiveIcons()
         {
             LogAssert.ignoreFailingMessages = true;

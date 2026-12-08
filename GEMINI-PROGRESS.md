@@ -956,3 +956,16 @@
 - **Controlled Race Mode Car-on-Car Bumping (`RaceCircuitEngine.cs`, `VehicleTriggerAndCollisionEvents.cs`)**:
   - Added `ComputeRaceBumpImpulse` + `ApplyRaceBumpToCar` (~3x lighter than Derby Smash: `4.0..10.5 m/s` additive nudge, low `0.5..1.4 m/s` hop, zero knockback on gentle side rubs, brief `<= 0.11s` stagger only on heavy direct rams) and toned down Race Dash ram (`1.45x` vs Derby's `2.3x`) so side-by-side racing stays clean while cliff shoves and items still score KOs.
 - **Verification Results**: `43/43` EditMode passed (added `F048_RaceModeHandling_IsFasterSharperAndBumpsMuchLighterThanDerby`), `56/56` PlayMode passed (added live Race `vehicleMaxSpeed` & `vehicleAcceleration` assertions; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with 0 errors.
+
+
+
+---
+
+## Fix F-049: Accurate Screen-Space Horizontal Tracking & Off-Screen Proximity Lifecycle for Road Mode Warning Signs
+- **Deterministic Projection & Visibility Core (`RoadWarningCalculator.cs`)**:
+  - Replaced legacy `localPosition.x * 50` one-shot warning placement with live `Camera.main.WorldToViewportPoint(...)` projection into centered `HUD` Canvas coordinates (`(vp.x - 0.5) * canvasWidth`).
+  - Enforced strict off-screen proximity lifecycle: warnings appear ONLY when an obstacle is close ahead (`<= 48m` from `CameraObjective`) AND still outside the visible camera viewport (`[0.04..0.96] x [0.04..0.96]`), pin cleanly along the top edge (or side edge on sharp road curves), and immediately dismiss once the obstacle enters camera view or passes behind.
+- **Live Tracked Obstacle Registration (`MapWarningObstacle.cs`, `MapWarningInstance.cs`, `VoidObstacleScript.cs`, `BarrelScript.cs`)**:
+  - Added `MapWarningObstacle.RegisterTrackedObstacle(Transform, label, color)` updating active warning badges every `LateUpdate()` from each obstacle's live collider bounds center (handling straight roads, 90° curves, and rolling `MOBIL` barrels continuously), plus `MapWarningInstance.SetExternallyManaged` / `SetTrackedLocalPosition` / `DismissSmoothly` (unscaled pop-out fade).
+  - Updated `VoidObstacleScript` and `BarrelScript` to register live tracked obstacles instead of firing premature warnings on tile instantiation (while keeping `InstantiateWarning` backward-compatible).
+- **Verification Results**: `44/44` EditMode passed (added `RoadWarningEditModeTests`), `57/57` PlayMode passed (added `F049_RoadWarning_TracksAccurateHorizontalScreenPosition_ShowsOnlyOffScreenClose_AndHidesInView`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with 0 errors.

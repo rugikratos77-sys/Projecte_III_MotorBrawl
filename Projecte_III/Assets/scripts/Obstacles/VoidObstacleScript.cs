@@ -12,11 +12,11 @@ public class VoidObstacleScript : MonoBehaviour
         GameObject hudObj = GameObject.Find("HUD");
         Transform warnT = hudObj != null ? hudObj.transform.Find("MapEventWarning") : null;
         warningSystem = warnT != null ? warnT.GetComponent<MapWarningObstacle>() : null;
-        if (warningSystem != null && transform.parent != null && transform.parent.parent != null)
+        if (warningSystem != null)
         {
-            warningSystem.InstantiateWarning(
-                new Vector3(Mathf.Clamp(transform.parent.parent.localPosition.x * 50, -400, 400), 430, 0),
-                1.5f,
+            // F-049: Live camera-projected off-screen proximity warning (replaces inaccurate localPosition.x * 50)
+            warningSystem.RegisterTrackedObstacle(
+                transform,
                 "HOLE!",
                 MotorBrawl.Visuals.CartoonUITheme.RoyalPurple);
         }

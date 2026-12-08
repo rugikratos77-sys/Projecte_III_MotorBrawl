@@ -9,6 +9,8 @@ public class MapWarningInstance : MonoBehaviour
 
     private float _totalDuration = 1.5f;
     private float _elapsed;
+    private bool _externallyManaged;
+    private bool _dismissing;
     private string _labelText = "HAZARD!";
     private Color _accentColor = new Color(1.00f, 0.34f, 0.16f, 1f);
     private bool _styled;
@@ -27,6 +29,33 @@ public class MapWarningInstance : MonoBehaviour
         _accentColor = accentColor;
         if (_styled)
             ApplyLabelAndColors();
+    }
+
+    public void SetExternallyManaged(bool managed)
+    {
+        _externallyManaged = managed;
+        if (managed)
+        {
+            _dismissing = false;
+            time = 99f;
+            _totalDuration = 99f;
+        }
+    }
+
+    public void SetTrackedLocalPosition(Vector2 localPos)
+    {
+        if (_rectTransform == null)
+            _rectTransform = GetComponent<RectTransform>();
+        if (_rectTransform != null)
+            _rectTransform.localPosition = new Vector3(localPos.x, localPos.y, 0f);
+    }
+
+    public void DismissSmoothly()
+    {
+        if (_dismissing) return;
+        _dismissing = true;
+        _externallyManaged = false;
+        time = Mathf.Min(time, 0.16f);
     }
 
     private void Start()
@@ -168,14 +197,16 @@ public class MapWarningInstance : MonoBehaviour
 
     private void Update()
     {
-        if (time <= 0f)
+        float dt = _dismissing ? Time.unscaledDeltaTime : Time.deltaTime;
+        if (!_externallyManaged)
         {
-            Destroy(gameObject);
-            return;
+            if (time <= 0f)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            time -= dt;
         }
-
-        float dt = Time.deltaTime;
-        time -= dt;
         _elapsed += dt;
         UpdateAnimation(_elapsed);
     }
