@@ -1078,3 +1078,23 @@
     - `Jordi Herrera (Developer)`
     - `Roger Mir (AI Provider)`
 - **Verification Results**: `46/46` EditMode passed, `60/60` PlayMode passed (added F-064 Credits verification assertions in `VisualPolishPlayModeTests`; `MemoryBudgetPlayModeTests` confirmed 0 leaked materials), macOS Universal build (`2026-12-08/MotorBrawl.app`) succeeded with 0 errors.
+
+
+
+---
+
+## Feature F-065: Official English & Catalan Real-Gameplay Steam Trailers (1080p / 30fps)
+- **Live Metal GPU Gameplay Capture Harness (`TrailerCapturePlayModeTests.cs`)**:
+  - Added an env-gated (`MOTORBRAWL_TRAILER_DIR` + `MOTORBRAWL_TRAILER_LANG=en|ca`) 1920×1080 @ 30fps frame-accurate Metal GPU capture test that skips cleanly (`0.00s`) during normal CI/PlayMode runs and records 1,725 frames (`57.5s`) of real localized gameplay in both English and Catalan across all emblematic MotorBrawl features:
+    1. Living sunny Main Menu highway & Mode Select showcase
+    2. Road Mode Mario-Kart 3-2-1 Turbo Start + Paintball/Shockwave/Bomb Jump/Plunger highway combat
+    3. Circular Mediterranean Derby Arena Smash Bros knockbacks, Black Hole, Bomb Jump aura, Hot Potato Bomb & Box Frenzy Chaos Event
+    4. Race Mode 3-lap Mediterranean circuit aerial reveal + full-speed racing with actual car-colored standing pills (`1ST..4TH` / `1R..4T`)
+    5. Crown Rush live 3D Golden Crown steals & Championship Scoreboard
+    6. Garage paint & sculpted 3D hats showcase (including the simplified floating Champion Halo)
+    7. Connected 4-slot Online Multiplayer Room & Victory celebration
+    8. Animated MotorBrawl logo finale & Steam Wishlist CTA over the live scrolling Mediterranean highway
+- **Final Steam-Ready MP4 Exports (`Trailers/MotorBrawl_Steam_Trailer_EN.mp4`, `Trailers/MotorBrawl_Steam_Trailer_CA.mp4`)**:
+  - Hardware-encoded 1920×1080 H.264 High Profile @ 30fps with fast-start streaming (`moov` atom), cartoon-arcade animated lower-thirds, and mastered stereo AAC audio combining real MotorBrawl `InGameTheme.mp3` OST with synchronized in-game SFX (`321GO`, Boost, Explosion, Boing, Fast Car, Crown Payout, Finish & Fireworks).
+  - Delivered both `MotorBrawl_Steam_Trailer_EN.mp4` (`26.36 MB`, `57.50s`) and `MotorBrawl_Steam_Trailer_CA.mp4` (`26.23 MB`, `57.50s`) in `Trailers/` and `~/Code/MotorBrawl-builds/2026-12-08/`.
+- **Verification Results**: `46/46` EditMode passed, `61/61` PlayMode passed (`0` failures, `0` leaked materials), visual inspection of extracted frames from both final EN and CA MP4 files confirmed crisp typography, localized in-game HUDs, and clean Steam CTA outros.
