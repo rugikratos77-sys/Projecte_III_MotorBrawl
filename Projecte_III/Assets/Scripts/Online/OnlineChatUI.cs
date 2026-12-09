@@ -270,9 +270,6 @@ namespace MotorBrawl.Online
                 if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
                 {
                     SubmitCurrentInput();
-                }
-                else if (Input.GetKeyDown(KeyCode.Escape))
-                {
                     CloseChatInput();
                 }
             }
