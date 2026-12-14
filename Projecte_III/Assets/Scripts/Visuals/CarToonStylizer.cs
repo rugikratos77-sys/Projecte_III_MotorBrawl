@@ -89,18 +89,18 @@ namespace MotorBrawl.Visuals
             else if (source.HasProperty("_Color")) baseCol = source.GetColor("_Color");
             toonMat.SetColor("_BaseColor", baseCol);
 
-            // Lush warm-sunlight vs cool-sky-shadow cartoon palette with deep indigo-black ink lines
-            toonMat.SetColor("_SunTint", new Color(1.07f, 1.02f, 0.92f, 1f));
-            toonMat.SetColor("_ShadeColor", new Color(0.55f, 0.64f, 0.88f, 1f));
-            toonMat.SetColor("_HighlightColor", new Color(1.16f, 1.13f, 1.04f, 1f));
-            toonMat.SetFloat("_ShadowThreshold", 0.50f);
-            toonMat.SetFloat("_ShadowFeather", 0.022f);
-            toonMat.SetFloat("_SaturationBoost", 1.24f);
-            toonMat.SetColor("_RimColor", new Color(1f, 0.96f, 0.82f, 1f));
-            toonMat.SetFloat("_RimIntensity", 0.52f);
+            // F-095: Saturated 1998 retro-cursed sunset key vs electric-violet shadow palette
+            toonMat.SetColor("_SunTint", new Color(1.16f, 0.96f, 0.80f, 1f));
+            toonMat.SetColor("_ShadeColor", new Color(0.48f, 0.28f, 0.72f, 1f));
+            toonMat.SetColor("_HighlightColor", new Color(1.22f, 1.12f, 0.96f, 1f));
+            toonMat.SetFloat("_ShadowThreshold", 0.48f);
+            toonMat.SetFloat("_ShadowFeather", 0.018f);
+            toonMat.SetFloat("_SaturationBoost", 1.36f);
+            toonMat.SetColor("_RimColor", new Color(1.0f, 0.56f, 0.92f, 1f));
+            toonMat.SetFloat("_RimIntensity", 0.58f);
             toonMat.SetFloat("_InnerInkStrength", innerInk);
-            toonMat.SetColor("_OutlineColor", new Color(0.07f, 0.06f, 0.12f, 1f));
-            toonMat.SetFloat("_OutlineWidth", 0.024f);
+            toonMat.SetColor("_OutlineColor", new Color(0.05f, 0.02f, 0.10f, 1f));
+            toonMat.SetFloat("_OutlineWidth", 0.026f);
             toonMat.SetFloat("_OutlinePixels", outlinePixels);
 
             ToonCache[source] = toonMat;

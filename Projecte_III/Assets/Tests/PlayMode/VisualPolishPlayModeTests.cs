@@ -1426,5 +1426,171 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator F095_RetroCursedNewStyle_VerifiesPs1ShadersCrtCursedVehiclesAndLandmarks()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            bool capture = Environment.GetEnvironmentVariable("MB_CAPTURE_F095") == "1";
+            string outDir = "/tmp/mb_f095";
+            if (capture) System.IO.Directory.CreateDirectory(outDir);
+
+            try
+            {
+                MotorBrawl.Core.LocalizationManager.ResetToEnglishForTests();
+                MotorBrawl.Core.GameModeConfig.ResetToDefaults();
+                MotorBrawl.Core.CampaignSession.ResetForTests();
+
+                var crtType = GetGameType("MotorBrawl.Visuals.RetroCrtOverlay");
+                var vehicleType = GetGameType("MotorBrawl.Visuals.CursedVehicleTransformer");
+                Assert.IsNotNull(crtType, "F-095: RetroCrtOverlay must exist.");
+                Assert.IsNotNull(vehicleType, "F-095: CursedVehicleTransformer must exist.");
+
+                // 1. Main Menu: retro sunset skybox, CRT overlay, cursed Menu vehicles, haunted carnival horizon, bootleg stamp
+                SceneManager.LoadScene("Menu");
+                yield return null;
+                yield return null;
+
+                GameObject introCut = GameObject.Find("MenuCutScene");
+                if (introCut != null) introCut.SetActive(false);
+                foreach (var img in UnityEngine.Object.FindObjectsOfType<UnityEngine.UI.Image>(false))
+                {
+                    if (img.gameObject.name.IndexOf("Fade", StringComparison.OrdinalIgnoreCase) >= 0
+                        || img.gameObject.name.IndexOf("Black", StringComparison.OrdinalIgnoreCase) >= 0)
+                        img.gameObject.SetActive(false);
+                }
+                yield return null;
+
+                Assert.IsNotNull(RenderSettings.skybox, "F-095: Main Menu must apply retro cursed sunset skybox.");
+                Assert.AreEqual("MotorBrawl/URP/RetroCursedSky", RenderSettings.skybox.shader.name);
+                Component crtMenu = UnityEngine.Object.FindObjectOfType(crtType, true) as Component;
+                Assert.IsNotNull(crtMenu, "F-095: RetroCrtOverlay must attach automatically.");
+                Assert.IsTrue((bool)crtType.GetProperty("IsCrtVisible", AllFlags).GetValue(crtMenu));
+                Assert.IsNotNull(GameObject.Find("HauntedCarnivalHorizon"), "F-095: Main Menu must spawn HauntedCarnivalHorizon.");
+                Assert.IsNotNull(GameObject.Find("MB_BootlegStamp"), "F-095: Main Menu must show bootleg disc stamp.");
+
+                if (capture)
+                {
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "01_menu_retro_cursed.png"));
+                }
+
+                // 2. Garage Lobby: all 4 players show distinct absurd cursed vehicles (Duck, Toilet, Mystery Van, Toy Buggy) with bloodshot eyes!
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var transformers = UnityEngine.Object.FindObjectsOfType(vehicleType, true);
+                Assert.GreaterOrEqual(transformers.Length, 4, "F-095: All 4 lobby cars must receive CursedVehicleTransformer.");
+                Assert.IsNotNull(GameObject.Find("DuckHead"), "F-095: Slot 0 must display Giant Rubber Duck Kart.");
+                Assert.IsNotNull(GameObject.Find("ToiletBowlOuter"), "F-095: Slot 1 must display Porcelain Toilet Kart.");
+                Assert.IsNotNull(GameObject.Find("VanHull"), "F-095: Slot 2 must display Spooky Purple Mystery Van.");
+                Assert.IsNotNull(GameObject.Find("ClownNose"), "F-095: Slot 3 must display Cursed Toy Buggy.");
+
+                if (capture)
+                {
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "02_lobby_cursed_vehicles.png"));
+                }
+
+                // 3. Coastal Race Mode: Giant Pink Bunny Tunnel, checkered cracked road, cursed purple sea, floating chunks, orange '?' boxes, arcade HUD!
+                var pmType = GetGameType("PlayersManager");
+                Component pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                if (pm != null) pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                MotorBrawl.Core.GameModeConfig.SelectExplicitMode(MotorBrawl.Core.MatchMode.RaceMode);
+                MotorBrawl.Core.GameModeConfig.CurrentRaceMapType = MotorBrawl.Core.RaceMapType.CoastalCircuit;
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+
+                var tutType = GetGameType("TutorialWindow");
+                Component tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+                for (int f = 0; f < 10; f++) yield return null;
+
+                Assert.IsNotNull(GameObject.Find("CursedPinkBunnyTunnel"), "F-095: Race Mode must spawn Giant Grinning Pink Bunny Tunnel.");
+                Assert.IsNotNull(GameObject.Find("FloatingCursedChunk"), "F-095: Race Mode must spawn Floating Broken Track Chunks.");
+                Assert.IsNotNull(GameObject.Find("CursedChevronSign"), "F-095: Race Mode must spawn Pixelated Chevron Signs.");
+                Assert.IsNotNull(GameObject.Find("HauntedCarnivalHorizon"), "F-095: Race Mode must spawn Haunted Carnival Horizon.");
+
+                if (capture)
+                {
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "03_race_cursed_overview.png"));
+
+                    // Also capture dramatic low chase-camera angle behind the Rubber Duck looking straight into the Giant Pink Bunny Tunnel!
+                    Camera cam = Camera.main;
+                    Transform p0 = pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 }) as Transform;
+                    GameObject bunny = GameObject.Find("CursedPinkBunnyTunnel");
+                    if (cam != null && p0 != null && bunny != null)
+                    {
+                        Vector3 savedPos = cam.transform.position;
+                        Quaternion savedRot = cam.transform.rotation;
+                        Vector3 dirToBunny = (bunny.transform.position - p0.position).normalized;
+                        cam.transform.position = p0.position - dirToBunny * 11.5f + Vector3.up * 4.8f;
+                        cam.transform.LookAt(bunny.transform.position + Vector3.up * 5.2f);
+                        CaptureCameraWithUI(System.IO.Path.Combine(outDir, "04_race_cursed_bunny_chase.png"));
+                        cam.transform.position = savedPos;
+                        cam.transform.rotation = savedRot;
+                    }
+                }
+
+                // 4. Road Mode: Giant Pink Bunny Tunnel + Checkered Road + Cursed Vehicles
+                foreach (var oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+                    if (oldPm != null) UnityEngine.Object.Destroy(oldPm);
+                yield return null;
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                if (pm != null) pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                MotorBrawl.Core.GameModeConfig.SelectExplicitMode(MotorBrawl.Core.MatchMode.Deathmatch);
+                MotorBrawl.Core.GameModeConfig.CurrentMapType = MotorBrawl.Core.ArenaMapType.Road;
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+                for (int f = 0; f < 10; f++) yield return null;
+
+                Assert.IsNotNull(GameObject.Find("CursedPinkBunnyTunnel"), "F-095: Road Mode must spawn Giant Pink Bunny Tunnel ahead.");
+                if (capture)
+                {
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "05_road_cursed_bunny.png"));
+                }
+
+                // 5. Derby Arena: Checkered Derby Floor + Cursed Purple Moat + Giant Bunny Overlook + Floating Chunks!
+                foreach (var oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+                    if (oldPm != null) UnityEngine.Object.Destroy(oldPm);
+                yield return null;
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                if (pm != null) pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                MotorBrawl.Core.GameModeConfig.SelectExplicitMode(MotorBrawl.Core.MatchMode.Deathmatch);
+                MotorBrawl.Core.GameModeConfig.CurrentMapType = MotorBrawl.Core.ArenaMapType.DerbyArena;
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+                for (int f = 0; f < 10; f++) yield return null;
+
+                Assert.IsNotNull(GameObject.Find("CursedPinkBunnyTunnel"), "F-095: Derby Arena must feature Giant Pink Bunny overlook.");
+                if (capture)
+                {
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "06_derby_cursed_arena.png"));
+                }
+            }
+            finally
+            {
+                MotorBrawl.Core.LocalizationManager.ResetToEnglishForTests();
+                MotorBrawl.Core.GameModeConfig.ResetToDefaults();
+                MotorBrawl.Core.CampaignSession.ResetForTests();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }

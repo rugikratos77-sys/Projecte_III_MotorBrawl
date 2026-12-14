@@ -4,20 +4,20 @@ Shader "MotorBrawl/URP/CarToonOutline"
     {
         _BaseMap ("Base Map", 2D) = "white" {}
         _BaseColor ("Base Color", Color) = (1, 1, 1, 1)
-        _SunTint ("Warm Sun Tint", Color) = (1.07, 1.02, 0.92, 1)
-        _ShadeColor ("Cool Cel Shadow Tint", Color) = (0.55, 0.64, 0.88, 1)
-        _HighlightColor ("Highlight Tint", Color) = (1.16, 1.13, 1.04, 1)
-        _ShadowThreshold ("Cel Shadow Threshold", Range(0.1, 0.9)) = 0.50
-        _ShadowFeather ("Cel Edge Crispness", Range(0.002, 0.12)) = 0.022
-        _SaturationBoost ("Cartoon Saturation", Range(0.8, 1.6)) = 1.24
-        _RimColor ("Sunny Rim Glow Color", Color) = (1.0, 0.96, 0.82, 1)
-        _RimPower ("Rim Power", Range(1.0, 8.0)) = 3.2
-        _RimIntensity ("Rim Intensity", Range(0.0, 2.0)) = 0.52
-        _SpecSmoothness ("Toon Specular Threshold", Range(0.5, 0.99)) = 0.93
-        _InnerInkStrength ("Inner Contour Ink", Range(0.0, 1.0)) = 0.22
-        _OutlineColor ("Outline Color", Color) = (0.07, 0.06, 0.12, 1)
-        _OutlineWidth ("Outline Width (Legacy Scale)", Range(0.0, 0.08)) = 0.024
-        _OutlinePixels ("Outline Thickness (Pixels)", Range(0.0, 8.0)) = 3.2
+        _SunTint ("Warm Sun Tint", Color) = (1.16, 0.96, 0.80, 1)
+        _ShadeColor ("Cool Cel Shadow Tint", Color) = (0.48, 0.28, 0.72, 1)
+        _HighlightColor ("Highlight Tint", Color) = (1.22, 1.12, 0.96, 1)
+        _ShadowThreshold ("Cel Shadow Threshold", Range(0.1, 0.9)) = 0.48
+        _ShadowFeather ("Cel Edge Crispness", Range(0.002, 0.12)) = 0.018
+        _SaturationBoost ("Cartoon Saturation", Range(0.8, 1.6)) = 1.36
+        _RimColor ("Sunny Rim Glow Color", Color) = (1.0, 0.56, 0.92, 1)
+        _RimPower ("Rim Power", Range(1.0, 8.0)) = 2.8
+        _RimIntensity ("Rim Intensity", Range(0.0, 2.0)) = 0.58
+        _SpecSmoothness ("Toon Specular Threshold", Range(0.5, 0.99)) = 0.91
+        _InnerInkStrength ("Inner Contour Ink", Range(0.0, 1.0)) = 0.24
+        _OutlineColor ("Outline Color", Color) = (0.05, 0.02, 0.10, 1)
+        _OutlineWidth ("Outline Width (Legacy Scale)", Range(0.0, 0.08)) = 0.026
+        _OutlinePixels ("Outline Thickness (Pixels)", Range(0.0, 8.0)) = 3.5
     }
 
     SubShader
@@ -91,25 +91,69 @@ Shader "MotorBrawl/URP/CarToonOutline"
                 return saturate(lerp(half3(luma, luma, luma), col, (half)sat));
             }
 
+            // F-095: 1998 PS1 subtle clip-space vertex snapping (strictly guarded in front of camera to prevent near-plane wrap!)
+            float4 SnapPs1Clip(float4 clipPos)
+            {
+                if (clipPos.w > 0.35)
+                {
+                    float2 ndc = clipPos.xy / clipPos.w;
+                    if (abs(ndc.x) < 1.65 && abs(ndc.y) < 1.65)
+                    {
+                        float2 grid = float2(260.0, 195.0);
+                        ndc = floor(ndc * grid + 0.5) / grid;
+                        clipPos.xy = ndc * clipPos.w;
+                    }
+                }
+                return clipPos;
+            }
+
+            float Bayer4x4(float2 screenPos)
+            {
+                int2 p = int2(floor(screenPos * 0.5)) & 3;
+                int idx = p.y * 4 + p.x;
+                static const float m[16] = {
+                    0.0,  8.0,  2.0, 10.0,
+                    12.0, 4.0, 14.0,  6.0,
+                    3.0, 11.0,  1.0,  9.0,
+                    15.0, 7.0, 13.0,  5.0
+                };
+                return (m[idx] / 16.0) - 0.5;
+            }
+
+            half3 QuantizePs1(half3 col, float2 screenPos)
+            {
+                float d = Bayer4x4(screenPos) * (1.0 / 26.0);
+                half3 dithered = saturate(col + (half3)d);
+                half3 quant = floor(dithered * 26.0h + 0.5h) / 26.0h;
+                return lerp(col, quant, 0.72h);
+            }
+
             Varyings vert(Attributes IN)
             {
                 Varyings OUT;
                 VertexPositionInputs posInputs = GetVertexPositionInputs(IN.positionOS.xyz);
-                OUT.positionCS = posInputs.positionCS;
+                OUT.positionCS = SnapPs1Clip(posInputs.positionCS);
                 OUT.positionWS = posInputs.positionWS;
                 OUT.normalWS = TransformObjectToWorldNormal(IN.normalOS);
                 OUT.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
-                OUT.fogCoord = ComputeFogFactor(posInputs.positionCS.z);
+                OUT.fogCoord = ComputeFogFactor(OUT.positionCS.z);
                 return OUT;
             }
 
             half4 frag(Varyings IN) : SV_Target
             {
-                half4 texCol = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, IN.uv) * _BaseColor;
+                // Crunchy retro pixelated UV sampling
+                float2 pixUv = floor(IN.uv * 96.0) / 96.0;
+                half4 texCol = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, pixUv) * _BaseColor;
                 half maxC = max(texCol.r, max(texCol.g, texCol.b));
                 half3 baseRgb = BoostSaturation(texCol.rgb, _SaturationBoost);
-                half lift = maxC > 0.08h ? 0.025h : 0.01h;
-                baseRgb = saturate(baseRgb * 1.06h + half3(lift, lift, lift));
+                half lift = maxC > 0.08h ? 0.03h : 0.012h;
+                baseRgb = saturate(baseRgb * 1.07h + half3(lift, lift, lift));
+
+                // Subtle PS1 pixelated surface grain on low-poly geometry
+                float2 wPix = floor(IN.positionWS.xz * 6.0 + IN.positionWS.y * 6.0);
+                float grain = frac(sin(dot(wPix, float2(12.9898, 78.233))) * 43758.5453) - 0.5;
+                baseRgb = saturate(baseRgb * (1.0h + (half)(grain * 0.065)));
 
                 float3 N = normalize(IN.normalWS);
                 float3 V = GetWorldSpaceNormalizeViewDir(IN.positionWS);
@@ -165,6 +209,7 @@ Shader "MotorBrawl/URP/CarToonOutline"
                 }
 
                 finalCol = MixFog(finalCol, IN.fogCoord);
+                finalCol = QuantizePs1(finalCol, IN.positionCS.xy);
                 return half4(finalCol, 1.0h);
             }
             ENDHLSL
@@ -235,6 +280,15 @@ Shader "MotorBrawl/URP/CarToonOutline"
 
                 OUT.positionCS = posInputs.positionCS;
                 OUT.positionCS.xy += ndcOffset * posInputs.positionCS.w;
+                if (OUT.positionCS.w > 0.35)
+                {
+                    float2 ndc = OUT.positionCS.xy / OUT.positionCS.w;
+                    if (abs(ndc.x) < 1.65 && abs(ndc.y) < 1.65)
+                    {
+                        float2 grid = float2(260.0, 195.0);
+                        OUT.positionCS.xy = (floor(ndc * grid + 0.5) / grid) * OUT.positionCS.w;
+                    }
+                }
                 OUT.fogCoord = ComputeFogFactor(OUT.positionCS.z);
                 return OUT;
             }

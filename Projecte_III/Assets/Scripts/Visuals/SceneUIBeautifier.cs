@@ -129,6 +129,27 @@ namespace MotorBrawl.Visuals
             }
 
             BeautifySettingsPanels();
+
+            // F-095: Cheeky 1998 bootleg PS1 disc stamp tucked neatly in the bottom-right corner
+            if (titleObj != null && titleObj.transform.parent != null && titleObj.transform.parent.Find("MB_BootlegStamp") == null)
+            {
+                GameObject stampObj = new GameObject("MB_BootlegStamp", typeof(RectTransform));
+                stampObj.transform.SetParent(titleObj.transform.parent, false);
+                RectTransform sRt = stampObj.GetComponent<RectTransform>();
+                sRt.anchorMin = new Vector2(1f, 0f);
+                sRt.anchorMax = new Vector2(1f, 0f);
+                sRt.pivot = new Vector2(1f, 0f);
+                sRt.anchoredPosition = new Vector2(-24f, 16f);
+                sRt.sizeDelta = new Vector2(460f, 34f);
+
+                TextMeshProUGUI stampTxt = CartoonUITheme.CreateComicText(
+                    "StampTxt", stampObj.transform,
+                    Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+                    "MOTOR BRAWL '98  //  DISC VER. 0.98", 16f, CartoonUITheme.SunGold,
+                    TextAlignmentOptions.MidlineRight, bold: true, addShadow: true);
+                stampTxt.fontStyle = FontStyles.Bold | FontStyles.Italic;
+                stampTxt.raycastTarget = false;
+            }
         }
 
         /// <summary>
@@ -158,7 +179,7 @@ namespace MotorBrawl.Visuals
                 ? new[] { -16f, -112f, -208f, -304f, -400f }
                 : new[] { -26f, -134f, -242f, -350f };
             Vector2 btnSize = compactFive ? new Vector2(368f, 78f) : new Vector2(384f, 86f);
-            float fontMax = compactFive ? 34f : 38f;
+            float fontMax = compactFive ? 36f : 40f;
             float rowStep = compactFive ? 96f : 108f;
 
             for (int i = 0; i < count; i++)

@@ -4,10 +4,10 @@ Shader "MotorBrawl/URP/StylizedGrass"
     {
         _BaseMap ("Base Map", 2D) = "white" {}
         _BaseColor ("Base Color", Color) = (1, 1, 1, 1)
-        _GrassSunColor ("Sunlit Meadow Lime", Color) = (0.55, 0.84, 0.24, 1)
-        _GrassMidColor ("Lush Emerald Turf", Color) = (0.31, 0.73, 0.26, 1)
-        _GrassDeepColor ("Warm Clover Shadow Turf", Color) = (0.20, 0.57, 0.27, 1)
-        _ShadeColor ("Cast Shadow Blue Tint", Color) = (0.50, 0.62, 0.86, 1)
+        _GrassSunColor ("Sunlit Meadow Lime", Color) = (0.48, 0.92, 0.30, 1)
+        _GrassMidColor ("Lush Emerald Turf", Color) = (0.14, 0.72, 0.42, 1)
+        _GrassDeepColor ("Warm Clover Shadow Turf", Color) = (0.14, 0.38, 0.46, 1)
+        _ShadeColor ("Cast Shadow Blue Tint", Color) = (0.48, 0.24, 0.72, 1)
         _ScrollSpeedZ ("World Z Scroll Speed", Float) = 0.0
     }
 
@@ -86,65 +86,87 @@ Shader "MotorBrawl/URP/StylizedGrass"
                 return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
             }
 
+            float Bayer4x4(float2 screenPos)
+            {
+                int2 p = int2(floor(screenPos * 0.5)) & 3;
+                int idx = p.y * 4 + p.x;
+                static const float m[16] = {
+                    0.0,  8.0,  2.0, 10.0,
+                    12.0, 4.0, 14.0,  6.0,
+                    3.0, 11.0,  1.0,  9.0,
+                    15.0, 7.0, 13.0,  5.0
+                };
+                return (m[idx] / 16.0) - 0.5;
+            }
+
             Varyings vert(Attributes IN)
             {
                 Varyings OUT;
                 VertexPositionInputs posInputs = GetVertexPositionInputs(IN.positionOS.xyz);
-                OUT.positionCS = posInputs.positionCS;
+                float4 cp = posInputs.positionCS;
+                if (cp.w > 0.35)
+                {
+                    float2 ndc = cp.xy / cp.w;
+                    if (abs(ndc.x) < 1.65 && abs(ndc.y) < 1.65)
+                    {
+                        float2 grid = float2(260.0, 195.0);
+                        cp.xy = (floor(ndc * grid + 0.5) / grid) * cp.w;
+                    }
+                }
+                OUT.positionCS = cp;
                 OUT.positionWS = posInputs.positionWS;
                 OUT.normalWS = TransformObjectToWorldNormal(IN.normalOS);
                 OUT.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
-                OUT.fogCoord = ComputeFogFactor(posInputs.positionCS.z);
+                OUT.fogCoord = ComputeFogFactor(cp.z);
                 return OUT;
             }
 
             half4 frag(Varyings IN) : SV_Target
             {
-                float2 wp = IN.positionWS.xz - float2(0.0, _Time.y * _ScrollSpeedZ);
+                // F-095: Pixelated 1998 PS1 surreal meadow turf + eerie neon flowers
+                float2 wp = floor((IN.positionWS.xz - float2(0.0, _Time.y * _ScrollSpeedZ)) * 3.0) / 3.0;
 
-                // Soft wind-swept sunlit meadow patches + painterly grass tuft clusters
-                float windWave = sin(wp.x * 0.12 + wp.y * 0.08 + _Time.y * 0.45) * 0.5 + 0.5;
-                float patchNoise = SmoothNoise(wp * 0.14);
-                float detailPatch = SmoothNoise(wp * 0.55);
-                float meadowBlend = saturate(patchNoise * 0.62 + windWave * 0.20 + detailPatch * 0.28 - 0.08);
+                float patchNoise = SmoothNoise(wp * 0.16);
+                float detailPatch = SmoothNoise(wp * 0.60);
+                float meadowBlend = saturate(patchNoise * 0.62 + detailPatch * 0.38 - 0.04);
 
-                // Clean stepped Ghibli / Nintendo cel grass color bands (warm sunlit lime -> lush emerald -> clover)
-                float bandA = smoothstep(0.24, 0.36, meadowBlend);
-                float bandB = smoothstep(0.58, 0.70, meadowBlend);
+                float bandA = step(0.32, meadowBlend);
+                float bandB = step(0.66, meadowBlend);
                 half3 grassCol = lerp(_GrassDeepColor.rgb, _GrassMidColor.rgb, (half)bandA);
                 grassCol = lerp(grassCol, _GrassSunColor.rgb, (half)bandB);
 
-                // Crisp painted cartoon grass tuft strokes (little V-tuft highlights & clover shadows)
-                float tuftHi = smoothstep(0.72, 0.84, SmoothNoise(float2(wp.x * 2.4, wp.y * 1.1)));
-                float tuftLo = smoothstep(0.76, 0.88, SmoothNoise(float2(wp.x * 1.6 + 19.4, wp.y * 1.8 - 7.1)));
-                grassCol += half3(0.08h, 0.10h, 0.01h) * (half)tuftHi;
-                grassCol -= half3(0.04h, 0.06h, 0.02h) * (half)tuftLo;
+                // Pixelated tuft dither grain
+                float pixRnd = Hash21(floor(wp * 3.0));
+                grassCol = saturate(grassCol * (0.90h + (half)(pixRnd * 0.22)));
 
-                // Cute pastel meadow wildflowers (white daisies, buttercup yellow, coral blossoms)
-                float2 cell = floor(wp * 0.68);
-                float2 local = frac(wp * 0.68);
+                // Saturated retro pink/yellow/cyan wildflowers & occasional eerie staring eye blossom
+                float2 cell = floor(wp * 0.60);
+                float2 local = frac(wp * 0.60);
                 float cellRnd = Hash21(cell);
-                if (cellRnd > 0.78)
+                if (cellRnd > 0.80)
                 {
-                    float2 center = float2(Hash21(cell + 11.3), Hash21(cell + 27.9)) * 0.55 + 0.22;
+                    float2 center = float2(Hash21(cell + 11.3), Hash21(cell + 27.9)) * 0.50 + 0.25;
                     float dist = length(local - center);
-                    float petalMask = 1.0 - smoothstep(0.09, 0.145, dist);
-                    float coreMask = 1.0 - smoothstep(0.035, 0.06, dist);
-                    half3 flowerCol = cellRnd > 0.92
-                        ? half3(1.0h, 0.88h, 0.26h)
-                        : (cellRnd > 0.84 ? half3(1.0h, 0.98h, 0.94h) : half3(1.0h, 0.52h, 0.64h));
-                    flowerCol = lerp(flowerCol, half3(1.0h, 0.78h, 0.18h), (half)coreMask);
-                    grassCol = lerp(grassCol, flowerCol, (half)(petalMask * 0.92));
+                    float petalMask = 1.0 - step(0.14, dist);
+                    float coreMask = 1.0 - step(0.06, dist);
+                    half3 flowerCol = cellRnd > 0.94
+                        ? half3(1.0h, 0.96h, 0.96h) // Eerie white eyeball flower!
+                        : (cellRnd > 0.87 ? half3(1.0h, 0.24h, 0.78h) : half3(1.0h, 0.90h, 0.14h));
+                    half3 coreCol = cellRnd > 0.94 ? half3(0.08h, 0.02h, 0.12h) : half3(0.20h, 0.95h, 1.0h);
+                    flowerCol = lerp(flowerCol, coreCol, (half)coreMask);
+                    grassCol = lerp(grassCol, flowerCol, (half)(petalMask * 0.94));
                 }
 
-                // Crisp cool sky-blue cel cast shadows from buildings, fences, and trees
                 float4 shadowCoord = TransformWorldToShadowCoord(IN.positionWS);
                 Light mainLight = GetMainLight(shadowCoord);
                 float shadowBand = smoothstep(0.22, 0.65, mainLight.shadowAttenuation);
 
-                half3 celTint = lerp(_ShadeColor.rgb, half3(1.06h, 1.02h, 0.92h), (half)shadowBand);
+                half3 celTint = lerp(_ShadeColor.rgb, half3(1.14h, 0.96h, 0.82h), (half)shadowBand);
                 half3 finalCol = grassCol * celTint;
                 finalCol = MixFog(finalCol, IN.fogCoord);
+                float d = Bayer4x4(IN.positionCS.xy) * (1.0 / 26.0);
+                half3 q = floor(saturate(finalCol + (half3)d) * 26.0h + 0.5h) / 26.0h;
+                finalCol = lerp(finalCol, q, 0.75h);
                 return half4(finalCol, 1.0h);
             }
             ENDHLSL

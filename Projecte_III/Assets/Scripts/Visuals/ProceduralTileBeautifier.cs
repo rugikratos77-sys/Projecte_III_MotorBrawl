@@ -331,9 +331,9 @@ namespace MotorBrawl.Visuals
                     new Vector3(meadowWidth, meadowThickness, 480f), meadowMat, castShadows: false);
             }
 
-            // 4. Rolling sunny Mediterranean distant hills framing the horizon cleanly (grounded at sidewalkTopY)
-            Material hillNear = GetCartoonMat("MenuHillNear", new Color(0.30f, 0.72f, 0.38f, 1f), 1.4f, useFlatCel: true);
-            Material hillFar = GetCartoonMat("MenuHillFar", new Color(0.36f, 0.66f, 0.52f, 1f), 1.2f, useFlatCel: true);
+            // 4. F-095: Eerie silhouetted violet-indigo distant hills + Haunted 1998 Carnival Skyline + Cursed Props!
+            Material hillNear = GetCartoonMat("MenuHillNear", new Color(0.28f, 0.10f, 0.44f, 1f), 1.6f, useFlatCel: true);
+            Material hillFar = GetCartoonMat("MenuHillFar", new Color(0.20f, 0.06f, 0.34f, 1f), 1.2f, useFlatCel: true);
             Vector3[] hillCenters =
             {
                 new Vector3(-78f, sidewalkTopY - 6f, 225f),
@@ -358,6 +358,20 @@ namespace MotorBrawl.Visuals
             {
                 CreateWorldPart(PrimitiveType.Sphere, root, $"MenuHorizonHill_{h}",
                     hillCenters[h], Quaternion.identity, hillScales[h], h < 4 ? hillNear : hillFar, castShadows: false);
+            }
+
+            // Silhouetted Ferris Wheel, Roller Coaster & Palm Trees against the dithered sunset sky
+            CursedLandmarkBuilder.SpawnHauntedCarnivalHorizon(root.transform, new Vector3(0f, sidewalkTopY, 35f), 175f);
+
+            // Pixelated black/yellow Chevron Signs & oversized Cursed Toy Blocks lining the Menu shoulders
+            for (int side = -1; side <= 1; side += 2)
+            {
+                CursedLandmarkBuilder.SpawnChevronSign(root.transform,
+                    new Vector3(side * (sidewalkHalfX + 3.2f), sidewalkTopY, 26f),
+                    Quaternion.Euler(0f, side * -18f, 0f), 1.35f);
+                CursedLandmarkBuilder.SpawnCursedToyBlock(root.transform,
+                    new Vector3(side * (sidewalkHalfX + 6.8f), sidewalkTopY, 44f),
+                    Quaternion.Euler(0f, side * 24f, 0f), 1.65f);
             }
 
             // 5. F-036: Keep the Main Menu highway sky open (no static overhead bar crossing the road
@@ -895,6 +909,13 @@ namespace MotorBrawl.Visuals
 
                 accumDist += segLen;
 
+                // F-095: Giant Grinning Pink Bunny Tunnel arching straight across the Road Mode highway every 3rd straight tile!
+                if (!isTurn && !isInitialStartTile && (tileIdx % 3 == 0) && i == n / 2)
+                {
+                    CursedLandmarkBuilder.SpawnGiantPinkBunnyTunnel(
+                        decoRoot, mid, Quaternion.LookRotation(-fwd, Vector3.up), 1.05f);
+                }
+
                 // 2. Retro Glowing Arcade Street Lamps on both sidewalks every ~14.5m
                 if (accumDist >= nextLampDist)
                 {
@@ -1132,6 +1153,14 @@ namespace MotorBrawl.Visuals
                     lampBase + Vector3.up * 3.72f - Vector3.right * (side * 0.98f), Quaternion.identity,
                     new Vector3(0.54f, 0.54f, 0.54f), bulbGlowMat, castShadows: false);
             }
+
+            // 5. F-095: Towering Giant Pink Bunny Tunnel looming straight ahead on Road Mode Start + Haunted Carnival Horizon!
+            CursedLandmarkBuilder.SpawnGiantPinkBunnyTunnel(decoRoot, new Vector3(0f, 0f, 24f), Quaternion.Euler(0f, 180f, 0f), 1.02f);
+            CursedLandmarkBuilder.SpawnChevronSign(decoRoot, new Vector3(-11.2f, 0f, 10f), Quaternion.Euler(0f, 20f, 0f), 1.15f);
+            CursedLandmarkBuilder.SpawnChevronSign(decoRoot, new Vector3(11.2f, 0f, 10f), Quaternion.Euler(0f, -20f, 0f), 1.15f);
+            CursedLandmarkBuilder.SpawnCursedToyBlock(decoRoot, new Vector3(-12.5f, 0f, -1f), Quaternion.Euler(0f, 18f, 0f), 1.25f);
+            CursedLandmarkBuilder.SpawnCursedToyBlock(decoRoot, new Vector3(12.5f, 0f, -1f), Quaternion.Euler(0f, -22f, 0f), 1.25f);
+            CursedLandmarkBuilder.SpawnHauntedCarnivalHorizon(decoRoot, new Vector3(0f, -4f, 55f), 185f);
         }
 
         public static void EnsureAmbientSunMotes()

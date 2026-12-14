@@ -13,6 +13,8 @@ namespace MotorBrawl.Tests.EditMode
         [TestCase("MotorBrawl/URP/StylizedTrack")]
         [TestCase("MotorBrawl/URP/StylizedGrass")]
         [TestCase("MotorBrawl/URP/ItemBoxGlow")]
+        [TestCase("MotorBrawl/URP/RetroCursedSky")]
+        [TestCase("MotorBrawl/UI/RetroCrtOverlay")]
         public void CustomUrpShaders_CompileCleanlyWithoutErrors(string shaderName)
         {
             Shader shader = Shader.Find(shaderName);

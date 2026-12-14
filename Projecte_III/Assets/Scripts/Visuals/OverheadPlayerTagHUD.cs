@@ -20,10 +20,10 @@ namespace MotorBrawl.Visuals
         private static Sprite _pointerTriangleSprite;
         private static readonly Color[] DefaultSlotColors =
         {
-            new Color(0.98f, 0.26f, 0.26f, 1f), // P1 Coral Red
-            new Color(0.18f, 0.72f, 1.00f, 1f), // P2 Sky Cyan
-            new Color(0.26f, 0.88f, 0.42f, 1f), // P3 Bright Emerald
-            new Color(1.00f, 0.84f, 0.16f, 1f), // P4 Sun Gold
+            new Color(1.00f, 0.88f, 0.12f, 1f), // P1 Acid Arcade Yellow (Duck)
+            new Color(0.14f, 0.92f, 1.00f, 1f), // P2 Phosphor Cyan (Toilet)
+            new Color(0.98f, 0.24f, 0.86f, 1f), // P3 Electric Magenta (Mystery Van)
+            new Color(0.28f, 0.96f, 0.44f, 1f), // P4 Toxic Slime Green (Toy Buggy)
         };
 
         private Canvas _canvas;
@@ -157,17 +157,18 @@ namespace MotorBrawl.Visuals
                 rt.sizeDelta = new Vector2(96f, 54f);
                 _tagRoots[i] = rt;
 
-                // Bold ALL-CAPS P1..P4 label with crisp dark InkNavy outline (matching reference photo!)
+                // F-088 / F-095: Bold skewed 1998 PS1 arcade P1..P4 label with heavy black ink outline!
                 TextMeshProUGUI txt = CartoonUITheme.CreateComicText(
                     "TagText", root.transform,
                     new Vector2(0f, 0.38f), new Vector2(1f, 1f),
                     Vector2.zero, Vector2.zero,
-                    $"P{i + 1}", 28f, DefaultSlotColors[i], TextAlignmentOptions.Center,
+                    $"P{i + 1}", 31f, DefaultSlotColors[i], TextAlignmentOptions.Center,
                     bold: true, addShadow: true);
+                txt.fontStyle = FontStyles.Bold | FontStyles.Italic;
                 txt.enableWordWrapping = false;
                 Outline txtOutline = txt.gameObject.AddComponent<Outline>();
                 txtOutline.effectColor = CartoonUITheme.InkNavy;
-                txtOutline.effectDistance = new Vector2(2.4f, -2.4f);
+                txtOutline.effectDistance = new Vector2(3.0f, -3.0f);
                 _tagLabels[i] = txt;
 
                 // Downward colored pointer triangle pointing straight onto the car roof!

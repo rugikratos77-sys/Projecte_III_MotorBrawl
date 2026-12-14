@@ -4,11 +4,11 @@ Shader "MotorBrawl/URP/StylizedTrack"
     {
         _BaseMap ("Base Map", 2D) = "white" {}
         _BaseColor ("Base Color", Color) = (1, 1, 1, 1)
-        _AsphaltTint ("Stylized Asphalt Tint", Color) = (0.26, 0.30, 0.41, 1)
-        _LightSurfaceTint ("Sidewalk & Markings Tint", Color) = (1.16, 1.11, 1.00, 1)
-        _SunTint ("Warm Sun Tint", Color) = (1.07, 1.02, 0.93, 1)
-        _ShadeColor ("Cool Sky Shadow Tint", Color) = (0.50, 0.60, 0.88, 1)
-        _GrainStrength ("Painted Asphalt Grain", Range(0.0, 0.15)) = 0.048
+        _AsphaltTint ("Stylized Asphalt Tint", Color) = (0.34, 0.58, 0.46, 1)
+        _LightSurfaceTint ("Sidewalk & Markings Tint", Color) = (1.14, 0.98, 0.86, 1)
+        _SunTint ("Warm Sun Tint", Color) = (1.15, 0.96, 0.80, 1)
+        _ShadeColor ("Cool Sky Shadow Tint", Color) = (0.46, 0.25, 0.70, 1)
+        _GrainStrength ("Painted Asphalt Grain", Range(0.0, 0.15)) = 0.065
         _ScrollSpeedZ ("World Z Scroll Speed", Float) = 0.0
     }
 
@@ -87,15 +87,38 @@ Shader "MotorBrawl/URP/StylizedTrack"
                 return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
             }
 
+            float Bayer4x4(float2 screenPos)
+            {
+                int2 p = int2(floor(screenPos * 0.5)) & 3;
+                int idx = p.y * 4 + p.x;
+                static const float m[16] = {
+                    0.0,  8.0,  2.0, 10.0,
+                    12.0, 4.0, 14.0,  6.0,
+                    3.0, 11.0,  1.0,  9.0,
+                    15.0, 7.0, 13.0,  5.0
+                };
+                return (m[idx] / 16.0) - 0.5;
+            }
+
             Varyings vert(Attributes IN)
             {
                 Varyings OUT;
                 VertexPositionInputs posInputs = GetVertexPositionInputs(IN.positionOS.xyz);
-                OUT.positionCS = posInputs.positionCS;
+                float4 cp = posInputs.positionCS;
+                if (cp.w > 0.35)
+                {
+                    float2 ndc = cp.xy / cp.w;
+                    if (abs(ndc.x) < 1.65 && abs(ndc.y) < 1.65)
+                    {
+                        float2 grid = float2(260.0, 195.0);
+                        cp.xy = (floor(ndc * grid + 0.5) / grid) * cp.w;
+                    }
+                }
+                OUT.positionCS = cp;
                 OUT.positionWS = posInputs.positionWS;
                 OUT.normalWS = TransformObjectToWorldNormal(IN.normalOS);
                 OUT.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
-                OUT.fogCoord = ComputeFogFactor(posInputs.positionCS.z);
+                OUT.fogCoord = ComputeFogFactor(cp.z);
                 return OUT;
             }
 
@@ -132,19 +155,36 @@ Shader "MotorBrawl/URP/StylizedTrack"
                     isBrightMarking = lerp(isBrightMarking, dashX * dashZ, nearCenter);
                 }
 
-                // Sleek deep arcade blue-charcoal tarmac with subtle painted grain
-                half3 stylizedAsphalt = _AsphaltTint.rgb * (half)(0.74 + luma * 0.90 + fineGrain * _GrainStrength * 2.2 + broadWear * 0.09);
+                // F-095: Pixelated cracked retro mint-teal & weathered cream checkerboard road tiles (1998 PS1 bootleg!)
+                float2 pixWp = floor(wp * 4.0) / 4.0;
+                float2 tileIdx = floor(pixWp * 0.45);
+                float2 tileLocal = frac(pixWp * 0.45);
+                float checker = fmod(abs(tileIdx.x + tileIdx.y), 2.0);
+                float groutX = step(0.055, tileLocal.x) * step(0.055, 1.0 - tileLocal.x);
+                float groutY = step(0.055, tileLocal.y) * step(0.055, 1.0 - tileLocal.y);
+                float groutMask = lerp(0.54, 1.0, groutX * groutY);
+                float tileRnd = Hash21(tileIdx);
+                float pixGrain = Hash21(floor(wp * 4.5)) - 0.5;
+                // Subtle dark diagonal cracks on occasional retro tiles
+                float hasCrack = step(0.68, tileRnd);
+                float crackLine = 1.0 - step(0.045, abs((tileLocal.x - tileLocal.y * 0.85) - (tileRnd - 0.68) * 1.4));
+                float crackDark = lerp(1.0, 0.52, hasCrack * crackLine);
 
-                // Warm sunlit European limestone promenade sidewalks with crisp subtle paving stone seams
-                float2 paverCell = frac(wp * 0.58);
-                float seamX = smoothstep(0.0, 0.04, paverCell.x) * smoothstep(0.0, 0.04, 1.0 - paverCell.x);
-                float seamZ = smoothstep(0.0, 0.04, paverCell.y) * smoothstep(0.0, 0.04, 1.0 - paverCell.y);
-                float paverMask = lerp(0.84, 1.0, seamX * seamZ);
-                float paverVar = 0.95 + Hash21(floor(wp * 0.58)) * 0.09;
-                half3 warmLimestone = half3(0.68h, 0.62h, 0.50h) * (half)(paverMask * paverVar);
-                half3 stylizedSidewalk = saturate(lerp(rawCol * _LightSurfaceTint.rgb, warmLimestone, (half)(isSidewalk * 0.85)));
+                half3 mintTile = half3(0.28h, 0.50h, 0.44h);
+                half3 creamTile = half3(0.64h, 0.62h, 0.52h);
+                half3 stylizedAsphalt = lerp(mintTile, creamTile, (half)checker)
+                    * (half)(groutMask * crackDark * (0.88 + pixGrain * 0.14 + broadWear * 0.08));
 
-                half3 crispMarking = half3(0.98h, 0.96h, 0.88h);
+                // Dusty surreal coral-sand pixelated sidewalks with heavy dark mortar seams
+                float2 paverCell = frac(pixWp * 0.55);
+                float seamX = step(0.06, paverCell.x) * step(0.06, 1.0 - paverCell.x);
+                float seamZ = step(0.06, paverCell.y) * step(0.06, 1.0 - paverCell.y);
+                float paverMask = lerp(0.64, 1.0, seamX * seamZ);
+                float paverVar = 0.90 + Hash21(floor(pixWp * 0.55)) * 0.16;
+                half3 retroSidewalk = half3(0.74h, 0.54h, 0.56h) * (half)(paverMask * paverVar);
+                half3 stylizedSidewalk = saturate(lerp(rawCol * _LightSurfaceTint.rgb, retroSidewalk, (half)(isSidewalk * 0.88)));
+
+                half3 crispMarking = half3(1.00h, 0.92h, 0.24h);
 
                 half3 surfaceCol = lerp(stylizedSidewalk, stylizedAsphalt, (half)isAsphalt);
                 surfaceCol = lerp(surfaceCol, crispMarking, (half)(isBrightMarking * 0.85));
@@ -170,6 +210,9 @@ Shader "MotorBrawl/URP/StylizedTrack"
 
                 half3 finalCol = surfaceCol * celTint * lightCol + half3(1.0h, 0.96h, 0.86h) * (half)roadSheen;
                 finalCol = MixFog(finalCol, IN.fogCoord);
+                float d = Bayer4x4(IN.positionCS.xy) * (1.0 / 26.0);
+                half3 q = floor(saturate(finalCol + (half3)d) * 26.0h + 0.5h) / 26.0h;
+                finalCol = lerp(finalCol, q, 0.75h);
                 return half4(finalCol, 1.0h);
             }
             ENDHLSL

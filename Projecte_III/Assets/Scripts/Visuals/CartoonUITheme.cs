@@ -13,26 +13,26 @@ namespace MotorBrawl.Visuals
     /// </summary>
     public static class CartoonUITheme
     {
-        // Cohesive cartoon palette matching MotorBrawl's 3D cel-shaded world
-        public static readonly Color InkNavy = new Color(0.067f, 0.082f, 0.149f, 1f);         // #111526
-        public static readonly Color InkShadow = new Color(0.055f, 0.067f, 0.125f, 0.90f);    // Hard comic drop shadow
-        public static readonly Color CreamCard = new Color(1.00f, 0.973f, 0.910f, 1f);        // #FFF8E8
-        public static readonly Color CreamWarm = new Color(0.965f, 0.922f, 0.824f, 1f);       // #F6EBD2
-        public static readonly Color NavyPanel = new Color(0.106f, 0.137f, 0.247f, 0.97f);    // #1B233F
-        public static readonly Color NavyPanelMid = new Color(0.145f, 0.188f, 0.325f, 0.96f); // #253053
-        public static readonly Color NavyDeep = new Color(0.075f, 0.098f, 0.180f, 0.96f);     // #13192E
-        public static readonly Color SunGold = new Color(1.00f, 0.816f, 0.180f, 1f);          // #FFD02E
-        public static readonly Color SunGoldDark = new Color(0.92f, 0.65f, 0.10f, 1f);
-        public static readonly Color ArcadeBlue = new Color(0.141f, 0.557f, 1.00f, 1f);       // #248EFF
-        public static readonly Color ArcadeBlueDark = new Color(0.11f, 0.38f, 0.78f, 1f);
-        public static readonly Color HotOrange = new Color(1.00f, 0.34f, 0.16f, 1f);          // #FF5729
-        public static readonly Color HotCrimson = new Color(0.93f, 0.17f, 0.22f, 1f);         // #ED2B38
-        public static readonly Color Emerald = new Color(0.157f, 0.788f, 0.416f, 1f);         // #28C96A
-        public static readonly Color EmeraldDark = new Color(0.10f, 0.58f, 0.32f, 1f);
-        public static readonly Color RoyalPurple = new Color(0.51f, 0.24f, 0.94f, 1f);         // #823DF0
-        public static readonly Color RoyalPurpleDark = new Color(0.32f, 0.13f, 0.68f, 1f);
-        public static readonly Color CoralRed = new Color(0.949f, 0.239f, 0.298f, 1f);        // #F23D4C
-        public static readonly Color SoftSlate = new Color(0.76f, 0.82f, 0.94f, 1f);
+        // F-095: Saturated 1998 bootleg PS1 retro-cursed arcade palette (high contrast + surreal energy)
+        public static readonly Color InkNavy = new Color(0.035f, 0.012f, 0.075f, 1f);         // #090313 Deep CRT ink
+        public static readonly Color InkShadow = new Color(0.030f, 0.008f, 0.065f, 0.94f);    // Hard arcade drop shadow
+        public static readonly Color CreamCard = new Color(0.99f, 0.953f, 0.840f, 1f);        // #FDF3D6 Warm retro card
+        public static readonly Color CreamWarm = new Color(0.95f, 0.875f, 0.720f, 1f);        // #F2DFB8 Aged manual paper
+        public static readonly Color NavyPanel = new Color(0.110f, 0.045f, 0.215f, 0.98f);    // #1C0B37 Deep CRT purple-navy
+        public static readonly Color NavyPanelMid = new Color(0.185f, 0.080f, 0.340f, 0.97f); // #2F1457 Mid CRT purple
+        public static readonly Color NavyDeep = new Color(0.065f, 0.022f, 0.135f, 0.97f);     // #110622 CRT abyss panel
+        public static readonly Color SunGold = new Color(1.00f, 0.880f, 0.100f, 1f);          // #FFE01A Acid arcade yellow
+        public static readonly Color SunGoldDark = new Color(0.94f, 0.62f, 0.06f, 1f);
+        public static readonly Color ArcadeBlue = new Color(0.100f, 0.720f, 1.00f, 1f);       // #1AB8FF Phosphor cyan-blue
+        public static readonly Color ArcadeBlueDark = new Color(0.08f, 0.44f, 0.84f, 1f);
+        public static readonly Color HotOrange = new Color(1.00f, 0.36f, 0.08f, 1f);          // #FF5C14 Cursed crate orange
+        public static readonly Color HotCrimson = new Color(0.98f, 0.12f, 0.30f, 1f);         // #FA1F4D Neon crimson
+        public static readonly Color Emerald = new Color(0.120f, 0.880f, 0.380f, 1f);         // #1FE061 Toxic slime green
+        public static readonly Color EmeraldDark = new Color(0.08f, 0.62f, 0.26f, 1f);
+        public static readonly Color RoyalPurple = new Color(0.76f, 0.18f, 0.98f, 1f);        // #C22EFA Electric magenta-violet
+        public static readonly Color RoyalPurpleDark = new Color(0.46f, 0.10f, 0.76f, 1f);
+        public static readonly Color CoralRed = new Color(1.00f, 0.180f, 0.400f, 1f);         // #FF2E66 Hot arcade magenta-red
+        public static readonly Color SoftSlate = new Color(0.84f, 0.76f, 0.96f, 1f);          // Soft lilac slate
 
         private static Sprite _cardFillSprite;
         private static Sprite _cardBorderSprite;

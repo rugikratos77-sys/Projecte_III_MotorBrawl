@@ -4,12 +4,12 @@ Shader "MotorBrawl/URP/WorldToonCel"
     {
         _BaseMap ("Base Map", 2D) = "white" {}
         _BaseColor ("Base Color", Color) = (1, 1, 1, 1)
-        _SunTint ("Warm Sun Tint", Color) = (1.06, 1.02, 0.93, 1)
-        _ShadeColor ("Cool Shadow Tint", Color) = (0.56, 0.65, 0.88, 1)
-        _ShadowThreshold ("Cel Shadow Threshold", Range(0.1, 0.9)) = 0.50
-        _ShadowFeather ("Cel Edge Crispness", Range(0.01, 0.20)) = 0.08
-        _SaturationBoost ("Cartoon Saturation", Range(0.8, 1.6)) = 1.22
-        _BrightnessLift ("Brightness Lift", Range(0.8, 1.5)) = 1.12
+        _SunTint ("Warm Sun Tint", Color) = (1.16, 0.96, 0.80, 1)
+        _ShadeColor ("Cool Shadow Tint", Color) = (0.48, 0.26, 0.72, 1)
+        _ShadowThreshold ("Cel Shadow Threshold", Range(0.1, 0.9)) = 0.48
+        _ShadowFeather ("Cel Edge Crispness", Range(0.01, 0.20)) = 0.06
+        _SaturationBoost ("Cartoon Saturation", Range(0.8, 1.6)) = 1.34
+        _BrightnessLift ("Brightness Lift", Range(0.8, 1.5)) = 1.10
     }
 
     SubShader
@@ -75,27 +75,52 @@ Shader "MotorBrawl/URP/WorldToonCel"
                 return saturate(lerp(half3(luma, luma, luma), col, (half)sat));
             }
 
+            float Bayer4x4(float2 screenPos)
+            {
+                int2 p = int2(floor(screenPos * 0.5)) & 3;
+                int idx = p.y * 4 + p.x;
+                static const float m[16] = {
+                    0.0,  8.0,  2.0, 10.0,
+                    12.0, 4.0, 14.0,  6.0,
+                    3.0, 11.0,  1.0,  9.0,
+                    15.0, 7.0, 13.0,  5.0
+                };
+                return (m[idx] / 16.0) - 0.5;
+            }
+
             Varyings vert(Attributes IN)
             {
                 Varyings OUT;
                 VertexPositionInputs posInputs = GetVertexPositionInputs(IN.positionOS.xyz);
-                OUT.positionCS = posInputs.positionCS;
+                float4 cp = posInputs.positionCS;
+                if (cp.w > 0.35)
+                {
+                    float2 ndc = cp.xy / cp.w;
+                    if (abs(ndc.x) < 1.65 && abs(ndc.y) < 1.65)
+                    {
+                        float2 grid = float2(260.0, 195.0);
+                        cp.xy = (floor(ndc * grid + 0.5) / grid) * cp.w;
+                    }
+                }
+                OUT.positionCS = cp;
                 OUT.positionWS = posInputs.positionWS;
                 OUT.normalWS = TransformObjectToWorldNormal(IN.normalOS);
                 OUT.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
-                OUT.fogCoord = ComputeFogFactor(posInputs.positionCS.z);
+                OUT.fogCoord = ComputeFogFactor(cp.z);
                 return OUT;
             }
 
             half4 frag(Varyings IN) : SV_Target
             {
-                half4 texCol = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, IN.uv) * _BaseColor;
+                // F-095: Pixelated retro UV lookup + crunchy world texel grain
+                float2 pixUv = floor(IN.uv * 128.0) / 128.0;
+                half4 texCol = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, pixUv) * _BaseColor;
                 half3 baseRgb = BoostSaturation(texCol.rgb, _SaturationBoost);
-                baseRgb = saturate(baseRgb * (half)_BrightnessLift + half3(0.02h, 0.02h, 0.025h));
+                baseRgb = saturate(baseRgb * (half)_BrightnessLift + half3(0.02h, 0.015h, 0.03h));
 
-                // Subtle painterly world-space sun variation so large grass/asphalt areas feel alive, not plastic
-                float subtleWave = sin(IN.positionWS.x * 0.16) * cos(IN.positionWS.z * 0.14) * 0.028;
-                baseRgb = saturate(baseRgb * (1.0h + (half)subtleWave));
+                float2 wCell = floor(IN.positionWS.xz * 2.2);
+                float pixNoise = frac(sin(dot(wCell, float2(12.9898, 78.233))) * 43758.5453) - 0.5;
+                baseRgb = saturate(baseRgb * (1.0h + (half)(pixNoise * 0.065)));
 
                 float3 N = normalize(IN.normalWS);
                 float4 shadowCoord = TransformWorldToShadowCoord(IN.positionWS);
@@ -113,6 +138,9 @@ Shader "MotorBrawl/URP/WorldToonCel"
                 half3 lightCol = lerp(half3(1.0h, 0.98h, 0.94h), max(mainLight.color, half3(0.92h, 0.90h, 0.86h)), 0.40h);
                 half3 finalCol = baseRgb * celTint * lightCol;
                 finalCol = MixFog(finalCol, IN.fogCoord);
+                float d = Bayer4x4(IN.positionCS.xy) * (1.0 / 26.0);
+                half3 q = floor(saturate(finalCol + (half3)d) * 26.0h + 0.5h) / 26.0h;
+                finalCol = lerp(finalCol, q, 0.72h);
                 return half4(finalCol, 1.0h);
             }
             ENDHLSL

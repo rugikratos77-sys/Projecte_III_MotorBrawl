@@ -385,9 +385,9 @@ namespace MotorBrawl.Derby
             _ownedAssets.Add(discMesh);
             overlay.AddComponent<MeshFilter>().sharedMesh = discMesh;
 
-            Texture2D arenaTex = BuildDerbyArenaTexture(1024);
-            _ownedAssets.Add(arenaTex);
-            overlay.AddComponent<MeshRenderer>().sharedMaterial = CreateRoadStyleTexturedMaterial(arenaTex);
+            // F-095: Cracked pixelated retro mint & cream checkered Derby Arena plaza!
+            overlay.AddComponent<MeshRenderer>().sharedMaterial = CursedAssetFactory.GetWorldMaterial(
+                "DerbyCursedCheckeredFloor", Color.white, CursedAssetFactory.GetCheckeredRetroTrackTexture(), 6.5f);
 
             // 3. Raised alternating Cherry-Red & Cream-White 3D Racing Rumble Curbs around the cliff edge + warm rim trim
             BuildCircularRacingCurbs();
@@ -445,10 +445,11 @@ namespace MotorBrawl.Derby
 
         private void BuildMediterraneanViaductAndValley()
         {
-            Material limestoneMat = GetCachedSolidMat("ViaductLimestone", new Color(0.91f, 0.86f, 0.75f, 1f), 0.18f);
-            Material terracottaMat = GetCachedSolidMat("ViaductTerracotta", new Color(0.84f, 0.41f, 0.27f, 1f), 0.22f);
-            Material stoneDarkMat = GetCachedSolidMat("ViaductStoneBase", new Color(0.68f, 0.63f, 0.54f, 1f), 0.15f);
-            Material coastalSeaMat = GetCachedSolidMat("CoastalTurquoise", new Color(0.16f, 0.66f, 0.78f, 1f), 0.35f, unlit: false);
+            Material limestoneMat = GetCachedSolidMat("ViaductLimestone", new Color(0.54f, 0.34f, 0.56f, 1f), 0.18f);
+            Material terracottaMat = GetCachedSolidMat("ViaductTerracotta", new Color(0.96f, 0.24f, 0.54f, 1f), 0.22f);
+            Material stoneDarkMat = GetCachedSolidMat("ViaductStoneBase", new Color(0.32f, 0.16f, 0.42f, 1f), 0.15f);
+            Material coastalSeaMat = CursedAssetFactory.GetWorldMaterial(
+                "DerbyCursedPurpleSea", Color.white, CursedAssetFactory.GetPurpleAbyssWaterTexture(), 16f);
 
             // Warm Mediterranean limestone retaining drum directly beneath the circular asphalt deck
             GameObject hull = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -511,6 +512,28 @@ namespace MotorBrawl.Derby
             meadow.transform.localPosition = new Vector3(0f, -13.8f, 0f);
             meadow.transform.localScale = new Vector3(_arenaRadius * 7.5f, 0.3f, _arenaRadius * 7.5f);
             meadow.GetComponent<MeshRenderer>().sharedMaterial = CreateStylizedGrassMaterial();
+
+            // F-095: Towering Giant Grinning Pink Bunny overlooking the northern rim + Floating Broken Track Chunks + Haunted Carnival Horizon!
+            CursedLandmarkBuilder.SpawnGiantPinkBunnyTunnel(
+                _arenaRoot.transform,
+                new Vector3(0f, -3.5f, _arenaRadius + 13.5f),
+                Quaternion.Euler(0f, 180f, 0f), 1.35f);
+
+            for (int c = 0; c < 8; c++)
+            {
+                float ang = (c / 8f) * Mathf.PI * 2f + 0.39f;
+                Vector3 chunkPos = new Vector3(Mathf.Cos(ang) * (_arenaRadius + 8.5f), -2.4f, Mathf.Sin(ang) * (_arenaRadius + 8.5f));
+                CursedLandmarkBuilder.SpawnFloatingTrackChunk(_arenaRoot.transform, chunkPos, 1.15f, c * 0.8f);
+                if (c % 2 == 0)
+                {
+                    Vector3 signPos = new Vector3(Mathf.Cos(ang) * (_arenaRadius + 2.2f), -0.4f, Mathf.Sin(ang) * (_arenaRadius + 2.2f));
+                    CursedLandmarkBuilder.SpawnChevronSign(
+                        _arenaRoot.transform, signPos,
+                        Quaternion.LookRotation(-new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)), Vector3.up), 1.0f);
+                }
+            }
+
+            CursedLandmarkBuilder.SpawnHauntedCarnivalHorizon(_arenaRoot.transform, new Vector3(0f, -8f, 0f), 185f);
         }
 
         private void BuildRimEnergyRing()

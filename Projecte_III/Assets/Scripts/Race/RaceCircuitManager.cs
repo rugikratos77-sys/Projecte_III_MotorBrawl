@@ -272,10 +272,10 @@ namespace MotorBrawl.Race
 
             deck.AddComponent<MeshFilter>().sharedMesh = deckMesh;
 
-            Texture2D tarmacTex = BuildCircuitTarmacTexture(512);
-            _ownedAssets.Add(tarmacTex);
-            Material tarmacMat = CreateTexturedRoadMaterial(tarmacTex);
-            Material limestoneSideMat = GetCachedSolidMat("RaceViaductLimestone", new Color(0.91f, 0.86f, 0.75f, 1f), 0.18f);
+            // F-095: Cracked pixelated 1998 mint-teal & cream checkerboard retro track deck + dusty violet cliffs!
+            Material tarmacMat = CursedAssetFactory.GetWorldMaterial(
+                "RaceCursedCheckeredTrack", Color.white, CursedAssetFactory.GetCheckeredRetroTrackTexture(), 2.2f);
+            Material limestoneSideMat = GetCachedSolidMat("RaceViaductLimestone", new Color(0.56f, 0.36f, 0.54f, 1f), 0.18f);
 
             MeshRenderer deckRenderer = deck.AddComponent<MeshRenderer>();
             deckRenderer.sharedMaterials = new[] { tarmacMat, limestoneSideMat };
@@ -618,8 +618,10 @@ namespace MotorBrawl.Race
 
         private void BuildMediterraneanCircuitScenery(RaceTrackSample[] samples)
         {
-            Material seaMat = GetCachedSolidMat("RaceCoastalSea", new Color(0.16f, 0.66f, 0.78f, 1f), 0.35f);
-            Material limestoneMat = GetCachedSolidMat("RacePierLimestone", new Color(0.89f, 0.84f, 0.73f, 1f), 0.18f);
+            // F-095: Eerie cursed deep-purple pixelated sea + retro sunset viaducts
+            Material seaMat = CursedAssetFactory.GetWorldMaterial(
+                "RaceCursedPurpleSea", Color.white, CursedAssetFactory.GetPurpleAbyssWaterTexture(), 36f);
+            Material limestoneMat = GetCachedSolidMat("RacePierLimestone", new Color(0.46f, 0.28f, 0.48f, 1f), 0.18f);
             Material grassMat = CreateStylizedGrassMaterial();
             Material trunkMat = GetCachedSolidMat("RaceTreeTrunk", new Color(0.54f, 0.34f, 0.20f, 1f), 0.25f);
             Material poleMat = GetCachedSolidMat("RaceLampPole", new Color(0.18f, 0.22f, 0.32f, 1f), 0.30f);
@@ -723,7 +725,41 @@ namespace MotorBrawl.Race
                     lampBase + Vector3.up * 2.6f, new Vector3(0.24f, 2.6f, 0.24f), poleMat);
                 CreateVisualSphere(_circuitRoot.transform, $"RaceLampGlow_{idx}",
                     lampBase + Vector3.up * 5.2f, new Vector3(0.85f, 0.85f, 0.85f), lampGlowMat, castShadows: false);
+
+                // F-095: Oversized unsettling smiling toy blocks perched on scenic islands
+                if (idx % 2 == 0)
+                {
+                    CursedLandmarkBuilder.SpawnCursedToyBlock(
+                        _circuitRoot.transform,
+                        pos + new Vector3(-sc.x * 0.18f, 0.7f, -sc.z * 0.15f),
+                        Quaternion.Euler(0f, idx * 42f, 0f), 1.35f);
+                }
             }
+
+            // 4. F-095: GIANT GRINNING PINK BUNNY TUNNEL arching right ahead of the Start/Finish line!
+            RaceCheckpoint startCp = RaceCircuitEngine.GetCheckpoints()[0];
+            Vector3 bunnyPos = startCp.Position + startCp.Forward * 15.5f;
+            Quaternion bunnyRot = Quaternion.LookRotation(-startCp.Forward, Vector3.up);
+            CursedLandmarkBuilder.SpawnGiantPinkBunnyTunnel(_circuitRoot.transform, bunnyPos, bunnyRot, 1.10f);
+
+            // 5. F-095: Pixelated Black/Yellow Chevron Curve Signs & Floating Broken Checkered Chunks over the purple sea!
+            float halfW = RaceCircuitEngine.TrackHalfWidth;
+            for (int i = 0; i < samples.Length; i += 14)
+            {
+                RaceTrackSample s = samples[i];
+                Vector3 signPos = s.Position + s.Right * (halfW + 1.85f);
+                Quaternion signRot = Quaternion.LookRotation(-s.Forward, Vector3.up);
+                CursedLandmarkBuilder.SpawnChevronSign(_circuitRoot.transform, signPos, signRot, 1.10f);
+
+                if (i % 28 == 0)
+                {
+                    Vector3 chunkPos = s.Position - s.Right * (halfW + 5.8f) + Vector3.down * 2.2f;
+                    CursedLandmarkBuilder.SpawnFloatingTrackChunk(_circuitRoot.transform, chunkPos, 1.15f, i * 0.35f);
+                }
+            }
+
+            // 6. F-095: Silhouetted Haunted 1998 Carnival Horizon (Ferris Wheel, Roller Coaster, Circus Tents, Palm Trees)
+            CursedLandmarkBuilder.SpawnHauntedCarnivalHorizon(_circuitRoot.transform, new Vector3(0f, -6f, 0f), 205f);
         }
 
         private void BuildCartoonTree(Vector3 basePos, Material trunkMat, Color crownColor, float scale)
@@ -1232,13 +1268,15 @@ namespace MotorBrawl.Race
             barBg.raycastTarget = false;
             CartoonUITheme.StyleComicBox(barBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -6f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
 
-            // Lap counter headline
+            // F-095: Bold skewed 1998 retro arcade lap counter headline
             _lapText = CreateHudText(_hudTopPanel.transform, "LapHeadline", "LAP 1 / 3",
-                new Vector2(-190f, 14f), new Vector2(230f, 44f), 32f, CartoonUITheme.SunGold, TextAlignmentOptions.MidlineLeft);
+                new Vector2(-190f, 14f), new Vector2(236f, 44f), 34f, CartoonUITheme.SunGold, TextAlignmentOptions.MidlineLeft);
+            _lapText.fontStyle = FontStyles.Bold | FontStyles.Italic;
 
             // Dual win-condition subtitle
             _subtitleText = CreateHudText(_hudTopPanel.transform, "RaceGoalHint", "3 LAPS OR KO ALL!",
-                new Vector2(115f, 16f), new Vector2(360f, 34f), 20f, new Color(0.76f, 0.96f, 0.84f, 1f), TextAlignmentOptions.MidlineRight);
+                new Vector2(115f, 16f), new Vector2(360f, 34f), 20f, new Color(0.86f, 0.98f, 0.90f, 1f), TextAlignmentOptions.MidlineRight);
+            _subtitleText.fontStyle = FontStyles.Bold | FontStyles.Italic;
 
             // 4 persistent per-player standing pills that smoothly slide to their target rank slot (F-090: ZERO flicker!)
             for (int slot = 0; slot < 4; slot++)
@@ -1259,7 +1297,8 @@ namespace MotorBrawl.Race
                 pBg.raycastTarget = false;
 
                 TMP_Text pTxt = CreateHudText(pill.transform, "Txt", $"{slot + 1}ST  P{slot + 1}",
-                    Vector2.zero, new Vector2(134f, 30f), 19f, Color.white, TextAlignmentOptions.Center);
+                    Vector2.zero, new Vector2(134f, 30f), 19.5f, Color.white, TextAlignmentOptions.Center);
+                pTxt.fontStyle = FontStyles.Bold | FontStyles.Italic;
 
                 _slotPillRects[slot] = prt;
                 _slotPillBgs[slot] = pBg;

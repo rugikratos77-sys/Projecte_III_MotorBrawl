@@ -62,6 +62,8 @@ namespace MotorBrawl.Visuals
         private bool _savedOriginalLighting;
         private AmbientMode _origAmbientMode;
         private Color _origAmbientSky, _origAmbientEquator, _origAmbientGround, _origAmbientLight;
+        private Material _origSkybox;
+        private CameraClearFlags _origCamClearFlags;
         private bool _origFog;
         private FogMode _origFogMode;
         private Color _origFogColor;
@@ -97,13 +99,50 @@ namespace MotorBrawl.Visuals
         {
             CaptureOriginalLighting();
             SetupUrpPostProcessing();
+            RetroCrtOverlay.EnsureAttached(transform);
             AttachStylizersToVehicles();
             StylizeHierarchy(null);
             ProceduralTileBeautifier.BeautifyAllExistingTiles();
             if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "Menu")
+            {
                 ProceduralTileBeautifier.BeautifyMenuScene();
+                AttachCursedTransformersToMenuCars();
+            }
             ApplyAllVisualStates();
             StartCoroutine(BeautifySceneUiAfterInit());
+        }
+
+        private void AttachCursedTransformersToMenuCars()
+        {
+            MenuFunctions mf = FindObjectOfType<MenuFunctions>(true);
+            GameObject menuCars = GameObject.Find("MenuCars");
+            if (menuCars != null)
+            {
+                int idx = 0;
+                for (int i = 0; i < menuCars.transform.childCount; i++)
+                {
+                    Transform ch = menuCars.transform.GetChild(i);
+                    if (ch == null || !ch.gameObject.activeInHierarchy) continue;
+                    if (ch.GetComponentInChildren<MeshRenderer>(false) == null) continue;
+                    if (ch.name.IndexOf("Mote", System.StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    CursedVehicleTransformer.AttachToMenuCar(ch.gameObject, idx++);
+                }
+            }
+            else if (mf != null)
+            {
+                // Fallback: locate active Menu vehicles via tag/component
+                AudioSource[] srcs = FindObjectsOfType<AudioSource>(false);
+                int idx = 0;
+                for (int i = 0; i < srcs.Length; i++)
+                {
+                    if (srcs[i] != null && srcs[i].transform.parent != null
+                        && srcs[i].transform.parent.GetComponentInChildren<MeshRenderer>(false) != null
+                        && srcs[i].transform.parent.name.IndexOf("Car", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        CursedVehicleTransformer.AttachToMenuCar(srcs[i].transform.parent.gameObject, idx++);
+                    }
+                }
+            }
         }
 
         private System.Collections.IEnumerator BeautifySceneUiAfterInit()
@@ -144,6 +183,8 @@ namespace MotorBrawl.Visuals
             _origAmbientEquator = RenderSettings.ambientEquatorColor;
             _origAmbientGround = RenderSettings.ambientGroundColor;
             _origAmbientLight = RenderSettings.ambientLight;
+            _origSkybox = RenderSettings.skybox;
+            if (Camera.main != null) _origCamClearFlags = Camera.main.clearFlags;
             _origFog = RenderSettings.fog;
             _origFogMode = RenderSettings.fogMode;
             _origFogColor = RenderSettings.fogColor;
@@ -186,34 +227,35 @@ namespace MotorBrawl.Visuals
 
             RuntimeProfile = ScriptableObject.CreateInstance<VolumeProfile>();
 
-            // Warm sunny soft bloom for bright highlights, headlights, and glowing item boxes
+            // F-095: Saturated late-90s PS1 bootleg sunset post-processing (punchy contrast, glow, subtle CRT chroma)
             Bloom bloom = RuntimeProfile.Add<Bloom>(true);
-            bloom.threshold.Override(0.98f);
-            bloom.intensity.Override(0.32f);
-            bloom.scatter.Override(0.66f);
-            bloom.tint.Override(new Color(1.0f, 0.96f, 0.90f, 1f));
+            bloom.threshold.Override(0.90f);
+            bloom.intensity.Override(0.42f);
+            bloom.scatter.Override(0.68f);
+            bloom.tint.Override(new Color(1.0f, 0.84f, 0.94f, 1f));
             bloom.highQualityFiltering.Override(false);
 
-            // Neutral tonemapping preserves lush bright cartoon hues cleanly
             Tonemapping tonemap = RuntimeProfile.Add<Tonemapping>(true);
             tonemap.mode.Override(TonemappingMode.Neutral);
 
             ColorAdjustments colorAdj = RuntimeProfile.Add<ColorAdjustments>(true);
-            colorAdj.postExposure.Override(0.12f);
-            colorAdj.contrast.Override(12f);
-            colorAdj.saturation.Override(20f);
-            colorAdj.colorFilter.Override(new Color(1.02f, 1.00f, 0.97f, 1f));
+            colorAdj.postExposure.Override(0.14f);
+            colorAdj.contrast.Override(20f);
+            colorAdj.saturation.Override(30f);
+            colorAdj.colorFilter.Override(new Color(1.04f, 0.97f, 1.02f, 1f));
 
-            // Gentle sunny golden-hour warmth
             WhiteBalance wb = RuntimeProfile.Add<WhiteBalance>(true);
-            wb.temperature.Override(8f);
-            wb.tint.Override(2f);
+            wb.temperature.Override(12f);
+            wb.tint.Override(10f);
 
-            // Soft cool-navy subtle framing vignette (clean and pretty, never muddy black)
+            ChromaticAberration chroma = RuntimeProfile.Add<ChromaticAberration>(true);
+            chroma.intensity.Override(0.045f);
+
+            // Deep purple-black CRT corner vignette
             Vignette vignette = RuntimeProfile.Add<Vignette>(true);
-            vignette.color.Override(new Color(0.06f, 0.08f, 0.18f, 1f));
-            vignette.intensity.Override(0.10f);
-            vignette.smoothness.Override(0.55f);
+            vignette.color.Override(new Color(0.08f, 0.02f, 0.16f, 1f));
+            vignette.intensity.Override(0.18f);
+            vignette.smoothness.Override(0.48f);
 
             GlobalVolume.profile = RuntimeProfile;
         }
@@ -221,11 +263,33 @@ namespace MotorBrawl.Visuals
         public void AttachStylizersToVehicles()
         {
             VehicleTriggerAndCollisionEvents[] vehicles = FindObjectsOfType<VehicleTriggerAndCollisionEvents>(true);
-            foreach (var v in vehicles)
+            PlayersManager pm = FindObjectOfType<PlayersManager>(true);
+            for (int i = 0; i < vehicles.Length; i++)
             {
+                var v = vehicles[i];
                 if (v == null) continue;
                 if (v.GetComponent<CarToonStylizer>() == null)
                     v.gameObject.AddComponent<CarToonStylizer>();
+
+                // Resolve stable slot index 0..3 so P1=Duck, P2=Toilet, P3=MysteryVan, P4=ToyBuggy!
+                int slotIdx = i;
+                if (pm != null && pm.players != null)
+                {
+                    for (int s = 0; s < pm.players.Length; s++)
+                    {
+                        if (pm.GetPlayer(s) == v.transform)
+                        {
+                            slotIdx = s;
+                            break;
+                        }
+                    }
+                }
+                else
+                {
+                    PlayerData pd = v.GetComponentInParent<PlayerData>();
+                    if (pd != null) slotIdx = pd.id;
+                }
+                CursedVehicleTransformer.AttachToPlayerCar(v.gameObject, slotIdx);
             }
         }
 
@@ -280,36 +344,55 @@ namespace MotorBrawl.Visuals
 
                 if (EnhancedVisualsEnabled)
                 {
+                    // F-095: Surreal late-90s vaporwave sunset skybox + saturated magenta/orange lighting!
+                    Material retroSky = CursedAssetFactory.GetRetroCursedSkyboxMaterial();
+                    if (retroSky != null && !isLobby)
+                    {
+                        RenderSettings.skybox = retroSky;
+                        if (Camera.main != null)
+                            Camera.main.clearFlags = CameraClearFlags.Skybox;
+                    }
+
                     RenderSettings.ambientMode = AmbientMode.Trilight;
-                    RenderSettings.ambientSkyColor = new Color(0.68f, 0.84f, 1.0f, 1f);
-                    RenderSettings.ambientEquatorColor = new Color(0.84f, 0.86f, 0.94f, 1f);
-                    RenderSettings.ambientGroundColor = new Color(0.52f, 0.58f, 0.68f, 1f);
+                    RenderSettings.ambientSkyColor = isLobby
+                        ? new Color(0.80f, 0.66f, 0.96f, 1f)
+                        : new Color(0.66f, 0.30f, 0.86f, 1f);
+                    RenderSettings.ambientEquatorColor = isLobby
+                        ? new Color(0.92f, 0.80f, 0.88f, 1f)
+                        : new Color(0.92f, 0.46f, 0.64f, 1f);
+                    RenderSettings.ambientGroundColor = new Color(0.32f, 0.16f, 0.48f, 1f);
 
                     if (!isLobby)
                     {
                         RenderSettings.fog = true;
                         RenderSettings.fogMode = FogMode.Linear;
-                        RenderSettings.fogColor = new Color(0.72f, 0.86f, 0.98f, 1f);
+                        RenderSettings.fogColor = new Color(0.62f, 0.24f, 0.56f, 1f);
                         bool isRace = MotorBrawl.Core.GameModeConfig.IsRaceMode;
-                        RenderSettings.fogStartDistance = isRace ? 260f : 70f;
-                        RenderSettings.fogEndDistance = isRace ? 720f : 220f;
+                        RenderSettings.fogStartDistance = isRace ? 240f : 68f;
+                        RenderSettings.fogEndDistance = isRace ? 680f : 210f;
                     }
 
                     if (_mainDirLight != null)
                     {
-                        // Studio 3/4 warm front key in Lobby; golden angled afternoon sun in Arena/Menu
+                        // Bright crisp front studio key in Lobby (so all 4 bays illuminate Duck/Toilet/Van/Buggy evenly!),
+                        // surreal fiery sunset sun in Menu/Arenas!
                         _mainDirLight.transform.rotation = isLobby
-                            ? Quaternion.Euler(32f, 152f, 0f)
-                            : Quaternion.Euler(44f, -42f, 0f);
-                        _mainDirLight.color = new Color(1.0f, 0.94f, 0.80f, 1f);
-                        _mainDirLight.intensity = isLobby ? 1.22f : 1.30f;
-                        _mainDirLight.shadowStrength = isLobby ? 0.35f : 0.68f;
+                            ? Quaternion.Euler(28f, 174f, 0f)
+                            : Quaternion.Euler(38f, -38f, 0f);
+                        _mainDirLight.color = isLobby
+                            ? new Color(1.0f, 0.96f, 0.92f, 1f)
+                            : new Color(1.0f, 0.78f, 0.54f, 1f);
+                        _mainDirLight.intensity = isLobby ? 1.55f : 1.42f;
+                        _mainDirLight.shadowStrength = isLobby ? 0.25f : 0.74f;
                         _mainDirLight.shadowBias = 0.04f;
                         _mainDirLight.shadowNormalBias = 0.35f;
                     }
                 }
                 else
                 {
+                    RenderSettings.skybox = _origSkybox;
+                    if (Camera.main != null && !isLobby)
+                        Camera.main.clearFlags = _origCamClearFlags;
                     RenderSettings.ambientMode = _origAmbientMode;
                     RenderSettings.ambientSkyColor = _origAmbientSky;
                     RenderSettings.ambientEquatorColor = _origAmbientEquator;

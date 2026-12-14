@@ -31,7 +31,7 @@ public class BoxModifierScript : MonoBehaviour
     public static Texture2D GetSharedQuestionBoxTexture()
     {
         if (_sharedQuestionBoxTex != null) return _sharedQuestionBoxTex;
-        _sharedQuestionBoxTex = BuildOpaqueQuestionBoxTexture(256);
+        _sharedQuestionBoxTex = BuildOpaqueQuestionBoxTexture(64);
         return _sharedQuestionBoxTex;
     }
 
@@ -84,19 +84,21 @@ public class BoxModifierScript : MonoBehaviour
 
     private static Texture2D BuildOpaqueQuestionBoxTexture(int size)
     {
-        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, true);
+        // F-089 / F-095: 100% opaque crunchy pixelated 1998 PS1 fiery-orange '?' crate!
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
         tex.name = "MB_OpaqueQuestionBoxTex";
         tex.wrapMode = TextureWrapMode.Clamp;
-        tex.filterMode = FilterMode.Bilinear;
+        tex.filterMode = FilterMode.Point;
 
         Color32[] pixels = new Color32[size * size];
-        Color ink = new Color(0.08f, 0.11f, 0.21f, 1f);
-        Color frameGold = new Color(0.95f, 0.62f, 0.10f, 1f);
-        Color faceTop = new Color(1.00f, 0.86f, 0.22f, 1f);
-        Color faceBot = new Color(0.98f, 0.68f, 0.12f, 1f);
-        Color highlight = new Color(1.00f, 0.96f, 0.68f, 1f);
-        Color qFill = new Color(1.00f, 0.99f, 0.95f, 1f);
-        Color boltCol = new Color(0.24f, 0.28f, 0.38f, 1f);
+        Color ink = new Color(0.06f, 0.02f, 0.10f, 1f);
+        Color frameDarkOrange = new Color(0.76f, 0.22f, 0.02f, 1f);
+        Color faceTop = new Color(1.00f, 0.56f, 0.06f, 1f);
+        Color faceBot = new Color(0.94f, 0.34f, 0.04f, 1f);
+        Color highlight = new Color(1.00f, 0.84f, 0.24f, 1f);
+        Color qFill = new Color(0.06f, 0.02f, 0.08f, 1f);
+        Color qGlow = new Color(1.00f, 0.90f, 0.28f, 1f);
+        Color boltCol = new Color(0.32f, 0.10f, 0.04f, 1f);
 
         for (int y = 0; y < size; y++)
         {
@@ -105,35 +107,33 @@ public class BoxModifierScript : MonoBehaviour
             {
                 float u = (float)x / (size - 1);
 
-                // Base vertical warm golden gradient
+                // Crunchy retro pixelated fiery-orange gradient + pixel grime noise
                 Color c = Color.Lerp(faceBot, faceTop, v);
+                float pixN = (((x * 37 + y * 91) & 15) / 15f - 0.5f) * 0.10f;
+                c = new Color(Mathf.Clamp01(c.r + pixN), Mathf.Clamp01(c.g + pixN * 0.8f), Mathf.Clamp01(c.b + pixN * 0.4f), 1f);
 
-                // Inner cartoon bevel rim + thick InkNavy outer comic border
+                // Thick pixel-black outer border + beveled fiery orange frame
                 float edge = Mathf.Min(Mathf.Min(u, 1f - u), Mathf.Min(v, 1f - v));
-                if (edge < 0.068f)
+                if (edge < 0.070f)
                     c = ink;
-                else if (edge < 0.125f)
-                    c = frameGold;
-                else if (edge < 0.145f)
+                else if (edge < 0.130f)
+                    c = (v > 0.5f && u < 0.87f) ? highlight : frameDarkOrange;
+                else if (edge < 0.155f)
                     c = ink;
-                else if (v > 0.78f && edge >= 0.145f)
-                    c = Color.Lerp(c, highlight, 0.35f);
 
-                // 4 corner cartoon rivets inside the golden frame
+                // 4 corner metal rivets
                 float rx = Mathf.Min(Mathf.Abs(u - 0.10f), Mathf.Abs(u - 0.90f));
                 float ry = Mathf.Min(Mathf.Abs(v - 0.10f), Mathf.Abs(v - 0.90f));
                 float boltD = Mathf.Sqrt(rx * rx + ry * ry);
-                if (boltD < 0.022f) c = boltCol;
+                if (boltD < 0.026f) c = boltCol;
 
-                // Crisp bold '?' question mark SDF dead-centered on every face (with thick InkNavy outline + shadow)
+                // Bold iconic black '?' with crisp golden rim highlight (matching 1998 PS1 reference!)
                 float qDist = EvalQuestionMarkSdf(u, v);
-                float qShadow = EvalQuestionMarkSdf(u - 0.022f, v + 0.024f);
+                float qHi = EvalQuestionMarkSdf(u + 0.024f, v - 0.024f);
 
-                if (qShadow < 0.082f)
-                    c = Color.Lerp(c, ink, 0.55f);
-                if (qDist < 0.088f)
-                    c = ink;
-                if (qDist < 0.056f)
+                if (qHi < 0.072f)
+                    c = qGlow;
+                if (qDist < 0.068f)
                     c = qFill;
 
                 c.a = 1.0f;
@@ -142,7 +142,7 @@ public class BoxModifierScript : MonoBehaviour
         }
 
         tex.SetPixels32(pixels);
-        tex.Apply(true, true);
+        tex.Apply(false, true);
         return tex;
     }
 
