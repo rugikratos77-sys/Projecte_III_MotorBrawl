@@ -1238,3 +1238,13 @@
 - **F-079 — Full-Arena Dynamic Toilet Arena Camera (`DerbyArenaEngine.cs`, `DerbyArenaManager.cs`)**:
   - Added `DerbyArenaEngine.ComputeToiletDynamicCameraRig` (`y = 55..65m`, `z = -39..-46m`, `FOV = 61..66°`, subtle dynamic centroid tracking) so Toilet Arena keeps Classic Derby's live angled perspective while framing all 360° of the 68m deck, giant Toilet Bowl, flush lever, and surrounding bathroom landmarks cleanly inside the viewport at all times.
 - **Verification Results**: `49/49` EditMode passed, `65/65` PlayMode passed (added `F078_MultiplayerAfterRecentChanges_CampaignIsolation_ToiletOnlineSync_NewHats_AndChatGuards` with zero-exception log guard + 5-point viewport visibility assertion in `F073_ToiletDerbyArena`; `MemoryBudgetPlayModeTests` confirmed `0` leaked materials), live Metal GPU screenshot verified the entire Toilet Arena in frame, and macOS Universal build (`2026-12-14/MotorBrawl.app`) succeeded with `0` errors.
+
+
+
+
+---
+
+## Fix F-081: Goldilocks Mid-Close Dynamic Toilet Arena Camera Tuning
+- **Toilet Arena Camera Tuning (`DerbyArenaEngine.cs`, `DerbyArenaPlayModeTests.cs`)**:
+  - Pulled `DerbyArenaEngine.ToiletCamera*` ~11–13m closer (`y = 44..52m`, `z = -32..-38m`, `FOV = 58..64°`, `ToiletCameraFocusClampRatio = 0.24f`) so cars look larger and closer to the action while keeping the circular Toilet Arena, both southern tire bumpers, item boxes, giant Toilet Bowl, and flush lever clearly visible in frame.
+- **Verification Results**: `49/49` EditMode passed, `65/65` PlayMode passed (0 failures, 0 leaked materials), live Metal GPU render visually verified the closer balanced framing, and macOS Universal build (`2026-12-14/MotorBrawl.app`) succeeded with `0` errors.

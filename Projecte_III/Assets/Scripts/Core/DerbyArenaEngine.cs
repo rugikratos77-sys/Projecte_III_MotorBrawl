@@ -62,15 +62,15 @@ namespace MotorBrawl.Core
         public const float CameraMaxFov = 65f;
         public const float CameraFocusClampRatio = 0.60f;
 
-        // F-079: Full-arena dynamic camera constants for Toilet Arena so all 360 degrees of the 68m deck
-        // + north porcelain toilet bowl & flush lever stay clearly visible while still panning/zooming with cars!
-        public const float ToiletCameraMinHeight = 55.0f;
-        public const float ToiletCameraMaxHeight = 65.0f;
-        public const float ToiletCameraMinBackOffset = -39.0f;
-        public const float ToiletCameraMaxBackOffset = -46.0f;
-        public const float ToiletCameraMinFov = 61f;
-        public const float ToiletCameraMaxFov = 66f;
-        public const float ToiletCameraFocusClampRatio = 0.14f;
+        // F-079 / F-081: Balanced dynamic camera constants for Toilet Arena — closer & punchier than F-079
+        // while keeping the playable bathroom deck, giant north toilet bowl & flush lever clearly visible!
+        public const float ToiletCameraMinHeight = 44.0f;
+        public const float ToiletCameraMaxHeight = 52.0f;
+        public const float ToiletCameraMinBackOffset = -32.0f;
+        public const float ToiletCameraMaxBackOffset = -38.0f;
+        public const float ToiletCameraMinFov = 58f;
+        public const float ToiletCameraMaxFov = 64f;
+        public const float ToiletCameraFocusClampRatio = 0.24f;
 
         // =========================================================================
         // PLAYABLE, RESPONSIVE DERBY-ONLY VEHICLE & KNOCKBACK TUNING (Road Mode = 1.0x!)

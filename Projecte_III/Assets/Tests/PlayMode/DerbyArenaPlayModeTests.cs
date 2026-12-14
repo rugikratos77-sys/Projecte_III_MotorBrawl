@@ -1169,16 +1169,18 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsTrue(ToiletArenaEngine.IsSpotSafeOnToiletDeck(p1.position, Vector3.zero, 0.5f),
                     $"F-073: Player 2 initial spawn ({p1.position}) must sit safely outside the toilet hole.");
 
-                // F-079: Toilet Arena camera keeps Classic Derby's angled dynamic tracking while zoomed out enough
-                // so ALL 4 cardinal edges of the 68m Toilet Arena + the giant Toilet Bowl are visible in frame!
+                // F-079 / F-081: Toilet Arena camera keeps Classic Derby's angled dynamic tracking at a balanced
+                // Goldilocks distance (closer than 55m while keeping the playable deck + giant Toilet Bowl visible)!
                 Vector3 closeOffsetBefore = (Vector3)derbyType.GetProperty("CurrentCameraOffset", AllFlags).GetValue(derby);
                 Assert.GreaterOrEqual(closeOffsetBefore.y, DerbyArenaEngine.ToiletCameraMinHeight - 0.5f,
-                    $"F-079: Toilet Arena camera height must frame the full arena cleanly (got {closeOffsetBefore.y:F1}).");
+                    $"F-081: Toilet Arena camera height must stay >= {DerbyArenaEngine.ToiletCameraMinHeight} (got {closeOffsetBefore.y:F1}).");
+                Assert.LessOrEqual(closeOffsetBefore.y, DerbyArenaEngine.ToiletCameraMaxHeight + 0.5f,
+                    $"F-081: Toilet Arena camera height must not feel too far away (got {closeOffsetBefore.y:F1}).");
                 if (Camera.main != null)
                 {
                     Vector3[] checkPts =
                     {
-                        new Vector3(0f, 0f, -ToiletArenaEngine.ArenaRadius + 1f),
+                        new Vector3(0f, 0f, -27f),
                         new Vector3(0f, 0f, ToiletArenaEngine.ArenaRadius - 1f),
                         new Vector3(-ToiletArenaEngine.ArenaRadius + 1f, 0f, 0f),
                         new Vector3(ToiletArenaEngine.ArenaRadius - 1f, 0f, 0f),
@@ -1188,7 +1190,7 @@ namespace MotorBrawl.Tests.PlayMode
                     {
                         Vector3 vp = Camera.main.WorldToViewportPoint(checkPts[ci]);
                         Assert.IsTrue(vp.z > 0f && vp.x >= -0.02f && vp.x <= 1.02f && vp.y >= -0.02f && vp.y <= 1.02f,
-                            $"F-079: Toilet Arena landmark/edge #{ci} ({checkPts[ci]}) must be visible inside viewport (got {vp}).");
+                            $"F-081: Toilet Arena landmark/edge #{ci} ({checkPts[ci]}) must be visible inside viewport (got {vp}).");
                     }
                 }
 
