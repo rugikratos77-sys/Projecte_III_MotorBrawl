@@ -263,6 +263,13 @@
     { "key": "online.tts_off", "value": "TTS: OFF" },
     { "key": "online.chat_open", "value": "CHAT  (T)" },
     { "key": "online.chat_send", "value": "SEND" },
-    { "key": "online.chat_placeholder", "value": "TYPE A MESSAGE..." }
+    { "key": "online.chat_placeholder", "value": "TYPE A MESSAGE..." },
+    { "key": "TOILET ARENA", "value": "TOILET ARENA" },
+    { "key": "TOILET ARENA  (ACTIVE)", "value": "TOILET ARENA  (ACTIVE)" },
+    { "key": "TOILET", "value": "TOILET" },
+    { "key": "MAP: TOILET", "value": "MAP: TOILET" },
+    { "key": "MAP: TOILET ARENA", "value": "MAP: TOILET ARENA" },
+    { "key": "FLUSHED!!", "value": "FLUSHED!!" },
+    { "key": "word.flushed", "value": "FLUSHED!!" }
   ]
 }

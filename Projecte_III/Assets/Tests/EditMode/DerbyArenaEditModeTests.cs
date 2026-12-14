@@ -37,6 +37,8 @@ namespace MotorBrawl.Tests.EditMode
                 Assert.AreEqual(ArenaMapType.DerbyArena, wire.MapType);
 
                 GameModeConfig.ToggleMapType();
+                Assert.AreEqual(ArenaMapType.ToiletArena, GameModeConfig.CurrentMapType);
+                GameModeConfig.ToggleMapType();
                 Assert.AreEqual(ArenaMapType.Road, GameModeConfig.CurrentMapType);
             }
         }
@@ -247,6 +249,79 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual(highSpeedYaw, ramped, 0.001f, "Turn-in should reach full target yaw within 0.2s.");
             float damped = DerbyArenaEngine.StepDerbyYawVelocity(highSpeedYaw, 0f, 0.15f);
             Assert.AreEqual(0f, damped, 0.001f, "Releasing steering must damp yaw back to zero within 0.15s.");
+        }
+
+        [Test]
+        public void F073_ToiletArenaEngine_SpawnsVortexFlushAndAiWorkCleanly()
+        {
+            GameModeConfig.ResetToDefaults();
+            try
+            {
+                // 1. Config toggle cycle & OnlineLobbyState wire round-trip
+                Assert.AreEqual(ArenaMapType.Road, GameModeConfig.CurrentMapType);
+                GameModeConfig.ToggleMapType();
+                Assert.AreEqual(ArenaMapType.DerbyArena, GameModeConfig.CurrentMapType);
+                GameModeConfig.ToggleMapType();
+                Assert.AreEqual(ArenaMapType.ToiletArena, GameModeConfig.CurrentMapType);
+                Assert.IsTrue(GameModeConfig.IsToiletArena);
+                Assert.IsTrue(GameModeConfig.IsDerbyArena);
+                Assert.IsTrue(GameModeConfig.IsDerbyArenaMapOnly);
+                Assert.AreEqual("TOILET ARENA", GameModeConfig.GetMapDisplayName(ArenaMapType.ToiletArena));
+
+                var lobby = new OnlineLobbyState { RoomName = "Vater Room", MapType = ArenaMapType.ToiletArena };
+                var decoded = OnlineLobbyState.Deserialize(lobby.Serialize());
+                Assert.AreEqual(ArenaMapType.ToiletArena, decoded.MapType, "OnlineLobbyState must round-trip ArenaMapType.ToiletArena.");
+
+                GameModeConfig.ToggleMapType();
+                Assert.AreEqual(ArenaMapType.Road, GameModeConfig.CurrentMapType);
+
+                // 2. Localization EN -> CA
+                LocalizationManager.SetLanguage(GameLanguage.Catalan, savePreference: false);
+                Assert.AreEqual("ARENA VÀTER", LocalizationManager.TranslateText("TOILET ARENA"));
+                Assert.AreEqual("MAPA: VÀTER", LocalizationManager.TranslateText("MAP: TOILET"));
+                Assert.AreEqual("P2 PEL VÀTER!!", LocalizationManager.TranslateText("P2 FLUSHED!!"));
+
+                // 3. All 4 Toilet Arena spawns sit cleanly on dry deck away from the toilet hole & tank
+                Vector3 center = Vector3.zero;
+                Vector3[] spawns = ToiletArenaEngine.ComputeToiletCarSpawnPositions(4, center);
+                for (int i = 0; i < spawns.Length; i++)
+                {
+                    Assert.IsTrue(ToiletArenaEngine.IsSpotSafeOnToiletDeck(spawns[i], center),
+                        $"F-073: Spawn {i} ({spawns[i]}) must sit safely on dry bathroom tiles.");
+                }
+
+                // 4. Flush trigger only fires when car actually falls into the bowl (not jumping high over it)
+                Vector3 tc = ToiletArenaEngine.GetToiletCenterWorld(center);
+                Assert.IsFalse(ToiletArenaEngine.ShouldTriggerToiletFlush(tc + Vector3.up * 3.0f, center),
+                    "Airborne car jumping over the toilet must NOT trigger flush.");
+                Assert.IsTrue(ToiletArenaEngine.ShouldTriggerToiletFlush(tc + new Vector3(2f, -0.9f, 1f), center),
+                    "Car falling into the toilet water must trigger flush.");
+
+                // 5. Whirlpool vortex tightens cleanly into the drain while plunging downward & tumbling
+                ToiletArenaEngine.EvaluateFlushVortexPose(center, 0f, 7.5f, 0.05f, out Vector3 pStart, out Quaternion rStart);
+                ToiletArenaEngine.EvaluateFlushVortexPose(center, 0f, 7.5f, 0.98f, out Vector3 pEnd, out Quaternion rEnd);
+                float r0 = ToiletArenaEngine.DistanceToToiletXZ(pStart, center);
+                float r1 = ToiletArenaEngine.DistanceToToiletXZ(pEnd, center);
+                Assert.Less(r1, 1.2f, $"Car must swirl tightly into the center drain (end radius={r1:F2}).");
+                Assert.Less(r1, r0 * 0.25f, "Spiral radius must collapse strongly during flush.");
+                Assert.Less(pEnd.y, pStart.y - 4.0f, "Car must plunge deeply down the toilet drain.");
+                Assert.Greater(Quaternion.Angle(rStart, rEnd), 20f, "Car must visibly tumble/spin down the flush.");
+
+                // 6. Lever snaps sharply down on flush and returns to 0 afterward
+                Assert.Less(ToiletArenaEngine.ComputeFlushLeverAngle(0.25f), -40f);
+                Assert.AreEqual(0f, ToiletArenaEngine.ComputeFlushLeverAngle(-1f), 0.001f);
+
+                // 7. AI near the toilet rim steers safely away onto dry tiles
+                Vector3 nearRim = tc + new Vector3(0f, 0f, -(ToiletArenaEngine.BowlRimRadius + 1.0f));
+                Vector3 aiGoal = ToiletArenaEngine.ComputeToiletAiGoal(nearRim, center, null, null, null, false);
+                Assert.Greater(ToiletArenaEngine.DistanceToToiletXZ(aiGoal, center), ToiletArenaEngine.BowlRimRadius + 3.0f,
+                    "AI near toilet rim must steer safely back onto dry tiles.");
+            }
+            finally
+            {
+                LocalizationManager.ResetToEnglishForTests();
+                GameModeConfig.ResetToDefaults();
+            }
         }
     }
 }

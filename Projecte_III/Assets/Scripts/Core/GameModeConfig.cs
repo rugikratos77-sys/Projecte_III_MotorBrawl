@@ -14,7 +14,8 @@ namespace MotorBrawl.Core
     public enum ArenaMapType
     {
         Road = 0,
-        DerbyArena = 1
+        DerbyArena = 1,
+        ToiletArena = 2
     }
 
     public enum HotPotatoExplosionRule
@@ -197,9 +198,11 @@ namespace MotorBrawl.Core
         public static bool IsHotPotato => CurrentMode == MatchMode.HotPotato;
         public static bool IsCrownRush => CurrentMode == MatchMode.CrownRush;
         public static bool IsRaceMode => CurrentMode == MatchMode.RaceMode;
-        // F-045: Race Mode uses exact Derby physics, steering, Smash knockback, camera-relative item throws & exaggerated items!
-        public static bool IsDerbyArena => CurrentMapType == ArenaMapType.DerbyArena || IsRaceMode;
-        public static bool IsDerbyArenaMapOnly => CurrentMapType == ArenaMapType.DerbyArena && !IsRaceMode;
+        public static bool IsAnyDerbyArenaMap => CurrentMapType == ArenaMapType.DerbyArena || CurrentMapType == ArenaMapType.ToiletArena;
+        public static bool IsToiletArena => CurrentMapType == ArenaMapType.ToiletArena && !IsRaceMode;
+        // F-045 / F-073: Both Derby arenas and Race Mode share Derby physics, steering, Smash knockback & exaggerated items!
+        public static bool IsDerbyArena => IsAnyDerbyArenaMap || IsRaceMode;
+        public static bool IsDerbyArenaMapOnly => IsAnyDerbyArenaMap && !IsRaceMode;
 
         public static void CycleAiPlayerCount(int direction = 1)
         {
@@ -227,14 +230,28 @@ namespace MotorBrawl.Core
 
         public static string GetMapDisplayName(ArenaMapType mapType)
         {
-            return mapType == ArenaMapType.DerbyArena ? "DERBY ARENA" : "ROAD MODE";
+            switch (mapType)
+            {
+                case ArenaMapType.DerbyArena: return "DERBY ARENA";
+                case ArenaMapType.ToiletArena: return "TOILET ARENA";
+                default: return "ROAD MODE";
+            }
         }
 
         public static void ToggleMapType()
         {
-            CurrentMapType = CurrentMapType == ArenaMapType.Road
-                ? ArenaMapType.DerbyArena
-                : ArenaMapType.Road;
+            switch (CurrentMapType)
+            {
+                case ArenaMapType.Road:
+                    CurrentMapType = ArenaMapType.DerbyArena;
+                    break;
+                case ArenaMapType.DerbyArena:
+                    CurrentMapType = ArenaMapType.ToiletArena;
+                    break;
+                default:
+                    CurrentMapType = ArenaMapType.Road;
+                    break;
+            }
         }
 
         public static string GetModeDisplayName(MatchMode mode)
@@ -354,7 +371,7 @@ namespace MotorBrawl.Core
             // F-024: Upgrade any legacy saved HotPotato mode cleanly to Deathmatch (Hot Potato is now an item pickup).
             if (_currentMode == MatchMode.HotPotato)
                 _currentMode = MatchMode.Deathmatch;
-            _currentMapType = (ArenaMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefMapType, (int)ArenaMapType.Road), 0, 1);
+            _currentMapType = (ArenaMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefMapType, (int)ArenaMapType.Road), 0, 2);
             _hotPotatoRule = (HotPotatoExplosionRule)Mathf.Clamp(
                 PlayerPrefs.GetInt(PrefHotPotatoRule, (int)HotPotatoExplosionRule.EliminateHolder), 0, 1);
             _bombDuration = Mathf.Clamp(PlayerPrefs.GetFloat(PrefHotPotatoDuration, DefaultBombDuration), 5f, 45f);

@@ -139,6 +139,11 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
         respawnPosition = centerRespawn.position;
         respawnRotation = centerRespawn.rotation.eulerAngles;
 
+        if (MotorBrawl.Derby.DerbyArenaManager.IsCarBeingFlushed(transform))
+        {
+            return;
+        }
+
         if (player.vehicleReversed)
         {
             if (playerHud == null && playersHUDManager != null && transform.parent != null)
@@ -730,6 +735,139 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             player.vehicleMaxSpeed = player.savedMaxSpeed / player.sandVelocityMultiplier;
             player.vehicleAcceleration = player.savedAcceleration / player.sandAccelerationMultiplier;
         }
+    }
+
+    /// <summary>
+    /// F-073: Authoritative elimination / respawn triggered when a car finishes swirling down the Toilet Arena drain.
+    /// Always costs a life (unless infiniteLifes is active), drops held items & Crown, and respawns dry on safe tiles or KOs.
+    /// </summary>
+    public void KillFromToiletFlush()
+    {
+        if (player == null) player = GetComponent<PlayerVehicleScript>();
+        if (player == null) return;
+
+        if (playersHUDManager == null)
+        {
+            GameObject hudObj = GameObject.Find("HUD");
+            if (hudObj != null)
+                playersHUDManager = hudObj.transform.GetComponentInChildren<PlayersHUDManager>();
+        }
+        if (playerHud == null && playersHUDManager != null && transform.parent != null)
+        {
+            PlayerData pd = transform.parent.GetComponent<PlayerData>();
+            if (pd != null)
+                playerHud = playersHUDManager.GetPlayerHUD(pd.id);
+        }
+
+        // Clear any oil/paint decals cleanly
+        Transform chasis = player.transform.Find("vehicleChasis");
+        if (chasis != null)
+        {
+            for (int i = 0; i < chasis.childCount; i++)
+            {
+                DecalDefaultScript child = chasis.GetChild(i).GetComponent<DecalDefaultScript>();
+                if (child != null) child.DestroyDecal();
+            }
+        }
+        Transform wheelsFather = player.transform.Find("Wheels Colliders");
+        if (wheelsFather != null)
+        {
+            for (int i = 0; i < wheelsFather.childCount; i++)
+            {
+                Transform currWheel = wheelsFather.GetChild(i);
+                for (int j = 0; j < currWheel.childCount; j++)
+                {
+                    DecalDefaultScript child = currWheel.GetChild(j).GetComponent<DecalDefaultScript>();
+                    if (child != null) child.DestroyDecal();
+                }
+            }
+        }
+
+        Vector3 safePos = PickRandomSafeRespawnPosition();
+        Vector3 focal = MotorBrawl.Core.ToiletArenaEngine.GetToiletArenaFocalPoint(
+            MotorBrawl.Derby.DerbyArenaManager.Instance != null ? MotorBrawl.Derby.DerbyArenaManager.Instance.ArenaCenter : Vector3.zero);
+        Quaternion safeRot = MotorBrawl.Core.DerbyArenaEngine.ComputeInwardFacingRotation(safePos, focal);
+
+        transform.position = safePos;
+        transform.rotation = safeRot;
+        if (player.vehicleRB != null)
+        {
+            player.vehicleRB.isKinematic = false;
+            player.vehicleRB.useGravity = true;
+            player.vehicleRB.position = safePos;
+            player.vehicleRB.rotation = safeRot;
+            player.vehicleRB.velocity = Vector3.zero;
+            player.vehicleRB.angularVelocity = Vector3.zero;
+        }
+        if (transform.parent != null && transform.parent.childCount > 1)
+        {
+            Transform wheelsModels = transform.parent.GetChild(1);
+            wheelsModels.localPosition = transform.localPosition;
+            wheelsModels.localRotation = transform.localRotation;
+        }
+        Physics.SyncTransforms();
+
+        player.targetFloorTorque = player.targetCarTorque = player.reinitTorqueTimer = -1;
+        player.votesForMaintingFloorTorque = 0;
+        player.vehicleTorque = player.savedVehicleTorque;
+        player.vehicleMaxSpeed = player.savedMaxSpeed;
+        player.speedIncrementEnabled = true;
+        player.vehicleReversed = false;
+        player.timerReversed = 0f;
+
+        RandomModifierGet heldModifier = player.GetComponent<RandomModifierGet>();
+        if (heldModifier != null)
+            heldModifier.ResetModifiers();
+        if (playerHud != null)
+            playerHud.LoseHeldModifier();
+
+        // Getting flushed down the toilet always costs a life (even if blink immunity hadn't faded) unless infiniteLifes!
+        if (!infiniteLifes)
+            player.lifes--;
+
+        if (MotorBrawl.HotPotato.HotPotatoManager.Instance != null)
+            MotorBrawl.HotPotato.HotPotatoManager.Instance.NotifyPlayerRespawnedFromFall(player.playerNum);
+        if (MotorBrawl.CrownRush.CrownRushManager.Instance != null)
+            MotorBrawl.CrownRush.CrownRushManager.Instance.NotifyPlayerRespawnedFromFall(player.playerNum);
+
+        if (playerHud != null)
+            playerHud.UpdateLifes(player.lifes);
+
+        if (player.lifes > 0 && AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("Respawn_SFX");
+
+        if (player.lifes <= 0)
+        {
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.Play_SFX("PlayerEliminated_SFX");
+
+            if (playersHUDManager != null)
+            {
+                PlayersHUD hud = playersHUDManager.GetPlayerHUD(player.playerNum);
+                if (hud != null)
+                {
+                    Transform cm = hud.transform.Find("CurrentModifier");
+                    Image img = cm != null ? cm.GetComponent<Image>() : null;
+                    if (img != null) img.color -= new Color(0, 0, 0, 0.3f);
+                }
+            }
+
+            OnPlayerEliminated?.Invoke(player.playerNum);
+            if (transform.parent != null)
+                transform.parent.gameObject.SetActive(false);
+        }
+        else
+        {
+            if (RespawnParticles != null) RespawnParticles.Play();
+            SetLayerRecursively(transform, 9);
+            if (carRender != null && ghostMat != null)
+                carRender.sharedMaterial = ghostMat;
+            ghostTextureEnabled = true;
+            timerRespawn = 3f;
+            inmunity = true;
+        }
+
+        exitCamera = false;
     }
 
     internal IEnumerator LerpVehicleMaxSpeed(float _targetValue, float _lerpTime)

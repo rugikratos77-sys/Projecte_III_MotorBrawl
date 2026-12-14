@@ -416,6 +416,9 @@ public class PlayerVehicleScript : MonoBehaviour
         if (_paintSlowTimer > 0f)
             _paintSlowTimer = Mathf.Max(0f, _paintSlowTimer - Time.fixedDeltaTime);
 
+        if (MotorBrawl.Derby.DerbyArenaManager.IsCarBeingFlushed(transform))
+            return;
+
         //------Movement------
         if (raceStarted && !iaEnabled && !iaComponent.parsecEnabled)
         {

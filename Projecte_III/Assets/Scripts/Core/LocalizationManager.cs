@@ -86,6 +86,7 @@ namespace MotorBrawl.Core
         private static readonly Regex CrownRibbonSprintRx = new Regex(@"^FINAL 30s SPRINT!\s*\|\s*2X POINTS\s*\|\s*TARGET\s+(\d+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private static readonly Regex CrownHoldsRx = new Regex(@"^HOLDS THE CROWN\s*\((.+?)\)\s*-\s*RAM TO STEAL!$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private static readonly Regex CrownClaimedRx = new Regex(@"^P(\d+)\s+CLAIMED THE CROWN!$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex FlushedPlayerRx = new Regex(@"^P(\d+)\s+FLUSHED!!$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private static readonly Regex CrownDroppedRx = new Regex(@"^P(\d+)\s+DROPPED THE CROWN!$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private static readonly Regex CrownImmuneRx = new Regex(@"^P(\d+)\s+IMMUNE\s*-\s*CANNOT GRAB CROWN YET!$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private static readonly Regex CrownScoreToastRx = new Regex(@"^P(\d+)\s+\+(\d+)\s+PTS\s*-\s*(.+?)(\s*\(2X!\))?$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -293,6 +294,8 @@ namespace MotorBrawl.Core
                 return $"{Get("word.lap", "LAP")} {m.Groups[1].Value} / {m.Groups[2].Value}";
             if ((m = LapPopRx.Match(trimmed)).Success)
                 return $"P{m.Groups[1].Value}: {Get("word.lap", "LAP")} {m.Groups[2].Value} / {m.Groups[3].Value}!";
+            if ((m = FlushedPlayerRx.Match(trimmed)).Success)
+                return $"P{m.Groups[1].Value} {Get("word.flushed", "FLUSHED!!")}";
             if ((m = FinalLapPopRx.Match(trimmed)).Success)
                 return $"P{m.Groups[1].Value}: {Get("word.final_lap", "FINAL LAP!!")}";
             if ((m = RaceStandingRx.Match(trimmed)).Success)

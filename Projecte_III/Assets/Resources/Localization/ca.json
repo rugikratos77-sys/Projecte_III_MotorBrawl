@@ -263,6 +263,13 @@
     { "key": "online.tts_off", "value": "VEU: NO" },
     { "key": "online.chat_open", "value": "XAT  (T)" },
     { "key": "online.chat_send", "value": "ENVIA" },
-    { "key": "online.chat_placeholder", "value": "ESCRIU UN MISSATGE..." }
+    { "key": "online.chat_placeholder", "value": "ESCRIU UN MISSATGE..." },
+    { "key": "TOILET ARENA", "value": "ARENA VÀTER" },
+    { "key": "TOILET ARENA  (ACTIVE)", "value": "ARENA VÀTER  (ACTIU)" },
+    { "key": "TOILET", "value": "VÀTER" },
+    { "key": "MAP: TOILET", "value": "MAPA: VÀTER" },
+    { "key": "MAP: TOILET ARENA", "value": "MAPA: ARENA VÀTER" },
+    { "key": "FLUSHED!!", "value": "CADENA ACTIVADA!!" },
+    { "key": "word.flushed", "value": "PEL VÀTER!!" }
   ]
 }

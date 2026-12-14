@@ -312,7 +312,7 @@ namespace MotorBrawl.Core
                 if (ms.Position + 2 <= ms.Length)
                     state.CrownRushTargetScore = r.ReadUInt16();
                 if (ms.Position + 1 <= ms.Length)
-                    state.MapType = (ArenaMapType)Mathf.Clamp(r.ReadByte(), 0, 1);
+                    state.MapType = (ArenaMapType)Mathf.Clamp(r.ReadByte(), 0, 2);
                 if (ms.Position + 1 <= ms.Length)
                     state.AiPlayerCount = (byte)Mathf.Clamp(r.ReadByte(), GameModeConfig.MinAiPlayers, GameModeConfig.MaxAiPlayers);
                 if (ms.Position + 1 <= ms.Length)
@@ -622,7 +622,8 @@ namespace MotorBrawl.Core
         PaintCoatCar = 10,
         StartBoostLaunch = 11,
         SaltoBombaLaunch = 12,
-        ItemRouletteStart = 13
+        ItemRouletteStart = 13,
+        ToiletFlush = 14
     }
 
     public struct OnlineItemEventPacket

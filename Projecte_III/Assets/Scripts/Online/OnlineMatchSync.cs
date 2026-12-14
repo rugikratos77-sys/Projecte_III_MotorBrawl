@@ -1034,6 +1034,12 @@ namespace MotorBrawl.Online
                     }
                     break;
                 }
+                case OnlineItemEventType.ToiletFlush:
+                {
+                    if (MotorBrawl.Derby.DerbyArenaManager.Instance != null)
+                        MotorBrawl.Derby.DerbyArenaManager.Instance.TriggerNetworkToiletFlush(ev.CasterSlot, ev.Origin);
+                    break;
+                }
             }
         }
 

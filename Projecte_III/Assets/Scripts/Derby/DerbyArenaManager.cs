@@ -21,10 +21,14 @@ namespace MotorBrawl.Derby
     {
         public static DerbyArenaManager Instance { get; private set; }
         public static bool IsDerbyActive => Instance != null && Instance.enabled && GameModeConfig.IsDerbyArenaMapOnly;
+        public static bool IsToiletArenaActive => IsDerbyActive && Instance._isToiletArena;
 
         public Vector3 ArenaCenter => _arenaCenter;
         public float ArenaRadius => _arenaRadius;
         public GameObject ArenaRoot => _arenaRoot;
+        public bool IsToiletArena => _isToiletArena;
+        public int ToiletFlushCount { get; private set; }
+        public float CurrentFlushLeverAngle { get; private set; }
         public int SpawnedBoxesCount { get; private set; }
         public int ActiveBoxesCount => _activeBoxes.Count;
         public int SpawnedObstaclesCount { get; private set; }
@@ -34,7 +38,36 @@ namespace MotorBrawl.Derby
         public bool IsTurboOverdriveActive => ActiveChaosEvent == DerbyChaosEventType.TurboOverdrive;
 
         private readonly Vector3 _arenaCenter = Vector3.zero;
-        private readonly float _arenaRadius = DerbyArenaEngine.DefaultArenaRadius;
+        private float _arenaRadius = DerbyArenaEngine.DefaultArenaRadius;
+        private bool _isToiletArena;
+        private ToiletArenaRig _toiletRig;
+        private AudioSource _toiletAudioSource;
+        private float _toiletFlushEffectTimer;
+        private float _toiletWaterAngle;
+        private readonly List<FlushingCarState> _flushingCars = new List<FlushingCarState>(4);
+
+        private sealed class FlushingCarState
+        {
+            public int SlotIndex;
+            public Transform Car;
+            public Rigidbody Rb;
+            public VehicleTriggerAndCollisionEvents TriggerEvents;
+            public float StartAngleRad;
+            public float StartRadius;
+            public float Elapsed;
+            public float SplashCooldown;
+        }
+
+        public static bool IsCarBeingFlushed(Transform car)
+        {
+            if (car == null || Instance == null || !Instance._isToiletArena) return false;
+            var list = Instance._flushingCars;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].Car == car) return true;
+            }
+            return false;
+        }
 
         private GameObject _arenaRoot;
         private PlayersManager _playersManager;
@@ -104,6 +137,7 @@ namespace MotorBrawl.Derby
         private float _obstacleSpawnTimer = 2.0f;
         private int _obstacleCycleIndex;
         private bool _carsPositioned;
+        private bool _cameraSnappedFirstFrame;
 
         // F-042: Host-authoritative Derby world object replication registry
         private int _nextNetObjectId;
@@ -174,6 +208,8 @@ namespace MotorBrawl.Derby
 
         private void Start()
         {
+            _isToiletArena = GameModeConfig.IsToiletArena;
+            _arenaRadius = _isToiletArena ? ToiletArenaEngine.ArenaRadius : DerbyArenaEngine.DefaultArenaRadius;
             _rng = new System.Random(20261207);
 
             _boxPrefab = Resources.Load<GameObject>("Prefabs/Obstacles/ObjectRoll");
@@ -283,8 +319,45 @@ namespace MotorBrawl.Derby
 
         private void BuildCircularDerbyArena()
         {
-            _arenaRoot = new GameObject("DerbyArenaWorld");
+            _arenaRoot = new GameObject(_isToiletArena ? "ToiletDerbyArenaWorld" : "DerbyArenaWorld");
             _arenaRoot.transform.position = _arenaCenter;
+
+            if (_isToiletArena)
+            {
+                _toiletRig = ToiletArenaBuilder.BuildToiletDerbyArena(
+                    _arenaRoot,
+                    _arenaCenter,
+                    _ownedAssets,
+                    _cachedMats,
+                    GetCachedSolidMat,
+                    CreateTransparentUnlitMaterial,
+                    CreateRoadStyleTexturedMaterial);
+
+                _toiletAudioSource = gameObject.GetComponent<AudioSource>() ?? gameObject.AddComponent<AudioSource>();
+                _toiletAudioSource.playOnAwake = false;
+                _toiletAudioSource.loop = false;
+                _toiletAudioSource.spatialBlend = 0f;
+                _toiletAudioSource.volume = 0.90f;
+
+                _boostPads.Clear();
+
+                // Two fun bumpers on the southern side only, keeping the giant Toilet Bowl approaches wide open!
+                Vector3[] southBumpers =
+                {
+                    new Vector3(-23.5f, 0f, -19.0f),
+                    new Vector3( 23.5f, 0f, -19.0f)
+                };
+                for (int i = 0; i < southBumpers.Length; i++)
+                {
+                    GameObject bumper = CreateBumperPillar(southBumpers[i], $"DerbyCornerBumper_{i}", scaleMultiplier: 1.08f);
+                    bumper.GetComponent<DerbyBumperBehaviour>().BounceForce = 14.5f;
+                }
+
+                BuildCenterOverdriveRing();
+                if (_centerOverdriveRing != null)
+                    _centerOverdriveRing.transform.localPosition = new Vector3(0f, 0.08f, -8.5f);
+                return;
+            }
 
             // 1. Main circular solid platform (48-segment cylinder, top face at y=0, tagged "Road" for wheel physics)
             GameObject deck = new GameObject("DerbyArenaDeck");
@@ -964,7 +1037,14 @@ namespace MotorBrawl.Derby
             }
 
             _mainCam = Camera.main;
-            _currentCameraOffset = new Vector3(0f, 29f, -25.5f);
+            _currentCameraOffset = _isToiletArena
+                ? new Vector3(0f, 41.5f, -38.5f)
+                : new Vector3(0f, 29f, -25.5f);
+            if (_isToiletArena)
+            {
+                _currentCameraFocus = _arenaCenter + new Vector3(0f, 1.0f, 6.0f);
+                if (_cameraTarget != null) _cameraTarget.position = _currentCameraFocus;
+            }
             if (_mainCam != null)
             {
                 _cameraFollow = _mainCam.GetComponent<CameraFollow>();
@@ -992,14 +1072,19 @@ namespace MotorBrawl.Derby
             if (_playersManager == null || _playersManager.players == null) return;
 
             int count = Mathf.Clamp(_playersManager.numOfPlayers, 1, _playersManager.players.Length);
-            Vector3[] spawns = DerbyArenaEngine.ComputeCarSpawnPositions(count, _arenaCenter, DerbyArenaEngine.CarSpawnRingRadius, 1.35f);
+            Vector3[] spawns = _isToiletArena
+                ? ToiletArenaEngine.ComputeToiletCarSpawnPositions(count, _arenaCenter, 1.35f)
+                : DerbyArenaEngine.ComputeCarSpawnPositions(count, _arenaCenter, DerbyArenaEngine.CarSpawnRingRadius, 1.35f);
+            Vector3 lookTarget = _isToiletArena
+                ? ToiletArenaEngine.GetToiletArenaFocalPoint(_arenaCenter)
+                : _arenaCenter;
 
             for (int i = 0; i < count; i++)
             {
                 Transform car = _playersManager.GetPlayer(i);
                 if (car == null) continue;
 
-                Quaternion spawnRot = DerbyArenaEngine.ComputeInwardFacingRotation(spawns[i], _arenaCenter);
+                Quaternion spawnRot = DerbyArenaEngine.ComputeInwardFacingRotation(spawns[i], lookTarget);
                 if (car.parent != null)
                 {
                     car.parent.position = spawns[i];
@@ -1044,6 +1129,8 @@ namespace MotorBrawl.Derby
 
             UpdateDynamicDerbyCamera(dt, isOnlineClient);
             UpdateStadiumAnimations(dt);
+            if (_isToiletArena)
+                UpdateToiletArena(dt, isOnlineClient);
             CleanupLists();
 
             if (!isOnlineClient)
@@ -1073,6 +1160,225 @@ namespace MotorBrawl.Derby
                         SpawnDerbyObstacle();
                 }
             }
+        }
+
+        // =========================================================================
+        // F-073: TOILET ARENA ("ARENA VÀTER") FLUSH VORTEX, LEVER & SPLASH ENGINE
+        // =========================================================================
+
+        private void UpdateToiletArena(float dt, bool isOnlineClient)
+        {
+            if (_toiletFlushEffectTimer > 0f)
+                _toiletFlushEffectTimer = Mathf.Max(0f, _toiletFlushEffectTimer - dt);
+
+            bool anyFlushing = _flushingCars.Count > 0 || _toiletFlushEffectTimer > 0f;
+
+            // 1. Animate swirling crystal-blue water & surging frothy white vortex foam ring
+            if (_toiletRig != null)
+            {
+                float swirlSpeed = anyFlushing ? 460f : 36f;
+                _toiletWaterAngle = (_toiletWaterAngle + swirlSpeed * dt) % 360f;
+                if (_toiletRig.WaterSurfaceTransform != null)
+                {
+                    _toiletRig.WaterSurfaceTransform.localRotation = Quaternion.Euler(0f, _toiletWaterAngle, 0f);
+                    float yDrop = anyFlushing ? -0.35f : 0f;
+                    Vector3 wp = _toiletRig.WaterSurfaceTransform.localPosition;
+                    wp.y = Mathf.MoveTowards(wp.y, ToiletArenaEngine.WaterSurfaceY + yDrop, dt * 1.8f);
+                    _toiletRig.WaterSurfaceTransform.localPosition = wp;
+                }
+                if (_toiletRig.VortexFoamTransform != null)
+                {
+                    _toiletRig.VortexFoamTransform.localRotation = Quaternion.Euler(0f, -_toiletWaterAngle * 1.45f, 0f);
+                    float targetScale = anyFlushing ? (1.0f + Mathf.Sin(Time.time * 18f) * 0.08f) : 0.86f;
+                    _toiletRig.VortexFoamTransform.localScale = Vector3.Lerp(_toiletRig.VortexFoamTransform.localScale, Vector3.one * targetScale, dt * 6f);
+                }
+                if (_toiletRig.VortexFoamMat != null)
+                {
+                    float targetAlpha = anyFlushing ? 0.90f : 0.24f;
+                    Color c = _toiletRig.VortexFoamMat.color;
+                    c.a = Mathf.MoveTowards(c.a, targetAlpha, dt * 3.5f);
+                    _toiletRig.VortexFoamMat.color = c;
+                    if (_toiletRig.VortexFoamMat.HasProperty("_BaseColor"))
+                        _toiletRig.VortexFoamMat.SetColor("_BaseColor", c);
+                }
+
+                // 2. Animate chrome flush lever pulling down ("s'activa la cadena")
+                float leverElapsed = anyFlushing
+                    ? (ToiletArenaEngine.FlushDuration - _toiletFlushEffectTimer)
+                    : -1f;
+                float targetAngle = anyFlushing
+                    ? ToiletArenaEngine.ComputeFlushLeverAngle(leverElapsed, ToiletArenaEngine.FlushDuration)
+                    : 0f;
+                CurrentFlushLeverAngle = Mathf.MoveTowards(CurrentFlushLeverAngle, targetAngle, dt * 340f);
+                if (_toiletRig.FlushLeverPivot != null)
+                {
+                    // Lever arm extends along local -X, so rotating by -CurrentFlushLeverAngle (+Z) pushes the grip cleanly DOWNWARD!
+                    _toiletRig.FlushLeverPivot.localRotation = Quaternion.Euler(0f, 0f, -CurrentFlushLeverAngle);
+                }
+            }
+
+            if (isOnlineClient) return;
+
+            // 3. Detect any active car falling into the open toilet bowl (Host / Offline authoritative!)
+            if (_playersManager != null && _playersManager.players != null)
+            {
+                int limit = Mathf.Min(4, _playersManager.players.Length);
+                for (int i = 0; i < limit; i++)
+                {
+                    Transform car = _playersManager.GetPlayer(i);
+                    if (car == null || !car.gameObject.activeInHierarchy) continue;
+                    if (car.parent != null && !car.parent.gameObject.activeSelf) continue;
+                    if (IsCarBeingFlushed(car)) continue;
+
+                    if (ToiletArenaEngine.ShouldTriggerToiletFlush(car.position, _arenaCenter))
+                    {
+                        StartToiletFlushForCar(i, car);
+                    }
+                }
+            }
+
+            // 4. Advance all currently flushing cars along the accelerating tumbling whirlpool spiral!
+            Vector3 tcWorld = ToiletArenaEngine.GetToiletCenterWorld(_arenaCenter);
+            for (int i = _flushingCars.Count - 1; i >= 0; i--)
+            {
+                FlushingCarState st = _flushingCars[i];
+                if (st.Car == null || !st.Car.gameObject.activeInHierarchy)
+                {
+                    _flushingCars.RemoveAt(i);
+                    continue;
+                }
+
+                st.Elapsed += dt;
+                float normT = Mathf.Clamp01(st.Elapsed / ToiletArenaEngine.FlushDuration);
+                ToiletArenaEngine.EvaluateFlushVortexPose(
+                    _arenaCenter, st.StartAngleRad, st.StartRadius, normT,
+                    out Vector3 vortexPos, out Quaternion vortexRot);
+
+                st.Car.position = vortexPos;
+                st.Car.rotation = vortexRot;
+                if (st.Rb != null)
+                {
+                    st.Rb.position = vortexPos;
+                    st.Rb.rotation = vortexRot;
+                }
+                if (st.Car.parent != null && st.Car.parent.childCount > 1)
+                {
+                    Transform wheelsRoot = st.Car.parent.GetChild(1);
+                    wheelsRoot.localPosition = st.Car.localPosition;
+                    wheelsRoot.localRotation = st.Car.localRotation;
+                }
+
+                // Continuous frothy cartoon water splashes while swirling down the drain!
+                st.SplashCooldown -= dt;
+                if (st.SplashCooldown <= 0f && normT < 0.85f)
+                {
+                    st.SplashCooldown = 0.22f;
+                    Vector3 splashPos = new Vector3(vortexPos.x, _arenaCenter.y + ToiletArenaEngine.WaterSurfaceY + 0.35f, vortexPos.z);
+                    ToiletArenaBuilder.SpawnWaterSplashBurst(splashPos, 24, 12f, 0.78f);
+                }
+
+                if (st.Elapsed >= ToiletArenaEngine.FlushDuration)
+                {
+                    _flushingCars.RemoveAt(i);
+
+                    if (st.Rb != null)
+                    {
+                        st.Rb.isKinematic = false;
+                        st.Rb.useGravity = true;
+                        st.Rb.velocity = Vector3.zero;
+                        st.Rb.angularVelocity = Vector3.zero;
+                    }
+
+                    // Final drain gulp water burst + camera shake + authoritative death/respawn!
+                    ToiletArenaBuilder.SpawnWaterSplashBurst(
+                        tcWorld + Vector3.up * (ToiletArenaEngine.WaterSurfaceY + 0.5f), 46, 15f, 1.15f);
+                    TriggerCameraShake(1.25f, 0.35f);
+
+                    if (st.TriggerEvents != null)
+                        st.TriggerEvents.KillFromToiletFlush();
+                }
+            }
+        }
+
+        private void StartToiletFlushForCar(int slotIdx, Transform car)
+        {
+            Vector3 tcWorld = ToiletArenaEngine.GetToiletCenterWorld(_arenaCenter);
+            Vector3 rel = car.position - tcWorld;
+            float startAngle = Mathf.Atan2(rel.z, rel.x);
+            float startRadius = Mathf.Clamp(new Vector2(rel.x, rel.z).magnitude, 3.5f, ToiletArenaEngine.BowlHoleRadius - 1.2f);
+
+            Rigidbody rb = car.GetComponent<Rigidbody>();
+            if (rb != null)
+            {
+                rb.velocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+                rb.isKinematic = true;
+                rb.useGravity = false;
+            }
+
+            _flushingCars.Add(new FlushingCarState
+            {
+                SlotIndex = slotIdx,
+                Car = car,
+                Rb = rb,
+                TriggerEvents = car.GetComponent<VehicleTriggerAndCollisionEvents>(),
+                StartAngleRad = startAngle,
+                StartRadius = startRadius,
+                Elapsed = 0f,
+                SplashCooldown = 0.16f
+            });
+
+            TriggerToiletFlushEffects(slotIdx, car.position);
+
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            if (onlineNet != null && onlineNet.IsHost)
+            {
+                onlineNet.BroadcastItemEvent(new OnlineItemEventPacket
+                {
+                    EventType = OnlineItemEventType.ToiletFlush,
+                    CasterSlot = (byte)Mathf.Clamp(slotIdx, 0, 3),
+                    Origin = car.position,
+                    Seed = ToiletFlushCount
+                });
+            }
+        }
+
+        public void TriggerNetworkToiletFlush(int slotIdx, Vector3 entryPos)
+        {
+            if (!_isToiletArena) return;
+            TriggerToiletFlushEffects(slotIdx, entryPos);
+        }
+
+        private void TriggerToiletFlushEffects(int slotIdx, Vector3 entryPos)
+        {
+            ToiletFlushCount++;
+            _toiletFlushEffectTimer = ToiletArenaEngine.FlushDuration;
+
+            // Big dramatic entry water splash fountain ("esquitxarà aigua")!
+            Vector3 splashOrigin = new Vector3(
+                entryPos.x,
+                _arenaCenter.y + ToiletArenaEngine.WaterSurfaceY + 0.45f,
+                entryPos.z);
+            ToiletArenaBuilder.SpawnWaterSplashBurst(splashOrigin, 68, 19f, 1.25f);
+
+            // Second splash burst right at the bowl rim for unmistakable visual punch!
+            Vector3 tcWorld = ToiletArenaEngine.GetToiletCenterWorld(_arenaCenter);
+            ToiletArenaBuilder.SpawnWaterSplashBurst(
+                tcWorld + Vector3.up * (ToiletArenaEngine.WaterSurfaceY + 0.8f), 42, 16f, 1.0f);
+
+            TriggerCameraShake(1.15f, 0.34f);
+
+            // Play synthesized water splash + toilet flush lever/vortex/glug audio!
+            if (_toiletAudioSource != null && _toiletRig != null)
+            {
+                float vol = Mathf.Clamp(PlayerPrefs.GetFloat("SFX_Volume", 0.88f), 0.2f, 1.0f);
+                if (_toiletRig.SplashClip != null)
+                    _toiletAudioSource.PlayOneShot(_toiletRig.SplashClip, vol);
+                if (_toiletRig.FlushClip != null)
+                    _toiletAudioSource.PlayOneShot(_toiletRig.FlushClip, vol * 0.95f);
+            }
+
+            ShowEventBanner($"P{slotIdx + 1} FLUSHED!!", new Color(0.10f, 0.72f, 0.92f, 1f));
         }
 
         private void UpdateDynamicDerbyCamera(float dt, bool isOnlineClient)
@@ -1106,11 +1412,33 @@ namespace MotorBrawl.Derby
 
             DerbyCameraRigTarget rig = DerbyArenaEngine.ComputeDynamicCameraRig(_activeCarPosBuffer, _arenaCenter, _arenaRadius);
 
+            // F-073: On Toilet Arena, keep the giant porcelain toilet bowl, raised lid, chrome flush lever,
+            // swirling water & bathroom floor framed cleanly together so players always see the flush action!
+            if (_isToiletArena)
+            {
+                Vector3 toiletAnchor = _arenaCenter + new Vector3(0f, 1.0f, 5.5f);
+                rig.FocusPoint = Vector3.Lerp(rig.FocusPoint, toiletAnchor, 0.50f);
+                rig.CameraOffset = new Vector3(
+                    0f,
+                    Mathf.Max(rig.CameraOffset.y, 44.5f),
+                    Mathf.Min(rig.CameraOffset.z, -44.5f));
+                rig.TargetFov = Mathf.Max(rig.TargetFov, 62f);
+            }
+
             float focusSmooth = Mathf.Clamp01(dt * 5.2f);
             float zoomSmooth = Mathf.Clamp01(dt * 4.0f);
-            _currentCameraFocus = Vector3.Lerp(_currentCameraFocus, rig.FocusPoint, focusSmooth);
-            _currentCameraOffset = Vector3.Lerp(_currentCameraOffset, rig.CameraOffset, zoomSmooth);
-            _currentFov = Mathf.Lerp(_currentFov, rig.TargetFov, zoomSmooth);
+            if (!_cameraSnappedFirstFrame)
+            {
+                _currentCameraFocus = rig.FocusPoint;
+                _currentCameraOffset = rig.CameraOffset;
+                _currentFov = rig.TargetFov;
+            }
+            else
+            {
+                _currentCameraFocus = Vector3.Lerp(_currentCameraFocus, rig.FocusPoint, focusSmooth);
+                _currentCameraOffset = Vector3.Lerp(_currentCameraOffset, rig.CameraOffset, zoomSmooth);
+                _currentFov = Mathf.Lerp(_currentFov, rig.TargetFov, zoomSmooth);
+            }
 
             // Compute decaying punchy arcade camera shake
             Vector3 shakeOffset = Vector3.zero;
@@ -1137,6 +1465,12 @@ namespace MotorBrawl.Derby
             if (_mainCam != null)
             {
                 _mainCam.fieldOfView = _currentFov;
+                if (!_cameraSnappedFirstFrame)
+                {
+                    _cameraSnappedFirstFrame = true;
+                    _mainCam.transform.position = _currentCameraFocus + _currentCameraOffset;
+                    _mainCam.transform.LookAt(_currentCameraFocus + new Vector3(0f, -1.2f, 0f));
+                }
             }
         }
 
@@ -1242,6 +1576,8 @@ namespace MotorBrawl.Derby
                 if (_chaosEventTimer <= 0f)
                 {
                     DerbyChaosEventType next = DerbyArenaEngine.GetChaosEventForCycle(_chaosEventCycle++);
+                    if (_isToiletArena && next == DerbyChaosEventType.SpinningSweeper)
+                        next = DerbyChaosEventType.BoxFrenzy;
                     TriggerChaosEvent(next);
                 }
             }
@@ -1582,7 +1918,7 @@ namespace MotorBrawl.Derby
                 subType = 0;
                 finalPos = spawnPos + Vector3.up * 0.4f;
             }
-            else if (choice == 1 && _mobileBarrelPrefab != null)
+            else if (choice == 1 && _mobileBarrelPrefab != null && !_isToiletArena)
             {
                 subType = 1;
                 float edgeAngle = (float)(_rng.NextDouble() * Mathf.PI * 2.0);
@@ -1836,10 +2172,14 @@ namespace MotorBrawl.Derby
 
         private Vector3 FindOpenDerbySpot(float minR, float maxR, float y, float minCarDist, Transform ignoreCar = null)
         {
-            Vector3 fallback = _arenaCenter + new Vector3(0f, y, 0f);
-            for (int attempt = 0; attempt < 16; attempt++)
+            Vector3 fallback = _isToiletArena
+                ? ToiletArenaEngine.GetToiletArenaFocalPoint(_arenaCenter) + new Vector3(0f, y, 0f)
+                : _arenaCenter + new Vector3(0f, y, 0f);
+            for (int attempt = 0; attempt < 24; attempt++)
             {
-                Vector3 candidate = DerbyArenaEngine.SampleUniformDiskPoint(_arenaCenter, minR, maxR, y, _rng);
+                Vector3 candidate = _isToiletArena
+                    ? ToiletArenaEngine.SampleSafeToiletDeckPoint(_arenaCenter, y, _rng, 2.0f)
+                    : DerbyArenaEngine.SampleUniformDiskPoint(_arenaCenter, minR, maxR, y, _rng);
                 bool clear = true;
 
                 if (_playersManager != null && _playersManager.players != null)

@@ -296,14 +296,22 @@ public class IA : MonoBehaviour
             UpdateCachedPickupTarget(transform.forward);
             Vector3? boxPos = cachedPickupTarget != null ? (Vector3?)cachedPickupTarget.position : null;
 
-            desiredWorldGoal = DerbyArenaEngine.ComputeDerbyAiGoal(
-                transform.position,
-                derby.ArenaCenter,
-                derby.ArenaRadius,
-                primaryObj,
-                threatOrRival,
-                boxPos,
-                evadeThreat);
+            desiredWorldGoal = derby.IsToiletArena
+                ? ToiletArenaEngine.ComputeToiletAiGoal(
+                    transform.position,
+                    derby.ArenaCenter,
+                    primaryObj,
+                    threatOrRival,
+                    boxPos,
+                    evadeThreat)
+                : DerbyArenaEngine.ComputeDerbyAiGoal(
+                    transform.position,
+                    derby.ArenaCenter,
+                    derby.ArenaRadius,
+                    primaryObj,
+                    threatOrRival,
+                    boxPos,
+                    evadeThreat);
             signedAheadOfCamera = 0f;
             sharpTurnAhead = false;
         }

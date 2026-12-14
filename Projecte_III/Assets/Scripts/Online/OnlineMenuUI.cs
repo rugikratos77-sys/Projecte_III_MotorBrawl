@@ -690,9 +690,22 @@ namespace MotorBrawl.Online
                 }
                 else
                 {
-                    bool isDerby = GameModeConfig.CurrentMapType == ArenaMapType.DerbyArena;
-                    _lobbyMapButtonText.text = isDerby ? "MAP: DERBY ARENA" : "MAP: ROAD MODE";
-                    _lobbyMapButtonBg.color = isDerby ? CartoonUITheme.HotOrange : CartoonUITheme.Emerald;
+                    ArenaMapType curMap = GameModeConfig.CurrentMapType;
+                    if (curMap == ArenaMapType.ToiletArena)
+                    {
+                        _lobbyMapButtonText.text = "MAP: TOILET ARENA";
+                        _lobbyMapButtonBg.color = new Color(0.10f, 0.72f, 0.88f, 1f);
+                    }
+                    else if (curMap == ArenaMapType.DerbyArena)
+                    {
+                        _lobbyMapButtonText.text = "MAP: DERBY ARENA";
+                        _lobbyMapButtonBg.color = CartoonUITheme.HotOrange;
+                    }
+                    else
+                    {
+                        _lobbyMapButtonText.text = "MAP: ROAD MODE";
+                        _lobbyMapButtonBg.color = CartoonUITheme.Emerald;
+                    }
                 }
             }
 

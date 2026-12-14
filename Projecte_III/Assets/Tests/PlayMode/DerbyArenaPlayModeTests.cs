@@ -66,6 +66,8 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsTrue(GameModeConfig.IsDerbyArena, "Derby Arena selection should persist into Lobby.");
 
                 uiType.GetMethod("OnToggleMapTypeClicked", AllFlags).Invoke(lobbyUi, null);
+                Assert.IsTrue(GameModeConfig.IsToiletArena, "Lobby toggle button should cycle from Derby Arena to Toilet Arena.");
+                uiType.GetMethod("OnToggleMapTypeClicked", AllFlags).Invoke(lobbyUi, null);
                 Assert.IsFalse(GameModeConfig.IsDerbyArena, "Lobby toggle button should switch back to Road Mode.");
             }
             finally
@@ -1099,6 +1101,128 @@ namespace MotorBrawl.Tests.PlayMode
                     $"F-052: WaterPuddle mesh must sit cleanly ABOVE DerbyArenaSurfaceOverlay (y=0.035), actual y={waterChild.position.y:F3}.");
                 Assert.Greater(mr.bounds.max.y, 0.05f,
                     $"F-052: WaterPuddle rendered bounds must be visible above Derby surface (bounds.max.y={mr.bounds.max.y:F3}).");
+            }
+            finally
+            {
+                GameModeConfig.ResetToDefaults();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator F073_ToiletDerbyArena_FlushSequenceSplashesSwirlsAndKillsCarCleanly()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.ResetToDefaults();
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.ToiletArena;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+                var pmComp = pmObj.GetComponent(pmType);
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pmComp, 2);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+
+                var derbyType = GetGameType("MotorBrawl.Derby.DerbyArenaManager");
+                var derby = UnityEngine.Object.FindObjectOfType(derbyType) as Component;
+                Assert.IsNotNull(derby, "F-073: DerbyArenaManager must spawn for ArenaMapType.ToiletArena.");
+                Assert.IsTrue((bool)derbyType.GetProperty("IsToiletArena", AllFlags).GetValue(derby),
+                    "F-073: DerbyArenaManager must be in Toilet Arena mode.");
+
+                // 1. Verify Toilet Arena 3D landmarks & open toilet cutout physics!
+                Assert.IsNotNull(GameObject.Find("GiantToiletBowl"), "GiantToiletBowl must exist in Toilet Arena.");
+                Assert.IsNotNull(GameObject.Find("ToiletFlushLeverPivot"), "Animated chrome flush lever must exist.");
+                Assert.IsNotNull(GameObject.Find("ToiletSwirlWater"), "Swirling blue water surface must exist.");
+                Assert.IsNotNull(GameObject.Find("GiantRubberDucky"), "Bathroom surroundings Rubber Ducky must exist.");
+                Assert.IsNotNull(GameObject.Find("GiantToiletPaperStack"), "Bathroom surroundings TP stack must exist.");
+
+                // Downward raycast on dry bathroom tiles hits DerbyArenaDeck; raycast over the toilet hole drops straight through!
+                Assert.IsTrue(Physics.Raycast(new Vector3(0f, 5f, -8f), Vector3.down, out RaycastHit floorHit, 10f)
+                    && floorHit.collider.gameObject.name == "DerbyArenaDeck",
+                    "F-073: Dry bathroom deck must have solid WheelCollider floor.");
+                Vector3 tc = ToiletArenaEngine.GetToiletCenterWorld(Vector3.zero);
+                bool hitDeckInHole = Physics.Raycast(tc + Vector3.up * 5f, Vector3.down, out RaycastHit holeHit, 10f)
+                    && holeHit.collider.gameObject.name == "DerbyArenaDeck";
+                Assert.IsFalse(hitDeckInHole, "F-073: Circular toilet opening must be truly open so pushed cars fall straight into the bowl.");
+
+                // 2. Verify player spawns sit safely on dry bathroom tiles
+                var pmLive = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent(pmType);
+                Transform p1 = pmType.GetMethod("GetPlayer", AllFlags).Invoke(pmLive, new object[] { 1 }) as Transform;
+                Assert.IsNotNull(p1);
+                Assert.IsTrue(ToiletArenaEngine.IsSpotSafeOnToiletDeck(p1.position, Vector3.zero, 0.5f),
+                    $"F-073: Player 2 initial spawn ({p1.position}) must sit safely outside the toilet hole.");
+
+                var pvType = GetGameType("PlayerVehicleScript");
+                Component pv1 = p1.GetComponent(pvType);
+                int livesBefore = (int)pvType.GetField("lifes", AllFlags).GetValue(pv1);
+                Assert.GreaterOrEqual(livesBefore, 2, "Test car must start with >= 2 lives so we verify life loss + safe dry respawn.");
+
+                // 3. Push/drop Player 2 right into the giant toilet bowl!
+                Rigidbody rb1 = p1.GetComponent<Rigidbody>();
+                Vector3 dropPos = tc + new Vector3(3.2f, -0.95f, 0.8f);
+                p1.position = dropPos;
+                rb1.position = dropPos;
+                rb1.velocity = new Vector3(0f, -4f, 0f);
+                Physics.SyncTransforms();
+
+                // Advance a couple frames -> flush lever activates, splash bursts spawn, car enters whirlpool!
+                yield return null;
+                yield return new WaitForSeconds(0.25f);
+
+                Assert.AreEqual(1, (int)derbyType.GetProperty("ToiletFlushCount", AllFlags).GetValue(derby),
+                    "F-073: Falling into the toilet bowl must activate the flush immediately.");
+                Assert.IsTrue((bool)derbyType.GetMethod("IsCarBeingFlushed", AllFlags).Invoke(null, new object[] { p1 }),
+                    "F-073: Trapped car must enter active whirlpool flushing state.");
+                float leverAngle = (float)derbyType.GetProperty("CurrentFlushLeverAngle", AllFlags).GetValue(derby);
+                Assert.Less(leverAngle, -18f,
+                    $"F-073: Flush lever must visibly pull downward when activated (angle={leverAngle:F1}).");
+                Assert.IsNotNull(GameObject.Find("ToiletWaterSplashFX"),
+                    "F-073: Water splash particle burst must spawn when car falls in.");
+
+                if (Environment.GetEnvironmentVariable("MB_CAPTURE_F073") == "1" && Camera.main != null)
+                {
+                    RenderTexture rt = new RenderTexture(1280, 720, 24);
+                    Camera cam = Camera.main;
+                    RenderTexture prev = cam.targetTexture;
+                    cam.targetTexture = rt;
+                    cam.Render();
+                    RenderTexture.active = rt;
+                    Texture2D shot = new Texture2D(1280, 720, TextureFormat.RGB24, false);
+                    shot.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0);
+                    shot.Apply();
+                    cam.targetTexture = prev;
+                    RenderTexture.active = null;
+                    System.IO.File.WriteAllBytes("/tmp/f073_toilet_arena_flush.png", shot.EncodeToPNG());
+                    UnityEngine.Object.Destroy(shot);
+                    rt.Release();
+                    UnityEngine.Object.Destroy(rt);
+                }
+
+                // 4. Wait for the full flush vortex duration -> car finishes swirling down the drain, loses 1 life, and respawns dry!
+                yield return new WaitForSeconds(ToiletArenaEngine.FlushDuration + 0.15f);
+
+                Assert.IsFalse((bool)derbyType.GetMethod("IsCarBeingFlushed", AllFlags).Invoke(null, new object[] { p1 }),
+                    "F-073: Car must exit flushing state after completing the whirlpool drain.");
+                int livesAfter = (int)pvType.GetField("lifes", AllFlags).GetValue(pv1);
+                Assert.AreEqual(livesBefore - 1, livesAfter,
+                    $"F-073: Flushed car must die and lose 1 life ({livesBefore} -> {livesAfter}).");
+                Assert.IsTrue(ToiletArenaEngine.IsSpotSafeOnToiletDeck(p1.position, Vector3.zero, 0.5f),
+                    $"F-073: Flushed car must respawn cleanly onto dry safe bathroom tiles (got {p1.position}).");
             }
             finally
             {
