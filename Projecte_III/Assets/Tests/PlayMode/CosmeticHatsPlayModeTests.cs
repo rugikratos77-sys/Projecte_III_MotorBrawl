@@ -33,10 +33,13 @@ namespace MotorBrawl.Tests.PlayMode
                 CosmeticProgressStore.Shared.Data.matchesPlayed = _savedUserBackup.matchesPlayed;
                 CosmeticProgressStore.Shared.Data.wins = _savedUserBackup.wins;
                 CosmeticProgressStore.Shared.Data.eliminations = _savedUserBackup.eliminations;
+                CosmeticProgressStore.Shared.Data.highestCampaignLevelCleared = _savedUserBackup.highestCampaignLevelCleared;
+                CosmeticProgressStore.Shared.Data.unusualHatFound = _savedUserBackup.unusualHatFound;
                 CosmeticProgressStore.Shared.Data.equippedHats = _savedUserBackup.equippedHats;
                 CosmeticProgressStore.Shared.Data.pendingLobbyUnlocks = _savedUserBackup.pendingLobbyUnlocks ?? new List<int>();
                 CosmeticProgressStore.Shared.Save();
             }
+            CampaignSession.ResetForTests();
 
             if (SceneManager.GetActiveScene().name != "Menu")
             {
@@ -149,10 +152,12 @@ namespace MotorBrawl.Tests.PlayMode
                 var tracker = UnityEngine.Object.FindObjectOfType(trackerType, true) as Component;
                 Assert.IsNotNull(tracker, "CosmeticProgressionTracker should spawn in arena.");
 
-                // Simulate Player 0 winning the match -> should unlock TopHat (1 match) and RoyalCrown (1 win)
+                // Quick-play win records stats without unlocking Campaign hats (F-074); Campaign Lv 1 unlocks TopHat!
                 trackerType.GetMethod("HandleRoundFinished", AllFlags).Invoke(tracker, new object[] { 0 });
-                Assert.IsTrue(CosmeticProgressStore.Shared.IsUnlocked(HatId.TopHat), "1 match should unlock TopHat.");
-                Assert.IsTrue(CosmeticProgressStore.Shared.IsUnlocked(HatId.RoyalCrown), "1 win should unlock RoyalCrown.");
+                Assert.AreEqual(1, CosmeticProgressStore.Shared.Data.wins);
+                Assert.IsFalse(CosmeticProgressStore.Shared.IsUnlocked(HatId.TopHat), "Quick-play must not unlock Campaign hats (F-074).");
+                CosmeticProgressStore.Shared.RecordCampaignLevelCleared(1);
+                Assert.IsTrue(CosmeticProgressStore.Shared.IsUnlocked(HatId.TopHat), "Campaign Level 1 must unlock TopHat.");
 
                 Assert.IsEmpty(unexpectedErrors, "Unexpected errors in CosmeticHats test:\n" + string.Join("\n---\n", unexpectedErrors));
             }
@@ -335,7 +340,9 @@ namespace MotorBrawl.Tests.PlayMode
                     HatId.VikingHelmet,
                     HatId.PropellerCap,
                     HatId.RoyalCrown,
-                    HatId.ChampionHalo
+                    HatId.ChampionHalo,
+                    HatId.GoldenHat,
+                    HatId.UnusualHat
                 };
 
                 foreach (HatId hatId in allHats)
@@ -539,22 +546,11 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsFalse((bool)pickerType.GetProperty("IsUnlockBannerVisible", AllFlags).GetValue(picker),
                     "F-038: Unlock banner must NOT show when entering lobby with no newly unlocked hats.");
 
-                // 2. Enter Arena and finish a match win -> unlocks TopHat + RoyalCrown and queues them for Lobby
-                var pmType = GetGameType("PlayersManager");
-                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
-                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
-
-                SceneManager.LoadScene("ProceduralMapSceneTest");
-                yield return null;
-                yield return null;
-
-                var trackerType = GetGameType("MotorBrawl.Cosmetics.CosmeticProgressionTracker");
-                var tracker = UnityEngine.Object.FindObjectOfType(trackerType, true) as Component;
-                Assert.IsNotNull(tracker);
-                trackerType.GetMethod("HandleRoundFinished", AllFlags).Invoke(tracker, new object[] { 0 });
+                // 2. Clear Campaign Levels 1..4 -> unlocks TopHat..RoyalCrown and queues them for Lobby banner!
+                CosmeticProgressStore.Shared.RecordCampaignLevelCleared(4);
 
                 Assert.IsTrue(CosmeticProgressStore.Shared.HasPendingLobbyUnlocks,
-                    "F-038: Unlocking hats in a match must queue them to display when returning to Lobby.");
+                    "F-038/F-074: Unlocking hats in Campaign must queue them to display when returning to Lobby.");
 
                 // 3. Return to Lobby (destroying previous match PlayersManager just like FinishRoundMenu.ResetGame does) -> celebratory unlock banner MUST appear automatically!
                 foreach (var oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
@@ -570,7 +566,7 @@ namespace MotorBrawl.Tests.PlayMode
                     "F-038: Returning to Lobby after unlocking hats must display HatUnlockLobbyBanner.");
 
                 var bannerHats = (IReadOnlyList<HatId>)pickerType.GetProperty("ActiveUnlockedBannerHats", AllFlags).GetValue(pickerReturned);
-                Assert.AreEqual(2, bannerHats.Count, "F-038: Banner must list both newly unlocked hats (TopHat + RoyalCrown).");
+                Assert.AreEqual(4, bannerHats.Count, "F-038/F-074: Banner must list all newly unlocked Campaign hats.");
                 Assert.IsFalse(CosmeticProgressStore.Shared.HasPendingLobbyUnlocks,
                     "F-038: Pending lobby unlocks should be consumed once shown.");
 
@@ -593,15 +589,135 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsFalse((bool)pickerType.GetProperty("IsUnlockBannerVisible", AllFlags).GetValue(pickerReloaded),
                     "F-038: Banner must not re-show on subsequent Lobby visits without new unlocks.");
 
-                // 6. Reset Unlocks button resets progress cleanly back to 2/7 starter hats
+                // 6. Reset Unlocks button resets progress cleanly back to 2 starter hats & Campaign Lv 0
                 pickerType.GetMethod("ResetAllCosmeticProgress", AllFlags).Invoke(pickerReloaded, null);
                 yield return null;
                 Assert.AreEqual(0, CosmeticProgressStore.Shared.Data.matchesPlayed);
+                Assert.AreEqual(0, CosmeticProgressStore.Shared.Data.highestCampaignLevelCleared);
                 Assert.AreEqual(2, CosmeticProgressStore.Shared.GetUnlockedHats().Count);
                 Assert.AreEqual(HatId.None, CosmeticProgressStore.Shared.GetEquippedHat(0));
             }
             finally
             {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator F074_CampaignMode_FailureRetry_GoldenHatReward_AndRoadUnusualEasterEgg_WorkEndToEnd()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                CosmeticProgressStore.Shared.ResetProgress();
+                CampaignSession.ResetForTests();
+
+                // 1. Main Menu auto-spawns CampaignMenuUI with 6 level cards
+                SceneManager.LoadScene("Menu");
+                yield return null;
+                yield return null;
+
+                var campUiType = GetGameType("MotorBrawl.Campaign.CampaignMenuUI");
+                Assert.IsNotNull(campUiType, "CampaignMenuUI type must exist.");
+                Component campUi = UnityEngine.Object.FindObjectOfType(campUiType, true) as Component;
+                Assert.IsNotNull(campUi, "CampaignMenuUI must auto-spawn on Main Menu.");
+                campUiType.GetMethod("OpenModal", AllFlags).Invoke(campUi, null);
+                yield return null;
+                Assert.IsTrue((bool)campUiType.GetProperty("IsModalOpen", AllFlags).GetValue(campUi));
+                Assert.IsNotNull(GameObject.Find("CampaignCard_Lv1"));
+                Assert.IsNotNull(GameObject.Find("CampaignCard_Lv6"));
+
+                // 2. Launch Campaign Level 1 (Road Mode Deathmatch) -> auto-configures single-player & enters Arena!
+                campUiType.GetMethod("LaunchCampaignLevel", AllFlags).Invoke(campUi, new object[] { 1 });
+                float wait = 0f;
+                while (SceneManager.GetActiveScene().name != "ProceduralMapSceneTest" && wait < 4f)
+                {
+                    wait += Time.unscaledDeltaTime;
+                    yield return null;
+                }
+                Assert.AreEqual("ProceduralMapSceneTest", SceneManager.GetActiveScene().name,
+                    "F-074: Launching Campaign Level 1 must auto-transition through Lobby straight into the Arena.");
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+
+                var runtimeType = GetGameType("MotorBrawl.Campaign.CampaignRuntimeManager");
+                var eggType = GetGameType("MotorBrawl.Campaign.CampaignUnusualHatEasterEgg");
+                Component runtime = UnityEngine.Object.FindObjectOfType(runtimeType, true) as Component;
+                Component egg = UnityEngine.Object.FindObjectOfType(eggType, true) as Component;
+                Assert.IsNotNull(runtime, "CampaignRuntimeManager must run during active Campaign levels.");
+                Assert.IsNotNull(egg, "CampaignUnusualHatEasterEgg must attach during Campaign Road Mode (Level 1).");
+                Assert.IsNotNull(GameObject.Find("CampaignStagePill"), "Campaign stage HUD pill must be visible.");
+
+                // 3. Verify TF2-style Unusual Hat Easter Egg pickup unlocks & mounts UnusualHat with Burning Flames!
+                var pmType = GetGameType("PlayersManager");
+                var pm = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent(pmType);
+                Transform p0 = pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 }) as Transform;
+                Assert.IsNotNull(p0);
+                var pvType = GetGameType("PlayerVehicleScript");
+                Component pv0 = p0.GetComponent(pvType);
+                Assert.IsFalse((bool)pvType.GetField("iaEnabled", AllFlags).GetValue(pv0),
+                    "F-074: Player 1 must be human-controlled in Single-Player Campaign.");
+
+                GameObject pickup = eggType.GetMethod("ForceSpawnAtPosition", AllFlags)
+                    .Invoke(egg, new object[] { p0.position }) as GameObject;
+                Assert.IsNotNull(pickup, "Unusual Hat Easter Egg pickup must spawn cleanly.");
+                Assert.IsNotNull(pickup.transform.Find("PickupBurningFlamesFX"), "Pickup must carry TF2 Burning Flames aura.");
+
+                // Trigger collection directly by P1
+                eggType.GetMethod("NotifyCollectedByPlayer1", AllFlags).Invoke(egg, new object[] { pv0 });
+                yield return null;
+                Assert.IsTrue(CosmeticProgressStore.Shared.IsUnlocked(HatId.UnusualHat),
+                    "F-074: Collecting the Road Mode Easter Egg must permanently unlock HatId.UnusualHat.");
+                Assert.AreEqual(HatId.UnusualHat, CosmeticProgressStore.Shared.GetEquippedHat(0));
+                Assert.IsNotNull(p0.Find("vehicleChasis/CosmeticHatMount/Hat_UnusualHat/UnusualBurningFlamesFX"),
+                    "F-074: Equipped TF2 Unusual Hat on P1 must emit live Burning Flames particles.");
+
+                // 4. Player 1 dies in Campaign -> MUST immediately open LEVEL FAILED modal without unlocking Lv 1 hat!
+                runtimeType.GetMethod("HandlePlayerEliminated", AllFlags).Invoke(runtime, new object[] { 0 });
+                yield return null;
+                Assert.IsTrue((bool)runtimeType.GetProperty("LastOutcomeWasFailure", AllFlags).GetValue(runtime),
+                    "F-074: Player 1 death in Campaign must trigger Level Failed immediately.");
+                Assert.IsNotNull(GameObject.Find("CampaignFailedModal"), "CampaignFailedModal must appear on Player 1 death.");
+                Assert.IsNotNull(GameObject.Find("CampaignRetryBtn"), "CampaignFailedModal must provide RETRY LEVEL button.");
+                Assert.IsFalse(CosmeticProgressStore.Shared.IsUnlocked(HatId.TopHat),
+                    "F-074: Failing Level 1 must NOT unlock its reward hat.");
+
+                // 5. Simulate winning Level 6 (Grand Finale) -> unlocks GoldenHat and shows CampaignVictoryModal!
+                Time.timeScale = 1f;
+                CampaignSession.PrepareLevel(6, pendingAutoLaunch: false);
+                foreach (var oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+                    if (oldPm != null) UnityEngine.Object.Destroy(oldPm);
+                yield return null;
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+
+                Component runtimeLv6 = UnityEngine.Object.FindObjectOfType(runtimeType, true) as Component;
+                Assert.IsNotNull(runtimeLv6);
+                runtimeType.GetMethod("HandleRoundFinished", AllFlags).Invoke(runtimeLv6, new object[] { 0 });
+                yield return null;
+
+                Assert.IsTrue((bool)runtimeType.GetProperty("LastOutcomeWasVictory", AllFlags).GetValue(runtimeLv6));
+                Assert.IsNotNull(GameObject.Find("CampaignVictoryModal"), "CampaignVictoryModal must appear on Campaign win.");
+                Assert.IsTrue(CosmeticProgressStore.Shared.IsUnlocked(HatId.GoldenHat),
+                    "F-074: Winning Campaign Level 6 must unlock the Golden Hat!");
+
+                runtimeType.GetMethod("EquipLastRewardHat", AllFlags).Invoke(runtimeLv6, null);
+                Assert.AreEqual(HatId.GoldenHat, CosmeticProgressStore.Shared.GetEquippedHat(0),
+                    "F-074: Equip button on Victory modal must equip Golden Hat onto P1.");
+            }
+            finally
+            {
+                Time.timeScale = 1f;
+                CampaignSession.ResetForTests();
+                GameModeConfig.ResetToDefaults();
                 LogAssert.ignoreFailingMessages = false;
             }
         }

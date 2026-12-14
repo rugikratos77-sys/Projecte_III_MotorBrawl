@@ -1,0 +1,441 @@
+using System.Collections.Generic;
+using MotorBrawl.Core;
+using MotorBrawl.Visuals;
+using TMPro;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace MotorBrawl.Campaign
+{
+    /// <summary>
+    /// F-074: Single-Player Campaign entry button (top-left of Main Menu, symmetrical to Online Play)
+    /// and 6-stage Campaign Map modal showing every MotorBrawl map & mode, unlockable hat rewards,
+    /// final Golden Hat trophy milestone, and secret Road Mode Unusual Hat discovery badge.
+    /// </summary>
+    public class CampaignMenuUI : MonoBehaviour
+    {
+        public static CampaignMenuUI Instance { get; private set; }
+        public static bool IsAnyModalOpen => Instance != null && Instance.IsModalOpen;
+
+        private GameObject _canvasObj;
+        private GameObject _entryButtonObj;
+        private TextMeshProUGUI _entryButtonText;
+        private GameObject _modalBackdrop;
+        private Transform _cardsGrid;
+        private TextMeshProUGUI _progressFooterText;
+        private TextMeshProUGUI _continueBtnText;
+        private Button _continueBtn;
+        private MainMenuManageInputs _mainMenuInputs;
+
+        public bool IsModalOpen => _modalBackdrop != null && _modalBackdrop.activeSelf;
+
+        private void Awake()
+        {
+            Instance = this;
+        }
+
+        private void Start()
+        {
+            if (SceneManager.GetActiveScene().name != "Menu")
+            {
+                enabled = false;
+                return;
+            }
+
+            CartoonUITheme.RefreshFontCache();
+            _mainMenuInputs = FindObjectOfType<MainMenuManageInputs>();
+            BuildUI();
+            RefreshView();
+
+            CosmeticProgressStore.Shared.OnProgressChanged += RefreshView;
+            LocalizationManager.OnLanguageChanged += HandleLanguageChanged;
+
+            if (CampaignSession.OpenCampaignModalOnMenuLoad)
+            {
+                CampaignSession.OpenCampaignModalOnMenuLoad = false;
+                OpenModal();
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+            CosmeticProgressStore.Shared.OnProgressChanged -= RefreshView;
+            LocalizationManager.OnLanguageChanged -= HandleLanguageChanged;
+            if (_canvasObj != null) Destroy(_canvasObj);
+        }
+
+        private void HandleLanguageChanged(GameLanguage _)
+        {
+            RefreshView();
+        }
+
+        private void Update()
+        {
+            if (_entryButtonObj != null && !IsModalOpen)
+            {
+                bool otherModalOpen = MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen
+                    || (MotorBrawl.HotPotato.MainMenuModeSelectorUI.Instance != null
+                        && MotorBrawl.HotPotato.MainMenuModeSelectorUI.Instance.IsModeMenuOpen);
+                bool mainState = _mainMenuInputs == null || _mainMenuInputs.menuState == MainMenuManageInputs.MenuState.MAIN;
+                bool show = mainState && !otherModalOpen;
+                if (_entryButtonObj.activeSelf != show)
+                    _entryButtonObj.SetActive(show);
+            }
+
+            if (IsModalOpen)
+            {
+                bool close = Input.GetKeyDown(KeyCode.Escape)
+                    || (UnityEngine.InputSystem.Gamepad.current != null
+                        && UnityEngine.InputSystem.Gamepad.current.buttonEast.wasPressedThisFrame);
+                if (close)
+                    CloseModal();
+            }
+        }
+
+        public void OpenModal()
+        {
+            if (_modalBackdrop == null) return;
+            _modalBackdrop.SetActive(true);
+            RefreshView();
+            PlayClickSfx();
+        }
+
+        public void CloseModal()
+        {
+            if (_modalBackdrop == null) return;
+            _modalBackdrop.SetActive(false);
+            PlayClickSfx();
+        }
+
+        public void LaunchCampaignLevel(int levelNumber)
+        {
+            int highest = CosmeticProgressStore.Shared.Data.highestCampaignLevelCleared;
+            if (!CampaignEngine.IsLevelUnlocked(levelNumber, highest))
+                return;
+
+            PlayClickSfx();
+            if (_modalBackdrop != null) _modalBackdrop.SetActive(false);
+
+            // Disconnect any online session cleanly before starting single-player campaign
+            if (MotorBrawl.Online.OnlineMultiplayerManager.Instance != null
+                && MotorBrawl.Online.OnlineMultiplayerManager.Instance.IsOnlineSessionActive)
+            {
+                MotorBrawl.Online.OnlineMultiplayerManager.Instance.Disconnect();
+            }
+
+            // Destroy any stale PlayersManager before auto-launching through Lobby setup
+            foreach (GameObject oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+            {
+                if (oldPm != null) Destroy(oldPm);
+            }
+
+            CampaignSession.PrepareLevel(levelNumber, pendingAutoLaunch: true);
+
+            GameObject sm = GameObject.FindGameObjectWithTag("SceneManager");
+            LoadSceneManager lsm = sm != null ? sm.GetComponent<LoadSceneManager>() : null;
+            if (lsm != null) lsm.ChangeScene("Current Building Scene");
+            else SceneManager.LoadScene("Current Building Scene");
+        }
+
+        public void LaunchNextAvailableLevel()
+        {
+            int highest = CosmeticProgressStore.Shared.Data.highestCampaignLevelCleared;
+            int next = Mathf.Clamp(highest + 1, 1, CampaignEngine.TotalLevels);
+            LaunchCampaignLevel(next);
+        }
+
+        private void BuildUI()
+        {
+            _canvasObj = new GameObject("CampaignMenuCanvas");
+            Canvas canvas = _canvasObj.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 23;
+
+            CanvasScaler scaler = _canvasObj.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+            _canvasObj.AddComponent<GraphicRaycaster>();
+
+            // Top-left glossy SunGold CAMPAIGN button (clean mirror of top-right ONLINE PLAY button!)
+            Button entryBtn = CartoonUITheme.CreateComicButton(
+                "CampaignEntryBtn", _canvasObj.transform,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(20f, -14f), new Vector2(264f, 58f),
+                CartoonUITheme.SunGold, "CAMPAIGN  (0/6)", 18.5f, CartoonUITheme.InkNavy,
+                OpenModal, out _, out _entryButtonText, pill: true, shadowY: -6f);
+            _entryButtonObj = entryBtn.gameObject;
+            if (_entryButtonText != null)
+            {
+                _entryButtonText.enableWordWrapping = false;
+                _entryButtonText.enableAutoSizing = true;
+                _entryButtonText.fontSizeMin = 13.5f;
+                _entryButtonText.fontSizeMax = 18.5f;
+            }
+
+            BuildCampaignModal();
+        }
+
+        private void BuildCampaignModal()
+        {
+            _modalBackdrop = new GameObject("CampaignMapModal");
+            _modalBackdrop.transform.SetParent(_canvasObj.transform, false);
+            RectTransform bdRt = _modalBackdrop.AddComponent<RectTransform>();
+            bdRt.anchorMin = Vector2.zero;
+            bdRt.anchorMax = Vector2.one;
+            bdRt.offsetMin = Vector2.zero;
+            bdRt.offsetMax = Vector2.zero;
+            Image bdImg = _modalBackdrop.AddComponent<Image>();
+            bdImg.color = new Color(0.035f, 0.048f, 0.115f, 0.86f);
+
+            GameObject window = new GameObject("CampaignWindow");
+            window.transform.SetParent(_modalBackdrop.transform, false);
+            RectTransform wRt = window.AddComponent<RectTransform>();
+            wRt.anchorMin = new Vector2(0.5f, 0.5f);
+            wRt.anchorMax = new Vector2(0.5f, 0.5f);
+            wRt.pivot = new Vector2(0.5f, 0.5f);
+            wRt.sizeDelta = new Vector2(1340f, 756f);
+            Image wBg = window.AddComponent<Image>();
+            CartoonUITheme.StyleComicBox(wBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -12f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
+
+            // Top Golden Header Ribbon
+            GameObject header = new GameObject("CampaignHeaderRibbon");
+            header.transform.SetParent(window.transform, false);
+            RectTransform hRt = header.AddComponent<RectTransform>();
+            hRt.anchorMin = new Vector2(0.5f, 1f);
+            hRt.anchorMax = new Vector2(0.5f, 1f);
+            hRt.pivot = new Vector2(0.5f, 0.5f);
+            hRt.anchoredPosition = new Vector2(0f, 4f);
+            hRt.sizeDelta = new Vector2(560f, 62f);
+            Image hBg = header.AddComponent<Image>();
+            CartoonUITheme.StyleComicBox(hBg, CartoonUITheme.SunGold, pill: true, shadowOffsetY: -5f, addInkBorder: true);
+
+            TextMeshProUGUI titleTxt = CartoonUITheme.CreateComicText("Title", header.transform,
+                Vector2.zero, Vector2.one, new Vector2(18f, 0f), new Vector2(-18f, 0f),
+                "SINGLE-PLAYER CAMPAIGN", 28f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
+            titleTxt.enableWordWrapping = false;
+            titleTxt.enableAutoSizing = true;
+            titleTxt.fontSizeMin = 19f;
+            titleTxt.fontSizeMax = 28f;
+
+            // Subtitle explaining Hat unlocks & Golden Hat grand reward
+            TextMeshProUGUI subTxt = CartoonUITheme.CreateComicText("Subtitle", window.transform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(40f, -76f), new Vector2(-40f, -40f),
+                "Beat every map and mode to unlock hats. Complete all 6 for the GOLDEN HAT!",
+                18f, CartoonUITheme.CreamCard, TextAlignmentOptions.Center, true, false);
+            subTxt.enableWordWrapping = false;
+            subTxt.enableAutoSizing = true;
+            subTxt.fontSizeMin = 13f;
+            subTxt.fontSizeMax = 18f;
+
+            // 3x2 Level Card Grid
+            GameObject gridObj = new GameObject("CampaignLevelsGrid");
+            gridObj.transform.SetParent(window.transform, false);
+            RectTransform gRt = gridObj.AddComponent<RectTransform>();
+            gRt.anchorMin = Vector2.zero;
+            gRt.anchorMax = Vector2.one;
+            gRt.offsetMin = new Vector2(36f, 102f);
+            gRt.offsetMax = new Vector2(-36f, -86f);
+
+            GridLayoutGroup grid = gridObj.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2(404f, 266f);
+            grid.spacing = new Vector2(28f, 22f);
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = 3;
+            grid.childAlignment = TextAnchor.UpperCenter;
+            _cardsGrid = gridObj.transform;
+
+            // Bottom bar: BACK | Progress & Unusual Easter Egg Hint | CONTINUE CAMPAIGN
+            CartoonUITheme.CreateComicButton("CampaignBackBtn", window.transform,
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(36f, 22f), new Vector2(204f, 56f),
+                CartoonUITheme.CreamCard, "<  BACK", 22f, CartoonUITheme.InkNavy,
+                CloseModal, out _, out _, pill: true, shadowY: -5f);
+
+            _progressFooterText = CartoonUITheme.CreateComicText("CampaignProgressFooter", window.transform,
+                new Vector2(0.19f, 0f), new Vector2(0.70f, 0f),
+                new Vector2(0f, 22f), new Vector2(0f, 78f),
+                "CLEARED: 0/6", 17f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, true, false);
+            _progressFooterText.enableWordWrapping = true;
+
+            _continueBtn = CartoonUITheme.CreateComicButton("CampaignContinueBtn", window.transform,
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(-36f, 22f), new Vector2(354f, 58f),
+                CartoonUITheme.Emerald, "PLAY LEVEL 1  >", 22f, Color.white,
+                LaunchNextAvailableLevel, out _, out _continueBtnText, pill: true, shadowY: -6f);
+            if (_continueBtnText != null)
+            {
+                _continueBtnText.enableWordWrapping = false;
+                _continueBtnText.enableAutoSizing = true;
+                _continueBtnText.fontSizeMin = 15.5f;
+                _continueBtnText.fontSizeMax = 22f;
+            }
+
+            Transform wBorder = window.transform.Find("MB_ComicBorder");
+            if (wBorder != null) wBorder.SetAsLastSibling();
+            header.transform.SetAsLastSibling();
+
+            _modalBackdrop.SetActive(false);
+        }
+
+        public void RefreshView()
+        {
+            var data = CosmeticProgressStore.Shared.Data;
+            int cleared = Mathf.Clamp(data.highestCampaignLevelCleared, 0, CampaignEngine.TotalLevels);
+
+            if (_entryButtonText != null)
+            {
+                string label = LocalizationManager.TranslateText("CAMPAIGN");
+                _entryButtonText.text = $"{label}  ({cleared}/{CampaignEngine.TotalLevels})";
+            }
+
+            if (_continueBtnText != null)
+            {
+                int nextLv = Mathf.Clamp(cleared + 1, 1, CampaignEngine.TotalLevels);
+                string btnLabel = cleared >= CampaignEngine.TotalLevels
+                    ? LocalizationManager.TranslateText("REPLAY FINALE  >")
+                    : $"{LocalizationManager.TranslateText("PLAY LEVEL")} {nextLv}  >";
+                _continueBtnText.text = btnLabel;
+            }
+
+            if (_progressFooterText != null)
+            {
+                string unusualStr = data.unusualHatFound
+                    ? LocalizationManager.TranslateText("UNUSUAL HAT FOUND!")
+                    : LocalizationManager.TranslateText("SECRET: Rare TF2 Unusual Hat in Road Campaign!");
+                string clearedWord = LocalizationManager.TranslateText("CLEARED");
+                _progressFooterText.text = $"{clearedWord}: {cleared}/{CampaignEngine.TotalLevels}\n<size=14><color=#D2A6FF>{unusualStr}</color></size>";
+            }
+
+            if (_cardsGrid == null) return;
+            for (int i = _cardsGrid.childCount - 1; i >= 0; i--)
+                Destroy(_cardsGrid.GetChild(i).gameObject);
+
+            Color[] headerColors =
+            {
+                CartoonUITheme.ArcadeBlue,
+                CartoonUITheme.RoyalPurple,
+                CartoonUITheme.HotOrange,
+                CartoonUITheme.HotCrimson,
+                new Color(0.10f, 0.72f, 0.88f, 1f), // Toilet Arena Cyan
+                CartoonUITheme.SunGold              // Grand Finale Gold
+            };
+
+            for (int i = 0; i < CampaignEngine.Levels.Length; i++)
+            {
+                CampaignLevelDefinition def = CampaignEngine.Levels[i];
+                bool unlocked = CampaignEngine.IsLevelUnlocked(def.LevelNumber, cleared);
+                bool isCleared = CampaignEngine.IsLevelCleared(def.LevelNumber, cleared);
+                BuildLevelCard(def, headerColors[i % headerColors.Length], unlocked, isCleared);
+            }
+        }
+
+        private void BuildLevelCard(CampaignLevelDefinition def, Color headerCol, bool unlocked, bool isCleared)
+        {
+            GameObject card = new GameObject($"CampaignCard_Lv{def.LevelNumber}");
+            card.transform.SetParent(_cardsGrid, false);
+            Image cardBg = card.AddComponent<Image>();
+            Color bgCol = unlocked ? CartoonUITheme.CreamCard : CartoonUITheme.NavyPanelMid;
+            CartoonUITheme.StyleComicBox(cardBg, bgCol, pill: false, shadowOffsetY: -6f, addInkBorder: true,
+                borderColor: def.IsFinalLevel && unlocked ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy);
+
+            // Top colored header strip
+            GameObject hdr = new GameObject("CardHeader");
+            hdr.transform.SetParent(card.transform, false);
+            RectTransform hRt = hdr.AddComponent<RectTransform>();
+            hRt.anchorMin = new Vector2(0f, 1f);
+            hRt.anchorMax = new Vector2(1f, 1f);
+            hRt.pivot = new Vector2(0.5f, 1f);
+            hRt.anchoredPosition = new Vector2(0f, -6f);
+            hRt.sizeDelta = new Vector2(-12f, 50f);
+            Image hImg = hdr.AddComponent<Image>();
+            CartoonUITheme.StyleComicBox(hImg, unlocked ? headerCol : new Color(0.20f, 0.24f, 0.34f, 1f),
+                pill: true, shadowOffsetY: -3f, addInkBorder: true);
+
+            Color hdrTextCol = (unlocked && headerCol == CartoonUITheme.SunGold) ? CartoonUITheme.InkNavy : Color.white;
+            string lvPrefix = def.IsFinalLevel
+                ? LocalizationManager.TranslateText("FINAL")
+                : $"{LocalizationManager.TranslateText("LV")} {def.LevelNumber}";
+            TextMeshProUGUI titleTxt = CartoonUITheme.CreateComicText("Title", hdr.transform,
+                Vector2.zero, Vector2.one, new Vector2(12f, 0f), new Vector2(-12f, 0f),
+                $"{lvPrefix}: {LocalizationManager.TranslateText(def.Title)}", 17f, hdrTextCol, TextAlignmentOptions.Center, true, false);
+            titleTxt.enableWordWrapping = false;
+            titleTxt.enableAutoSizing = true;
+            titleTxt.fontSizeMin = 12f;
+            titleTxt.fontSizeMax = 17f;
+
+            // Map & Mode pill
+            string mapName = def.Mode == MatchMode.RaceMode
+                ? LocalizationManager.TranslateText("CIRCUIT")
+                : LocalizationManager.TranslateText(GameModeConfig.GetMapDisplayName(def.MapType));
+            string modeName = LocalizationManager.TranslateText(GameModeConfig.GetModeDisplayName(def.Mode));
+            CartoonUITheme.CreateComicText("MapModeLine", card.transform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(14f, -104f), new Vector2(-14f, -62f),
+                $"{mapName}  |  {modeName}\n<size=14>1P vs {def.AiCount} {LocalizationManager.TranslateText("AI BOTS")}</size>",
+                16.5f, unlocked ? CartoonUITheme.InkNavy : CartoonUITheme.SoftSlate, TextAlignmentOptions.Center, true, false);
+
+            // Reward Hat badge
+            HatDefinition hatDef = CosmeticProgressStore.GetDefinition(def.RewardHat);
+            string hatName = LocalizationManager.TranslateText(hatDef.DisplayName);
+            GameObject rewPill = new GameObject("RewardPill");
+            rewPill.transform.SetParent(card.transform, false);
+            RectTransform rRt = rewPill.AddComponent<RectTransform>();
+            rRt.anchorMin = new Vector2(0.5f, 0f);
+            rRt.anchorMax = new Vector2(0.5f, 0f);
+            rRt.pivot = new Vector2(0.5f, 0f);
+            rRt.anchoredPosition = new Vector2(0f, 84f);
+            rRt.sizeDelta = new Vector2(364f, 44f);
+            Image rImg = rewPill.AddComponent<Image>();
+            Color rewBg = def.IsFinalLevel ? CartoonUITheme.SunGold : new Color(0.14f, 0.20f, 0.34f, 1f);
+            CartoonUITheme.StyleComicBox(rImg, unlocked ? rewBg : new Color(0.15f, 0.18f, 0.26f, 1f), pill: true, shadowOffsetY: -2f, addInkBorder: true);
+
+            string rewPrefix = isCleared
+                ? LocalizationManager.TranslateText("UNLOCKED")
+                : LocalizationManager.TranslateText("REWARD");
+            Color rewFg = (unlocked && def.IsFinalLevel) ? CartoonUITheme.InkNavy : (isCleared ? new Color(0.45f, 0.96f, 0.58f, 1f) : CartoonUITheme.SunGold);
+            TextMeshProUGUI rewTxt = CartoonUITheme.CreateComicText("RewardText", rewPill.transform,
+                Vector2.zero, Vector2.one, new Vector2(10f, 0f), new Vector2(-10f, 0f),
+                $"{rewPrefix}: {hatName.ToUpperInvariant()}", 14.5f, unlocked ? rewFg : CartoonUITheme.SoftSlate, TextAlignmentOptions.Center, true, false);
+            rewTxt.enableWordWrapping = false;
+            rewTxt.enableAutoSizing = true;
+            rewTxt.fontSizeMin = 11f;
+            rewTxt.fontSizeMax = 14.5f;
+
+            // Play / Replay / Locked action button
+            int capturedLevel = def.LevelNumber;
+            string btnStr = !unlocked
+                ? LocalizationManager.TranslateText("LOCKED")
+                : (isCleared ? LocalizationManager.TranslateText("CLEARED - REPLAY") : $"{LocalizationManager.TranslateText("PLAY LEVEL")} {def.LevelNumber}");
+            Color btnCol = !unlocked
+                ? new Color(0.24f, 0.28f, 0.38f, 1f)
+                : (isCleared ? CartoonUITheme.ArcadeBlue : CartoonUITheme.Emerald);
+
+            Button playBtn = CartoonUITheme.CreateComicButton($"PlayCampaignLv{def.LevelNumber}Btn", card.transform,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 16f), new Vector2(340f, 52f),
+                btnCol, btnStr, 18f, unlocked ? Color.white : CartoonUITheme.SoftSlate,
+                () => LaunchCampaignLevel(capturedLevel), out _, out TextMeshProUGUI btnTmp, pill: true, shadowY: -4f);
+            playBtn.interactable = unlocked;
+            if (btnTmp != null)
+            {
+                btnTmp.enableWordWrapping = false;
+                btnTmp.enableAutoSizing = true;
+                btnTmp.fontSizeMin = 13f;
+                btnTmp.fontSizeMax = 18f;
+            }
+
+            Transform border = card.transform.Find("MB_ComicBorder");
+            if (border != null) border.SetAsLastSibling();
+        }
+
+        private static void PlayClickSfx()
+        {
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.Play_SFX("Click_SFX");
+        }
+    }
+}

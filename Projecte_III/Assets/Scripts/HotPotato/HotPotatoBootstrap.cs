@@ -23,16 +23,41 @@ namespace MotorBrawl.HotPotato
 
         private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
-            if (scene.name == "Menu" || scene.name.Contains("Building Scene"))
+            if (scene.name == "Menu")
             {
                 if (Object.FindObjectOfType<MainMenuModeSelectorUI>() == null)
                 {
                     GameObject uiHost = new GameObject("MainMenuModeSelectorUI");
                     uiHost.AddComponent<MainMenuModeSelectorUI>();
                 }
+                if (Object.FindObjectOfType<MotorBrawl.Campaign.CampaignMenuUI>() == null)
+                {
+                    GameObject campUi = new GameObject("CampaignMenuUI");
+                    campUi.AddComponent<MotorBrawl.Campaign.CampaignMenuUI>();
+                }
+            }
+            else if (scene.name.Contains("Building Scene"))
+            {
+                if (Object.FindObjectOfType<MainMenuModeSelectorUI>() == null)
+                {
+                    GameObject uiHost = new GameObject("MainMenuModeSelectorUI");
+                    uiHost.AddComponent<MainMenuModeSelectorUI>();
+                }
+                if (CampaignSession.IsActive && CampaignSession.PendingAutoLaunch
+                    && Object.FindObjectOfType<MotorBrawl.Campaign.CampaignRuntimeManager>() == null)
+                {
+                    GameObject campHost = new GameObject("CampaignRuntimeManager");
+                    campHost.AddComponent<MotorBrawl.Campaign.CampaignRuntimeManager>();
+                }
             }
             else if (scene.name.Contains("ProceduralMapScene"))
             {
+                if (CampaignSession.IsActive && Object.FindObjectOfType<MotorBrawl.Campaign.CampaignRuntimeManager>() == null)
+                {
+                    GameObject campHost = new GameObject("CampaignRuntimeManager");
+                    campHost.AddComponent<MotorBrawl.Campaign.CampaignRuntimeManager>();
+                }
+
                 if (GameModeConfig.IsRaceMode && Object.FindObjectOfType<MotorBrawl.Race.RaceCircuitManager>() == null)
                 {
                     GameObject raceObj = new GameObject("RaceCircuitManager");

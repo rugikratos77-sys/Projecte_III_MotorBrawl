@@ -44,8 +44,8 @@ public class MainMenuManageInputs : MonoBehaviour
     {
         if (inputs == null) return;
 
-        // Yield navigation cleanly while Online Multiplayer modal is open
-        if (MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen)
+        // Yield navigation cleanly while Online Multiplayer or Campaign modal is open
+        if (MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen || MotorBrawl.Campaign.CampaignMenuUI.IsAnyModalOpen)
             return;
 
         switch (menuState)

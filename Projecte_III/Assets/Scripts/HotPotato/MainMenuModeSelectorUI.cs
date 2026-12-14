@@ -221,6 +221,7 @@ namespace MotorBrawl.HotPotato
         public void ConfirmModeAndPlay()
         {
             if (!_isMainMenu) return;
+            CampaignSession.ExitCampaign(openCampaignModalNext: false);
             PlayClickSfx();
             if (_modalBackdrop != null) _modalBackdrop.SetActive(false);
 

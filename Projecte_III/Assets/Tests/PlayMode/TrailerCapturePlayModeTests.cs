@@ -497,6 +497,8 @@ namespace MotorBrawl.Tests.PlayMode
                 CosmeticProgressStore.Shared.Data.matchesPlayed = 10;
                 CosmeticProgressStore.Shared.Data.wins = 10;
                 CosmeticProgressStore.Shared.Data.eliminations = 10;
+                CosmeticProgressStore.Shared.Data.highestCampaignLevelCleared = CampaignEngine.TotalLevels;
+                CosmeticProgressStore.Shared.Data.unusualHatFound = true;
                 CosmeticProgressStore.Shared.Data.pendingLobbyUnlocks.Clear();
 
                 yield return PrepareLobbyWithStyledCars(

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using MotorBrawl.Core;
 using NUnit.Framework;
@@ -18,16 +19,18 @@ namespace MotorBrawl.Tests.EditMode
         [TearDown]
         public void TearDown()
         {
+            CampaignSession.ResetForTests();
+            LocalizationManager.ResetToEnglishForTests();
             if (!string.IsNullOrEmpty(_tempSavePath) && File.Exists(_tempSavePath))
                 File.Delete(_tempSavePath);
         }
 
         [Test]
-        public void HatUnlockThresholds_MatchesWinsAndEliminationsUnlockCorrectHats()
+        public void F074_CampaignProgression_UnlocksAllHatsPerLevel_EndingWithGoldenHat_NotQuickPlay()
         {
             var store = new CosmeticProgressStore(_tempSavePath);
 
-            // Defaults: None + TrafficCone unlocked; all earned hats locked
+            // Defaults: only 2 starter options (None + TrafficCone) unlocked; all Campaign & Secret hats locked
             Assert.IsTrue(store.IsUnlocked(HatId.None));
             Assert.IsTrue(store.IsUnlocked(HatId.TrafficCone));
             Assert.IsFalse(store.IsUnlocked(HatId.TopHat));
@@ -35,38 +38,91 @@ namespace MotorBrawl.Tests.EditMode
             Assert.IsFalse(store.IsUnlocked(HatId.PropellerCap));
             Assert.IsFalse(store.IsUnlocked(HatId.RoyalCrown));
             Assert.IsFalse(store.IsUnlocked(HatId.ChampionHalo));
+            Assert.IsFalse(store.IsUnlocked(HatId.GoldenHat));
+            Assert.IsFalse(store.IsUnlocked(HatId.UnusualHat));
 
             // Locked hat cannot be equipped
-            Assert.IsFalse(store.SetEquippedHat(0, HatId.RoyalCrown));
+            Assert.IsFalse(store.SetEquippedHat(0, HatId.GoldenHat));
             Assert.AreEqual(HatId.None, store.GetEquippedHat(0));
 
-            // 1 match played without win -> unlocks TopHat (1 match)
-            var u1 = store.RecordMatchResult(playerWon: false, eliminationsEarned: 1);
-            Assert.Contains(HatId.TopHat, u1);
-            Assert.IsTrue(store.IsUnlocked(HatId.TopHat));
-            Assert.IsFalse(store.IsUnlocked(HatId.RoyalCrown));
-            Assert.IsFalse(store.IsUnlocked(HatId.VikingHelmet));
+            // F-074: Quick-play matches & eliminations record stats WITHOUT unlocking Campaign hats!
+            var quickUnlocks = store.RecordMatchResult(playerWon: true, eliminationsEarned: 5);
+            Assert.AreEqual(0, quickUnlocks.Count, "Quick-play wins must NOT unlock Campaign hats anymore (F-074).");
+            Assert.AreEqual(1, store.Data.matchesPlayed);
+            Assert.AreEqual(1, store.Data.wins);
+            Assert.AreEqual(5, store.Data.eliminations);
+            Assert.IsFalse(store.IsUnlocked(HatId.TopHat));
+            Assert.IsFalse(store.IsUnlocked(HatId.GoldenHat));
 
-            // 2 more eliminations (total 3) -> unlocks VikingHelmet
-            var u2 = store.RecordEliminations(2);
-            Assert.Contains(HatId.VikingHelmet, u2);
-            Assert.IsTrue(store.IsUnlocked(HatId.VikingHelmet));
+            // Campaign levels 1..6 sequentially unlock TopHat, VikingHelmet, PropellerCap, RoyalCrown, ChampionHalo, and final GoldenHat!
+            HatId[] expectedPerLevel =
+            {
+                HatId.TopHat,
+                HatId.VikingHelmet,
+                HatId.PropellerCap,
+                HatId.RoyalCrown,
+                HatId.ChampionHalo,
+                HatId.GoldenHat
+            };
 
-            // 1 win (match 2) -> unlocks RoyalCrown
-            var u3 = store.RecordMatchResult(playerWon: true, eliminationsEarned: 0);
-            Assert.Contains(HatId.RoyalCrown, u3);
-            Assert.IsTrue(store.IsUnlocked(HatId.RoyalCrown));
-            Assert.IsFalse(store.IsUnlocked(HatId.PropellerCap));
+            for (int lv = 1; lv <= CampaignEngine.TotalLevels; lv++)
+            {
+                Assert.IsTrue(CampaignEngine.IsLevelUnlocked(lv, store.Data.highestCampaignLevelCleared));
+                if (lv < CampaignEngine.TotalLevels)
+                    Assert.IsFalse(CampaignEngine.IsLevelUnlocked(lv + 1, store.Data.highestCampaignLevelCleared));
 
-            // Match 3 with win -> unlocks PropellerCap (3 matches)
-            var u4 = store.RecordMatchResult(playerWon: true, eliminationsEarned: 0);
-            Assert.Contains(HatId.PropellerCap, u4);
-            Assert.IsFalse(store.IsUnlocked(HatId.ChampionHalo));
+                var unlocked = store.RecordCampaignLevelCleared(lv);
+                Assert.Contains(expectedPerLevel[lv - 1], unlocked, $"Clearing Campaign Lv {lv} must award {expectedPerLevel[lv - 1]}.");
+                Assert.IsTrue(store.IsUnlocked(expectedPerLevel[lv - 1]));
+            }
 
-            // 3rd win -> unlocks ChampionHalo (3 wins)
-            var u5 = store.RecordMatchResult(playerWon: true, eliminationsEarned: 0);
-            Assert.Contains(HatId.ChampionHalo, u5);
-            Assert.IsTrue(store.IsUnlocked(HatId.ChampionHalo));
+            Assert.IsTrue(CampaignEngine.IsCampaignComplete(store.Data.highestCampaignLevelCleared));
+            Assert.IsTrue(store.IsUnlocked(HatId.GoldenHat), "Completing all 6 Campaign levels must unlock the Golden Hat.");
+            Assert.IsFalse(store.IsUnlocked(HatId.UnusualHat), "Secret Road Campaign Unusual Hat stays locked until collected.");
+
+            // Road Mode Campaign Easter Egg unlocks Unusual Flame Hat cleanly
+            Assert.IsTrue(store.UnlockUnusualRoadEasterEggHat());
+            Assert.IsTrue(store.IsUnlocked(HatId.UnusualHat));
+            Assert.IsFalse(store.UnlockUnusualRoadEasterEggHat(), "Second call must report false (already owned).");
+        }
+
+        [Test]
+        public void F074_CampaignEngine_CoversAllMapsAndModes_AndRollsRareRoadUnusualEgg()
+        {
+            var seenModes = new HashSet<MatchMode>();
+            var seenMaps = new HashSet<ArenaMapType>();
+            foreach (var lv in CampaignEngine.Levels)
+            {
+                seenModes.Add(lv.Mode);
+                seenMaps.Add(lv.MapType);
+            }
+
+            Assert.IsTrue(seenModes.Contains(MatchMode.Deathmatch), "Campaign must include Deathmatch.");
+            Assert.IsTrue(seenModes.Contains(MatchMode.CrownRush), "Campaign must include Crown Rush.");
+            Assert.IsTrue(seenModes.Contains(MatchMode.RaceMode), "Campaign must include Race Mode.");
+            Assert.IsTrue(seenMaps.Contains(ArenaMapType.Road), "Campaign must include Road Mode.");
+            Assert.IsTrue(seenMaps.Contains(ArenaMapType.DerbyArena), "Campaign must include Derby Arena.");
+            Assert.IsTrue(seenMaps.Contains(ArenaMapType.ToiletArena), "Campaign must include Toilet Arena.");
+            Assert.AreEqual(HatId.GoldenHat, CampaignEngine.GetLevel(CampaignEngine.TotalLevels).RewardHat,
+                "Final Campaign level must reward the Golden Hat.");
+
+            // Easter egg eligibility & probability bounds
+            Assert.IsTrue(CampaignEngine.IsRoadCampaignEasterEggEligible(CampaignEngine.GetLevel(1)));
+            Assert.IsTrue(CampaignEngine.IsRoadCampaignEasterEggEligible(CampaignEngine.GetLevel(2)));
+            Assert.IsFalse(CampaignEngine.IsRoadCampaignEasterEggEligible(CampaignEngine.GetLevel(3)));
+            Assert.IsFalse(CampaignEngine.IsRoadCampaignEasterEggEligible(CampaignEngine.GetLevel(6)));
+
+            Assert.IsTrue(CampaignEngine.RollUnusualHatEasterEgg(0.01, alreadySpawnedThisMatch: false, alreadyOwned: false));
+            Assert.IsFalse(CampaignEngine.RollUnusualHatEasterEgg(0.50, alreadySpawnedThisMatch: false, alreadyOwned: false));
+            Assert.IsFalse(CampaignEngine.RollUnusualHatEasterEgg(0.01, alreadySpawnedThisMatch: true, alreadyOwned: false));
+            Assert.IsFalse(CampaignEngine.RollUnusualHatEasterEgg(0.01, alreadySpawnedThisMatch: false, alreadyOwned: true));
+
+            // Verify Catalan translations for Campaign, Golden Hat & Unusual Hat
+            LocalizationManager.SetLanguage(GameLanguage.Catalan, savePreference: false);
+            Assert.AreEqual("MODE CAMPANYA", LocalizationManager.TranslateText("SINGLE-PLAYER CAMPAIGN"));
+            Assert.AreEqual("Barret Daurat", LocalizationManager.TranslateText("Golden Hat"));
+            Assert.AreEqual("NIVELL FRACASSAT!", LocalizationManager.TranslateText("LEVEL FAILED!"));
+            Assert.AreEqual("BARRET INUSUAL TROBAT!!", LocalizationManager.TranslateText("UNUSUAL HAT FOUND!!"));
         }
 
         [Test]
@@ -74,8 +130,10 @@ namespace MotorBrawl.Tests.EditMode
         {
             var store = new CosmeticProgressStore(_tempSavePath);
             store.RecordMatchResult(playerWon: true, eliminationsEarned: 3);
-            Assert.IsTrue(store.SetEquippedHat(0, HatId.RoyalCrown));
-            Assert.IsTrue(store.SetEquippedHat(1, HatId.VikingHelmet));
+            store.RecordCampaignLevelCleared(6);
+            store.UnlockUnusualRoadEasterEggHat();
+            Assert.IsTrue(store.SetEquippedHat(0, HatId.GoldenHat));
+            Assert.IsTrue(store.SetEquippedHat(1, HatId.UnusualHat));
 
             Assert.IsTrue(File.Exists(_tempSavePath), "Progress JSON file should be created on disk.");
 
@@ -86,24 +144,26 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual(1, reloaded.Data.matchesPlayed);
             Assert.AreEqual(1, reloaded.Data.wins);
             Assert.AreEqual(3, reloaded.Data.eliminations);
-            Assert.IsTrue(reloaded.IsUnlocked(HatId.RoyalCrown));
-            Assert.IsTrue(reloaded.IsUnlocked(HatId.VikingHelmet));
-            Assert.AreEqual(HatId.RoyalCrown, reloaded.GetEquippedHat(0));
-            Assert.AreEqual(HatId.VikingHelmet, reloaded.GetEquippedHat(1));
+            Assert.AreEqual(6, reloaded.Data.highestCampaignLevelCleared);
+            Assert.IsTrue(reloaded.Data.unusualHatFound);
+            Assert.IsTrue(reloaded.IsUnlocked(HatId.GoldenHat));
+            Assert.IsTrue(reloaded.IsUnlocked(HatId.UnusualHat));
+            Assert.AreEqual(HatId.GoldenHat, reloaded.GetEquippedHat(0));
+            Assert.AreEqual(HatId.UnusualHat, reloaded.GetEquippedHat(1));
         }
 
         [Test]
         public void FreshProgress_StartsWithOnlyStarterHats_AndQueuesPendingLobbyUnlocksAcrossReload()
         {
             var store = new CosmeticProgressStore(_tempSavePath);
-            Assert.AreEqual(2, store.GetUnlockedHats().Count, "Fresh profile must start with only 2 starter options (No Hat + Traffic Cone), not all 7.");
+            Assert.AreEqual(2, store.GetUnlockedHats().Count, "Fresh profile must start with only 2 starter options (No Hat + Traffic Cone).");
             Assert.IsFalse(store.HasPendingLobbyUnlocks, "Fresh profile must have zero pending lobby unlocks.");
 
-            var unlocked = store.RecordMatchResult(playerWon: true, eliminationsEarned: 0);
+            var unlocked = store.RecordCampaignLevelCleared(2);
             Assert.AreEqual(2, unlocked.Count);
             Assert.Contains(HatId.TopHat, unlocked);
-            Assert.Contains(HatId.RoyalCrown, unlocked);
-            Assert.IsTrue(store.HasPendingLobbyUnlocks, "Unlocking hats during a match must queue them for the Lobby unlock popup.");
+            Assert.Contains(HatId.VikingHelmet, unlocked);
+            Assert.IsTrue(store.HasPendingLobbyUnlocks, "Unlocking Campaign hats must queue them for the Lobby unlock popup.");
 
             // Reload from JSON to verify pending lobby unlocks survive scene transitions / restarts
             var reloaded = new CosmeticProgressStore(_tempSavePath);
@@ -113,7 +173,7 @@ namespace MotorBrawl.Tests.EditMode
             var pending = reloaded.ConsumePendingLobbyUnlocks();
             Assert.AreEqual(2, pending.Count);
             Assert.Contains(HatId.TopHat, pending);
-            Assert.Contains(HatId.RoyalCrown, pending);
+            Assert.Contains(HatId.VikingHelmet, pending);
             Assert.IsFalse(reloaded.HasPendingLobbyUnlocks, "Consuming pending lobby unlocks must clear the queue.");
             Assert.AreEqual(0, reloaded.ConsumePendingLobbyUnlocks().Count, "Second consume must return empty.");
         }

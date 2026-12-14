@@ -13,7 +13,9 @@ namespace MotorBrawl.Core
         VikingHelmet = 3,
         PropellerCap = 4,
         RoyalCrown = 5,
-        ChampionHalo = 6
+        ChampionHalo = 6,
+        GoldenHat = 7,
+        UnusualHat = 8
     }
 
     public enum HatUnlockMetric
@@ -21,7 +23,9 @@ namespace MotorBrawl.Core
         AlwaysUnlocked = 0,
         MatchesPlayed = 1,
         Wins = 2,
-        Eliminations = 3
+        Eliminations = 3,
+        CampaignLevel = 4,
+        RoadEasterEgg = 5
     }
 
     public sealed class HatDefinition
@@ -48,6 +52,8 @@ namespace MotorBrawl.Core
         public int matchesPlayed;
         public int wins;
         public int eliminations;
+        public int highestCampaignLevelCleared;
+        public bool unusualHatFound;
         public int[] equippedHats = new int[4];
         public List<int> pendingLobbyUnlocks = new List<int>();
 
@@ -58,6 +64,8 @@ namespace MotorBrawl.Core
                 matchesPlayed = matchesPlayed,
                 wins = wins,
                 eliminations = eliminations,
+                highestCampaignLevelCleared = highestCampaignLevelCleared,
+                unusualHatFound = unusualHatFound,
                 equippedHats = new int[4],
                 pendingLobbyUnlocks = new List<int>()
             };
@@ -87,14 +95,16 @@ namespace MotorBrawl.Core
         {
             new HatDefinition(HatId.None, "No Hat", HatUnlockMetric.AlwaysUnlocked, 0, "Unlocked by default"),
             new HatDefinition(HatId.TrafficCone, "Traffic Cone", HatUnlockMetric.AlwaysUnlocked, 0, "Unlocked by default"),
-            new HatDefinition(HatId.TopHat, "Top Hat", HatUnlockMetric.MatchesPlayed, 1, "Play 1 match"),
-            new HatDefinition(HatId.VikingHelmet, "Viking Helmet", HatUnlockMetric.Eliminations, 3, "Get 3 eliminations"),
-            new HatDefinition(HatId.PropellerCap, "Propeller Cap", HatUnlockMetric.MatchesPlayed, 3, "Play 3 matches"),
-            new HatDefinition(HatId.RoyalCrown, "Royal Crown", HatUnlockMetric.Wins, 1, "Win 1 match"),
-            new HatDefinition(HatId.ChampionHalo, "Champion Halo", HatUnlockMetric.Wins, 3, "Win 3 matches")
+            new HatDefinition(HatId.TopHat, "Top Hat", HatUnlockMetric.CampaignLevel, 1, "Clear Campaign Lv 1"),
+            new HatDefinition(HatId.VikingHelmet, "Viking Helmet", HatUnlockMetric.CampaignLevel, 2, "Clear Campaign Lv 2"),
+            new HatDefinition(HatId.PropellerCap, "Propeller Cap", HatUnlockMetric.CampaignLevel, 3, "Clear Campaign Lv 3"),
+            new HatDefinition(HatId.RoyalCrown, "Royal Crown", HatUnlockMetric.CampaignLevel, 4, "Clear Campaign Lv 4"),
+            new HatDefinition(HatId.ChampionHalo, "Champion Halo", HatUnlockMetric.CampaignLevel, 5, "Clear Campaign Lv 5"),
+            new HatDefinition(HatId.GoldenHat, "Golden Hat", HatUnlockMetric.CampaignLevel, 6, "Complete Campaign"),
+            new HatDefinition(HatId.UnusualHat, "Unusual Flame Hat", HatUnlockMetric.RoadEasterEgg, 1, "Rare Road Campaign Secret")
         };
 
-        public const string DefaultSaveFileName = "motorbrawl_cosmetics_v2.json";
+        public const string DefaultSaveFileName = "motorbrawl_cosmetics_v3.json";
 
         private static CosmeticProgressStore _shared;
         public static CosmeticProgressStore Shared
@@ -164,6 +174,10 @@ namespace MotorBrawl.Core
                     return data.wins >= def.Threshold;
                 case HatUnlockMetric.Eliminations:
                     return data.eliminations >= def.Threshold;
+                case HatUnlockMetric.CampaignLevel:
+                    return data.highestCampaignLevelCleared >= def.Threshold;
+                case HatUnlockMetric.RoadEasterEgg:
+                    return data.unusualHatFound;
                 default:
                     return false;
             }
@@ -187,6 +201,8 @@ namespace MotorBrawl.Core
                 case HatUnlockMetric.MatchesPlayed: return Data.matchesPlayed;
                 case HatUnlockMetric.Wins: return Data.wins;
                 case HatUnlockMetric.Eliminations: return Data.eliminations;
+                case HatUnlockMetric.CampaignLevel: return Data.highestCampaignLevelCleared;
+                case HatUnlockMetric.RoadEasterEgg: return Data.unusualHatFound ? 1 : 0;
                 default: return def.Threshold;
             }
         }
@@ -252,6 +268,45 @@ namespace MotorBrawl.Core
 
             OnProgressChanged?.Invoke();
             return newlyUnlocked;
+        }
+
+        /// <summary>
+        /// F-074: Marks a Single-Player Campaign level as cleared, unlocks its hat reward (including the final Golden Hat!),
+        /// queues any newly unlocked hats for Lobby display, and persists immediately to JSON.
+        /// </summary>
+        public List<HatId> RecordCampaignLevelCleared(int levelNumber)
+        {
+            int clamped = Mathf.Clamp(levelNumber, 1, CampaignEngine.TotalLevels);
+            var before = new HashSet<HatId>(GetUnlockedHats());
+
+            if (clamped > Data.highestCampaignLevelCleared)
+                Data.highestCampaignLevelCleared = clamped;
+
+            var newlyUnlocked = new List<HatId>();
+            foreach (HatId id in GetUnlockedHats())
+            {
+                if (!before.Contains(id))
+                    newlyUnlocked.Add(id);
+            }
+
+            AppendPendingLobbyUnlocksInternal(newlyUnlocked);
+            Save();
+            OnProgressChanged?.Invoke();
+            return newlyUnlocked;
+        }
+
+        /// <summary>
+        /// F-074: Permanently unlocks the rare TF2-style Unusual Flame Hat collected in Campaign Road Mode.
+        /// Returns true if this was a brand-new unlock.
+        /// </summary>
+        public bool UnlockUnusualRoadEasterEggHat()
+        {
+            if (Data.unusualHatFound) return false;
+            Data.unusualHatFound = true;
+            AppendPendingLobbyUnlocksInternal(new[] { HatId.UnusualHat });
+            Save();
+            OnProgressChanged?.Invoke();
+            return true;
         }
 
         /// <summary>

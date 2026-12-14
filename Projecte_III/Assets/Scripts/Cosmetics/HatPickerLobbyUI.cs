@@ -651,7 +651,7 @@ namespace MotorBrawl.Cosmetics
             wRt.anchorMin = new Vector2(0.5f, 0.5f);
             wRt.anchorMax = new Vector2(0.5f, 0.5f);
             wRt.pivot = new Vector2(0.5f, 0.5f);
-            wRt.sizeDelta = new Vector2(920f, 600f);
+            wRt.sizeDelta = new Vector2(960f, 650f);
             Image wBg = window.AddComponent<Image>();
             CartoonUITheme.StyleComicBox(wBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -12f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
 
@@ -681,8 +681,8 @@ namespace MotorBrawl.Cosmetics
             gRt.offsetMax = new Vector2(-30f, -48f);
 
             GridLayoutGroup grid = gridObj.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2(416f, 96f);
-            grid.spacing = new Vector2(24f, 16f);
+            grid.cellSize = new Vector2(436f, 82f);
+            grid.spacing = new Vector2(20f, 12f);
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             grid.constraintCount = 2;
             grid.childAlignment = TextAnchor.UpperCenter;
@@ -749,6 +749,8 @@ namespace MotorBrawl.Cosmetics
                 CartoonUITheme.CoralRed,
                 CartoonUITheme.NavyPanelMid,
                 CartoonUITheme.Emerald,
+                CartoonUITheme.SunGold,
+                CartoonUITheme.RoyalPurple
             };
 
             for (int i = 0; i < CosmeticProgressStore.Catalog.Length; i++)
@@ -787,11 +789,15 @@ namespace MotorBrawl.Cosmetics
                     unlocked ? CartoonUITheme.InkNavy : CartoonUITheme.CreamCard,
                     TextAlignmentOptions.BottomLeft, bold: true, addShadow: false);
 
-                string hintStr = unlocked ? "Ready to equip in Lobby" : $"{def.UnlockHint} ({cur}/{def.Threshold})";
+                string hintStr = unlocked
+                    ? "Ready to equip in Lobby"
+                    : (def.Metric == HatUnlockMetric.CampaignLevel || def.Metric == HatUnlockMetric.RoadEasterEgg
+                        ? def.UnlockHint
+                        : $"{def.UnlockHint} ({cur}/{def.Threshold})");
                 CartoonUITheme.CreateComicText("HatHint", card.transform,
                     new Vector2(0f, 0f), new Vector2(0.75f, 0.5f),
                     new Vector2(80f, 8f), new Vector2(-4f, 2f),
-                    hintStr, 15f,
+                    hintStr, 14.5f,
                     unlocked ? new Color(0.18f, 0.23f, 0.38f, 1f) : CartoonUITheme.CreamCard,
                     TextAlignmentOptions.TopLeft, bold: true, addShadow: false);
 
@@ -805,11 +811,19 @@ namespace MotorBrawl.Cosmetics
                 pRt.anchoredPosition = new Vector2(-12f, 0f);
                 pRt.sizeDelta = new Vector2(104f, 34f);
                 Image pImg = pill.AddComponent<Image>();
-                CartoonUITheme.StyleComicBox(pImg, unlocked ? CartoonUITheme.Emerald : CartoonUITheme.HotOrange,
+                Color pillColor = unlocked
+                    ? CartoonUITheme.Emerald
+                    : (def.Metric == HatUnlockMetric.RoadEasterEgg ? CartoonUITheme.RoyalPurple : CartoonUITheme.HotOrange);
+                CartoonUITheme.StyleComicBox(pImg, pillColor,
                     pill: true, shadowOffsetY: -2f, addInkBorder: true);
+                string statusStr = unlocked
+                    ? "OWNED"
+                    : (def.Metric == HatUnlockMetric.CampaignLevel
+                        ? $"LV {def.Threshold}"
+                        : (def.Metric == HatUnlockMetric.RoadEasterEgg ? "SECRET" : $"{cur}/{def.Threshold}"));
                 CartoonUITheme.CreateComicText("StatusTxt", pill.transform,
                     Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
-                    unlocked ? "OWNED" : $"{cur}/{def.Threshold}", 14f, Color.white,
+                    statusStr, 14f, Color.white,
                     TextAlignmentOptions.Center, bold: true, addShadow: true);
 
                 Transform cBorder = card.transform.Find("MB_ComicBorder");

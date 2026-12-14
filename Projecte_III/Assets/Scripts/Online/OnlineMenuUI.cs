@@ -122,7 +122,8 @@ namespace MotorBrawl.Online
         {
             if (_isMainMenu && _entryButtonObj != null && !IsModalOpen)
             {
-                bool show = _mainMenuInputs == null || _mainMenuInputs.menuState == MainMenuManageInputs.MenuState.MAIN;
+                bool show = (_mainMenuInputs == null || _mainMenuInputs.menuState == MainMenuManageInputs.MenuState.MAIN)
+                    && !MotorBrawl.Campaign.CampaignMenuUI.IsAnyModalOpen;
                 if (_entryButtonObj.activeSelf != show)
                     _entryButtonObj.SetActive(show);
             }
@@ -160,6 +161,7 @@ namespace MotorBrawl.Online
 
         public void OnHostClicked()
         {
+            CampaignSession.ExitCampaign(openCampaignModalNext: false);
             string roomName = _roomNameInput != null ? _roomNameInput.text : "MotorBrawl Room";
             ushort port = ParsePort(_hostPortInput != null ? _hostPortInput.text : "7777");
             OnlineMultiplayerManager.EnsureInstance().StartHost(roomName, port);
@@ -169,6 +171,7 @@ namespace MotorBrawl.Online
 
         public void OnDirectConnectClicked()
         {
+            CampaignSession.ExitCampaign(openCampaignModalNext: false);
             string ip = _directIpInput != null ? _directIpInput.text : "127.0.0.1";
             ushort port = ParsePort(_directPortInput != null ? _directPortInput.text : "7777");
             OnlineMultiplayerManager.EnsureInstance().StartClient(ip, port);

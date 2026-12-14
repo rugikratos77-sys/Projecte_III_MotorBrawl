@@ -269,6 +269,15 @@ public class InGameMenu : MonoBehaviour
             }
         }
 
+        if (MotorBrawl.Core.CampaignSession.IsActive && MotorBrawl.Campaign.CampaignRuntimeManager.Instance != null)
+        {
+            _transitioning = true;
+            if (menuSet != null) menuSet.SetActive(false);
+            Time.timeScale = 1.0f;
+            MotorBrawl.Campaign.CampaignRuntimeManager.Instance.RetryCurrentLevel();
+            return;
+        }
+
         _transitioning = true;
         if (AudioManager.Instance != null)
             AudioManager.Instance.Play_SFX("Click_SFX");
@@ -291,6 +300,7 @@ public class InGameMenu : MonoBehaviour
     {
         if (_transitioning) return;
         _transitioning = true;
+        MotorBrawl.Core.CampaignSession.ExitCampaign(openCampaignModalNext: false);
         if (AudioManager.Instance != null)
             AudioManager.Instance.Play_SFX("Click_SFX");
         Time.timeScale = 1.0f;

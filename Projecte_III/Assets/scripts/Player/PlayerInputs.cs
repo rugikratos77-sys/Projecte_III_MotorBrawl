@@ -251,6 +251,27 @@ public class PlayerInputs : MonoBehaviour
         }
         return controlData != null && controlData[0] != null;
     }
+
+    /// <summary>
+    /// F-074: Binds all local controllers (Keyboard + Gamepad) directly to Player 1 for Single-Player Campaign
+    /// so the player can drive immediately without needing a manual Lobby join press.
+    /// </summary>
+    public void BindAllLocalControllersForSinglePlayer()
+    {
+        if (inputSystem == null)
+        {
+            GameObject inputObj = GameObject.FindGameObjectWithTag("InputSystem");
+            if (inputObj != null)
+                inputSystem = inputObj.GetComponent<InputSystem>();
+        }
+        if (inputSystem != null)
+        {
+            InputSystem.ControlData[] all = inputSystem.GetAllControllersData();
+            if (all != null && all.Length > 0)
+                controlData = all;
+        }
+        inputPathChecked = true;
+    }
     public bool UsesKeyboard()
     {
         for (int i = 0; i < controlData.Length; i++)

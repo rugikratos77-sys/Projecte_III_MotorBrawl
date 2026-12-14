@@ -131,6 +131,12 @@ namespace MotorBrawl.Cosmetics
                 case HatId.ChampionHalo:
                     BuildChampionHalo(_activeHatVisual.transform);
                     break;
+                case HatId.GoldenHat:
+                    BuildGoldenHat(_activeHatVisual.transform);
+                    break;
+                case HatId.UnusualHat:
+                    BuildUnusualHat(_activeHatVisual.transform);
+                    break;
             }
         }
 
@@ -493,6 +499,189 @@ namespace MotorBrawl.Cosmetics
             // Clean, simple sculpted golden halo torus with cartoon cel outline — no extra wings or ornaments
             Mesh haloRing = CarHatMeshFactory.BuildTorusMesh("ChampionHaloTorus", 0.39f, 0.062f, 36, 16);
             CreateMeshPart(haloRing, floatRoot.transform, "HaloRing", Vector3.zero, radiantGold, unlit: false);
+        }
+
+        // -------------------------------------------------------------------------
+        // 7. GOLDEN HAT ("Barret Daurat") — Grand Campaign Completion Trophy Hat (F-074)
+        // -------------------------------------------------------------------------
+        private void BuildGoldenHat(Transform root)
+        {
+            Color pureGold = new Color(1.00f, 0.84f, 0.16f, 1f);
+            Color warmGold = new Color(0.94f, 0.68f, 0.08f, 1f);
+            Color royalRuby = new Color(0.92f, 0.14f, 0.24f, 1f);
+            Color diamondWhite = new Color(1.00f, 0.99f, 0.86f, 1f);
+
+            // Sweeping upturned 24-karat sculpted golden brim
+            Mesh brimMesh = CarHatMeshFactory.BuildLatheMesh("GoldenHatBrim", new[]
+            {
+                new Vector2(0.28f, 0.01f),
+                new Vector2(0.45f, 0.025f),
+                new Vector2(0.55f, 0.088f),
+                new Vector2(0.56f, 0.128f),
+                new Vector2(0.51f, 0.128f),
+                new Vector2(0.41f, 0.068f),
+                new Vector2(0.30f, 0.060f),
+            }, 28);
+            CreateMeshPart(brimMesh, root, "GoldenBrim", Vector3.zero, pureGold);
+
+            // Regal flared golden crown body
+            Mesh crownMesh = CarHatMeshFactory.BuildLatheMesh("GoldenHatCrown", new[]
+            {
+                new Vector2(0.31f, 0.045f),
+                new Vector2(0.298f, 0.24f),
+                new Vector2(0.322f, 0.48f),
+                new Vector2(0.365f, 0.68f),
+                new Vector2(0.348f, 0.72f),
+                new Vector2(0.22f, 0.73f),
+                new Vector2(0.002f, 0.735f),
+            }, 28);
+            CreateMeshPart(crownMesh, root, "GoldenCrownBody", Vector3.zero, pureGold);
+
+            // Ruby-red champion ribbon sash + gleaming gold laurel trim ring
+            Mesh sashMesh = CarHatMeshFactory.BuildLatheMesh("GoldenHatSash", new[]
+            {
+                new Vector2(0.314f, 0.095f),
+                new Vector2(0.310f, 0.225f),
+            }, 28, capBottom: false, capTop: false);
+            CreateMeshPart(sashMesh, root, "GoldenSash", Vector3.zero, royalRuby);
+
+            Mesh topTrim = CarHatMeshFactory.BuildTorusMesh("GoldenHatTopTrim", 0.352f, 0.028f, 28, 10);
+            CreateMeshPart(topTrim, root, "GoldenTopTrim", new Vector3(0f, 0.69f, 0f), warmGold);
+
+            // Faceted front star gem emblem on the ribbon!
+            Mesh crestGem = CarHatMeshFactory.BuildFacetedGem("GoldenHatCrestGem");
+            CreateMeshPart(crestGem, root, "GoldenFrontGem", new Vector3(0f, 0.165f, 0.335f),
+                diamondWhite, Quaternion.identity, Vector3.one * 1.65f, unlit: true);
+
+            // Subtle golden sparkle particles floating off the 24K hat!
+            AttachHatParticleAura(
+                root,
+                "GoldenHatShimmerFX",
+                new Color(1.00f, 0.90f, 0.28f, 0.92f),
+                new Color(1.00f, 0.99f, 0.85f, 0.95f),
+                rate: 8f,
+                speedMin: 0.35f,
+                speedMax: 0.85f,
+                sizeMin: 0.14f,
+                sizeMax: 0.28f,
+                useSparkStar: true);
+        }
+
+        // -------------------------------------------------------------------------
+        // 8. UNUSUAL FLAME HAT — Team Fortress 2 Style Rare Road Campaign Easter Egg Hat (F-074)
+        // -------------------------------------------------------------------------
+        private void BuildUnusualHat(Transform root)
+        {
+            Color unusualPlum = new Color(0.24f, 0.11f, 0.36f, 1f);
+            Color neonViolet = new Color(0.68f, 0.24f, 0.98f, 1f);
+            Color cyberCyan = new Color(0.22f, 0.92f, 1.00f, 1f);
+
+            // Classic TF2-style collector's tilted fedora/gentleman hat silhouette
+            Mesh brimMesh = CarHatMeshFactory.BuildLatheMesh("UnusualHatBrim", new[]
+            {
+                new Vector2(0.27f, 0.01f),
+                new Vector2(0.46f, 0.015f),
+                new Vector2(0.54f, 0.065f),
+                new Vector2(0.55f, 0.098f),
+                new Vector2(0.49f, 0.098f),
+                new Vector2(0.39f, 0.055f),
+                new Vector2(0.28f, 0.050f),
+            }, 28);
+            CreateMeshPart(brimMesh, root, "UnusualBrim", Vector3.zero, unusualPlum);
+
+            Mesh crownMesh = CarHatMeshFactory.BuildLatheMesh("UnusualHatCrown", new[]
+            {
+                new Vector2(0.305f, 0.045f),
+                new Vector2(0.295f, 0.24f),
+                new Vector2(0.270f, 0.44f),
+                new Vector2(0.225f, 0.56f),
+                new Vector2(0.140f, 0.59f),
+                new Vector2(0.002f, 0.58f),
+            }, 28);
+            CreateMeshPart(crownMesh, root, "UnusualCrown", Vector3.zero, unusualPlum);
+
+            // Neon Unusual violet ribbon + glowing cyan emblem gem
+            Mesh bandMesh = CarHatMeshFactory.BuildLatheMesh("UnusualHatBand", new[]
+            {
+                new Vector2(0.312f, 0.088f),
+                new Vector2(0.304f, 0.205f),
+            }, 28, capBottom: false, capTop: false);
+            CreateMeshPart(bandMesh, root, "UnusualBand", Vector3.zero, neonViolet, unlit: true);
+
+            Mesh emblem = CarHatMeshFactory.BuildFacetedGem("UnusualHatGem");
+            CreateMeshPart(emblem, root, "UnusualGem", new Vector3(0f, 0.15f, 0.33f),
+                cyberCyan, Quaternion.identity, Vector3.one * 1.45f, unlit: true);
+
+            // TF2-STYLE UNUSUAL EFFECT #1: Vivid Burning Flames rising off the hat!
+            AttachHatParticleAura(
+                root,
+                "UnusualBurningFlamesFX",
+                new Color(1.00f, 0.44f, 0.08f, 0.94f),
+                new Color(1.00f, 0.88f, 0.18f, 0.96f),
+                rate: 22f,
+                speedMin: 0.75f,
+                speedMax: 1.55f,
+                sizeMin: 0.24f,
+                sizeMax: 0.48f,
+                useSparkStar: false);
+
+            // TF2-STYLE UNUSUAL EFFECT #2: Orbiting Violet & Cyan Sparkling Energy Stars!
+            AttachHatParticleAura(
+                root,
+                "UnusualOrbitingStarsFX",
+                new Color(0.76f, 0.32f, 1.00f, 0.96f),
+                new Color(0.24f, 0.94f, 1.00f, 0.98f),
+                rate: 12f,
+                speedMin: 0.35f,
+                speedMax: 0.90f,
+                sizeMin: 0.22f,
+                sizeMax: 0.40f,
+                useSparkStar: true);
+        }
+
+        private static void AttachHatParticleAura(
+            Transform parent,
+            string fxName,
+            Color colA,
+            Color colB,
+            float rate,
+            float speedMin,
+            float speedMax,
+            float sizeMin,
+            float sizeMax,
+            bool useSparkStar)
+        {
+            GameObject fx = new GameObject(fxName);
+            fx.transform.SetParent(parent, false);
+            fx.transform.localPosition = new Vector3(0f, 0.38f, 0f);
+
+            ParticleSystem ps = fx.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.playOnAwake = false;
+            main.loop = true;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.42f, 0.85f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(speedMin, speedMax);
+            main.startSize = new ParticleSystem.MinMaxCurve(sizeMin, sizeMax);
+            main.startColor = new ParticleSystem.MinMaxGradient(colA, colB);
+            main.gravityModifier = -0.35f;
+            main.maxParticles = 36;
+
+            var emission = ps.emission;
+            emission.rateOverTime = rate;
+
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Circle;
+            shape.radius = 0.42f;
+            shape.rotation = new Vector3(-90f, 0f, 0f);
+
+            var psr = fx.GetComponent<ParticleSystemRenderer>();
+            psr.sharedMaterial = useSparkStar
+                ? MotorBrawl.Visuals.CartoonParticleMaterials.GetSparkBurstMaterial(fxName, Color.white, additive: true)
+                : MotorBrawl.Visuals.CartoonParticleMaterials.GetSoftOrbMaterial(fxName, Color.white, additive: true);
+
+            ps.Play();
         }
     }
 }
