@@ -134,8 +134,10 @@ namespace MotorBrawl.Core
         public static void ApplyLevelToGameModeConfig(CampaignLevelDefinition def)
         {
             if (def == null) return;
+            GameModeConfig.IsRandomMatchEnabled = false;
             GameModeConfig.CurrentMode = def.Mode;
             GameModeConfig.CurrentMapType = def.MapType;
+            GameModeConfig.CurrentRaceMapType = RaceMapType.CoastalCircuit;
             GameModeConfig.AiPlayerCount = def.AiCount;
             if (def.Mode == MatchMode.CrownRush)
                 GameModeConfig.CrownRushTargetScore = def.CrownTargetScore;

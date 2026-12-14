@@ -24,6 +24,100 @@ namespace MotorBrawl.Visuals
         private static readonly HashSet<int> BeautifiedTileIds = new HashSet<int>();
         private static readonly Dictionary<string, Material> SharedPalette = new Dictionary<string, Material>();
         private static int _tileSequence;
+        private static bool _hasMenuRoadMetrics;
+        private static float _menuSidewalkTopY;
+        private static float _menuSidewalkHalfX = 19.58f;
+
+        public static float MenuSidewalkTopY => _hasMenuRoadMetrics ? _menuSidewalkTopY : -2.62f;
+        public static float MenuSidewalkHalfX => _hasMenuRoadMetrics ? _menuSidewalkHalfX : 19.58f;
+
+        /// <summary>
+        /// F-083: Measures the exact world-space top Y and outer half-width X of the Main Menu road/sidewalk
+        /// (Road_Menu at y=-3.00.. -2.62, x=+/-19.58) so curbs, grass meadows, villas, lampposts, trees & planters
+        /// all sit dead-flush on the exact same sidewalk plane with zero floating or raised grass!
+        /// </summary>
+        public static float GetMenuGroundSurfaceY()
+        {
+            if (!_hasMenuRoadMetrics)
+                EnsureMenuRoadMetrics();
+            return _menuSidewalkTopY;
+        }
+
+        public static float GetMenuSidewalkHalfX()
+        {
+            if (!_hasMenuRoadMetrics)
+                EnsureMenuRoadMetrics();
+            return _menuSidewalkHalfX;
+        }
+
+        private static void EnsureMenuRoadMetrics()
+        {
+            MeasureMenuRoadBounds(out float halfX, out _, out _, out float topY, out bool found);
+            if (found)
+            {
+                _menuSidewalkHalfX = halfX;
+                _menuSidewalkTopY = topY;
+                _hasMenuRoadMetrics = true;
+            }
+        }
+
+        private static void MeasureMenuRoadBounds(
+            out float measuredRoadHalfX,
+            out float roadMinZ,
+            out float roadMaxZ,
+            out float sidewalkTopY,
+            out bool foundMenuRoadBounds)
+        {
+            measuredRoadHalfX = 19.58f;
+            roadMinZ = -60f;
+            roadMaxZ = 380f;
+            sidewalkTopY = -2.62f;
+            foundMenuRoadBounds = false;
+
+            Renderer[] allMenuRenderers = Object.FindObjectsOfType<Renderer>(true);
+            for (int rIdx = 0; rIdx < allMenuRenderers.Length; rIdx++)
+            {
+                Renderer r = allMenuRenderers[rIdx];
+                if (r == null || !r.gameObject.activeInHierarchy) continue;
+
+                bool isRoadByName = r.gameObject.name.StartsWith("Road", System.StringComparison.OrdinalIgnoreCase);
+                Material[] mats = r.sharedMaterials;
+                bool isTrackMat = false;
+                if (mats != null)
+                {
+                    for (int mIdx = 0; mIdx < mats.Length; mIdx++)
+                    {
+                        if (mats[mIdx] != null && mats[mIdx].shader != null &&
+                            mats[mIdx].shader.name == "MotorBrawl/URP/StylizedTrack")
+                        {
+                            isTrackMat = true;
+                            break;
+                        }
+                    }
+                }
+                if (!isTrackMat && !isRoadByName) continue;
+
+                Bounds b = r.bounds;
+                if (b.size.x < 4f) continue;
+
+                float halfX = Mathf.Max(Mathf.Abs(b.min.x), Mathf.Abs(b.max.x));
+                if (!foundMenuRoadBounds)
+                {
+                    measuredRoadHalfX = halfX;
+                    roadMinZ = b.min.z;
+                    roadMaxZ = b.max.z;
+                    sidewalkTopY = b.max.y;
+                    foundMenuRoadBounds = true;
+                }
+                else
+                {
+                    measuredRoadHalfX = Mathf.Max(measuredRoadHalfX, halfX);
+                    roadMinZ = Mathf.Min(roadMinZ, b.min.z);
+                    roadMaxZ = Mathf.Max(roadMaxZ, b.max.z);
+                    sidewalkTopY = Mathf.Max(sidewalkTopY, b.max.y);
+                }
+            }
+        }
 
         private struct OrientedBuilding
         {
@@ -77,6 +171,9 @@ namespace MotorBrawl.Visuals
         {
             BeautifiedTileIds.Clear();
             _tileSequence = 0;
+            _hasMenuRoadMetrics = false;
+            _menuSidewalkTopY = -2.62f;
+            _menuSidewalkHalfX = 19.58f;
         }
 
         public static void BeautifyAllExistingTiles()
@@ -114,11 +211,49 @@ namespace MotorBrawl.Visuals
             GameObject rootObj = new GameObject("MenuBackgroundBeautifier");
             Transform root = rootObj.transform;
 
-            // 2. F-082: Keep Main Menu suburban sidewalks clean against the scrolling meadow grass
-            //    (no extra red-and-white racing curbs cluttering the outer sidewalk edges).
+            // 2. F-057 / F-083: Measure the exact Menu road/sidewalk X, Z AND top Y bounds BEFORE placing curbs
+            //    and grass so the red-and-white curbs, beige sidewalks, and scrolling green grass ALL sit flush
+            //    at the exact same height (zero floating curbs, zero raised grass shelf!).
+            MeasureMenuRoadBounds(out float measuredRoadHalfX, out float roadMinZ, out float roadMaxZ, out float sidewalkTopY, out bool foundMenuRoadBounds);
+            _menuSidewalkTopY = sidewalkTopY;
+            _menuSidewalkHalfX = measuredRoadHalfX;
+            _hasMenuRoadMetrics = foundMenuRoadBounds;
 
-            // 3. F-034: Expansive sunlit StylizedGrass meadow flanking wings + Menu Tile_10 grass & road
-            //    ALL scrolling smoothly at 34 m/s in +Z to match the roadside villas and cars!
+            float sidewalkHalfX = foundMenuRoadBounds ? Mathf.Clamp(measuredRoadHalfX, 7.6f, 24.0f) : 19.58f;
+            bool isLargeMenuScale = sidewalkHalfX > 13.0f;
+            float curbWidth = isLargeMenuScale ? 1.25f : 0.62f;
+            float curbHeight = isLargeMenuScale ? 0.36f : 0.24f;
+            float curbSegLen = isLargeMenuScale ? 5.6f : 3.2f;
+            // Seat curb flush along the outer sidewalk edge, top flush with sidewalkTopY (+1.2cm anti-z-fight)
+            // and bottom deeply embedded into the sidewalk/ground so ZERO floating gap ever appears!
+            float curbCenterX = sidewalkHalfX - curbWidth * 0.45f;
+            float curbStartZ = foundMenuRoadBounds ? Mathf.Max(roadMinZ, -60f) : -56f;
+            float curbEndZ = foundMenuRoadBounds ? Mathf.Min(roadMaxZ - curbSegLen, 360f) : 280f;
+            float curbTopY = sidewalkTopY + 0.012f;
+            float curbCenterY = curbTopY - curbHeight * 0.5f;
+
+            GameObject curbsGroup = new GameObject("MenuScrollingCurbs");
+            curbsGroup.transform.SetParent(root, false);
+            Material curbRed = GetCartoonMat("CurbRed", new Color(0.95f, 0.24f, 0.24f, 1f), 1.8f);
+            Material curbWhite = GetCartoonMat("CurbWhite", new Color(0.99f, 0.97f, 0.91f, 1f), 1.8f);
+            int curbIdx = 0;
+            for (float z = curbStartZ; z <= curbEndZ; z += curbSegLen)
+            {
+                Material cm = (curbIdx % 2 == 0) ? curbRed : curbWhite;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    CreateWorldPart(PrimitiveType.Cube, curbsGroup.transform, $"MenuCurb_{side}_{curbIdx}",
+                        new Vector3(side * curbCenterX, curbCenterY, z), Quaternion.identity,
+                        new Vector3(curbWidth, curbHeight, curbSegLen - 0.06f), cm, castShadows: false);
+                }
+                curbIdx++;
+            }
+            var curbScroller = curbsGroup.AddComponent<MenuGroundScroller>();
+            curbScroller.ScrollSpeedZ = 34f;
+            curbScroller.WrapPeriodZ = curbSegLen * 2f;
+
+            // 3. F-034 / F-083: Expansive sunlit StylizedGrass meadow flanking wings + Menu road
+            //    ALL scrolling smoothly at 34 m/s in +Z and leveled dead-flush with sidewalkTopY!
             const float menuScrollSpeedZ = 34f;
             const string meadowMatKey = "MenuStylizedMeadowScrolling";
             if (!SharedPalette.TryGetValue(meadowMatKey, out Material meadowMat) || meadowMat == null)
@@ -139,13 +274,19 @@ namespace MotorBrawl.Visuals
                 meadowMat.SetFloat("_ScrollSpeedZ", menuScrollSpeedZ);
             }
 
-            // Apply scrolling Menu grass & track shader parameters to existing Menu.unity ground/road renderers
-            // using dedicated cached Menu material clones so Road Mode & Derby Arena stay strictly stationary (0.0)!
+            // Apply scrolling Menu track material to existing Menu.unity road renderers, and disable legacy
+            // raised Tile_10 grass slab (which sat higher than the sidewalk and crossed beneath the road)
+            // because our flush MenuMeadowLeft / MenuMeadowRight wings cover both shoulders seamlessly!
             Renderer[] sceneRenderers = Object.FindObjectsOfType<Renderer>(true);
             for (int rIdx = 0; rIdx < sceneRenderers.Length; rIdx++)
             {
                 Renderer r = sceneRenderers[rIdx];
                 if (r == null) continue;
+                if (r.gameObject.name.StartsWith("Tile_10", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    r.gameObject.SetActive(false);
+                    continue;
+                }
                 Material[] mats = r.sharedMaterials;
                 if (mats == null || mats.Length == 0) continue;
                 bool swapped = false;
@@ -178,25 +319,30 @@ namespace MotorBrawl.Visuals
                     r.sharedMaterials = mats;
             }
 
+            const float meadowWidth = 260f;
+            const float meadowThickness = 0.60f;
+            // Inner edge tucks snugly beneath the outer sidewalk/curb edge; top sits dead-flush at sidewalkTopY - 0.005f!
+            float meadowCenterX = (sidewalkHalfX - 0.10f) + meadowWidth * 0.5f;
+            float meadowCenterY = (sidewalkTopY - 0.005f) - meadowThickness * 0.5f;
             for (int side = -1; side <= 1; side += 2)
             {
                 CreateWorldPart(PrimitiveType.Cube, root, side < 0 ? "MenuMeadowLeft" : "MenuMeadowRight",
-                    new Vector3(side * 125f, -0.35f, 95f), Quaternion.identity,
-                    new Vector3(230f, 0.5f, 340f), meadowMat, castShadows: false);
+                    new Vector3(side * meadowCenterX, meadowCenterY, 155f), Quaternion.identity,
+                    new Vector3(meadowWidth, meadowThickness, 480f), meadowMat, castShadows: false);
             }
 
-            // 4. Rolling sunny Mediterranean distant hills framing the horizon cleanly
+            // 4. Rolling sunny Mediterranean distant hills framing the horizon cleanly (grounded at sidewalkTopY)
             Material hillNear = GetCartoonMat("MenuHillNear", new Color(0.30f, 0.72f, 0.38f, 1f), 1.4f, useFlatCel: true);
             Material hillFar = GetCartoonMat("MenuHillFar", new Color(0.36f, 0.66f, 0.52f, 1f), 1.2f, useFlatCel: true);
             Vector3[] hillCenters =
             {
-                new Vector3(-78f, -6f, 205f),
-                new Vector3(82f, -6f, 200f),
-                new Vector3(-130f, -8f, 175f),
-                new Vector3(135f, -8f, 170f),
-                new Vector3(0f, -12f, 245f),
-                new Vector3(-55f, -10f, 238f),
-                new Vector3(58f, -10f, 236f),
+                new Vector3(-78f, sidewalkTopY - 6f, 225f),
+                new Vector3(82f, sidewalkTopY - 6f, 220f),
+                new Vector3(-130f, sidewalkTopY - 8f, 195f),
+                new Vector3(135f, sidewalkTopY - 8f, 190f),
+                new Vector3(0f, sidewalkTopY - 12f, 265f),
+                new Vector3(-55f, sidewalkTopY - 10f, 258f),
+                new Vector3(58f, sidewalkTopY - 10f, 256f),
             };
             Vector3[] hillScales =
             {
@@ -275,35 +421,38 @@ namespace MotorBrawl.Visuals
             accObj.transform.rotation = Quaternion.identity;
 
             Vector3 baseWorld = houseRoot.position;
-            float roadEdgeX = sideSign * 11.4f;
-            float treeX = sideSign * 14.8f;
+            float groundY = GetMenuGroundSurfaceY() - 0.005f;
+            float sidewalkHalfX = GetMenuSidewalkHalfX();
+            float propScale = sidewalkHalfX > 13.0f ? 1.45f : 1.0f;
+            float roadEdgeX = sideSign * (sidewalkHalfX + 1.45f * propScale);
+            float treeX = sideSign * (sidewalkHalfX + 4.4f * propScale);
 
-            // Fluffy multi-puff cartoon Mediterranean tree flanking the villa
+            // Fluffy multi-puff cartoon Mediterranean tree flanking the villa (seated flush on leveled grass!)
             Material trunkMat = GetCartoonMat("TreeTrunk", new Color(0.54f, 0.34f, 0.19f, 1f), 2.0f);
             Color crownCol = TreeCrownPalette[Mathf.Abs(index) % TreeCrownPalette.Length];
             Material crownMat = GetCartoonMat($"TreeCrown_{Mathf.Abs(index) % TreeCrownPalette.Length}", crownCol, 2.2f);
-            Vector3 treePos = new Vector3(treeX, 0f, baseWorld.z + ((index % 2 == 0) ? 7.5f : -7.5f));
+            Vector3 treePos = new Vector3(treeX, groundY, baseWorld.z + ((index % 2 == 0) ? 7.5f : -7.5f));
             CreateWorldPart(PrimitiveType.Cylinder, accObj.transform, "MenuTreeTrunk",
-                treePos + Vector3.up * 1.35f, Quaternion.identity, new Vector3(0.52f, 1.35f, 0.52f), trunkMat);
+                treePos + Vector3.up * (1.35f * propScale), Quaternion.identity, new Vector3(0.52f, 1.35f, 0.52f) * propScale, trunkMat);
             CreateWorldPart(PrimitiveType.Sphere, accObj.transform, "MenuTreePuffMain",
-                treePos + Vector3.up * 3.5f, Quaternion.identity, new Vector3(3.1f, 2.7f, 3.1f), crownMat);
+                treePos + Vector3.up * (3.5f * propScale), Quaternion.identity, new Vector3(3.1f, 2.7f, 3.1f) * propScale, crownMat);
             CreateWorldPart(PrimitiveType.Sphere, accObj.transform, "MenuTreePuffSide",
-                treePos + new Vector3(-sideSign * 0.9f, 2.95f, 0.7f), Quaternion.identity, new Vector3(2.1f, 1.9f, 2.1f), crownMat);
+                treePos + new Vector3(-sideSign * 0.9f, 2.95f, 0.7f) * propScale, Quaternion.identity, new Vector3(2.1f, 1.9f, 2.1f) * propScale, crownMat);
             CreateWorldPart(PrimitiveType.Sphere, accObj.transform, "MenuTreePuffTop",
-                treePos + new Vector3(sideSign * 0.5f, 4.45f, -0.4f), Quaternion.identity, new Vector3(1.85f, 1.65f, 1.85f), crownMat);
+                treePos + new Vector3(sideSign * 0.5f, 4.45f, -0.4f) * propScale, Quaternion.identity, new Vector3(1.85f, 1.65f, 1.85f) * propScale, crownMat);
 
-            // Retro glowing streetlamp on alternating houses hugging the road curb
+            // Retro glowing streetlamp on alternating houses hugging the road curb (seated flush on leveled grass!)
             if (index % 2 == 0)
             {
                 Material poleMat = GetCartoonMat("LampPole", new Color(0.18f, 0.22f, 0.30f, 1f), 2.0f);
                 Material bulbMat = GetEmissiveMat("LampBulbWarm", new Color(1.0f, 0.92f, 0.58f, 1f));
-                Vector3 lampPos = new Vector3(roadEdgeX, 0f, baseWorld.z);
+                Vector3 lampPos = new Vector3(roadEdgeX, groundY, baseWorld.z);
                 CreateWorldPart(PrimitiveType.Cylinder, accObj.transform, "MenuLampPole",
-                    lampPos + Vector3.up * 2.5f, Quaternion.identity, new Vector3(0.20f, 2.5f, 0.20f), poleMat);
+                    lampPos + Vector3.up * (2.5f * propScale), Quaternion.identity, new Vector3(0.20f, 2.5f, 0.20f) * propScale, poleMat);
                 CreateWorldPart(PrimitiveType.Cube, accObj.transform, "MenuLampArm",
-                    lampPos + new Vector3(-sideSign * 0.65f, 4.85f, 0f), Quaternion.identity, new Vector3(1.35f, 0.16f, 0.16f), poleMat);
+                    lampPos + new Vector3(-sideSign * 0.65f, 4.85f, 0f) * propScale, Quaternion.identity, new Vector3(1.35f, 0.16f, 0.16f) * propScale, poleMat);
                 CreateWorldPart(PrimitiveType.Sphere, accObj.transform, "MenuLampGlobe",
-                    lampPos + new Vector3(-sideSign * 1.25f, 4.55f, 0f), Quaternion.identity, new Vector3(0.58f, 0.58f, 0.58f), bulbMat, castShadows: false);
+                    lampPos + new Vector3(-sideSign * 1.25f, 4.55f, 0f) * propScale, Quaternion.identity, new Vector3(0.58f, 0.58f, 0.58f) * propScale, bulbMat, castShadows: false);
             }
             else
             {
@@ -312,15 +461,15 @@ namespace MotorBrawl.Visuals
                 Material bushMat = GetCartoonMat("PlanterBush", new Color(0.24f, 0.72f, 0.30f, 1f), 1.8f);
                 Color fCol = FlowerPalette[Mathf.Abs(index) % FlowerPalette.Length];
                 Material flowerMat = GetCartoonMat($"PlanterFlower_{Mathf.Abs(index) % FlowerPalette.Length}", fCol, 1.4f);
-                Vector3 potPos = new Vector3(roadEdgeX + sideSign * 0.5f, 0f, baseWorld.z);
+                Vector3 potPos = new Vector3(roadEdgeX + sideSign * (0.5f * propScale), groundY, baseWorld.z);
                 CreateWorldPart(PrimitiveType.Cube, accObj.transform, "MenuFlowerPot",
-                    potPos + Vector3.up * 0.42f, Quaternion.identity, new Vector3(1.1f, 0.85f, 2.4f), potMat);
+                    potPos + Vector3.up * (0.42f * propScale), Quaternion.identity, new Vector3(1.1f, 0.85f, 2.4f) * propScale, potMat);
                 CreateWorldPart(PrimitiveType.Sphere, accObj.transform, "MenuFlowerBush",
-                    potPos + Vector3.up * 1.05f, Quaternion.identity, new Vector3(1.25f, 0.85f, 2.1f), bushMat);
+                    potPos + Vector3.up * (1.05f * propScale), Quaternion.identity, new Vector3(1.25f, 0.85f, 2.1f) * propScale, bushMat);
                 CreateWorldPart(PrimitiveType.Sphere, accObj.transform, "MenuFlowerBloomA",
-                    potPos + new Vector3(0f, 1.45f, -0.5f), Quaternion.identity, new Vector3(0.45f, 0.45f, 0.45f), flowerMat, castShadows: false);
+                    potPos + new Vector3(0f, 1.45f, -0.5f) * propScale, Quaternion.identity, new Vector3(0.45f, 0.45f, 0.45f) * propScale, flowerMat, castShadows: false);
                 CreateWorldPart(PrimitiveType.Sphere, accObj.transform, "MenuFlowerBloomB",
-                    potPos + new Vector3(0f, 1.42f, 0.55f), Quaternion.identity, new Vector3(0.48f, 0.48f, 0.48f), flowerMat, castShadows: false);
+                    potPos + new Vector3(0f, 1.42f, 0.55f) * propScale, Quaternion.identity, new Vector3(0.48f, 0.48f, 0.48f) * propScale, flowerMat, castShadows: false);
             }
         }
 

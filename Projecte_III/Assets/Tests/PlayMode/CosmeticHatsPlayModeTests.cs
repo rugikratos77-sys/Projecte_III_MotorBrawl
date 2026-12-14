@@ -422,8 +422,8 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsTrue(meadowMat.HasProperty("_ScrollSpeedZ"), "F-034: StylizedGrass shader must expose _ScrollSpeedZ.");
                 Assert.GreaterOrEqual(meadowMat.GetFloat("_ScrollSpeedZ"), 25f,
                     "F-034: Main Menu grass floor must scroll smoothly instead of looking static.");
-                Assert.IsNull(GameObject.Find("MenuScrollingCurbs"),
-                    "F-082: Main Menu suburban sidewalks must stay clean without extra red-and-white racing curbs.");
+                Assert.IsNotNull(GameObject.Find("MenuScrollingCurbs"),
+                    "F-083: Main Menu red-and-white racing curbs must be restored and leveled flush with the sidewalk.");
                 Assert.IsNull(GameObject.Find("MenuArchBeam"),
                     "F-036: Static overhead gantry bar must not cross the scrolling Main Menu highway.");
 

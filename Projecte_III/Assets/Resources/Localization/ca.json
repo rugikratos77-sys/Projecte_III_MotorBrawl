@@ -329,6 +329,19 @@
     { "key": "MAP: COASTAL CIRCUIT", "value": "MAPA: CIRCUIT COSTER" },
     { "key": "MAP: CONSTRUCTION YARD", "value": "MAPA: CIRCUIT D'OBRES" },
     { "key": "COASTAL", "value": "COSTER" },
-    { "key": "CONSTRUCTION", "value": "OBRES" }
+    { "key": "CONSTRUCTION", "value": "OBRES" },
+    { "key": "RANDOM", "value": "ALEATORI" },
+    { "key": "SURPRISE!", "value": "SORPRESA!" },
+    { "key": "MYSTERY  |  ALL MAPS", "value": "MISTERI  |  TOTS ELS MAPES" },
+    { "key": "SURPRISE MODE & MAP EVERY MATCH!", "value": "MODE I MAPA SORPRESA A CADA PARTIDA!" },
+    { "key": "- Rolls a random mode: Deathmatch, Crown Rush or Race!", "value": "- Tria un mode a l'atzar: Deathmatch, Crown Rush o Cursa!" },
+    { "key": "- Rolls a random map: Road, Derby, Toilet or Circuits!", "value": "- Tria un mapa a l'atzar: Road, Derby, Vàter o Circuits!" },
+    { "key": "- Every match brings a fresh surprise combo!", "value": "- Cada partida porta una nova combinació sorpresa!" },
+    { "key": "PARTY SHUFFLE!\nSynced for Local & Online play!", "value": "BARREJA DE FESTA!\nSincronitzat per Local i Online!" },
+    { "key": "RANDOM MODE (AUTO)", "value": "MODE ALEATORI (AUTO)" },
+    { "key": "RANDOM MAP (AUTO)", "value": "MAPA ALEATORI (AUTO)" },
+    { "key": "ALL 8 COMBOS", "value": "8 COMBINACIONS" },
+    { "key": "MAP: RANDOM", "value": "MAPA: ALEATORI" },
+    { "key": "MODE: RANDOM", "value": "MODE: ALEATORI" }
   ]
 }

@@ -152,6 +152,7 @@ namespace MotorBrawl.Core
         public MatchMode Mode = MatchMode.Deathmatch;
         public ArenaMapType MapType = ArenaMapType.Road;
         public RaceMapType RaceMapType = RaceMapType.CoastalCircuit;
+        public bool RandomMatchEnabled;
         public HotPotatoExplosionRule HotPotatoRule = HotPotatoExplosionRule.EliminateHolder;
         public float BombDuration = GameModeConfig.DefaultBombDuration;
         public ushort CrownRushTargetScore = GameModeConfig.DefaultCrownRushTarget;
@@ -283,6 +284,7 @@ namespace MotorBrawl.Core
                 w.Write(AiPlayerCount);
                 w.Write(ChatTtsEnabled);
                 w.Write((byte)RaceMapType);
+                w.Write(RandomMatchEnabled);
                 return ms.ToArray();
             }
         }
@@ -321,6 +323,8 @@ namespace MotorBrawl.Core
                     state.ChatTtsEnabled = r.ReadBoolean();
                 if (ms.Position + 1 <= ms.Length)
                     state.RaceMapType = (RaceMapType)Mathf.Clamp(r.ReadByte(), 0, 1);
+                if (ms.Position + 1 <= ms.Length)
+                    state.RandomMatchEnabled = r.ReadBoolean();
             }
             return state;
         }

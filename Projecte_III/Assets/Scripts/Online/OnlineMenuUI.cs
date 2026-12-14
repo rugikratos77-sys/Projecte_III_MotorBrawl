@@ -198,7 +198,7 @@ namespace MotorBrawl.Online
 
         public void OnToggleOnlineMatchMode()
         {
-            GameModeConfig.ToggleMatchMode();
+            GameModeConfig.CycleMultiplayerModeSelection(1);
             if (OnlineMultiplayerManager.Instance != null && OnlineMultiplayerManager.Instance.IsHost)
                 OnlineMultiplayerManager.Instance.UpdateHostMatchSettings();
             PlayClickSfx();
@@ -207,6 +207,11 @@ namespace MotorBrawl.Online
 
         public void OnToggleOnlineMapType()
         {
+            if (GameModeConfig.IsRandomMatchEnabled)
+            {
+                PlayClickSfx();
+                return;
+            }
             if (GameModeConfig.IsRaceMode)
                 GameModeConfig.ToggleRaceMapType();
             else
@@ -692,28 +697,39 @@ namespace MotorBrawl.Online
             if (_browserPanel != null) _browserPanel.SetActive(!connected);
             if (_lobbyPanel != null) _lobbyPanel.SetActive(connected);
 
-            MatchMode curMode = GameModeConfig.CurrentMode;
-            string modeStr = "MODE: " + GameModeConfig.GetModeDisplayName(curMode);
-            Color modeCol = curMode == MatchMode.RaceMode
-                ? CartoonUITheme.Emerald
-                : (curMode == MatchMode.HotPotato
-                    ? CartoonUITheme.HotOrange
-                    : (curMode == MatchMode.CrownRush ? CartoonUITheme.RoyalPurple : CartoonUITheme.ArcadeBlue));
+            bool isRandom = (connected && net != null) ? net.LobbyState.RandomMatchEnabled : GameModeConfig.IsRandomMatchEnabled;
+            MatchMode curMode = (connected && net != null) ? net.LobbyState.Mode : GameModeConfig.CurrentMode;
+            string modeStr = isRandom ? "MODE: RANDOM" : ("MODE: " + GameModeConfig.GetModeDisplayName(curMode));
+            Color modeCol = isRandom
+                ? new Color(0.86f, 0.22f, 0.66f, 1f)
+                : (curMode == MatchMode.RaceMode
+                    ? CartoonUITheme.Emerald
+                    : (curMode == MatchMode.HotPotato
+                        ? CartoonUITheme.HotOrange
+                        : (curMode == MatchMode.CrownRush ? CartoonUITheme.RoyalPurple : CartoonUITheme.ArcadeBlue)));
             if (_hostModeButtonText != null) _hostModeButtonText.text = modeStr;
             if (_hostModeButtonBg != null) _hostModeButtonBg.color = modeCol;
             if (_lobbyModeButtonText != null) _lobbyModeButtonText.text = modeStr;
             if (_lobbyModeButtonBg != null) _lobbyModeButtonBg.color = modeCol;
             if (_lobbyMapButtonText != null && _lobbyMapButtonBg != null)
             {
-                if (curMode == MatchMode.RaceMode)
+                if (isRandom)
+                {
+                    _lobbyMapButtonText.text = "MAP: RANDOM";
+                    _lobbyMapButtonBg.color = CartoonUITheme.SunGold;
+                    _lobbyMapButtonText.color = CartoonUITheme.InkNavy;
+                }
+                else if (curMode == MatchMode.RaceMode)
                 {
                     bool isConstruction = GameModeConfig.IsConstructionRaceMap;
                     _lobbyMapButtonText.text = isConstruction ? "MAP: CONSTRUCTION YARD" : "MAP: COASTAL CIRCUIT";
                     _lobbyMapButtonBg.color = isConstruction ? CartoonUITheme.HotOrange : CartoonUITheme.Emerald;
+                    _lobbyMapButtonText.color = Color.white;
                 }
                 else
                 {
                     ArenaMapType curMap = GameModeConfig.CurrentMapType;
+                    _lobbyMapButtonText.color = Color.white;
                     if (curMap == ArenaMapType.ToiletArena)
                     {
                         _lobbyMapButtonText.text = "MAP: TOILET ARENA";
@@ -790,11 +806,16 @@ namespace MotorBrawl.Online
             {
                 if (_lobbyTitleText != null)
                 {
-                    string mapTitle = net.LobbyState.Mode == MatchMode.RaceMode
-                        ? GameModeConfig.GetRaceMapDisplayName(net.LobbyState.RaceMapType)
-                        : GameModeConfig.GetMapDisplayName(net.LobbyState.MapType);
+                    string modeTitle = net.LobbyState.RandomMatchEnabled
+                        ? "RANDOM"
+                        : GameModeConfig.GetModeDisplayName(net.LobbyState.Mode);
+                    string mapTitle = net.LobbyState.RandomMatchEnabled
+                        ? "MAP: RANDOM"
+                        : (net.LobbyState.Mode == MatchMode.RaceMode
+                            ? GameModeConfig.GetRaceMapDisplayName(net.LobbyState.RaceMapType)
+                            : GameModeConfig.GetMapDisplayName(net.LobbyState.MapType));
                     string ttsTitle = net.IsChatTtsEnabled ? "TTS: ON" : "TTS: OFF";
-                    _lobbyTitleText.text = $"ROOM: {net.LobbyState.RoomName.ToUpperInvariant()} ({net.LobbyState.OccupiedCount}/4) | {GameModeConfig.GetModeDisplayName(net.LobbyState.Mode)} | {mapTitle} | {GameModeConfig.GetAiCountDisplayLabel(net.LobbyState.AiPlayerCount)} | {ttsTitle}";
+                    _lobbyTitleText.text = $"ROOM: {net.LobbyState.RoomName.ToUpperInvariant()} ({net.LobbyState.OccupiedCount}/4) | {modeTitle} | {mapTitle} | {GameModeConfig.GetAiCountDisplayLabel(net.LobbyState.AiPlayerCount)} | {ttsTitle}";
                 }
 
                 if (_hostControlsGroup != null)

@@ -361,18 +361,18 @@ namespace MotorBrawl.Tests.PlayMode
                 string capDir = Environment.GetEnvironmentVariable("MOTORBRAWL_CAPTURE_DIR");
                 bool capturing = !string.IsNullOrEmpty(capDir) && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null;
 
-                // 1. Verify Main Menu F-082 (no red/white curbs) & F-080 circuit toggle in Mode Select modal
+                // 1. Verify Main Menu F-083 (curbs restored flush with sidewalk) & F-080 circuit toggle in Mode Select modal
                 GameModeConfig.ResetToDefaults();
                 SceneManager.LoadScene("Menu");
                 yield return null;
                 yield return null;
 
-                Assert.IsNull(GameObject.Find("MenuScrollingCurbs"), "F-082: Main Menu must not have red-and-white racing curbs on outer sidewalks.");
+                Assert.IsNotNull(GameObject.Find("MenuScrollingCurbs"), "F-083: Main Menu red-and-white racing curbs must exist.");
                 if (capturing)
                 {
                     System.IO.Directory.CreateDirectory(capDir);
                     yield return null;
-                    CaptureCamera(System.IO.Path.Combine(capDir, "01_main_menu_f082_no_curbs.png"));
+                    CaptureCamera(System.IO.Path.Combine(capDir, "01_main_menu_f083_overhead.png"));
                 }
 
                 var uiType = GetGameType("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
@@ -518,6 +518,137 @@ namespace MotorBrawl.Tests.PlayMode
             }
             finally
             {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator F083_F084_MenuCurbsAndGrassFlushWithSidewalk_AndMultiplayerRandomModeRollsCleanly()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                string capDir = Environment.GetEnvironmentVariable("MOTORBRAWL_CAPTURE_DIR");
+                bool capturing = !string.IsNullOrEmpty(capDir) && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null;
+
+                GameModeConfig.ResetToDefaults();
+                LocalizationManager.ResetToEnglishForTests();
+                SceneManager.LoadScene("Menu");
+                yield return null;
+                yield return null;
+
+                // F-083: Verify red-and-white curbs restored AND leveled flush with the exact Menu sidewalk top Y,
+                // and verify grass meadows sit at sidewalk height (never higher than the sidewalk!)
+                var beautifierType = GetGameType("MotorBrawl.Visuals.ProceduralTileBeautifier");
+                Assert.IsNotNull(beautifierType);
+                float sidewalkTopY = (float)beautifierType.GetProperty("MenuSidewalkTopY", AllFlags).GetValue(null);
+
+                GameObject curbsGroup = GameObject.Find("MenuScrollingCurbs");
+                Assert.IsNotNull(curbsGroup, "F-083: MenuScrollingCurbs must be restored on the Main Menu.");
+                Renderer firstCurbMr = curbsGroup.GetComponentInChildren<MeshRenderer>();
+                Assert.IsNotNull(firstCurbMr);
+                float curbTopY = firstCurbMr.bounds.max.y;
+                Assert.LessOrEqual(Mathf.Abs(curbTopY - sidewalkTopY), 0.025f,
+                    $"F-083: Red/white curb top ({curbTopY:F3}) must sit flush with sidewalk top ({sidewalkTopY:F3}).");
+
+                GameObject meadowL = GameObject.Find("MenuMeadowLeft");
+                GameObject meadowR = GameObject.Find("MenuMeadowRight");
+                Assert.IsNotNull(meadowL);
+                Assert.IsNotNull(meadowR);
+                float meadowTopY = meadowL.GetComponent<MeshRenderer>().bounds.max.y;
+                Assert.LessOrEqual(meadowTopY, sidewalkTopY + 0.005f,
+                    $"F-083: Grass meadow top ({meadowTopY:F3}) must NOT sit higher than sidewalk top ({sidewalkTopY:F3}).");
+                Assert.LessOrEqual(Mathf.Abs(meadowTopY - sidewalkTopY), 0.025f,
+                    $"F-083: Grass meadow top ({meadowTopY:F3}) must align flush with sidewalk top ({sidewalkTopY:F3}).");
+                Assert.IsNull(GameObject.Find("Tile_10"), "F-083: Legacy raised Tile_10 grass slab must be disabled.");
+
+                Debug.Log($"[F-083] Menu heights verified: sidewalkTopY={sidewalkTopY:F4}, curbTopY={curbTopY:F4}, curbMinY={firstCurbMr.bounds.min.y:F4}, meadowTopY={meadowTopY:F4}");
+
+                if (capturing)
+                {
+                    System.IO.Directory.CreateDirectory(capDir);
+                    Camera cam = Camera.main;
+                    if (cam != null)
+                    {
+                        Vector3 savedPos = cam.transform.position;
+                        Quaternion savedRot = cam.transform.rotation;
+                        float savedFov = cam.fieldOfView;
+                        Animator camAnim = cam.GetComponentInParent<Animator>();
+                        if (camAnim != null) camAnim.enabled = false;
+
+                        float halfX = (float)beautifierType.GetProperty("MenuSidewalkHalfX", AllFlags).GetValue(null);
+                        // Capture EXACT low street-level front-bumper view matching Xavi's screenshot!
+                        cam.fieldOfView = 58f;
+                        cam.transform.position = new Vector3(0f, sidewalkTopY + 3.8f, -19.5f);
+                        cam.transform.LookAt(new Vector3(0f, sidewalkTopY + 2.2f, 18f));
+                        yield return null;
+                        CaptureCamera(System.IO.Path.Combine(capDir, "01_f083_menu_street_level.png"));
+
+                        // Close-up angled right at the sidewalk / red-white curb / grass seam!
+                        cam.transform.position = new Vector3(halfX - 3.2f, sidewalkTopY + 1.5f, -15.5f);
+                        cam.transform.LookAt(new Vector3(halfX - 0.2f, sidewalkTopY + 0.05f, 12.0f));
+                        yield return null;
+                        CaptureCamera(System.IO.Path.Combine(capDir, "02_f083_curb_seam_closeup.png"));
+
+                        cam.transform.position = savedPos;
+                        cam.transform.rotation = savedRot;
+                        cam.fieldOfView = savedFov;
+                        if (camAnim != null) camAnim.enabled = true;
+                    }
+                }
+
+                // F-084: Verify 4-card Mode Select modal with ModeCard_Random in EN & CA + live Arena roll!
+                var uiType = GetGameType("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
+                Assert.IsNotNull(uiType);
+                var ui = UnityEngine.Object.FindObjectOfType(uiType, true) as Component;
+                Assert.IsNotNull(ui);
+
+                uiType.GetMethod("OpenModeMenu", AllFlags).Invoke(ui, new object[] { null, null });
+                yield return null;
+
+                GameObject randomCard = GameObject.Find("ModeCard_Random");
+                Assert.IsNotNull(randomCard, "F-084: Mode Select modal must contain ModeCard_Random.");
+                uiType.GetMethod("SelectRandomMode", AllFlags).Invoke(ui, null);
+                yield return null;
+
+                Assert.IsTrue(GameModeConfig.IsRandomMatchEnabled, "Clicking ModeCard_Random must enable Random mode.");
+
+                if (capturing)
+                {
+                    yield return null;
+                    CaptureCameraWithUI(System.IO.Path.Combine(capDir, "03_f084_mode_select_random_en.png"));
+
+                    LocalizationManager.SetLanguage(GameLanguage.Catalan, savePreference: false);
+                    yield return null;
+                    yield return null;
+                    CaptureCameraWithUI(System.IO.Path.Combine(capDir, "04_f084_mode_select_random_ca.png"));
+                    LocalizationManager.ResetToEnglishForTests();
+                }
+
+                // Roll a Random match and verify Arena launch spawns RandomMatchToast cleanly!
+                string rolled = GameModeConfig.RollRandomMatch(new System.Random(42));
+                Assert.IsFalse(string.IsNullOrEmpty(rolled));
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+                Assert.IsNotNull(pmObj);
+                var pmComp = pmObj.GetComponent(pmType);
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pmComp, 2);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                Assert.IsNotNull(GameObject.Find("RandomMatchToast"), "F-084: Launching a Random multiplayer match must display RandomMatchToast.");
+            }
+            finally
+            {
+                LocalizationManager.ResetToEnglishForTests();
                 LogAssert.ignoreFailingMessages = false;
             }
         }

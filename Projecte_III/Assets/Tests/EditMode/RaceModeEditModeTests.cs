@@ -395,5 +395,79 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual(0, winSlot);
             Assert.IsTrue(byRace);
         }
+
+        [Test]
+        public void F084_MultiplayerRandomMode_CyclesCleanly_RollsAllModesAndMaps_AndSerializesOnline()
+        {
+            GameModeConfig.ResetToDefaults();
+            Assert.IsFalse(GameModeConfig.IsRandomMatchEnabled);
+            Assert.AreEqual(MatchMode.Deathmatch, GameModeConfig.CurrentMode);
+
+            // Cycle forward across all 4 multiplayer selections: Deathmatch -> CrownRush -> RaceMode -> Random -> Deathmatch
+            GameModeConfig.CycleMultiplayerModeSelection(1);
+            Assert.IsFalse(GameModeConfig.IsRandomMatchEnabled);
+            Assert.AreEqual(MatchMode.CrownRush, GameModeConfig.CurrentMode);
+
+            GameModeConfig.CycleMultiplayerModeSelection(1);
+            Assert.IsFalse(GameModeConfig.IsRandomMatchEnabled);
+            Assert.AreEqual(MatchMode.RaceMode, GameModeConfig.CurrentMode);
+
+            GameModeConfig.CycleMultiplayerModeSelection(1);
+            Assert.IsTrue(GameModeConfig.IsRandomMatchEnabled, "4th multiplayer selection must be Random.");
+
+            GameModeConfig.CycleMultiplayerModeSelection(1);
+            Assert.IsFalse(GameModeConfig.IsRandomMatchEnabled);
+            Assert.AreEqual(MatchMode.Deathmatch, GameModeConfig.CurrentMode);
+
+            // Select Random and roll 200 matches with deterministic RNG -> must cover all 3 modes & all maps!
+            GameModeConfig.SelectRandomMatchMode();
+            Assert.IsTrue(GameModeConfig.IsRandomMatchEnabled);
+
+            var rng = new System.Random(20261214);
+            var seenModes = new HashSet<MatchMode>();
+            var seenArenaMaps = new HashSet<ArenaMapType>();
+            var seenRaceMaps = new HashSet<RaceMapType>();
+
+            for (int i = 0; i < 200; i++)
+            {
+                string label = GameModeConfig.RollRandomMatch(rng);
+                Assert.IsFalse(string.IsNullOrEmpty(label));
+                Assert.IsTrue(GameModeConfig.IsRandomMatchEnabled, "Rolling a match must keep Random mode active for subsequent matches.");
+                Assert.AreNotEqual(MatchMode.HotPotato, GameModeConfig.CurrentMode, "Random mode must never pick legacy HotPotato.");
+
+                seenModes.Add(GameModeConfig.CurrentMode);
+                if (GameModeConfig.IsRaceMode)
+                    seenRaceMaps.Add(GameModeConfig.CurrentRaceMapType);
+                else
+                    seenArenaMaps.Add(GameModeConfig.CurrentMapType);
+            }
+
+            Assert.IsTrue(seenModes.Contains(MatchMode.Deathmatch), "Random must roll Deathmatch.");
+            Assert.IsTrue(seenModes.Contains(MatchMode.CrownRush), "Random must roll CrownRush.");
+            Assert.IsTrue(seenModes.Contains(MatchMode.RaceMode), "Random must roll RaceMode.");
+            Assert.IsTrue(seenArenaMaps.Contains(ArenaMapType.Road), "Random must roll Road.");
+            Assert.IsTrue(seenArenaMaps.Contains(ArenaMapType.DerbyArena), "Random must roll DerbyArena.");
+            Assert.IsTrue(seenArenaMaps.Contains(ArenaMapType.ToiletArena), "Random must roll ToiletArena.");
+            Assert.IsTrue(seenRaceMaps.Contains(RaceMapType.CoastalCircuit), "Random must roll CoastalCircuit.");
+            Assert.IsTrue(seenRaceMaps.Contains(RaceMapType.ConstructionYard), "Random must roll ConstructionYard.");
+
+            // OnlineLobbyState wire round-trip preserves RandomMatchEnabled + rolled concrete Mode/Map
+            var lobby = new OnlineLobbyState
+            {
+                RoomName = "Party Shuffle",
+                Mode = MatchMode.RaceMode,
+                RaceMapType = RaceMapType.ConstructionYard,
+                RandomMatchEnabled = true
+            };
+            var wire = OnlineLobbyState.Deserialize(lobby.Serialize());
+            Assert.IsTrue(wire.RandomMatchEnabled);
+            Assert.AreEqual(MatchMode.RaceMode, wire.Mode);
+            Assert.AreEqual(RaceMapType.ConstructionYard, wire.RaceMapType);
+
+            // Campaign always disables Random mode so Single-Player levels stay deterministic
+            CampaignSession.PrepareLevel(1, pendingAutoLaunch: false);
+            Assert.IsFalse(GameModeConfig.IsRandomMatchEnabled);
+            CampaignSession.ResetForTests();
+        }
     }
 }

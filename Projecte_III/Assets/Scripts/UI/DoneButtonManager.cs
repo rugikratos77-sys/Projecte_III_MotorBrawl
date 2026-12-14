@@ -142,6 +142,10 @@ public class DoneButtonManager : MonoBehaviour
         }
 
         playersManager.numOfPlayers = totalPlayers;
+        // F-084: When Random multiplayer mode is selected locally, roll a fresh Mode & Map right before launching the Arena!
+        if (!MotorBrawl.Core.CampaignSession.IsActive && MotorBrawl.Core.GameModeConfig.IsRandomMatchEnabled)
+            MotorBrawl.Core.GameModeConfig.RollRandomMatch();
+
         LoadSceneManager sceneManager = GameObject.FindGameObjectWithTag("SceneManager").GetComponent<LoadSceneManager>();
         sceneManager.ChangeScene(goToScene);
     }

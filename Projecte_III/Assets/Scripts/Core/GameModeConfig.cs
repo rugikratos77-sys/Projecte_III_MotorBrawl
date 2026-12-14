@@ -38,6 +38,7 @@ namespace MotorBrawl.Core
         private const string PrefMatchMode = "MotorBrawl_MatchMode";
         private const string PrefMapType = "MotorBrawl_MapType";
         private const string PrefRaceMapType = "MotorBrawl_RaceMapType";
+        private const string PrefRandomMatch = "MotorBrawl_RandomMatch";
         private const string PrefHotPotatoRule = "MotorBrawl_HotPotatoRule";
         private const string PrefHotPotatoDuration = "MotorBrawl_HotPotatoDuration";
         private const string PrefCrownRushTarget = "MotorBrawl_CrownRushTarget_v2";
@@ -57,6 +58,8 @@ namespace MotorBrawl.Core
         private static MatchMode _currentMode = MatchMode.Deathmatch;
         private static ArenaMapType _currentMapType = ArenaMapType.Road;
         private static RaceMapType _currentRaceMapType = RaceMapType.CoastalCircuit;
+        private static bool _randomMatchEnabled;
+        private static int _lastRandomComboIndex = -1;
         private static HotPotatoExplosionRule _hotPotatoRule = HotPotatoExplosionRule.EliminateHolder;
         private static float _bombDuration = DefaultBombDuration;
         private static float _passCooldown = DefaultPassCooldown;
@@ -221,6 +224,24 @@ namespace MotorBrawl.Core
             }
         }
 
+        public static bool IsRandomMatchEnabled
+        {
+            get
+            {
+                EnsureLoaded();
+                return _randomMatchEnabled;
+            }
+            set
+            {
+                EnsureLoaded();
+                if (_randomMatchEnabled == value) return;
+                _randomMatchEnabled = value;
+                PlayerPrefs.SetInt(PrefRandomMatch, _randomMatchEnabled ? 1 : 0);
+                PlayerPrefs.Save();
+                OnConfigChanged?.Invoke();
+            }
+        }
+
         public static bool IsHotPotato => CurrentMode == MatchMode.HotPotato;
         public static bool IsCrownRush => CurrentMode == MatchMode.CrownRush;
         public static bool IsRaceMode => CurrentMode == MatchMode.RaceMode;
@@ -332,6 +353,115 @@ namespace MotorBrawl.Core
             CurrentMode = SelectableModes[next];
         }
 
+        public static string GetActiveConcreteMapDisplayName()
+        {
+            return IsRaceMode
+                ? GetRaceMapDisplayName(CurrentRaceMapType)
+                : GetMapDisplayName(CurrentMapType);
+        }
+
+        public static void SelectExplicitMode(MatchMode mode)
+        {
+            EnsureLoaded();
+            bool changed = _randomMatchEnabled || _currentMode != mode;
+            _randomMatchEnabled = false;
+            _currentMode = mode;
+            PlayerPrefs.SetInt(PrefRandomMatch, 0);
+            PlayerPrefs.SetInt(PrefMatchMode, (int)_currentMode);
+            PlayerPrefs.Save();
+            if (changed) OnConfigChanged?.Invoke();
+        }
+
+        public static void SelectRandomMatchMode()
+        {
+            IsRandomMatchEnabled = true;
+        }
+
+        /// <summary>
+        /// F-084: Cycles Multiplayer mode selection across Deathmatch -> Crown Rush -> Race Mode -> Random -> Deathmatch.
+        /// </summary>
+        public static void CycleMultiplayerModeSelection(int direction = 1)
+        {
+            EnsureLoaded();
+            int curSlot = 0;
+            if (_randomMatchEnabled)
+            {
+                curSlot = SelectableModes.Length;
+            }
+            else
+            {
+                for (int i = 0; i < SelectableModes.Length; i++)
+                {
+                    if (SelectableModes[i] == _currentMode)
+                    {
+                        curSlot = i;
+                        break;
+                    }
+                }
+            }
+
+            int totalSlots = SelectableModes.Length + 1; // +1 for Random!
+            int step = direction >= 0 ? 1 : -1;
+            int nextSlot = (curSlot + step + totalSlots) % totalSlots;
+
+            if (nextSlot == SelectableModes.Length)
+                SelectRandomMatchMode();
+            else
+                SelectExplicitMode(SelectableModes[nextSlot]);
+        }
+
+        private static readonly (MatchMode Mode, ArenaMapType ArenaMap, RaceMapType RaceMap)[] RandomMatchCombos =
+        {
+            (MatchMode.Deathmatch, ArenaMapType.Road,        RaceMapType.CoastalCircuit),
+            (MatchMode.Deathmatch, ArenaMapType.DerbyArena,  RaceMapType.CoastalCircuit),
+            (MatchMode.Deathmatch, ArenaMapType.ToiletArena, RaceMapType.CoastalCircuit),
+            (MatchMode.CrownRush,  ArenaMapType.Road,        RaceMapType.CoastalCircuit),
+            (MatchMode.CrownRush,  ArenaMapType.DerbyArena,  RaceMapType.CoastalCircuit),
+            (MatchMode.CrownRush,  ArenaMapType.ToiletArena, RaceMapType.CoastalCircuit),
+            (MatchMode.RaceMode,   ArenaMapType.Road,        RaceMapType.CoastalCircuit),
+            (MatchMode.RaceMode,   ArenaMapType.Road,        RaceMapType.ConstructionYard),
+        };
+
+        public static int RandomComboCount => RandomMatchCombos.Length;
+
+        /// <summary>
+        /// F-084: Rolls a random playable Multiplayer mode & matching map (giving each of the 3 modes
+        /// equal 1/3 probability, then picking uniformly among its maps while avoiding immediate repeats).
+        /// Keeps IsRandomMatchEnabled true so the next match rolls a fresh surprise combo!
+        /// </summary>
+        public static string RollRandomMatch(System.Random rng = null)
+        {
+            EnsureLoaded();
+            int pickedIdx = 0;
+            for (int attempt = 0; attempt < 6; attempt++)
+            {
+                int modeBucket = rng != null ? rng.Next(0, 3) : UnityEngine.Random.Range(0, 3);
+                if (modeBucket == 0)
+                    pickedIdx = rng != null ? rng.Next(0, 3) : UnityEngine.Random.Range(0, 3); // Deathmatch: Road/Derby/Toilet
+                else if (modeBucket == 1)
+                    pickedIdx = 3 + (rng != null ? rng.Next(0, 3) : UnityEngine.Random.Range(0, 3)); // CrownRush: Road/Derby/Toilet
+                else
+                    pickedIdx = 6 + (rng != null ? rng.Next(0, 2) : UnityEngine.Random.Range(0, 2)); // RaceMode: Coastal/Construction
+
+                if (rng != null || pickedIdx != _lastRandomComboIndex)
+                    break;
+            }
+
+            _lastRandomComboIndex = pickedIdx;
+            var combo = RandomMatchCombos[pickedIdx];
+
+            _currentMode = combo.Mode;
+            _currentMapType = combo.ArenaMap;
+            _currentRaceMapType = combo.RaceMap;
+            PlayerPrefs.SetInt(PrefMatchMode, (int)_currentMode);
+            PlayerPrefs.SetInt(PrefMapType, (int)_currentMapType);
+            PlayerPrefs.SetInt(PrefRaceMapType, (int)_currentRaceMapType);
+            PlayerPrefs.Save();
+            OnConfigChanged?.Invoke();
+
+            return $"{GetModeDisplayName(combo.Mode)} - {GetActiveConcreteMapDisplayName()}";
+        }
+
         public static void ToggleMatchMode()
         {
             CycleMatchMode(1);
@@ -388,6 +518,8 @@ namespace MotorBrawl.Core
             _currentMode = MatchMode.Deathmatch;
             _currentMapType = ArenaMapType.Road;
             _currentRaceMapType = RaceMapType.CoastalCircuit;
+            _randomMatchEnabled = false;
+            _lastRandomComboIndex = -1;
             _hotPotatoRule = HotPotatoExplosionRule.EliminateHolder;
             _bombDuration = DefaultBombDuration;
             _passCooldown = DefaultPassCooldown;
@@ -398,6 +530,7 @@ namespace MotorBrawl.Core
             PlayerPrefs.SetInt(PrefMatchMode, (int)_currentMode);
             PlayerPrefs.SetInt(PrefMapType, (int)_currentMapType);
             PlayerPrefs.SetInt(PrefRaceMapType, (int)_currentRaceMapType);
+            PlayerPrefs.SetInt(PrefRandomMatch, 0);
             PlayerPrefs.SetInt(PrefHotPotatoRule, (int)_hotPotatoRule);
             PlayerPrefs.SetFloat(PrefHotPotatoDuration, _bombDuration);
             PlayerPrefs.SetInt(PrefCrownRushTarget, _crownRushTargetScore);
@@ -418,6 +551,7 @@ namespace MotorBrawl.Core
                 _currentMode = MatchMode.Deathmatch;
             _currentMapType = (ArenaMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefMapType, (int)ArenaMapType.Road), 0, 2);
             _currentRaceMapType = (RaceMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefRaceMapType, (int)RaceMapType.CoastalCircuit), 0, 1);
+            _randomMatchEnabled = PlayerPrefs.GetInt(PrefRandomMatch, 0) != 0;
             _hotPotatoRule = (HotPotatoExplosionRule)Mathf.Clamp(
                 PlayerPrefs.GetInt(PrefHotPotatoRule, (int)HotPotatoExplosionRule.EliminateHolder), 0, 1);
             _bombDuration = Mathf.Clamp(PlayerPrefs.GetFloat(PrefHotPotatoDuration, DefaultBombDuration), 5f, 45f);

@@ -67,14 +67,19 @@ public class DecoSpawnerScript : MonoBehaviour
         }
         else
         {
-            // F-031: Seat houses cleanly on the grass plane (y = -0.05 instead of sunken -2.56!) with gentle depth variety
+            // F-031 / F-083: Seat houses cleanly at the exact measured sidewalk/grass ground height & outside sidewalkHalfX!
             float sideSign = transform.position.x < 0f ? -1f : 1f;
-            float baseX = sideSign * (24.5f + (_spawnCounter % 3) * 1.8f);
-            spawnPos = new Vector3(baseX, -0.05f, spawnZ);
+            float sidewalkHalfX = MotorBrawl.Visuals.ProceduralTileBeautifier.GetMenuSidewalkHalfX();
+            float houseOffset = sidewalkHalfX > 13.0f ? (sidewalkHalfX + 15.5f) : 24.5f;
+            float baseX = sideSign * (houseOffset + (_spawnCounter % 3) * 2.2f);
+            float groundY = MotorBrawl.Visuals.ProceduralTileBeautifier.GetMenuGroundSurfaceY() - 0.005f;
+            spawnPos = new Vector3(baseX, groundY, spawnZ);
         }
 
         ObjectInstantiated = Instantiate(objectsArray[randomNumber], spawnPos, transform.rotation);
-        float scale = isButterfly ? ObjectScale : Mathf.Clamp(ObjectScale * 0.78f, 1.55f, 2.05f);
+        float sidewalkW = MotorBrawl.Visuals.ProceduralTileBeautifier.GetMenuSidewalkHalfX();
+        float houseScaleBoost = sidewalkW > 13.0f ? 1.45f : 1.0f;
+        float scale = isButterfly ? ObjectScale : Mathf.Clamp(ObjectScale * 0.78f * houseScaleBoost, 1.55f, 3.10f);
         ObjectInstantiated.transform.localScale = new Vector3(scale, scale, scale);
         ObjectInstantiated.AddComponent<ObjectDisplacementScript>();
 

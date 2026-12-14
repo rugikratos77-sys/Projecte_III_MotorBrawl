@@ -203,6 +203,7 @@ namespace MotorBrawl.Online
                 Mode = GameModeConfig.CurrentMode,
                 MapType = GameModeConfig.CurrentMapType,
                 RaceMapType = GameModeConfig.CurrentRaceMapType,
+                RandomMatchEnabled = GameModeConfig.IsRandomMatchEnabled,
                 HotPotatoRule = GameModeConfig.HotPotatoRule,
                 BombDuration = GameModeConfig.HotPotatoBombDuration,
                 CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore,
@@ -306,6 +307,7 @@ namespace MotorBrawl.Online
             LobbyState.Mode = GameModeConfig.CurrentMode;
             LobbyState.MapType = GameModeConfig.CurrentMapType;
             LobbyState.RaceMapType = GameModeConfig.CurrentRaceMapType;
+            LobbyState.RandomMatchEnabled = GameModeConfig.IsRandomMatchEnabled;
             LobbyState.HotPotatoRule = GameModeConfig.HotPotatoRule;
             LobbyState.BombDuration = GameModeConfig.HotPotatoBombDuration;
             LobbyState.CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore;
@@ -496,6 +498,11 @@ namespace MotorBrawl.Online
             if (!IsHost || MatchInProgress) return;
 
             CampaignSession.ExitCampaign(openCampaignModalNext: false);
+            // F-084: When Host has Random mode enabled, roll a fresh random Mode & Map once on Host
+            // so every connected Client receives the exact same surprise combo!
+            if (GameModeConfig.IsRandomMatchEnabled)
+                GameModeConfig.RollRandomMatch();
+
             MatchInProgress = true;
             _returningToLobby = false;
             _autoOpenRoomOnLobbyLoad = false;
@@ -503,6 +510,7 @@ namespace MotorBrawl.Online
             LobbyState.Mode = GameModeConfig.CurrentMode;
             LobbyState.MapType = GameModeConfig.CurrentMapType;
             LobbyState.RaceMapType = GameModeConfig.CurrentRaceMapType;
+            LobbyState.RandomMatchEnabled = GameModeConfig.IsRandomMatchEnabled;
             LobbyState.HotPotatoRule = GameModeConfig.HotPotatoRule;
             LobbyState.BombDuration = GameModeConfig.HotPotatoBombDuration;
             LobbyState.CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore;
@@ -825,6 +833,7 @@ namespace MotorBrawl.Online
             GameModeConfig.CurrentMode = LobbyState.Mode;
             GameModeConfig.CurrentMapType = LobbyState.MapType;
             GameModeConfig.CurrentRaceMapType = LobbyState.RaceMapType;
+            GameModeConfig.IsRandomMatchEnabled = LobbyState.RandomMatchEnabled;
             GameModeConfig.HotPotatoRule = LobbyState.HotPotatoRule;
             GameModeConfig.HotPotatoBombDuration = LobbyState.BombDuration;
             if (LobbyState.CrownRushTargetScore >= 25)
@@ -847,6 +856,7 @@ namespace MotorBrawl.Online
             GameModeConfig.CurrentMode = LobbyState.Mode;
             GameModeConfig.CurrentMapType = LobbyState.MapType;
             GameModeConfig.CurrentRaceMapType = LobbyState.RaceMapType;
+            GameModeConfig.IsRandomMatchEnabled = LobbyState.RandomMatchEnabled;
             GameModeConfig.HotPotatoRule = LobbyState.HotPotatoRule;
             GameModeConfig.HotPotatoBombDuration = LobbyState.BombDuration;
             if (LobbyState.CrownRushTargetScore >= 25)
@@ -902,6 +912,7 @@ namespace MotorBrawl.Online
                 GameModeConfig.CurrentMode = LobbyState.Mode;
                 GameModeConfig.CurrentMapType = LobbyState.MapType;
                 GameModeConfig.CurrentRaceMapType = LobbyState.RaceMapType;
+                GameModeConfig.IsRandomMatchEnabled = LobbyState.RandomMatchEnabled;
                 GameModeConfig.HotPotatoRule = LobbyState.HotPotatoRule;
                 GameModeConfig.HotPotatoBombDuration = LobbyState.BombDuration;
                 if (LobbyState.CrownRushTargetScore >= 25)
