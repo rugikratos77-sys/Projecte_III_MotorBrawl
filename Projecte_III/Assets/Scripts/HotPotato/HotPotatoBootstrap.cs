@@ -43,7 +43,9 @@ namespace MotorBrawl.HotPotato
                     GameObject uiHost = new GameObject("MainMenuModeSelectorUI");
                     uiHost.AddComponent<MainMenuModeSelectorUI>();
                 }
-                if (CampaignSession.IsActive && CampaignSession.PendingAutoLaunch
+                bool isOnlineActive = MotorBrawl.Online.OnlineMultiplayerManager.Instance != null
+                    && MotorBrawl.Online.OnlineMultiplayerManager.Instance.IsOnlineSessionActive;
+                if (!isOnlineActive && CampaignSession.IsActive && CampaignSession.PendingAutoLaunch
                     && Object.FindObjectOfType<MotorBrawl.Campaign.CampaignRuntimeManager>() == null)
                 {
                     GameObject campHost = new GameObject("CampaignRuntimeManager");
@@ -52,7 +54,9 @@ namespace MotorBrawl.HotPotato
             }
             else if (scene.name.Contains("ProceduralMapScene"))
             {
-                if (CampaignSession.IsActive && Object.FindObjectOfType<MotorBrawl.Campaign.CampaignRuntimeManager>() == null)
+                bool isOnlineActive = MotorBrawl.Online.OnlineMultiplayerManager.Instance != null
+                    && MotorBrawl.Online.OnlineMultiplayerManager.Instance.IsOnlineSessionActive;
+                if (!isOnlineActive && CampaignSession.IsActive && Object.FindObjectOfType<MotorBrawl.Campaign.CampaignRuntimeManager>() == null)
                 {
                     GameObject campHost = new GameObject("CampaignRuntimeManager");
                     campHost.AddComponent<MotorBrawl.Campaign.CampaignRuntimeManager>();

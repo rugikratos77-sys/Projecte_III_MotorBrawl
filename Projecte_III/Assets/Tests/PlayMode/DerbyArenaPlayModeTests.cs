@@ -1169,11 +1169,28 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsTrue(ToiletArenaEngine.IsSpotSafeOnToiletDeck(p1.position, Vector3.zero, 0.5f),
                     $"F-073: Player 2 initial spawn ({p1.position}) must sit safely outside the toilet hole.");
 
-                // F-075: Toilet Arena camera must follow Classic Derby's exact dynamic centroid + auto-zoom style
-                // (not locked to an excessively zoomed-out static overview).
+                // F-079: Toilet Arena camera keeps Classic Derby's angled dynamic tracking while zoomed out enough
+                // so ALL 4 cardinal edges of the 68m Toilet Arena + the giant Toilet Bowl are visible in frame!
                 Vector3 closeOffsetBefore = (Vector3)derbyType.GetProperty("CurrentCameraOffset", AllFlags).GetValue(derby);
-                Assert.Less(closeOffsetBefore.y, 44f,
-                    $"F-075: Toilet Arena camera height should match Classic Derby dynamic framing (not forced zoomed-out >= 44.5, got {closeOffsetBefore.y:F1}).");
+                Assert.GreaterOrEqual(closeOffsetBefore.y, DerbyArenaEngine.ToiletCameraMinHeight - 0.5f,
+                    $"F-079: Toilet Arena camera height must frame the full arena cleanly (got {closeOffsetBefore.y:F1}).");
+                if (Camera.main != null)
+                {
+                    Vector3[] checkPts =
+                    {
+                        new Vector3(0f, 0f, -ToiletArenaEngine.ArenaRadius + 1f),
+                        new Vector3(0f, 0f, ToiletArenaEngine.ArenaRadius - 1f),
+                        new Vector3(-ToiletArenaEngine.ArenaRadius + 1f, 0f, 0f),
+                        new Vector3(ToiletArenaEngine.ArenaRadius - 1f, 0f, 0f),
+                        ToiletArenaEngine.GetToiletCenterWorld(Vector3.zero)
+                    };
+                    for (int ci = 0; ci < checkPts.Length; ci++)
+                    {
+                        Vector3 vp = Camera.main.WorldToViewportPoint(checkPts[ci]);
+                        Assert.IsTrue(vp.z > 0f && vp.x >= -0.02f && vp.x <= 1.02f && vp.y >= -0.02f && vp.y <= 1.02f,
+                            $"F-079: Toilet Arena landmark/edge #{ci} ({checkPts[ci]}) must be visible inside viewport (got {vp}).");
+                    }
+                }
 
                 var pvType = GetGameType("PlayerVehicleScript");
                 Component pv1 = p1.GetComponent(pvType);

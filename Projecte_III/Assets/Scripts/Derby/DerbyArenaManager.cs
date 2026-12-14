@@ -138,6 +138,7 @@ namespace MotorBrawl.Derby
         private int _obstacleCycleIndex;
         private bool _carsPositioned;
         private bool _cameraSnappedFirstFrame;
+        private float _clientToiletSplashCooldown;
 
         // F-042: Host-authoritative Derby world object replication registry
         private int _nextNetObjectId;
@@ -333,7 +334,9 @@ namespace MotorBrawl.Derby
                     CreateTransparentUnlitMaterial,
                     CreateRoadStyleTexturedMaterial);
 
-                _toiletAudioSource = gameObject.GetComponent<AudioSource>() ?? gameObject.AddComponent<AudioSource>();
+                _toiletAudioSource = gameObject.GetComponent<AudioSource>();
+                if (_toiletAudioSource == null)
+                    _toiletAudioSource = gameObject.AddComponent<AudioSource>();
                 _toiletAudioSource.playOnAwake = false;
                 _toiletAudioSource.loop = false;
                 _toiletAudioSource.spatialBlend = 0f;
@@ -1037,7 +1040,9 @@ namespace MotorBrawl.Derby
             }
 
             _mainCam = Camera.main;
-            _currentCameraOffset = new Vector3(0f, 29f, -25.5f);
+            _currentCameraOffset = _isToiletArena
+                ? new Vector3(0f, DerbyArenaEngine.ToiletCameraMinHeight, DerbyArenaEngine.ToiletCameraMinBackOffset)
+                : new Vector3(0f, 29f, -25.5f);
             if (_mainCam != null)
             {
                 _cameraFollow = _mainCam.GetComponent<CameraFollow>();
@@ -1053,7 +1058,7 @@ namespace MotorBrawl.Derby
                     _camLerpSpeedField?.SetValue(_cameraFollow, 6.5f);
                 }
 
-                _currentFov = 58f;
+                _currentFov = _isToiletArena ? DerbyArenaEngine.ToiletCameraMinFov : 58f;
                 _mainCam.fieldOfView = _currentFov;
                 _mainCam.transform.position = _currentCameraFocus + _currentCameraOffset;
                 _mainCam.transform.LookAt(_currentCameraFocus);
@@ -1210,7 +1215,29 @@ namespace MotorBrawl.Derby
                 }
             }
 
-            if (isOnlineClient) return;
+            if (isOnlineClient)
+            {
+                if (_toiletFlushEffectTimer > 0.25f)
+                {
+                    _clientToiletSplashCooldown -= dt;
+                    if (_clientToiletSplashCooldown <= 0f)
+                    {
+                        _clientToiletSplashCooldown = 0.24f;
+                        Vector3 tcClient = ToiletArenaEngine.GetToiletCenterWorld(_arenaCenter);
+                        float ang = _toiletWaterAngle * Mathf.Deg2Rad;
+                        Vector3 splashPos = tcClient + new Vector3(
+                            Mathf.Cos(ang) * 3.8f,
+                            ToiletArenaEngine.WaterSurfaceY + 0.35f,
+                            Mathf.Sin(ang) * 3.8f);
+                        ToiletArenaBuilder.SpawnWaterSplashBurst(splashPos, 22, 12f, 0.78f);
+                    }
+                }
+                else
+                {
+                    _clientToiletSplashCooldown = 0f;
+                }
+                return;
+            }
 
             // 3. Detect any active car falling into the open toilet bowl (Host / Offline authoritative!)
             if (_playersManager != null && _playersManager.players != null)
@@ -1403,7 +1430,9 @@ namespace MotorBrawl.Derby
                 }
             }
 
-            DerbyCameraRigTarget rig = DerbyArenaEngine.ComputeDynamicCameraRig(_activeCarPosBuffer, _arenaCenter, _arenaRadius);
+            DerbyCameraRigTarget rig = _isToiletArena
+                ? DerbyArenaEngine.ComputeToiletDynamicCameraRig(_activeCarPosBuffer, _arenaCenter, _arenaRadius)
+                : DerbyArenaEngine.ComputeDynamicCameraRig(_activeCarPosBuffer, _arenaCenter, _arenaRadius);
 
             float focusSmooth = Mathf.Clamp01(dt * 5.2f);
             float zoomSmooth = Mathf.Clamp01(dt * 4.0f);

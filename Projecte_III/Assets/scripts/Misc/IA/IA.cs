@@ -60,6 +60,9 @@ public class IA : MonoBehaviour
     // Update is called once per frame
     void FixedUpdate()
     {
+        if (MotorBrawl.Derby.DerbyArenaManager.IsCarBeingFlushed(transform))
+            return;
+
         if (playersManager == null)
         {
             GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");

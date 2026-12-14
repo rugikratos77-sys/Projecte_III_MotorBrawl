@@ -98,6 +98,7 @@ public class FinishRoundMenu : MonoBehaviour
     {
         if (_transitioning) return;
         _transitioning = true;
+        MotorBrawl.Core.CampaignSession.ExitCampaign(openCampaignModalNext: false);
 
         if (AudioManager.Instance != null)
             AudioManager.Instance.Play_SFX("Click_SFX");

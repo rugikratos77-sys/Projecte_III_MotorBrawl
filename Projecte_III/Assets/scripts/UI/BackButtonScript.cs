@@ -55,6 +55,8 @@ public class BackButtonScript : MonoBehaviour
         // let Esc / B close that modal instead of bouncing out of the lobby!
         if (MotorBrawl.Cosmetics.HatPickerLobbyUI.IsAnyGalleryOpen
             || MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen
+            || MotorBrawl.Online.OnlineChatUI.IsTypingChat
+            || MotorBrawl.Online.OnlineChatUI.WasClosedThisFrame
             || MotorBrawl.Cosmetics.HatPickerLobbyUI.LastGalleryClosedFrame >= Time.frameCount - 1
             || MotorBrawl.Online.OnlineMenuUI.LastModalClosedFrame >= Time.frameCount - 1)
         {

@@ -204,7 +204,8 @@ namespace MotorBrawl.Visuals
             }
             else
             {
-                borderImg = existing.GetComponent<Image>() ?? existing.gameObject.AddComponent<Image>();
+                borderImg = existing.GetComponent<Image>();
+                if (borderImg == null) borderImg = existing.gameObject.AddComponent<Image>();
             }
 
             Sprite bSprite = overrideBorderSprite;
@@ -317,7 +318,8 @@ namespace MotorBrawl.Visuals
                 }
                 else
                 {
-                    iconImg = iconT.GetComponent<Image>() ?? iconT.gameObject.AddComponent<Image>();
+                    iconImg = iconT.GetComponent<Image>();
+                    if (iconImg == null) iconImg = iconT.gameObject.AddComponent<Image>();
                     RectTransform iRt = iconT.GetComponent<RectTransform>();
                     if (iRt != null)
                     {
@@ -378,7 +380,8 @@ namespace MotorBrawl.Visuals
                 }
                 else
                 {
-                    bImg = existing.GetComponent<Image>() ?? existing.gameObject.AddComponent<Image>();
+                    bImg = existing.GetComponent<Image>();
+                    if (bImg == null) bImg = existing.gameObject.AddComponent<Image>();
                 }
                 bImg.sprite = CircleBorderSprite;
                 bImg.type = Image.Type.Simple;

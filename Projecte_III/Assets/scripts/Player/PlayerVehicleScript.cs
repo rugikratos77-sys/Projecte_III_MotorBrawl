@@ -551,6 +551,8 @@ public class PlayerVehicleScript : MonoBehaviour
         float leftStrength, float rightStrength)
     {
         if (dash || dashCollided || _derbyKnockbackStunTimer > 0f) return;
+        if (vehicleRB == null || vehicleRB.isKinematic || MotorBrawl.Derby.DerbyArenaManager.IsCarBeingFlushed(transform))
+            return;
 
         bool disableReverse = (vehicleMaxSpeed > savedMaxSpeed);
 

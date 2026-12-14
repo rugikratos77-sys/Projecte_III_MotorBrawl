@@ -79,6 +79,9 @@ public class InGameMenu : MonoBehaviour
         if (!CheckStarted())
             return false;
 
+        if (MotorBrawl.Online.OnlineChatUI.IsTypingChat || MotorBrawl.Online.OnlineChatUI.WasClosedThisFrame)
+            return menuSet.activeSelf;
+
         if ((inputs.StartBttnPressed || inputs.EscapeBttnPressed)
             && (playerManaging == null || IsManagingDeviceInput(inputs.StartBttnData.deviceId) || IsManagingDeviceInput(inputs.EscapeBttnData.deviceId)))
         {

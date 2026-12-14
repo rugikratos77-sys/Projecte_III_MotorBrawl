@@ -201,6 +201,7 @@ public class PlayerInputs : MonoBehaviour
         {
             forward = backward = right = left = drift = 0f;
             start = escape = shootForward = shootBackward = shootLeft = shootRight = false;
+            mUp = mDown = mRight = mLeft = mAccept = mDecline = false;
             return;
         }
 

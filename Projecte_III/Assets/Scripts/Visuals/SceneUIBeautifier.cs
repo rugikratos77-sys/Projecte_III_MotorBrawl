@@ -489,7 +489,8 @@ namespace MotorBrawl.Visuals
                     }
                     CartoonUITheme.EnsurePreserveAspect(cc.buttonLeft.GetComponent<Image>());
                     CartoonUITheme.AttachButtonJuice(cc.buttonLeft.gameObject, 1.15f);
-                    Shadow s = cc.buttonLeft.GetComponent<Shadow>() ?? cc.buttonLeft.gameObject.AddComponent<Shadow>();
+                    Shadow s = cc.buttonLeft.GetComponent<Shadow>();
+                    if (s == null) s = cc.buttonLeft.gameObject.AddComponent<Shadow>();
                     s.enabled = true;
                     s.effectColor = CartoonUITheme.InkShadow;
                     s.effectDistance = new Vector2(0f, -4f);
@@ -505,7 +506,8 @@ namespace MotorBrawl.Visuals
                     }
                     CartoonUITheme.EnsurePreserveAspect(cc.buttonRight.GetComponent<Image>());
                     CartoonUITheme.AttachButtonJuice(cc.buttonRight.gameObject, 1.15f);
-                    Shadow s = cc.buttonRight.GetComponent<Shadow>() ?? cc.buttonRight.gameObject.AddComponent<Shadow>();
+                    Shadow s = cc.buttonRight.GetComponent<Shadow>();
+                    if (s == null) s = cc.buttonRight.gameObject.AddComponent<Shadow>();
                     s.enabled = true;
                     s.effectColor = CartoonUITheme.InkShadow;
                     s.effectDistance = new Vector2(0f, -4f);
@@ -696,7 +698,8 @@ namespace MotorBrawl.Visuals
                     if (lifeImg != null)
                     {
                         CartoonUITheme.EnsurePreserveAspect(lifeImg);
-                        Shadow lsh = lifeImg.GetComponent<Shadow>() ?? lifeImg.gameObject.AddComponent<Shadow>();
+                        Shadow lsh = lifeImg.GetComponent<Shadow>();
+                        if (lsh == null) lsh = lifeImg.gameObject.AddComponent<Shadow>();
                         lsh.enabled = true;
                         lsh.effectColor = new Color(0.05f, 0.07f, 0.14f, 0.65f);
                         lsh.effectDistance = new Vector2(1.5f, -2.5f);
@@ -1126,7 +1129,8 @@ namespace MotorBrawl.Visuals
                             {
                                 CartoonUITheme.EnsurePreserveAspect(hImg);
                                 hImg.color = CartoonUITheme.CreamCard;
-                                Shadow hsh = hImg.GetComponent<Shadow>() ?? hImg.gameObject.AddComponent<Shadow>();
+                                Shadow hsh = hImg.GetComponent<Shadow>();
+                                if (hsh == null) hsh = hImg.gameObject.AddComponent<Shadow>();
                                 hsh.enabled = true;
                                 hsh.effectColor = CartoonUITheme.InkShadow;
                                 hsh.effectDistance = new Vector2(0f, -3f);

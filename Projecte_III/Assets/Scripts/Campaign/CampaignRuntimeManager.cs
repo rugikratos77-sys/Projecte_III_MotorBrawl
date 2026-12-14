@@ -80,6 +80,13 @@ namespace MotorBrawl.Campaign
 
         private void Start()
         {
+            if (OnlineMultiplayerManager.Instance != null && OnlineMultiplayerManager.Instance.IsOnlineSessionActive)
+            {
+                CampaignSession.ExitCampaign(openCampaignModalNext: false);
+                Destroy(gameObject);
+                return;
+            }
+
             string sceneName = SceneManager.GetActiveScene().name;
             if (sceneName.Contains("Building Scene"))
             {
@@ -157,7 +164,8 @@ namespace MotorBrawl.Campaign
                         if (pv != null) pv.iaEnabled = false;
                         PlayerInputs pi = car.GetComponent<PlayerInputs>();
                         if (pi != null) pi.BindAllLocalControllersForSinglePlayer();
-                        CarHatAttachment hat = car.GetComponent<CarHatAttachment>() ?? car.gameObject.AddComponent<CarHatAttachment>();
+                        CarHatAttachment hat = car.GetComponent<CarHatAttachment>();
+                        if (hat == null) hat = car.gameObject.AddComponent<CarHatAttachment>();
                         hat.EquipHat(CosmeticProgressStore.Shared.GetEquippedHat(0));
 
                         Transform chasis = car.Find("vehicleChasis");

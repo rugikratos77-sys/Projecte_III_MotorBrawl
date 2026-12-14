@@ -1282,5 +1282,161 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator F078_MultiplayerAfterRecentChanges_CampaignIsolation_ToiletOnlineSync_NewHats_AndChatGuards()
+        {
+            var unexpectedErrors = new List<string>();
+            Application.LogCallback logHandler = (condition, stackTrace, type) =>
+            {
+                if (type != LogType.Error && type != LogType.Exception && type != LogType.Assert) return;
+                if (condition.Contains("ParsecStreamFull") || condition.Contains("DllNotFoundException: parsec")) return;
+                unexpectedErrors.Add($"[{type}] {condition}\n{stackTrace}");
+            };
+
+            LogAssert.ignoreFailingMessages = true;
+            Application.logMessageReceived += logHandler;
+            try
+            {
+                GameModeConfig.ResetToDefaults();
+                CampaignSession.ResetForTests();
+
+                // 1. OnlineLobbyUpdatePacket without explicit color preserves Host's distinct slot color (2-byte wire format)
+                var noColorPkt = OnlineLobbyUpdatePacket.Deserialize(new OnlineLobbyUpdatePacket
+                {
+                    Hat = HatId.GoldenHat,
+                    Ready = true,
+                    ColorIndex = 0,
+                    HasColor = false
+                }.Serialize());
+                Assert.IsFalse(noColorPkt.HasColor, "F-078: Unpicked Client lobby update must omit color so Host keeps distinct assigned color.");
+                Assert.AreEqual(HatId.GoldenHat, noColorPkt.Hat, "F-078: GoldenHat (id 7) must serialize cleanly in OnlineLobbyUpdatePacket.");
+
+                // 2. Starting Online Host while CampaignSession was armed MUST cleanly exit Campaign mode!
+                CampaignSession.PrepareLevel(1, pendingAutoLaunch: true);
+                Assert.IsTrue(CampaignSession.IsActive);
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var mgrType = GetGameType("MotorBrawl.Online.OnlineMultiplayerManager");
+                var syncType = GetGameType("MotorBrawl.Online.OnlineMatchSync");
+                var hatType = GetGameType("MotorBrawl.Cosmetics.CarHatAttachment");
+                var derbyType = GetGameType("MotorBrawl.Derby.DerbyArenaManager");
+                var campRuntimeType = GetGameType("MotorBrawl.Campaign.CampaignRuntimeManager");
+                var pmType = GetGameType("PlayersManager");
+                var inputsType = GetGameType("PlayerInputs");
+                var iaType = GetGameType("IA");
+
+                var net = mgrType.GetMethod("EnsureInstance", AllFlags).Invoke(null, null) as Component;
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.ToiletArena;
+                GameModeConfig.AiPlayerCount = 1;
+
+                bool hosted = (bool)mgrType.GetMethod("StartHost", AllFlags)
+                    .Invoke(net, new object[] { "F078 Toilet Online", (ushort)17833, (int?)47944 });
+                Assert.IsTrue(hosted);
+                Assert.IsFalse(CampaignSession.IsActive, "F-078: Starting Online Host must clear any stale CampaignSession.");
+
+                // Assign P1 GoldenHat + remote P2 UnusualHat (id 8) and verify binary LobbyState round-trip
+                OnlineLobbyState lobby = (OnlineLobbyState)mgrType.GetProperty("LobbyState", AllFlags).GetValue(net);
+                lobby.Slots[0].Hat = HatId.GoldenHat;
+                lobby.Slots[0].ColorIndex = 7; // Red
+                lobby.AssignClient(777, "Client P2", HatId.UnusualHat, 0); // Blue
+                OnlineLobbyState wireLobby = OnlineLobbyState.Deserialize(lobby.Serialize());
+                Assert.AreEqual(ArenaMapType.ToiletArena, wireLobby.MapType, "F-078: ToiletArena must serialize in OnlineLobbyState.");
+                Assert.AreEqual(HatId.GoldenHat, wireLobby.Slots[0].Hat, "F-078: GoldenHat must serialize in OnlineLobbyState.");
+                Assert.AreEqual(HatId.UnusualHat, wireLobby.Slots[1].Hat, "F-078: UnusualHat must serialize in OnlineLobbyState.");
+
+                // 3. Launch Online Toilet Arena match -> verify CampaignRuntimeManager NEVER spawns, hats/labels/input isolation are clean!
+                mgrType.GetMethod("HostStartMatch", AllFlags).Invoke(net, null);
+                float deadline = Time.realtimeSinceStartup + 4f;
+                while (Time.realtimeSinceStartup < deadline && !SceneManager.GetActiveScene().name.Contains("ProceduralMap"))
+                    yield return null;
+                Assert.IsTrue(SceneManager.GetActiveScene().name.Contains("ProceduralMap"));
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                Assert.IsNull(UnityEngine.Object.FindObjectOfType(campRuntimeType, true),
+                    "F-078: CampaignRuntimeManager must NEVER spawn inside an Online Multiplayer match.");
+
+                Component derby = UnityEngine.Object.FindObjectOfType(derbyType, true) as Component;
+                Assert.IsNotNull(derby);
+                Assert.IsTrue((bool)derbyType.GetProperty("IsToiletArena", AllFlags).GetValue(derby),
+                    "F-078: Online match must launch Toilet Arena cleanly.");
+                Vector3 camOff = (Vector3)derbyType.GetProperty("CurrentCameraOffset", AllFlags).GetValue(derby);
+                Assert.GreaterOrEqual(camOff.y, DerbyArenaEngine.ToiletCameraMinHeight - 0.5f,
+                    "F-078/F-079: Online Toilet Arena must frame the full Toilet Arena cleanly.");
+
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                Transform p0 = pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 }) as Transform;
+                Transform p1 = pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 1 }) as Transform;
+                Transform p2 = pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 2 }) as Transform;
+                Assert.AreEqual(HatId.GoldenHat, (HatId)hatType.GetProperty("CurrentHat", AllFlags).GetValue(p0.GetComponent(hatType)),
+                    "F-078: Host P1 GoldenHat must mount cleanly in Online Arena.");
+                Assert.AreEqual(HatId.UnusualHat, (HatId)hatType.GetProperty("CurrentHat", AllFlags).GetValue(p1.GetComponent(hatType)),
+                    "F-078: Remote Client P2 UnusualHat must mount cleanly in Online Arena.");
+                Assert.IsTrue((bool)iaType.GetField("parsecEnabled", AllFlags).GetValue(p1.GetComponent(iaType)),
+                    "F-078: Remote Client P2 must accept network input via parsecEnabled.");
+                Assert.IsFalse((bool)inputsType.GetField("generalInputsEnabled", AllFlags).GetValue(p1.GetComponent(inputsType)),
+                    "F-078: Host local controllers must be disabled on remote Client P2 slot.");
+
+                // Verify Host snapshot streams both GoldenHat & UnusualHat cleanly over binary wire!
+                Component sync = UnityEngine.Object.FindObjectOfType(syncType, true) as Component;
+                Assert.IsNotNull(sync);
+                var snap = syncType.GetMethod("BuildCurrentHostSnapshot", AllFlags).Invoke(sync, null) as OnlineWorldSnapshot;
+                OnlineWorldSnapshot wireSnap = OnlineWorldSnapshot.Deserialize(snap.Serialize());
+                Assert.AreEqual((byte)HatId.GoldenHat, wireSnap.Cars[0].HatId);
+                Assert.AreEqual((byte)HatId.UnusualHat, wireSnap.Cars[1].HatId);
+
+                // 4. Drop remote Client P2 (parsecEnabled=true) into the Toilet bowl while holding gas ->
+                //    MUST swirl cleanly without kinematic velocity errors AND mirror ToiletFlush item event!
+                var gasPkt = new OnlineInputPacket
+                {
+                    SlotIndex = 1,
+                    ButtonsMask = OnlineInputPacket.PackButtons(true, false, true, false, false),
+                    ShootDir = 1,
+                    Sequence = 1
+                };
+                syncType.GetMethod("HandleRemoteInput", AllFlags).Invoke(sync, new object[] { gasPkt });
+
+                Vector3 tc = ToiletArenaEngine.GetToiletCenterWorld(Vector3.zero);
+                Rigidbody rb1 = p1.GetComponent<Rigidbody>();
+                p1.position = tc + new Vector3(3.0f, -0.95f, 0.5f);
+                rb1.position = p1.position;
+                rb1.velocity = new Vector3(0f, -3f, 0f);
+                Physics.SyncTransforms();
+
+                for (int f = 0; f < 10; f++)
+                    yield return new WaitForFixedUpdate();
+
+                Assert.IsTrue((bool)derbyType.GetMethod("IsCarBeingFlushed", AllFlags).Invoke(null, new object[] { p1 }),
+                    "F-078: Remote Client car falling into Toilet bowl must enter vortex flushing state cleanly.");
+                Assert.GreaterOrEqual((int)derbyType.GetProperty("ToiletFlushCount", AllFlags).GetValue(derby), 1);
+
+                // Verify Client mirrors ToiletFlush event cleanly!
+                var flushPkt = OnlineItemEventPacket.Deserialize(new OnlineItemEventPacket
+                {
+                    EventType = OnlineItemEventType.ToiletFlush,
+                    CasterSlot = 1,
+                    Origin = tc,
+                    Seed = 1
+                }.Serialize());
+                syncType.GetMethod("HandleItemEvent", AllFlags).Invoke(sync, new object[] { flushPkt });
+                yield return null;
+
+                Assert.IsEmpty(unexpectedErrors, "F-078: Zero errors/exceptions allowed during Online Toilet Arena flush:\n" + string.Join("\n---\n", unexpectedErrors));
+                mgrType.GetMethod("Disconnect", AllFlags).Invoke(net, null);
+            }
+            finally
+            {
+                Application.logMessageReceived -= logHandler;
+                Time.timeScale = 1f;
+                CampaignSession.ResetForTests();
+                GameModeConfig.ResetToDefaults();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }

@@ -102,6 +102,7 @@ namespace MotorBrawl.Online
         private bool _messagesRegistered;
         private HatId _localPreferredHat = HatId.None;
         private int _localPreferredColorIndex = 0;
+        private bool _hasExplicitLocalColor;
         private bool _clientInitialSyncSent;
         private bool _returningToLobby;
         private bool _autoOpenRoomOnLobbyLoad;
@@ -164,10 +165,16 @@ namespace MotorBrawl.Online
         private void EnsureNetcodeComponents()
         {
             if (_transport == null)
-                _transport = gameObject.GetComponent<UnityTransport>() ?? gameObject.AddComponent<UnityTransport>();
+            {
+                _transport = gameObject.GetComponent<UnityTransport>();
+                if (_transport == null) _transport = gameObject.AddComponent<UnityTransport>();
+            }
 
             if (_networkManager == null)
-                _networkManager = gameObject.GetComponent<NetworkManager>() ?? gameObject.AddComponent<NetworkManager>();
+            {
+                _networkManager = gameObject.GetComponent<NetworkManager>();
+                if (_networkManager == null) _networkManager = gameObject.AddComponent<NetworkManager>();
+            }
 
             if (_networkManager.NetworkConfig == null)
                 _networkManager.NetworkConfig = new NetworkConfig();
@@ -183,6 +190,7 @@ namespace MotorBrawl.Online
 
         public bool StartHost(string roomName, ushort port = LanDiscoveryProtocol.DefaultGamePort, int? discoveryPortOverride = null)
         {
+            CampaignSession.ExitCampaign(openCampaignModalNext: false);
             Disconnect();
             EnsureNetcodeComponents();
 
@@ -234,6 +242,7 @@ namespace MotorBrawl.Online
 
         public bool StartClient(string ipAddress, ushort port = LanDiscoveryProtocol.DefaultGamePort)
         {
+            CampaignSession.ExitCampaign(openCampaignModalNext: false);
             Disconnect();
             EnsureNetcodeComponents();
 
@@ -390,6 +399,7 @@ namespace MotorBrawl.Online
         {
             int wrapped = OnlineCarColorUtility.WrapIndex(colorIndex);
             _localPreferredColorIndex = wrapped;
+            _hasExplicitLocalColor = true;
 
             if (!IsOnlineSessionActive || LocalSlotIndex < 0 || LocalSlotIndex >= OnlineLobbyState.MaxSlots) return;
             LobbyState.Slots[LocalSlotIndex].ColorIndex = wrapped;
@@ -411,7 +421,11 @@ namespace MotorBrawl.Online
             int resolved = OnlineCarColorUtility.ResolveCarColorIndex(carTransform);
             if (!IsOnlineSessionActive)
             {
-                if (bayIndex == 0) _localPreferredColorIndex = resolved;
+                if (bayIndex == 0)
+                {
+                    _localPreferredColorIndex = resolved;
+                    _hasExplicitLocalColor = true;
+                }
                 return;
             }
             if (bayIndex == LocalSlotIndex || bayIndex == 0)
@@ -449,6 +463,7 @@ namespace MotorBrawl.Online
         private void CaptureLocalLobbyCustomization()
         {
             _localPreferredHat = CosmeticProgressStore.Shared.GetEquippedHat(0);
+            _hasExplicitLocalColor = false;
             GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
             if (pmObj != null && pmObj.activeInHierarchy)
             {
@@ -457,7 +472,16 @@ namespace MotorBrawl.Online
                 {
                     Transform p0 = pm.GetPlayer(0);
                     if (p0 != null)
-                        _localPreferredColorIndex = OnlineCarColorUtility.ResolveCarColorIndex(p0);
+                    {
+                        VehicleTriggerAndCollisionEvents ev = p0.GetComponent<VehicleTriggerAndCollisionEvents>();
+                        bool hasRealPaint = ev != null && ev.DefaultMaterial != null
+                            && ev.DefaultMaterial.name.StartsWith("Cars_", StringComparison.OrdinalIgnoreCase);
+                        if (hasRealPaint)
+                        {
+                            _localPreferredColorIndex = OnlineCarColorUtility.ResolveCarColorIndex(p0);
+                            _hasExplicitLocalColor = true;
+                        }
+                    }
                 }
             }
         }
@@ -469,6 +493,7 @@ namespace MotorBrawl.Online
         {
             if (!IsHost || MatchInProgress) return;
 
+            CampaignSession.ExitCampaign(openCampaignModalNext: false);
             MatchInProgress = true;
             _returningToLobby = false;
             _autoOpenRoomOnLobbyLoad = false;
@@ -654,7 +679,7 @@ namespace MotorBrawl.Online
             else if (IsClientOnly && clientId == _networkManager.LocalClientId)
             {
                 SetStatus("Connected to Host! Syncing lobby...");
-                SendClientLobbyUpdate(_localPreferredHat, true, _localPreferredColorIndex);
+                SendClientLobbyUpdate(_localPreferredHat, true, _localPreferredColorIndex, includeColor: _hasExplicitLocalColor);
             }
         }
 
@@ -692,7 +717,7 @@ namespace MotorBrawl.Online
             }
         }
 
-        private void SendClientLobbyUpdate(HatId hat, bool ready, int colorIndex)
+        private void SendClientLobbyUpdate(HatId hat, bool ready, int colorIndex, bool includeColor = true)
         {
             if (!IsClientOnly) return;
             var pkt = new OnlineLobbyUpdatePacket
@@ -700,7 +725,7 @@ namespace MotorBrawl.Online
                 Hat = hat,
                 Ready = ready,
                 ColorIndex = (byte)OnlineCarColorUtility.WrapIndex(colorIndex),
-                HasColor = true
+                HasColor = includeColor
             };
             SendNamedMessage(MsgLobbyUpdate, NetworkManager.ServerClientId, pkt.Serialize(), NetworkDelivery.ReliableSequenced);
         }
@@ -776,11 +801,15 @@ namespace MotorBrawl.Online
                 if (!_clientInitialSyncSent)
                 {
                     _clientInitialSyncSent = true;
-                    if (mySlot.Hat != _localPreferredHat || mySlot.ColorIndex != _localPreferredColorIndex)
+                    if (!_hasExplicitLocalColor)
+                        _localPreferredColorIndex = mySlot.ColorIndex;
+
+                    if (mySlot.Hat != _localPreferredHat || (_hasExplicitLocalColor && mySlot.ColorIndex != _localPreferredColorIndex))
                     {
                         mySlot.Hat = _localPreferredHat;
-                        mySlot.ColorIndex = _localPreferredColorIndex;
-                        SendClientLobbyUpdate(_localPreferredHat, mySlot.Ready, _localPreferredColorIndex);
+                        if (_hasExplicitLocalColor)
+                            mySlot.ColorIndex = _localPreferredColorIndex;
+                        SendClientLobbyUpdate(_localPreferredHat, mySlot.Ready, _localPreferredColorIndex, includeColor: _hasExplicitLocalColor);
                     }
                 }
                 else
@@ -806,6 +835,7 @@ namespace MotorBrawl.Online
         private void OnReceiveStartMatch(ulong senderClientId, FastBufferReader reader)
         {
             if (IsHost) return;
+            CampaignSession.ExitCampaign(openCampaignModalNext: false);
             byte[] data = ReadBytes(reader);
             LobbyState = OnlineLobbyState.Deserialize(data);
             LocalSlotIndex = LobbyState.FindSlotByClientId(_networkManager.LocalClientId);
@@ -1014,11 +1044,31 @@ namespace MotorBrawl.Online
                             if (v != null) v.iaEnabled = isBot;
                             bool hostNeedsFallbackDrive = (i == 0) && (pInputs == null || !pInputs.Inited());
                             if (ia != null) ia.parsecEnabled = isRemoteHuman || hostNeedsFallbackDrive;
+                            // F-078: Prevent local Host controllers from ever hijacking remote Client or AI cars!
+                            if ((isRemoteHuman || isBot) && pInputs != null)
+                            {
+                                pInputs.EnableGeneralInputs(false);
+                                pInputs.EnableMenuInputs(false);
+                            }
                         }
                         else
                         {
                             if (v != null) v.iaEnabled = false;
                             if (ia != null) ia.parsecEnabled = false;
+                            if (pInputs != null)
+                            {
+                                pInputs.EnableGeneralInputs(false);
+                                pInputs.EnableMenuInputs(false);
+                            }
+                        }
+
+                        // F-078: Keep car roof labels crisp and accurate (P1..P4 for humans, CPU for bots)
+                        Transform chasis = p.Find("vehicleChasis");
+                        Transform numTxt = chasis != null ? chasis.Find("PlayerNumText") : null;
+                        TMPro.TextMeshPro tmPro = numTxt != null ? numTxt.GetComponent<TMPro.TextMeshPro>() : null;
+                        if (tmPro != null)
+                        {
+                            tmPro.text = isBot ? "CPU" : $"P{i + 1}";
                         }
 
                         OnlineCarColorUtility.ApplyColorToCar(p, slot.ColorIndex, applyToonIfEnabled: true);

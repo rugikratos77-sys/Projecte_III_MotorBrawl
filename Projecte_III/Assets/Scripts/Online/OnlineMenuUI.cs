@@ -182,6 +182,7 @@ namespace MotorBrawl.Online
         public void OnJoinDiscoveredServer(DiscoveredServerInfo server)
         {
             if (server == null) return;
+            CampaignSession.ExitCampaign(openCampaignModalNext: false);
             OnlineMultiplayerManager.EnsureInstance().StartClient(server.HostAddress, server.GamePort);
             PlayClickSfx();
             RefreshView();
@@ -548,6 +549,10 @@ namespace MotorBrawl.Online
             _lobbyColorText = CartoonUITheme.CreateComicText("LobbyColorLabel", colorPill.transform,
                 Vector2.zero, Vector2.one, new Vector2(10f, 0f), new Vector2(-10f, 0f),
                 "COLOR: BLUE", 16f, Color.white, TextAlignmentOptions.Center, true, true);
+            _lobbyColorText.enableWordWrapping = false;
+            _lobbyColorText.enableAutoSizing = true;
+            _lobbyColorText.fontSizeMin = 11.5f;
+            _lobbyColorText.fontSizeMax = 16f;
 
             CartoonUITheme.CreateComicButton("LobbyNextColorBtn", parent,
                 new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
@@ -573,6 +578,10 @@ namespace MotorBrawl.Online
             _lobbyHatText = CartoonUITheme.CreateComicText("LobbyHatLabel", hatPill.transform,
                 Vector2.zero, Vector2.one, new Vector2(10f, 0f), new Vector2(-10f, 0f),
                 "HAT: NO HAT", 16f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
+            _lobbyHatText.enableWordWrapping = false;
+            _lobbyHatText.enableAutoSizing = true;
+            _lobbyHatText.fontSizeMin = 11f;
+            _lobbyHatText.fontSizeMax = 16f;
 
             CartoonUITheme.CreateComicButton("LobbyNextHatBtn", parent,
                 new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
@@ -600,7 +609,7 @@ namespace MotorBrawl.Online
 
             CartoonUITheme.CreateComicButton("LobbyTtsBtn", _hostControlsGroup.transform,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
-                new Vector2(-668f, 20f), new Vector2(162f, 54f), CartoonUITheme.Emerald, "TTS: ON", 16.5f, Color.white,
+                new Vector2(-680f, 20f), new Vector2(162f, 54f), CartoonUITheme.Emerald, "TTS: ON", 16.5f, Color.white,
                 OnToggleOnlineChatTts, out _lobbyTtsButtonBg, out _lobbyTtsButtonText, pill: true, shadowY: -4f);
 
             CartoonUITheme.CreateComicButton("LobbyAiBtn", _hostControlsGroup.transform,
@@ -612,6 +621,13 @@ namespace MotorBrawl.Online
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
                 new Vector2(-264f, 20f), new Vector2(218f, 54f), CartoonUITheme.Emerald, "MAP: ROAD MODE", 16.5f, Color.white,
                 OnToggleOnlineMapType, out _lobbyMapButtonBg, out _lobbyMapButtonText, pill: true, shadowY: -4f);
+            if (_lobbyMapButtonText != null)
+            {
+                _lobbyMapButtonText.enableWordWrapping = false;
+                _lobbyMapButtonText.enableAutoSizing = true;
+                _lobbyMapButtonText.fontSizeMin = 11.5f;
+                _lobbyMapButtonText.fontSizeMax = 16.5f;
+            }
 
             CartoonUITheme.CreateComicButton("StartOnlineMatchBtn", _hostControlsGroup.transform,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),

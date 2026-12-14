@@ -331,6 +331,14 @@ namespace MotorBrawl.Core
 
         public byte[] Serialize()
         {
+            if (!HasColor)
+            {
+                return new byte[]
+                {
+                    (byte)Hat,
+                    (byte)(Ready ? 1 : 0)
+                };
+            }
             return new byte[]
             {
                 (byte)Hat,

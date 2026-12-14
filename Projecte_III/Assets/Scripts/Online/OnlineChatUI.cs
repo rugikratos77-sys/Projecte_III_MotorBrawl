@@ -75,7 +75,8 @@ namespace MotorBrawl.Online
             }
             Instance = this;
             _net = GetComponent<OnlineMultiplayerManager>();
-            _tts = GetComponent<SillyChatTtsSynthesizer>() ?? gameObject.AddComponent<SillyChatTtsSynthesizer>();
+            _tts = GetComponent<SillyChatTtsSynthesizer>();
+            if (_tts == null) _tts = gameObject.AddComponent<SillyChatTtsSynthesizer>();
             BuildUI();
             if (_net != null)
             {
@@ -270,6 +271,10 @@ namespace MotorBrawl.Online
                 if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
                 {
                     SubmitCurrentInput();
+                    CloseChatInput();
+                }
+                else if (Input.GetKeyDown(KeyCode.Escape))
+                {
                     CloseChatInput();
                 }
             }

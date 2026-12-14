@@ -316,7 +316,8 @@ namespace MotorBrawl.Cosmetics
             {
                 Transform p = _playersManager.GetPlayer(i);
                 if (p == null) continue;
-                CarHatAttachment hat = p.GetComponent<CarHatAttachment>() ?? p.gameObject.AddComponent<CarHatAttachment>();
+                CarHatAttachment hat = p.GetComponent<CarHatAttachment>();
+                if (hat == null) hat = p.gameObject.AddComponent<CarHatAttachment>();
                 _carHats[i] = hat;
                 HatId equipped = (isOnline && i < onlineNet.LobbyState.Slots.Length && onlineNet.LobbyState.Slots[i].Occupied)
                     ? onlineNet.LobbyState.Slots[i].Hat

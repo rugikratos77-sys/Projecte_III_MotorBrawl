@@ -199,7 +199,8 @@ namespace MotorBrawl.Online
                 {
                     var slot = _net.LobbyState.Slots[i];
                     ApplyCarMaterialState(i, p, (byte)OnlineCarColorUtility.WrapIndex(slot.ColorIndex), false);
-                    CarHatAttachment hat = p.GetComponent<CarHatAttachment>() ?? p.gameObject.AddComponent<CarHatAttachment>();
+                    CarHatAttachment hat = p.GetComponent<CarHatAttachment>();
+                    if (hat == null) hat = p.gameObject.AddComponent<CarHatAttachment>();
                     if (hat.CurrentHat != slot.Hat)
                         hat.EquipHat(slot.Hat);
                 }
@@ -684,7 +685,13 @@ namespace MotorBrawl.Online
                 }
 
                 // Mirror 3D cosmetic hat
-                CarHatAttachment hat = _cachedHats[i] ?? (_cachedHats[i] = p.GetComponent<CarHatAttachment>() ?? p.gameObject.AddComponent<CarHatAttachment>());
+                CarHatAttachment hat = _cachedHats[i];
+                if (hat == null)
+                {
+                    hat = p.GetComponent<CarHatAttachment>();
+                    if (hat == null) hat = p.gameObject.AddComponent<CarHatAttachment>();
+                    _cachedHats[i] = hat;
+                }
                 if ((byte)hat.CurrentHat != cs.HatId)
                     hat.EquipHat((HatId)cs.HatId);
 
@@ -887,13 +894,15 @@ namespace MotorBrawl.Online
             {
                 case OnlineItemEventType.Shockwave:
                 {
-                    var sw = caster.GetComponent<ShockwaveModifier>() ?? caster.gameObject.AddComponent<ShockwaveModifier>();
+                    var sw = caster.GetComponent<ShockwaveModifier>();
+                    if (sw == null) sw = caster.gameObject.AddComponent<ShockwaveModifier>();
                     sw.Activate();
                     break;
                 }
                 case OnlineItemEventType.GravityChaos:
                 {
-                    var gc = caster.GetComponent<GravityChaosModifier>() ?? caster.gameObject.AddComponent<GravityChaosModifier>();
+                    var gc = caster.GetComponent<GravityChaosModifier>();
+                    if (gc == null) gc = caster.gameObject.AddComponent<GravityChaosModifier>();
                     gc.Activate(null, ev.Seed);
                     break;
                 }
@@ -948,7 +957,8 @@ namespace MotorBrawl.Online
                 }
                 case OnlineItemEventType.PaintCoatCar:
                 {
-                    var coat = caster.GetComponent<CarPaintCoatEffect>() ?? caster.gameObject.AddComponent<CarPaintCoatEffect>();
+                    var coat = caster.GetComponent<CarPaintCoatEffect>();
+                    if (coat == null) coat = caster.gameObject.AddComponent<CarPaintCoatEffect>();
                     coat.ApplyCoat(2.6f, ev.Seed);
                     break;
                 }
@@ -1036,8 +1046,10 @@ namespace MotorBrawl.Online
                 }
                 case OnlineItemEventType.ToiletFlush:
                 {
-                    if (MotorBrawl.Derby.DerbyArenaManager.Instance != null)
-                        MotorBrawl.Derby.DerbyArenaManager.Instance.TriggerNetworkToiletFlush(ev.CasterSlot, ev.Origin);
+                    var derbyMgr = MotorBrawl.Derby.DerbyArenaManager.Instance
+                        ?? FindObjectOfType<MotorBrawl.Derby.DerbyArenaManager>();
+                    if (derbyMgr != null)
+                        derbyMgr.TriggerNetworkToiletFlush(ev.CasterSlot, ev.Origin);
                     break;
                 }
             }

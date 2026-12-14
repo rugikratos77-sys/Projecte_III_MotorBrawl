@@ -62,6 +62,16 @@ namespace MotorBrawl.Core
         public const float CameraMaxFov = 65f;
         public const float CameraFocusClampRatio = 0.60f;
 
+        // F-079: Full-arena dynamic camera constants for Toilet Arena so all 360 degrees of the 68m deck
+        // + north porcelain toilet bowl & flush lever stay clearly visible while still panning/zooming with cars!
+        public const float ToiletCameraMinHeight = 55.0f;
+        public const float ToiletCameraMaxHeight = 65.0f;
+        public const float ToiletCameraMinBackOffset = -39.0f;
+        public const float ToiletCameraMaxBackOffset = -46.0f;
+        public const float ToiletCameraMinFov = 61f;
+        public const float ToiletCameraMaxFov = 66f;
+        public const float ToiletCameraFocusClampRatio = 0.14f;
+
         // =========================================================================
         // PLAYABLE, RESPONSIVE DERBY-ONLY VEHICLE & KNOCKBACK TUNING (Road Mode = 1.0x!)
         // =========================================================================
@@ -228,6 +238,39 @@ namespace MotorBrawl.Core
                 CameraOffset = new Vector3(0f, height, backZ),
                 TargetFov = fov,
                 PlayerSpread = maxSpread
+            };
+        }
+
+        /// <summary>
+        /// F-079: Dynamic Toilet Arena camera rig using Classic Derby's angled centroid-tracking style,
+        /// pulled back enough so the entire circular Toilet Arena (south rim, flanks, and giant north toilet bowl)
+        /// stays cleanly visible on screen at all times while still panning and zooming dynamically with the action.
+        /// </summary>
+        public static DerbyCameraRigTarget ComputeToiletDynamicCameraRig(
+            IReadOnlyList<Vector3> activeCarPositions,
+            Vector3 arenaCenter,
+            float arenaRadius = ToiletArenaEngine.ArenaRadius)
+        {
+            DerbyCameraRigTarget baseRig = ComputeDynamicCameraRig(activeCarPositions, arenaCenter, arenaRadius);
+
+            Vector3 focusDelta = baseRig.FocusPoint - arenaCenter;
+            focusDelta.y = 0f;
+            float maxFocusOffset = arenaRadius * ToiletCameraFocusClampRatio;
+            if (focusDelta.magnitude > maxFocusOffset && focusDelta.sqrMagnitude > 0.0001f)
+                focusDelta = focusDelta.normalized * maxFocusOffset;
+
+            Vector3 toiletFocus = arenaCenter + new Vector3(focusDelta.x * 0.45f, 1.0f, focusDelta.z * 0.45f);
+            float zoomT = Mathf.Clamp01((baseRig.PlayerSpread - 8.0f) / Mathf.Max(1f, arenaRadius * 0.85f - 8.0f));
+            float height = Mathf.Lerp(ToiletCameraMinHeight, ToiletCameraMaxHeight, zoomT);
+            float backZ = Mathf.Lerp(ToiletCameraMinBackOffset, ToiletCameraMaxBackOffset, zoomT);
+            float fov = Mathf.Lerp(ToiletCameraMinFov, ToiletCameraMaxFov, zoomT);
+
+            return new DerbyCameraRigTarget
+            {
+                FocusPoint = toiletFocus,
+                CameraOffset = new Vector3(0f, height, backZ),
+                TargetFov = fov,
+                PlayerSpread = baseRig.PlayerSpread
             };
         }
 

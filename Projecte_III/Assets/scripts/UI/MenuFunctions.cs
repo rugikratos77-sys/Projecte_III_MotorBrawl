@@ -58,7 +58,7 @@ public class MenuFunctions : MonoBehaviour
         if (mainMenuInputs != null)
         {
             mainMenuInputs.menuState = MainMenuManageInputs.MenuState.SETTINGS;
-            mainMenuInputs.mainIdx = (int)MainMenuManageInputs.MenuState.SETTINGS;
+            mainMenuInputs.SelectMainButtonByNameContains("Settings");
         }
         settingsMenu.Init(GetComponent<GlobalMenuInputs>(), null);
     }
@@ -91,7 +91,7 @@ public class MenuFunctions : MonoBehaviour
             if (active)
             {
                 mainMenuInputs.menuState = MainMenuManageInputs.MenuState.CREDITS;
-                mainMenuInputs.mainIdx = (int)MainMenuManageInputs.MenuState.CREDITS;
+                mainMenuInputs.SelectMainButtonByNameContains("Credits");
             }
             else
             {
@@ -105,6 +105,7 @@ public class MenuFunctions : MonoBehaviour
     {
         if (!IsReadyForInput || !ConsumeSingleFrameAction()) return;
 
+        MotorBrawl.Core.CampaignSession.ExitCampaign(openCampaignModalNext: false);
         if (AudioManager.Instance != null)
             AudioManager.Instance.Play_SFX("Click_SFX");
 
