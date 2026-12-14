@@ -612,10 +612,44 @@ namespace MotorBrawl.Tests.PlayMode
                 CosmeticProgressStore.Shared.ResetProgress();
                 CampaignSession.ResetForTests();
 
-                // 1. Main Menu auto-spawns CampaignMenuUI with 6 level cards
+                // 1. Main Menu auto-spawns CampaignMenuUI and integrates CampaignButton into MainMenuButtons (F-075)!
                 SceneManager.LoadScene("Menu");
                 yield return null;
                 yield return null;
+
+                Assert.IsNull(GameObject.Find("CampaignEntryBtn"),
+                    "F-075: Old floating top-left CampaignEntryBtn must be removed in favor of integrated Main Menu button.");
+                GameObject mainBtns = GameObject.Find("MainMenuButtons");
+                Assert.IsNotNull(mainBtns, "MainMenuButtons container must exist.");
+                Transform integratedCampBtn = mainBtns.transform.Find("CampaignButton");
+                Assert.IsNotNull(integratedCampBtn,
+                    "F-075: CampaignButton must be integrated inside MainMenuButtons.");
+                Assert.AreEqual(1, integratedCampBtn.GetSiblingIndex(),
+                    "F-075: CampaignButton should sit right under Play in MainMenuButtons.");
+                Assert.IsTrue(integratedCampBtn.GetComponent<UnityEngine.UI.Image>().preserveAspect,
+                    "F-075: Integrated CampaignButton must preserve Menu_Button.png aspect ratio.");
+
+                var mmInputsType = GetGameType("MainMenuManageInputs");
+                Component mmInputs = UnityEngine.Object.FindObjectOfType(mmInputsType, true) as Component;
+                Assert.IsNotNull(mmInputs);
+                var registeredBtns = mmInputsType.GetField("mainButtons", AllFlags).GetValue(mmInputs) as UnityEngine.UI.Button[];
+                Assert.IsNotNull(registeredBtns);
+                Assert.GreaterOrEqual(registeredBtns.Length, 5,
+                    "F-075: MainMenuManageInputs must include CampaignButton in keyboard/gamepad navigation.");
+
+                if (Environment.GetEnvironmentVariable("MB_CAPTURE_F075") == "1")
+                {
+                    GameObject introCut = GameObject.Find("MenuCutScene");
+                    if (introCut != null) introCut.SetActive(false);
+                    foreach (var img in UnityEngine.Object.FindObjectsOfType<UnityEngine.UI.Image>(false))
+                    {
+                        if (img.gameObject.name.IndexOf("Fade", StringComparison.OrdinalIgnoreCase) >= 0
+                            || img.gameObject.name.IndexOf("Black", StringComparison.OrdinalIgnoreCase) >= 0)
+                            img.gameObject.SetActive(false);
+                    }
+                    yield return null;
+                    CaptureCameraWithUI("/tmp/f075_main_menu_integrated.png");
+                }
 
                 var campUiType = GetGameType("MotorBrawl.Campaign.CampaignMenuUI");
                 Assert.IsNotNull(campUiType, "CampaignMenuUI type must exist.");
@@ -663,6 +697,30 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsFalse((bool)pvType.GetField("iaEnabled", AllFlags).GetValue(pv0),
                     "F-074: Player 1 must be human-controlled in Single-Player Campaign.");
 
+                // F-076: Verify every active Campaign car has a vibrant Cars_* paint material (NOT pitch-black!)
+                var evType = GetGameType("VehicleTriggerAndCollisionEvents");
+                int activeCount = (int)pmType.GetField("numOfPlayers", AllFlags).GetValue(pm);
+                for (int ci = 0; ci < activeCount; ci++)
+                {
+                    Transform car = pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { ci }) as Transform;
+                    Assert.IsNotNull(car);
+                    MeshRenderer carMr = car.GetChild(0).GetChild(0).GetComponent<MeshRenderer>();
+                    Assert.IsNotNull(carMr, $"F-076: Campaign car {ci} must have a MeshRenderer.");
+                    Assert.IsNotNull(carMr.sharedMaterial, $"F-076: Campaign car {ci} must have a valid paint material.");
+                    Assert.IsTrue(carMr.sharedMaterial.name.StartsWith("Cars_", StringComparison.OrdinalIgnoreCase),
+                        $"F-076: Campaign car {ci} must use a vibrant Cars_* paint material instead of black default ('{carMr.sharedMaterial.name}').");
+                    Component carEv = car.GetComponent(evType);
+                    Material defMat = evType.GetProperty("DefaultMaterial", AllFlags).GetValue(carEv) as Material;
+                    Assert.IsNotNull(defMat, $"F-076: Campaign car {ci} DefaultMaterial must be assigned so Update() never reverts it to black.");
+                    Assert.IsTrue(defMat.name.StartsWith("Cars_", StringComparison.OrdinalIgnoreCase),
+                        $"F-076: Campaign car {ci} DefaultMaterial must be Cars_* (got '{defMat.name}').");
+                }
+
+                if (Environment.GetEnvironmentVariable("MB_CAPTURE_F075") == "1")
+                {
+                    CaptureCameraWithUI("/tmp/f076_campaign_colored_cars.png");
+                }
+
                 GameObject pickup = eggType.GetMethod("ForceSpawnAtPosition", AllFlags)
                     .Invoke(egg, new object[] { p0.position }) as GameObject;
                 Assert.IsNotNull(pickup, "Unusual Hat Easter Egg pickup must spawn cleanly.");
@@ -677,17 +735,34 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsNotNull(p0.Find("vehicleChasis/CosmeticHatMount/Hat_UnusualHat/UnusualBurningFlamesFX"),
                     "F-074: Equipped TF2 Unusual Hat on P1 must emit live Burning Flames particles.");
 
-                // 4. Player 1 dies in Campaign -> MUST immediately open LEVEL FAILED modal without unlocking Lv 1 hat!
+                // 4. Player 1 dies in Campaign -> MUST immediately open juicy LEVEL FAILED modal without unlocking Lv 1 hat!
                 runtimeType.GetMethod("HandlePlayerEliminated", AllFlags).Invoke(runtime, new object[] { 0 });
                 yield return null;
                 Assert.IsTrue((bool)runtimeType.GetProperty("LastOutcomeWasFailure", AllFlags).GetValue(runtime),
                     "F-074: Player 1 death in Campaign must trigger Level Failed immediately.");
-                Assert.IsNotNull(GameObject.Find("CampaignFailedModal"), "CampaignFailedModal must appear on Player 1 death.");
+                GameObject failModal = GameObject.Find("CampaignFailedModal");
+                Assert.IsNotNull(failModal, "CampaignFailedModal must appear on Player 1 death.");
                 Assert.IsNotNull(GameObject.Find("CampaignRetryBtn"), "CampaignFailedModal must provide RETRY LEVEL button.");
+                Assert.IsNotNull(failModal.transform.Find("CampaignSunburst"), "F-077: Fail modal must include rotating spotlight rays.");
+                Assert.IsNotNull(failModal.transform.Find("CampaignParticleLayer"), "F-077: Fail modal must include animated smoke/spark layer.");
+                Assert.IsNotNull(GameObject.Find("CampaignDefeatEmblem"), "F-077: Fail modal must include slamming WRECKED/OUTRACED comic emblem.");
+                Assert.IsNotNull(failModal.GetComponent<AudioSource>(), "F-077: Fail modal must play procedural defeat audio.");
                 Assert.IsFalse(CosmeticProgressStore.Shared.IsUnlocked(HatId.TopHat),
                     "F-074: Failing Level 1 must NOT unlock its reward hat.");
 
-                // 5. Simulate winning Level 6 (Grand Finale) -> unlocks GoldenHat and shows CampaignVictoryModal!
+                if (Environment.GetEnvironmentVariable("MB_CAPTURE_F075") == "1")
+                {
+                    // Let unscaled-time fail choreography settle (~0.60s) so slam, emblem & smoke look great in screenshot!
+                    float tWait = 0f;
+                    while (tWait < 0.60f)
+                    {
+                        tWait += Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+                        yield return null;
+                    }
+                    CaptureCameraWithUI("/tmp/f077_campaign_failed_popup.png");
+                }
+
+                // 5. Simulate winning Level 6 (Grand Finale) -> unlocks GoldenHat and shows juicy CampaignVictoryModal!
                 Time.timeScale = 1f;
                 CampaignSession.PrepareLevel(6, pendingAutoLaunch: false);
                 foreach (var oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
@@ -705,9 +780,28 @@ namespace MotorBrawl.Tests.PlayMode
                 yield return null;
 
                 Assert.IsTrue((bool)runtimeType.GetProperty("LastOutcomeWasVictory", AllFlags).GetValue(runtimeLv6));
-                Assert.IsNotNull(GameObject.Find("CampaignVictoryModal"), "CampaignVictoryModal must appear on Campaign win.");
+                GameObject winModal = GameObject.Find("CampaignVictoryModal");
+                Assert.IsNotNull(winModal, "CampaignVictoryModal must appear on Campaign win.");
+                Assert.IsNotNull(winModal.transform.Find("CampaignSunburst"), "F-077: Victory modal must include rotating golden sunburst rays.");
+                Assert.IsNotNull(winModal.transform.Find("CampaignParticleLayer"), "F-077: Victory modal must include animated confetti cannon layer.");
+                Assert.IsNotNull(GameObject.Find("VictoryStar_0"), "F-077: Victory modal must show 3 popping victory stars.");
+                Assert.IsNotNull(GameObject.Find("VictoryStar_2"), "F-077: Victory modal must show 3 popping victory stars.");
+                Assert.IsNotNull(GameObject.Find("CampaignRewardPlaque"), "F-077: Victory modal must display glowing Hat Reward showcase plaque.");
+                Assert.IsNotNull(winModal.GetComponent<AudioSource>(), "F-077: Victory modal must play celebratory victory fanfare.");
                 Assert.IsTrue(CosmeticProgressStore.Shared.IsUnlocked(HatId.GoldenHat),
                     "F-074: Winning Campaign Level 6 must unlock the Golden Hat!");
+
+                if (Environment.GetEnvironmentVariable("MB_CAPTURE_F075") == "1")
+                {
+                    // Let all 3 staggered stars + reward plaque + confetti burst animate (~0.85s unscaled time)
+                    float tWait = 0f;
+                    while (tWait < 0.85f)
+                    {
+                        tWait += Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+                        yield return null;
+                    }
+                    CaptureCameraWithUI("/tmp/f077_campaign_victory_popup.png");
+                }
 
                 runtimeType.GetMethod("EquipLastRewardHat", AllFlags).Invoke(runtimeLv6, null);
                 Assert.AreEqual(HatId.GoldenHat, CosmeticProgressStore.Shared.GetEquippedHat(0),
@@ -720,6 +814,54 @@ namespace MotorBrawl.Tests.PlayMode
                 GameModeConfig.ResetToDefaults();
                 LogAssert.ignoreFailingMessages = false;
             }
+        }
+
+        private static void CaptureCameraWithUI(string path)
+        {
+            Camera cam = Camera.main;
+            if (cam == null) return;
+
+            Canvas[] canvases = UnityEngine.Object.FindObjectsOfType<Canvas>(false);
+            var saved = new List<(Canvas c, RenderMode mode, Camera worldCam, float planeDist)>();
+            for (int i = 0; i < canvases.Length; i++)
+            {
+                Canvas c = canvases[i];
+                if (c != null && c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceOverlay)
+                {
+                    saved.Add((c, c.renderMode, c.worldCamera, c.planeDistance));
+                    c.renderMode = RenderMode.ScreenSpaceCamera;
+                    c.worldCamera = cam;
+                    c.planeDistance = 1.0f;
+                }
+            }
+            Canvas.ForceUpdateCanvases();
+
+            RenderTexture rt = new RenderTexture(1280, 720, 24);
+            RenderTexture prev = cam.targetTexture;
+            cam.targetTexture = rt;
+            cam.Render();
+            RenderTexture.active = rt;
+            Texture2D tex = new Texture2D(1280, 720, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0);
+            tex.Apply();
+            cam.targetTexture = prev;
+            RenderTexture.active = null;
+            rt.Release();
+            UnityEngine.Object.Destroy(rt);
+            System.IO.File.WriteAllBytes(path, tex.EncodeToPNG());
+            UnityEngine.Object.Destroy(tex);
+
+            for (int i = 0; i < saved.Count; i++)
+            {
+                var s = saved[i];
+                if (s.c != null)
+                {
+                    s.c.renderMode = s.mode;
+                    s.c.worldCamera = s.worldCam;
+                    s.c.planeDistance = s.planeDist;
+                }
+            }
+            Canvas.ForceUpdateCanvases();
         }
     }
 }

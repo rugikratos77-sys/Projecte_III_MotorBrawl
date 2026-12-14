@@ -1160,12 +1160,20 @@ namespace MotorBrawl.Tests.PlayMode
                     && holeHit.collider.gameObject.name == "DerbyArenaDeck";
                 Assert.IsFalse(hitDeckInHole, "F-073: Circular toilet opening must be truly open so pushed cars fall straight into the bowl.");
 
-                // 2. Verify player spawns sit safely on dry bathroom tiles
+                // 2. Verify player spawns sit safely on dry bathroom tiles AND Toilet camera matches Classic Derby dynamic rig (F-075)!
                 var pmLive = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent(pmType);
+                Transform p0 = pmType.GetMethod("GetPlayer", AllFlags).Invoke(pmLive, new object[] { 0 }) as Transform;
                 Transform p1 = pmType.GetMethod("GetPlayer", AllFlags).Invoke(pmLive, new object[] { 1 }) as Transform;
+                Assert.IsNotNull(p0);
                 Assert.IsNotNull(p1);
                 Assert.IsTrue(ToiletArenaEngine.IsSpotSafeOnToiletDeck(p1.position, Vector3.zero, 0.5f),
                     $"F-073: Player 2 initial spawn ({p1.position}) must sit safely outside the toilet hole.");
+
+                // F-075: Toilet Arena camera must follow Classic Derby's exact dynamic centroid + auto-zoom style
+                // (not locked to an excessively zoomed-out static overview).
+                Vector3 closeOffsetBefore = (Vector3)derbyType.GetProperty("CurrentCameraOffset", AllFlags).GetValue(derby);
+                Assert.Less(closeOffsetBefore.y, 44f,
+                    $"F-075: Toilet Arena camera height should match Classic Derby dynamic framing (not forced zoomed-out >= 44.5, got {closeOffsetBefore.y:F1}).");
 
                 var pvType = GetGameType("PlayerVehicleScript");
                 Component pv1 = p1.GetComponent(pvType);

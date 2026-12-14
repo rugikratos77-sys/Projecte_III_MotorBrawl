@@ -64,64 +64,9 @@ namespace MotorBrawl.Visuals
                 }
             }
 
-            // 2. Main Menu buttons (Play, Settings, Credits, Exit): preserve MotorBrawl's signature slanted Menu_Button.png
-            //    at its true 3.31:1 native aspect ratio (was stretched +61% horizontally!) with even spacing & centered labels.
-            GameObject mainBtns = GameObject.Find("MainMenuButtons");
-            if (mainBtns != null)
-            {
-                RectTransform mbRt = mainBtns.GetComponent<RectTransform>();
-                if (mbRt != null)
-                {
-                    mbRt.anchoredPosition = new Vector2(0f, 90f);
-                }
-
-                float[] rowYs = { -32f, -150f, -268f, -386f };
-                for (int i = 0; i < mainBtns.transform.childCount; i++)
-                {
-                    Transform btnT = mainBtns.transform.GetChild(i);
-                    RectTransform bRt = btnT.GetComponent<RectTransform>();
-                    if (bRt != null)
-                    {
-                        bRt.localScale = Vector3.one;
-                        // 366x108 preserves Menu_Button.png's 3.31:1 native proportion cleanly with uniform black ink strokes
-                        bRt.sizeDelta = new Vector2(366f, 108f);
-                        if (i < rowYs.Length)
-                            bRt.anchoredPosition = new Vector2(0f, rowYs[i]);
-                    }
-
-                    Image img = btnT.GetComponent<Image>();
-                    if (img != null)
-                    {
-                        CartoonUITheme.EnsurePreserveAspect(img);
-                        Shadow sh = img.GetComponent<Shadow>() ?? img.gameObject.AddComponent<Shadow>();
-                        sh.enabled = true;
-                        sh.effectColor = CartoonUITheme.InkShadow;
-                        sh.effectDistance = new Vector2(0f, -6f);
-                        sh.useGraphicAlpha = true;
-                    }
-                    CartoonUITheme.AttachButtonJuice(btnT.gameObject, 1.065f);
-
-                    TextMeshProUGUI label = btnT.GetComponentInChildren<TextMeshProUGUI>(true);
-                    if (label != null)
-                    {
-                        RectTransform lRt = label.rectTransform;
-                        lRt.anchorMin = Vector2.zero;
-                        lRt.anchorMax = Vector2.one;
-                        lRt.offsetMin = new Vector2(56f, 8f);
-                        lRt.offsetMax = new Vector2(-56f, -8f);
-                        lRt.localScale = Vector3.one;
-                        label.text = label.text.Trim().ToUpperInvariant();
-                        label.alignment = TextAlignmentOptions.Center;
-                        label.fontStyle = FontStyles.Bold;
-                        label.fontSize = 42f;
-                        label.enableWordWrapping = false;
-                        label.enableAutoSizing = true;
-                        label.fontSizeMin = 20f;
-                        label.fontSizeMax = 42f;
-                        label.color = CartoonUITheme.InkNavy;
-                    }
-                }
-            }
+            // 2. Main Menu buttons (Play, Campaign, Settings, Credits, Exit): preserve MotorBrawl's signature slanted
+            //    Menu_Button.png at its true 3.31:1 native aspect ratio with even spacing & centered auto-sized labels.
+            LayoutMainMenuButtons();
 
             // 3. Credits overlay -> cohesive NavyPanel modal with floating SunGold ribbon & crisp X close badge
             GameObject creditsBg = FindIncludingInactive("BGCredits");
@@ -184,6 +129,82 @@ namespace MotorBrawl.Visuals
             }
 
             BeautifySettingsPanels();
+        }
+
+        /// <summary>
+        /// F-075: Re-lays out MainMenuButtons cleanly whether it contains the 4 default scene buttons
+        /// or 5 integrated buttons (Play, Campaign, Settings, Credits, Exit), preserving Menu_Button.png's
+        /// exact 3.31:1 native aspect ratio, uniform scale, centered auto-sized labels, and hover juice.
+        /// </summary>
+        public static void LayoutMainMenuButtons()
+        {
+            GameObject mainBtns = FindIncludingInactive("MainMenuButtons");
+            if (mainBtns == null) return;
+
+            int count = mainBtns.transform.childCount;
+            bool compactFive = count >= 5;
+
+            RectTransform mRt = mainBtns.GetComponent<RectTransform>();
+            if (mRt != null)
+            {
+                mRt.localScale = Vector3.one;
+                mRt.anchoredPosition = new Vector2(0f, compactFive ? 112f : 90f);
+            }
+
+            float[] rowYs = compactFive
+                ? new[] { -16f, -120f, -224f, -328f, -432f }
+                : new[] { -32f, -150f, -268f, -386f };
+            Vector2 btnSize = compactFive ? new Vector2(334f, 98f) : new Vector2(366f, 108f);
+            float fontMax = compactFive ? 38f : 42f;
+            float rowStep = compactFive ? 104f : 118f;
+
+            for (int i = 0; i < count; i++)
+            {
+                Transform bt = mainBtns.transform.GetChild(i);
+                if (bt == null) continue;
+
+                RectTransform bRt = bt.GetComponent<RectTransform>();
+                if (bRt != null)
+                {
+                    bRt.localScale = Vector3.one;
+                    bRt.sizeDelta = btnSize;
+                    float y = i < rowYs.Length ? rowYs[i] : (rowYs[rowYs.Length - 1] - rowStep * (i - rowYs.Length + 1));
+                    bRt.anchoredPosition = new Vector2(0f, y);
+                }
+
+                Image bImg = bt.GetComponent<Image>();
+                if (bImg != null)
+                {
+                    CartoonUITheme.EnsurePreserveAspect(bImg);
+                }
+
+                Shadow bSh = bt.GetComponent<Shadow>();
+                if (bSh == null) bSh = bt.gameObject.AddComponent<Shadow>();
+                bSh.effectColor = CartoonUITheme.InkShadow;
+                bSh.effectDistance = new Vector2(0f, -5f);
+
+                CartoonUITheme.AttachButtonJuice(bt.gameObject, 1.06f);
+
+                TextMeshProUGUI lbl = bt.GetComponentInChildren<TextMeshProUGUI>(true);
+                if (lbl != null)
+                {
+                    RectTransform lRt = lbl.GetComponent<RectTransform>();
+                    if (lRt != null)
+                    {
+                        lRt.anchorMin = Vector2.zero;
+                        lRt.anchorMax = Vector2.one;
+                        lRt.offsetMin = new Vector2(44f, 4f);
+                        lRt.offsetMax = new Vector2(-48f, -4f);
+                        lRt.localScale = Vector3.one;
+                    }
+                    lbl.alignment = TextAlignmentOptions.Center;
+                    lbl.enableWordWrapping = false;
+                    lbl.enableAutoSizing = true;
+                    lbl.fontSizeMin = 15f;
+                    lbl.fontSizeMax = fontMax;
+                    lbl.fontStyle = FontStyles.Bold;
+                }
+            }
         }
 
         private static void BeautifyLobby()

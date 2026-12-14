@@ -314,6 +314,11 @@
     { "key": "CAMPAIGN MAP", "value": "MAPA DE CAMPANYA" },
     { "key": "UNUSUAL HAT FOUND!", "value": "BARRET INUSUAL TROBAT!" },
     { "key": "UNUSUAL HAT FOUND!!", "value": "BARRET INUSUAL TROBAT!!" },
-    { "key": "SECRET: Rare TF2 Unusual Hat in Road Campaign!", "value": "SECRET: Barret Inusual estil TF2 al Road de Campanya!" }
+    { "key": "SECRET: Rare TF2 Unusual Hat in Road Campaign!", "value": "SECRET: Barret Inusual estil TF2 al Road de Campanya!" },
+    { "key": "NEW HAT UNLOCKED!", "value": "NOU BARRET DESBLOQUEJAT!" },
+    { "key": "WRECKED!!", "value": "DESTROSSAT!!" },
+    { "key": "OUTRACED!", "value": "SUPERAT!" },
+    { "key": "SHAKE IT OFF AND HIT RETRY!", "value": "AIXECA'T I TORNA-HI!" },
+    { "key": "STAGE PROGRESS", "value": "PROGRÉS DE CAMPANYA" }
   ]
 }

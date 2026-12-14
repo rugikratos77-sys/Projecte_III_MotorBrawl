@@ -1037,14 +1037,7 @@ namespace MotorBrawl.Derby
             }
 
             _mainCam = Camera.main;
-            _currentCameraOffset = _isToiletArena
-                ? new Vector3(0f, 41.5f, -38.5f)
-                : new Vector3(0f, 29f, -25.5f);
-            if (_isToiletArena)
-            {
-                _currentCameraFocus = _arenaCenter + new Vector3(0f, 1.0f, 6.0f);
-                if (_cameraTarget != null) _cameraTarget.position = _currentCameraFocus;
-            }
+            _currentCameraOffset = new Vector3(0f, 29f, -25.5f);
             if (_mainCam != null)
             {
                 _cameraFollow = _mainCam.GetComponent<CameraFollow>();
@@ -1411,19 +1404,6 @@ namespace MotorBrawl.Derby
             }
 
             DerbyCameraRigTarget rig = DerbyArenaEngine.ComputeDynamicCameraRig(_activeCarPosBuffer, _arenaCenter, _arenaRadius);
-
-            // F-073: On Toilet Arena, keep the giant porcelain toilet bowl, raised lid, chrome flush lever,
-            // swirling water & bathroom floor framed cleanly together so players always see the flush action!
-            if (_isToiletArena)
-            {
-                Vector3 toiletAnchor = _arenaCenter + new Vector3(0f, 1.0f, 5.5f);
-                rig.FocusPoint = Vector3.Lerp(rig.FocusPoint, toiletAnchor, 0.50f);
-                rig.CameraOffset = new Vector3(
-                    0f,
-                    Mathf.Max(rig.CameraOffset.y, 44.5f),
-                    Mathf.Min(rig.CameraOffset.z, -44.5f));
-                rig.TargetFov = Mathf.Max(rig.TargetFov, 62f);
-            }
 
             float focusSmooth = Mathf.Clamp01(dt * 5.2f);
             float zoomSmooth = Mathf.Clamp01(dt * 4.0f);

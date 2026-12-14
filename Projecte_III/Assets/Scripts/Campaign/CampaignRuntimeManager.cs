@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using MotorBrawl.Core;
 using MotorBrawl.Cosmetics;
+using MotorBrawl.Online;
 using MotorBrawl.Visuals;
 using TMPro;
 using UnityEngine;
@@ -32,12 +33,22 @@ namespace MotorBrawl.Campaign
         public bool LastOutcomeWasFailure { get; private set; }
         public HatId LastRewardHat { get; private set; } = HatId.None;
 
+        private static readonly string[] CampaignCarColorNames =
+        {
+            "Cars_Red",
+            "Cars_Blue",
+            "Cars_Green",
+            "Cars_Yellow"
+        };
+
         private GameObject _hudCanvas;
         private GameObject _stagePill;
         private GameObject _resultModal;
+        private CampaignResultPopupAnimator _activeAnimator;
         private TextMeshProUGUI _equipBtnText;
         private bool _outcomeHandled;
         private bool _transitioning;
+        private float _modalShownUnscaledTime;
 
         private void Awake()
         {
@@ -83,12 +94,37 @@ namespace MotorBrawl.Campaign
                 if (stage == null) return;
 
                 EnsurePlayer1SinglePlayerBinding();
+                ApplyCampaignCarColorsToActivePlayers();
+                StartCoroutine(SyncCampaignHudColorsCoroutine());
                 BuildStageHudPill(stage);
 
                 if (CampaignEngine.IsRoadCampaignEasterEggEligible(stage)
                     && GetComponent<CampaignUnusualHatEasterEgg>() == null)
                 {
                     gameObject.AddComponent<CampaignUnusualHatEasterEgg>();
+                }
+            }
+        }
+
+        private void Update()
+        {
+            if (!_outcomeHandled || !IsResultModalOpen || _transitioning) return;
+            if (Time.unscaledTime - _modalShownUnscaledTime < 0.65f) return;
+
+            bool accept = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)
+                || (UnityEngine.InputSystem.Gamepad.current != null
+                    && UnityEngine.InputSystem.Gamepad.current.buttonSouth.wasPressedThisFrame);
+            if (accept)
+            {
+                if (LastOutcomeWasVictory)
+                {
+                    CampaignLevelDefinition stage = CampaignSession.CurrentLevel;
+                    if (stage != null && !stage.IsFinalLevel) GoToNextCampaignLevel();
+                    else ReturnToCampaignMap();
+                }
+                else
+                {
+                    RetryCurrentLevel();
                 }
             }
         }
@@ -123,6 +159,14 @@ namespace MotorBrawl.Campaign
                         if (pi != null) pi.BindAllLocalControllersForSinglePlayer();
                         CarHatAttachment hat = car.GetComponent<CarHatAttachment>() ?? car.gameObject.AddComponent<CarHatAttachment>();
                         hat.EquipHat(CosmeticProgressStore.Shared.GetEquippedHat(0));
+
+                        Transform chasis = car.Find("vehicleChasis");
+                        Transform numTxt = chasis != null ? chasis.Find("PlayerNumText") : null;
+                        TextMeshPro tmPro = numTxt != null ? numTxt.GetComponent<TextMeshPro>() : null;
+                        if (tmPro != null)
+                        {
+                            tmPro.text = "P1";
+                        }
                     }
                     else if (i < totalPlayers)
                     {
@@ -143,12 +187,67 @@ namespace MotorBrawl.Campaign
                         slotRoot.SetActive(false);
                     }
                 }
+
+                // F-076: Assign distinct vibrant car paint materials to all active Campaign cars so
+                // they never carry the unjoined Lobby black silhouette into ProceduralMapSceneTest!
+                ApplyCampaignCarColors(pm);
             }
 
             GameObject sm = GameObject.FindGameObjectWithTag("SceneManager");
             LoadSceneManager lsm = sm != null ? sm.GetComponent<LoadSceneManager>() : null;
             if (lsm != null) lsm.ChangeScene("ProceduralMapSceneTest");
             else SceneManager.LoadScene("ProceduralMapSceneTest");
+        }
+
+        private static void ApplyCampaignCarColorsToActivePlayers()
+        {
+            GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+            PlayersManager pm = pmObj != null ? pmObj.GetComponent<PlayersManager>() : null;
+            if (pm != null)
+                ApplyCampaignCarColors(pm);
+        }
+
+        /// <summary>
+        /// F-076: Applies bright distinct car paint materials (Red, Blue, Green, Yellow) via
+        /// OnlineCarColorUtility to every active Campaign vehicle, updating both MeshRenderer.sharedMaterial
+        /// and VehicleTriggerAndCollisionEvents.DefaultMaterial + matching PlayersHUD cards.
+        /// </summary>
+        public static void ApplyCampaignCarColors(PlayersManager pm)
+        {
+            if (pm == null || pm.players == null) return;
+
+            for (int i = 0; i < pm.players.Length; i++)
+            {
+                Transform car = pm.GetPlayer(i);
+                if (car == null) continue;
+                GameObject slotRoot = car.parent != null ? car.parent.gameObject : car.gameObject;
+                if (!slotRoot.activeInHierarchy) continue;
+
+                int colorIdx = OnlineCarColorUtility.ResolveColorIndex(CampaignCarColorNames[i % CampaignCarColorNames.Length]);
+                OnlineCarColorUtility.ApplyColorToCar(car, colorIdx, applyToonIfEnabled: true);
+            }
+
+            ApplyCampaignHudColors();
+        }
+
+        private static void ApplyCampaignHudColors()
+        {
+            PlayersHUD[] huds = FindObjectsOfType<PlayersHUD>(true);
+            for (int i = 0; i < huds.Length; i++)
+            {
+                PlayersHUD pHud = huds[i];
+                if (pHud == null) continue;
+                int slot = Mathf.Clamp(pHud.id, 0, CampaignCarColorNames.Length - 1);
+                int colorIdx = OnlineCarColorUtility.ResolveColorIndex(CampaignCarColorNames[slot]);
+                pHud.ApplyPlayerColor(OnlineCarColorUtility.GetSwatchColor(colorIdx));
+            }
+        }
+
+        private IEnumerator SyncCampaignHudColorsCoroutine()
+        {
+            ApplyCampaignHudColors();
+            yield return null;
+            ApplyCampaignCarColorsToActivePlayers();
         }
 
         private static void EnsurePlayer1SinglePlayerBinding()
@@ -277,8 +376,11 @@ namespace MotorBrawl.Campaign
             }
 
             if (_resultModal != null) Destroy(_resultModal);
+            _modalShownUnscaledTime = Time.unscaledTime;
 
             CampaignLevelDefinition stage = CampaignSession.CurrentLevel ?? CampaignEngine.GetLevel(1);
+            bool grandFinale = victory && stage.IsFinalLevel;
+            int clearedCount = Mathf.Clamp(CosmeticProgressStore.Shared.Data.highestCampaignLevelCleared, 0, CampaignEngine.TotalLevels);
 
             _resultModal = new GameObject(victory ? "CampaignVictoryModal" : "CampaignFailedModal");
             _resultModal.transform.SetParent(_hudCanvas.transform, false);
@@ -288,121 +390,437 @@ namespace MotorBrawl.Campaign
             bdRt.offsetMin = Vector2.zero;
             bdRt.offsetMax = Vector2.zero;
             Image bdImg = _resultModal.AddComponent<Image>();
-            bdImg.color = new Color(0.03f, 0.04f, 0.10f, 0.84f);
+            bdImg.color = victory
+                ? new Color(0.03f, 0.05f, 0.13f, 0.84f)
+                : new Color(0.10f, 0.025f, 0.045f, 0.87f);
 
+            // 1. Rotating Sunburst / Spotlight Rays behind the card (F-077)
+            GameObject sunburstObj = new GameObject("CampaignSunburst");
+            sunburstObj.transform.SetParent(_resultModal.transform, false);
+            RectTransform sunburstRt = sunburstObj.AddComponent<RectTransform>();
+            sunburstRt.anchorMin = new Vector2(0.5f, 0.5f);
+            sunburstRt.anchorMax = new Vector2(0.5f, 0.5f);
+            sunburstRt.sizeDelta = victory ? new Vector2(1260f, 1260f) : new Vector2(1060f, 1060f);
+            Image sunburstImg = sunburstObj.AddComponent<Image>();
+            sunburstImg.sprite = CampaignResultAssets.SunburstSprite;
+            sunburstImg.color = victory
+                ? (grandFinale ? new Color(1.00f, 0.85f, 0.22f, 0.50f) : new Color(1.00f, 0.82f, 0.24f, 0.36f))
+                : new Color(0.95f, 0.18f, 0.24f, 0.24f);
+            sunburstImg.raycastTarget = false;
+
+            // 2. Animated Particle Layer (confetti cannons on win / cartoon smoke & sparks on loss)
+            GameObject particleLayerObj = new GameObject("CampaignParticleLayer");
+            particleLayerObj.transform.SetParent(_resultModal.transform, false);
+            RectTransform particleLayerRt = particleLayerObj.AddComponent<RectTransform>();
+            particleLayerRt.anchorMin = Vector2.zero;
+            particleLayerRt.anchorMax = Vector2.one;
+            particleLayerRt.offsetMin = Vector2.zero;
+            particleLayerRt.offsetMax = Vector2.zero;
+
+            // 3. Main Framed Comic Card
             GameObject win = new GameObject("ResultCard");
             win.transform.SetParent(_resultModal.transform, false);
             RectTransform wRt = win.AddComponent<RectTransform>();
             wRt.anchorMin = new Vector2(0.5f, 0.5f);
             wRt.anchorMax = new Vector2(0.5f, 0.5f);
             wRt.pivot = new Vector2(0.5f, 0.5f);
-            wRt.sizeDelta = new Vector2(820f, victory ? 480f : 390f);
+            wRt.anchoredPosition = new Vector2(0f, -6f);
+            wRt.sizeDelta = new Vector2(victory ? 880f : 860f, victory ? 580f : 484f);
             Image wBg = win.AddComponent<Image>();
             Color borderCol = victory ? CartoonUITheme.SunGold : CartoonUITheme.HotCrimson;
-            CartoonUITheme.StyleComicBox(wBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -12f, addInkBorder: true, borderColor: borderCol);
+            CartoonUITheme.StyleComicBox(wBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -14f, addInkBorder: true, borderColor: borderCol);
 
-            // Top Ribbon
+            // Defeat animated diagonal hazard caution stripes along top & bottom inner strips
+            RectTransform hazardTopRt = null;
+            RectTransform hazardBotRt = null;
+            if (!victory)
+            {
+                hazardTopRt = BuildHazardTrimStrip(win.transform, "HazardStripTop", topEdge: true);
+                hazardBotRt = BuildHazardTrimStrip(win.transform, "HazardStripBot", topEdge: false);
+            }
+
+            // 4. Floating Top Header Ribbon
             GameObject ribbon = new GameObject("ResultRibbon");
             ribbon.transform.SetParent(win.transform, false);
             RectTransform rRt = ribbon.AddComponent<RectTransform>();
             rRt.anchorMin = new Vector2(0.5f, 1f);
             rRt.anchorMax = new Vector2(0.5f, 1f);
             rRt.pivot = new Vector2(0.5f, 0.5f);
-            rRt.anchoredPosition = new Vector2(0f, 4f);
-            rRt.sizeDelta = new Vector2(580f, 64f);
+            rRt.anchoredPosition = new Vector2(0f, 8f);
+            rRt.sizeDelta = new Vector2(610f, 70f);
             Image rBg = ribbon.AddComponent<Image>();
-            Color ribCol = victory ? (stage.IsFinalLevel ? CartoonUITheme.SunGold : CartoonUITheme.Emerald) : CartoonUITheme.HotCrimson;
-            CartoonUITheme.StyleComicBox(rBg, ribCol, pill: true, shadowOffsetY: -5f, addInkBorder: true);
+            Color ribCol = victory ? (grandFinale ? CartoonUITheme.SunGold : CartoonUITheme.Emerald) : CartoonUITheme.HotCrimson;
+            CartoonUITheme.StyleComicBox(rBg, ribCol, pill: true, shadowOffsetY: -6f, addInkBorder: true);
 
             string headline = victory
-                ? (stage.IsFinalLevel
+                ? (grandFinale
                     ? LocalizationManager.TranslateText("CAMPAIGN COMPLETE!!")
                     : LocalizationManager.TranslateText("LEVEL CLEARED!"))
                 : LocalizationManager.TranslateText("LEVEL FAILED!");
 
-            Color headlineCol = (victory && stage.IsFinalLevel) ? CartoonUITheme.InkNavy : Color.white;
+            Color headlineCol = grandFinale ? CartoonUITheme.InkNavy : Color.white;
             TextMeshProUGUI hTxt = CartoonUITheme.CreateComicText("Headline", ribbon.transform,
-                Vector2.zero, Vector2.one, new Vector2(18f, 0f), new Vector2(-18f, 0f),
-                headline, 28f, headlineCol, TextAlignmentOptions.Center, true, false);
+                Vector2.zero, Vector2.one, new Vector2(22f, 0f), new Vector2(-22f, 0f),
+                headline, 31f, headlineCol, TextAlignmentOptions.Center, true, false);
             hTxt.enableWordWrapping = false;
             hTxt.enableAutoSizing = true;
-            hTxt.fontSizeMin = 18f;
-            hTxt.fontSizeMax = 28f;
+            hTxt.fontSizeMin = 20f;
+            hTxt.fontSizeMax = 31f;
 
-            // Body copy
             string stageTitleTr = LocalizationManager.TranslateText(stage.Title);
-            string bodyText;
-            if (victory)
-            {
-                string hatName = LocalizationManager.TranslateText(CosmeticProgressStore.GetDefinition(rewardHat).DisplayName).ToUpperInvariant();
-                string unlockedLine = newlyUnlocked
-                    ? $"{LocalizationManager.TranslateText("HAT UNLOCKED")}: <color=#FFD02E>{hatName}</color>!"
-                    : $"{LocalizationManager.TranslateText("STAGE REWARD")}: <color=#FFD02E>{hatName}</color>";
-                bodyText = $"{LocalizationManager.TranslateText("LV")} {stage.LevelNumber}: {stageTitleTr}\n\n{unlockedLine}";
-            }
-            else
-            {
-                string failReason = knockedOut
-                    ? LocalizationManager.TranslateText("You were knocked out! Retry the level to claim the hat.")
-                    : LocalizationManager.TranslateText("A rival won the level! Retry to advance.");
-                bodyText = $"{LocalizationManager.TranslateText("LV")} {stage.LevelNumber}: {stageTitleTr}\n\n{failReason}";
-            }
-
-            CartoonUITheme.CreateComicText("BodyText", win.transform,
-                new Vector2(0f, 0.34f), new Vector2(1f, 0.86f),
-                new Vector2(36f, 0f), new Vector2(-36f, 0f),
-                bodyText, 24f, CartoonUITheme.CreamCard, TextAlignmentOptions.Center, true, true);
+            List<RectTransform> starRects = new List<RectTransform>();
+            RectTransform emblemRt = null;
+            RectTransform rewardPlaqueRt = null;
+            Image rewardGlowImg = null;
+            RectTransform primaryBtnPulseWrapRt = null;
 
             if (victory)
             {
-                // Optional one-click EQUIP HAT button
-                CartoonUITheme.CreateComicButton("CampaignEquipRewardBtn", win.transform,
+                // 5A. Three Big Arching Golden Victory Stars!
+                float[] starXs = { -104f, 0f, 104f };
+                float[] starYs = { -84f, -68f, -84f };
+                for (int s = 0; s < 3; s++)
+                {
+                    GameObject starObj = new GameObject($"VictoryStar_{s}");
+                    starObj.transform.SetParent(win.transform, false);
+                    RectTransform sRt = starObj.AddComponent<RectTransform>();
+                    sRt.anchorMin = new Vector2(0.5f, 1f);
+                    sRt.anchorMax = new Vector2(0.5f, 1f);
+                    sRt.pivot = new Vector2(0.5f, 0.5f);
+                    sRt.anchoredPosition = new Vector2(starXs[s], starYs[s]);
+                    sRt.sizeDelta = new Vector2(78f, 78f);
+                    Image sImg = starObj.AddComponent<Image>();
+                    sImg.sprite = CampaignResultAssets.StarSprite;
+                    sImg.color = grandFinale ? new Color(1.00f, 0.88f, 0.20f, 1f) : CartoonUITheme.SunGold;
+                    sImg.raycastTarget = false;
+                    Shadow sSh = starObj.AddComponent<Shadow>();
+                    sSh.effectColor = CartoonUITheme.InkShadow;
+                    sSh.effectDistance = new Vector2(0f, -5f);
+                    starRects.Add(sRt);
+                }
+
+                // Stage title sub-header
+                TextMeshProUGUI stageTxt = CartoonUITheme.CreateComicText("StageSubHeader", win.transform,
+                    new Vector2(0f, 1f), new Vector2(1f, 1f),
+                    new Vector2(40f, -168f), new Vector2(-40f, -130f),
+                    $"{LocalizationManager.TranslateText("LV")} {stage.LevelNumber} / {CampaignEngine.TotalLevels}  -  {stageTitleTr}",
+                    22f, CartoonUITheme.CreamCard, TextAlignmentOptions.Center, true, true);
+                stageTxt.enableWordWrapping = false;
+                stageTxt.enableAutoSizing = true;
+                stageTxt.fontSizeMin = 15f;
+                stageTxt.fontSizeMax = 22f;
+
+                // 5B. Glowing Hat Reward Showcase Plaque!
+                GameObject plaque = new GameObject("CampaignRewardPlaque");
+                plaque.transform.SetParent(win.transform, false);
+                rewardPlaqueRt = plaque.AddComponent<RectTransform>();
+                rewardPlaqueRt.anchorMin = new Vector2(0.5f, 0.5f);
+                rewardPlaqueRt.anchorMax = new Vector2(0.5f, 0.5f);
+                rewardPlaqueRt.pivot = new Vector2(0.5f, 0.5f);
+                rewardPlaqueRt.anchoredPosition = new Vector2(0f, -6f);
+                rewardPlaqueRt.sizeDelta = new Vector2(736f, 206f);
+                Image plaqueBg = plaque.AddComponent<Image>();
+                CartoonUITheme.StyleComicBox(plaqueBg,
+                    grandFinale ? new Color(1.00f, 0.94f, 0.72f, 1f) : CartoonUITheme.CreamCard,
+                    pill: false, shadowOffsetY: -6f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
+
+                // Pulsing golden shimmer highlight inside plaque
+                GameObject glowObj = new GameObject("RewardGlowShimmer");
+                glowObj.transform.SetParent(plaque.transform, false);
+                RectTransform gRt = glowObj.AddComponent<RectTransform>();
+                gRt.anchorMin = Vector2.zero;
+                gRt.anchorMax = Vector2.one;
+                gRt.offsetMin = new Vector2(6f, 6f);
+                gRt.offsetMax = new Vector2(-6f, -6f);
+                rewardGlowImg = glowObj.AddComponent<Image>();
+                rewardGlowImg.sprite = CartoonUITheme.CardFillSprite;
+                rewardGlowImg.type = Image.Type.Sliced;
+                rewardGlowImg.color = new Color(1.00f, 0.85f, 0.22f, 0.24f);
+                rewardGlowImg.raycastTarget = false;
+
+                // Badge pill ("NEW HAT UNLOCKED!" or "STAGE REWARD")
+                GameObject badgeObj = new GameObject("RewardBadgePill");
+                badgeObj.transform.SetParent(plaque.transform, false);
+                RectTransform badgeRt = badgeObj.AddComponent<RectTransform>();
+                badgeRt.anchorMin = new Vector2(0.5f, 1f);
+                badgeRt.anchorMax = new Vector2(0.5f, 1f);
+                badgeRt.pivot = new Vector2(0.5f, 1f);
+                badgeRt.anchoredPosition = new Vector2(0f, -14f);
+                badgeRt.sizeDelta = new Vector2(360f, 38f);
+                Image badgeImg = badgeObj.AddComponent<Image>();
+                CartoonUITheme.StyleComicBox(badgeImg,
+                    newlyUnlocked ? CartoonUITheme.HotOrange : CartoonUITheme.ArcadeBlue,
+                    pill: true, shadowOffsetY: -3f, addInkBorder: true);
+
+                string badgeLabel = newlyUnlocked
+                    ? LocalizationManager.TranslateText("NEW HAT UNLOCKED!")
+                    : LocalizationManager.TranslateText("STAGE REWARD");
+                TextMeshProUGUI badgeTxt = CartoonUITheme.CreateComicText("BadgeText", badgeObj.transform,
+                    Vector2.zero, Vector2.one, new Vector2(14f, 0f), new Vector2(-14f, 0f),
+                    badgeLabel, 17f, Color.white, TextAlignmentOptions.Center, true, false);
+                badgeTxt.enableWordWrapping = false;
+                badgeTxt.enableAutoSizing = true;
+                badgeTxt.fontSizeMin = 12f;
+                badgeTxt.fontSizeMax = 17f;
+
+                // Bold Hat Name + Flavor
+                HatDefinition hatDef = CosmeticProgressStore.GetDefinition(rewardHat);
+                string hatName = LocalizationManager.TranslateText(hatDef.DisplayName).ToUpperInvariant();
+                TextMeshProUGUI hatTitleTxt = CartoonUITheme.CreateComicText("HatName", plaque.transform,
+                    new Vector2(0f, 1f), new Vector2(1f, 1f),
+                    new Vector2(24f, -104f), new Vector2(-24f, -54f),
+                    hatName, 34f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
+                hatTitleTxt.enableWordWrapping = false;
+                hatTitleTxt.enableAutoSizing = true;
+                hatTitleTxt.fontSizeMin = 22f;
+                hatTitleTxt.fontSizeMax = 34f;
+
+                // Integrated gleaming EQUIP REWARD HAT button right inside the showcase plaque!
+                CartoonUITheme.CreateComicButton("CampaignEquipRewardBtn", plaque.transform,
                     new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                    new Vector2(0f, 108f), new Vector2(360f, 52f),
-                    CartoonUITheme.SunGold, LocalizationManager.TranslateText("EQUIP REWARD HAT"), 19f, CartoonUITheme.InkNavy,
+                    new Vector2(0f, 16f), new Vector2(360f, 52f),
+                    CartoonUITheme.SunGold, LocalizationManager.TranslateText("EQUIP REWARD HAT"), 19.5f, CartoonUITheme.InkNavy,
                     EquipLastRewardHat, out _, out _equipBtnText, pill: true, shadowY: -4f);
+
+                Transform pBorder = plaque.transform.Find("MB_ComicBorder");
+                if (pBorder != null) pBorder.SetAsLastSibling();
+
+                // 5C. Campaign 6-stage progress pips bar
+                BuildCampaignProgressPips(win.transform, clearedCount, stage.LevelNumber, victory: true);
+
+                // 5D. Bottom Navigation Row: CAMPAIGN MAP | NEXT LEVEL / FINISH CAMPAIGN (wrapped in gentle pulse!)
+                CartoonUITheme.CreateComicButton("CampaignMapBtn", win.transform,
+                    new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+                    new Vector2(40f, 24f), new Vector2(320f, 58f),
+                    CartoonUITheme.CreamCard, LocalizationManager.TranslateText("CAMPAIGN MAP"), 20f, CartoonUITheme.InkNavy,
+                    ReturnToCampaignMap, out _, out _, pill: true, shadowY: -5f);
+
+                primaryBtnPulseWrapRt = CreatePulseWrapper(win.transform, "PrimaryActionPulseWrap",
+                    new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0.5f),
+                    new Vector2(-220f, 53f), new Vector2(360f, 58f));
 
                 if (!stage.IsFinalLevel)
                 {
-                    CartoonUITheme.CreateComicButton("CampaignNextLevelBtn", win.transform,
-                        new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
-                        new Vector2(-36f, 26f), new Vector2(350f, 58f),
-                        CartoonUITheme.Emerald, LocalizationManager.TranslateText("NEXT LEVEL  >"), 22f, Color.white,
+                    CartoonUITheme.CreateComicButton("CampaignNextLevelBtn", primaryBtnPulseWrapRt,
+                        new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                        Vector2.zero, new Vector2(360f, 58f),
+                        CartoonUITheme.Emerald, LocalizationManager.TranslateText("NEXT LEVEL  >"), 22.5f, Color.white,
                         GoToNextCampaignLevel, out _, out _, pill: true, shadowY: -5f);
                 }
                 else
                 {
-                    CartoonUITheme.CreateComicButton("CampaignFinishBtn", win.transform,
-                        new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
-                        new Vector2(-36f, 26f), new Vector2(350f, 58f),
-                        CartoonUITheme.Emerald, LocalizationManager.TranslateText("FINISH CAMPAIGN"), 21f, Color.white,
+                    CartoonUITheme.CreateComicButton("CampaignFinishBtn", primaryBtnPulseWrapRt,
+                        new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                        Vector2.zero, new Vector2(360f, 58f),
+                        CartoonUITheme.SunGold, LocalizationManager.TranslateText("FINISH CAMPAIGN"), 21.5f, CartoonUITheme.InkNavy,
                         ReturnToCampaignMap, out _, out _, pill: true, shadowY: -5f);
                 }
-
-                CartoonUITheme.CreateComicButton("CampaignMapBtn", win.transform,
-                    new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-                    new Vector2(36f, 26f), new Vector2(320f, 58f),
-                    CartoonUITheme.CreamCard, LocalizationManager.TranslateText("CAMPAIGN MAP"), 20f, CartoonUITheme.InkNavy,
-                    ReturnToCampaignMap, out _, out _, pill: true, shadowY: -5f);
             }
             else
             {
-                CartoonUITheme.CreateComicButton("CampaignRetryBtn", win.transform,
-                    new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
-                    new Vector2(-36f, 26f), new Vector2(350f, 60f),
-                    CartoonUITheme.Emerald, LocalizationManager.TranslateText("RETRY LEVEL"), 23f, Color.white,
-                    RetryCurrentLevel, out _, out _, pill: true, shadowY: -5f);
+                // 6A. Dramatic Comic Starburst Impact Emblem ("WRECKED!!" or "OUTRACED!")
+                GameObject emblemObj = new GameObject("CampaignDefeatEmblem");
+                emblemObj.transform.SetParent(win.transform, false);
+                emblemRt = emblemObj.AddComponent<RectTransform>();
+                emblemRt.anchorMin = new Vector2(0.5f, 1f);
+                emblemRt.anchorMax = new Vector2(0.5f, 1f);
+                emblemRt.pivot = new Vector2(0.5f, 0.5f);
+                emblemRt.anchoredPosition = new Vector2(0f, -104f);
+                emblemRt.sizeDelta = new Vector2(364f, 122f);
+                Image emImg = emblemObj.AddComponent<Image>();
+                emImg.sprite = CampaignResultAssets.JaggedBurstSprite;
+                emImg.color = knockedOut ? CartoonUITheme.HotOrange : CartoonUITheme.SunGold;
+                emImg.raycastTarget = false;
+                Shadow emSh = emblemObj.AddComponent<Shadow>();
+                emSh.effectColor = CartoonUITheme.InkShadow;
+                emSh.effectDistance = new Vector2(0f, -6f);
 
+                string stampText = knockedOut
+                    ? LocalizationManager.TranslateText("WRECKED!!")
+                    : LocalizationManager.TranslateText("OUTRACED!");
+                TextMeshProUGUI emTxt = CartoonUITheme.CreateComicText("EmblemText", emblemObj.transform,
+                    Vector2.zero, Vector2.one, new Vector2(54f, 20f), new Vector2(-54f, -20f),
+                    stampText, 24f, knockedOut ? Color.white : CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, true);
+                emTxt.enableWordWrapping = false;
+                emTxt.enableAutoSizing = true;
+                emTxt.fontSizeMin = 14f;
+                emTxt.fontSizeMax = 24f;
+
+                // 6B. Stage Info + Encouraging Retry Copy Card
+                GameObject infoBox = new GameObject("DefeatInfoPanel");
+                infoBox.transform.SetParent(win.transform, false);
+                RectTransform iRt = infoBox.AddComponent<RectTransform>();
+                iRt.anchorMin = new Vector2(0.5f, 0.5f);
+                iRt.anchorMax = new Vector2(0.5f, 0.5f);
+                iRt.pivot = new Vector2(0.5f, 0.5f);
+                iRt.anchoredPosition = new Vector2(0f, -26f);
+                iRt.sizeDelta = new Vector2(736f, 140f);
+                Image iBg = infoBox.AddComponent<Image>();
+                CartoonUITheme.StyleComicBox(iBg, CartoonUITheme.NavyPanelMid, pill: false, shadowOffsetY: -5f, addInkBorder: true, borderColor: CartoonUITheme.HotCrimson);
+
+                string failReason = knockedOut
+                    ? LocalizationManager.TranslateText("You were knocked out! Retry the level to claim the hat.")
+                    : LocalizationManager.TranslateText("A rival won the level! Retry to advance.");
+                string pepLine = LocalizationManager.TranslateText("SHAKE IT OFF AND HIT RETRY!");
+                string bodyText =
+                    $"<color=#FFD02E>{LocalizationManager.TranslateText("LV")} {stage.LevelNumber}: {stageTitleTr}</color>\n" +
+                    $"{failReason}\n<size=17><color=#FF9E64>{pepLine}</color></size>";
+
+                TextMeshProUGUI bodyTmp = CartoonUITheme.CreateComicText("BodyText", infoBox.transform,
+                    Vector2.zero, Vector2.one, new Vector2(28f, 14f), new Vector2(-28f, -14f),
+                    bodyText, 20f, CartoonUITheme.CreamCard, TextAlignmentOptions.Center, true, false);
+                bodyTmp.enableWordWrapping = true;
+                bodyTmp.enableAutoSizing = true;
+                bodyTmp.fontSizeMin = 14f;
+                bodyTmp.fontSizeMax = 20f;
+                bodyTmp.lineSpacing = 12f;
+
+                Transform iBorder = infoBox.transform.Find("MB_ComicBorder");
+                if (iBorder != null) iBorder.SetAsLastSibling();
+
+                // 6C. Campaign 6-stage progress pips bar
+                BuildCampaignProgressPips(win.transform, clearedCount, stage.LevelNumber, victory: false);
+
+                // 6D. Bottom Navigation Row: CAMPAIGN MAP | Pulsing RETRY LEVEL!
                 CartoonUITheme.CreateComicButton("CampaignMapBtn", win.transform,
                     new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-                    new Vector2(36f, 26f), new Vector2(320f, 60f),
+                    new Vector2(40f, 26f), new Vector2(320f, 60f),
                     CartoonUITheme.CreamCard, LocalizationManager.TranslateText("CAMPAIGN MAP"), 20f, CartoonUITheme.InkNavy,
                     ReturnToCampaignMap, out _, out _, pill: true, shadowY: -5f);
+
+                primaryBtnPulseWrapRt = CreatePulseWrapper(win.transform, "PrimaryActionPulseWrap",
+                    new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0.5f),
+                    new Vector2(-220f, 56f), new Vector2(360f, 60f));
+
+                CartoonUITheme.CreateComicButton("CampaignRetryBtn", primaryBtnPulseWrapRt,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                    Vector2.zero, new Vector2(360f, 60f),
+                    CartoonUITheme.Emerald, LocalizationManager.TranslateText("RETRY LEVEL"), 23.5f, Color.white,
+                    RetryCurrentLevel, out _, out _, pill: true, shadowY: -5f);
             }
 
             Transform wBorder = win.transform.Find("MB_ComicBorder");
             if (wBorder != null) wBorder.SetAsLastSibling();
             ribbon.transform.SetAsLastSibling();
+
+            // 7. Full-Screen Impact / Celebration Flash Overlay (on top, fades rapidly)
+            GameObject flashObj = new GameObject("CampaignFlashOverlay");
+            flashObj.transform.SetParent(_resultModal.transform, false);
+            RectTransform fRt = flashObj.AddComponent<RectTransform>();
+            fRt.anchorMin = Vector2.zero;
+            fRt.anchorMax = Vector2.one;
+            fRt.offsetMin = Vector2.zero;
+            fRt.offsetMax = Vector2.zero;
+            Image flashImg = flashObj.AddComponent<Image>();
+            flashImg.color = victory
+                ? new Color(1.00f, 0.94f, 0.65f, 0.40f)
+                : new Color(1.00f, 0.22f, 0.20f, 0.36f);
+            flashImg.raycastTarget = false;
+
+            // 8. Drive unscaled-time celebration/defeat choreography + procedural fanfare/trombone SFX!
+            _activeAnimator = _resultModal.AddComponent<CampaignResultPopupAnimator>();
+            _activeAnimator.Initialize(
+                victory,
+                grandFinale,
+                bdImg,
+                flashImg,
+                wRt,
+                rRt,
+                sunburstRt,
+                emblemRt,
+                rewardPlaqueRt,
+                rewardGlowImg,
+                primaryBtnPulseWrapRt,
+                starRects,
+                particleLayerRt,
+                hazardTopRt,
+                hazardBotRt);
+        }
+
+        private static RectTransform CreatePulseWrapper(
+            Transform parent, string name,
+            Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot,
+            Vector2 anchoredPos, Vector2 size)
+        {
+            GameObject wrap = new GameObject(name);
+            wrap.transform.SetParent(parent, false);
+            RectTransform rt = wrap.AddComponent<RectTransform>();
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.pivot = pivot;
+            rt.anchoredPosition = anchoredPos;
+            rt.sizeDelta = size;
+            return rt;
+        }
+
+        private static RectTransform BuildHazardTrimStrip(Transform cardTransform, string name, bool topEdge)
+        {
+            GameObject maskObj = new GameObject(name + "_Mask");
+            maskObj.transform.SetParent(cardTransform, false);
+            RectTransform mRt = maskObj.AddComponent<RectTransform>();
+            mRt.anchorMin = new Vector2(0f, topEdge ? 1f : 0f);
+            mRt.anchorMax = new Vector2(1f, topEdge ? 1f : 0f);
+            mRt.pivot = new Vector2(0.5f, topEdge ? 1f : 0f);
+            mRt.anchoredPosition = new Vector2(0f, topEdge ? -12f : 8f);
+            mRt.sizeDelta = new Vector2(-28f, 14f);
+            maskObj.AddComponent<RectMask2D>();
+
+            GameObject stripObj = new GameObject(name);
+            stripObj.transform.SetParent(maskObj.transform, false);
+            RectTransform sRt = stripObj.AddComponent<RectTransform>();
+            sRt.anchorMin = new Vector2(0.5f, 0.5f);
+            sRt.anchorMax = new Vector2(0.5f, 0.5f);
+            sRt.sizeDelta = new Vector2(980f, 14f);
+            Image sImg = stripObj.AddComponent<Image>();
+            sImg.sprite = CartoonUITheme.HazardStripeSprite;
+            sImg.type = Image.Type.Tiled;
+            sImg.color = new Color(1f, 0.78f, 0.16f, 0.78f);
+            sImg.raycastTarget = false;
+            return sRt;
+        }
+
+        private static void BuildCampaignProgressPips(Transform cardTransform, int clearedCount, int currentLevel, bool victory)
+        {
+            GameObject row = new GameObject("CampaignProgressPips");
+            row.transform.SetParent(cardTransform, false);
+            RectTransform rRt = row.AddComponent<RectTransform>();
+            rRt.anchorMin = new Vector2(0.5f, 0f);
+            rRt.anchorMax = new Vector2(0.5f, 0f);
+            rRt.pivot = new Vector2(0.5f, 0f);
+            rRt.anchoredPosition = new Vector2(0f, victory ? 112f : 102f);
+            rRt.sizeDelta = new Vector2(460f, 34f);
+
+            float spacing = 68f;
+            float startX = -((CampaignEngine.TotalLevels - 1) * spacing * 0.5f);
+            for (int lv = 1; lv <= CampaignEngine.TotalLevels; lv++)
+            {
+                bool isCleared = lv <= clearedCount;
+                bool isCurrent = lv == currentLevel;
+                GameObject pip = new GameObject($"StagePip_{lv}");
+                pip.transform.SetParent(row.transform, false);
+                RectTransform pRt = pip.AddComponent<RectTransform>();
+                pRt.anchorMin = new Vector2(0.5f, 0.5f);
+                pRt.anchorMax = new Vector2(0.5f, 0.5f);
+                pRt.anchoredPosition = new Vector2(startX + (lv - 1) * spacing, 0f);
+                pRt.sizeDelta = isCurrent ? new Vector2(42f, 32f) : new Vector2(36f, 28f);
+
+                Image pImg = pip.AddComponent<Image>();
+                Color pipCol;
+                if (isCleared)
+                    pipCol = (lv == CampaignEngine.TotalLevels) ? CartoonUITheme.SunGold : CartoonUITheme.Emerald;
+                else if (isCurrent && !victory)
+                    pipCol = CartoonUITheme.HotCrimson;
+                else
+                    pipCol = new Color(0.22f, 0.27f, 0.40f, 1f);
+
+                CartoonUITheme.StyleComicBox(pImg, pipCol, pill: true, shadowOffsetY: -2f, addInkBorder: true,
+                    borderColor: isCurrent ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy);
+
+                Color txtCol = (isCleared && lv == CampaignEngine.TotalLevels) ? CartoonUITheme.InkNavy : Color.white;
+                CartoonUITheme.CreateComicText("Num", pip.transform,
+                    Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+                    lv.ToString(), 15f, txtCol, TextAlignmentOptions.Center, true, false);
+            }
         }
 
         public void EquipLastRewardHat()
@@ -412,7 +830,9 @@ namespace MotorBrawl.Campaign
             {
                 if (_equipBtnText != null)
                     _equipBtnText.text = LocalizationManager.TranslateText("EQUIPPED!");
-                if (AudioManager.Instance != null)
+                if (_activeAnimator != null)
+                    _activeAnimator.PlayEquipChime();
+                else if (AudioManager.Instance != null)
                     AudioManager.Instance.Play_SFX("Click_SFX");
             }
         }

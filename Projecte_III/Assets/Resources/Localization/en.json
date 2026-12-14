@@ -314,6 +314,11 @@
     { "key": "CAMPAIGN MAP", "value": "CAMPAIGN MAP" },
     { "key": "UNUSUAL HAT FOUND!", "value": "UNUSUAL HAT FOUND!" },
     { "key": "UNUSUAL HAT FOUND!!", "value": "UNUSUAL HAT FOUND!!" },
-    { "key": "SECRET: Rare TF2 Unusual Hat in Road Campaign!", "value": "SECRET: Rare TF2 Unusual Hat in Road Campaign!" }
+    { "key": "SECRET: Rare TF2 Unusual Hat in Road Campaign!", "value": "SECRET: Rare TF2 Unusual Hat in Road Campaign!" },
+    { "key": "NEW HAT UNLOCKED!", "value": "NEW HAT UNLOCKED!" },
+    { "key": "WRECKED!!", "value": "WRECKED!!" },
+    { "key": "OUTRACED!", "value": "OUTRACED!" },
+    { "key": "SHAKE IT OFF AND HIT RETRY!", "value": "SHAKE IT OFF AND HIT RETRY!" },
+    { "key": "STAGE PROGRESS", "value": "STAGE PROGRESS" }
   ]
 }

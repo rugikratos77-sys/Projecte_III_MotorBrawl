@@ -9,9 +9,9 @@ using UnityEngine.UI;
 namespace MotorBrawl.Campaign
 {
     /// <summary>
-    /// F-074: Single-Player Campaign entry button (top-left of Main Menu, symmetrical to Online Play)
-    /// and 6-stage Campaign Map modal showing every MotorBrawl map & mode, unlockable hat rewards,
-    /// final Golden Hat trophy milestone, and secret Road Mode Unusual Hat discovery badge.
+    /// F-074 / F-075: Single-Player Campaign integrated directly into the native Main Menu button stack
+    /// (Play, Campaign, Settings, Credits, Exit) plus 6-stage Campaign Map modal showing every MotorBrawl
+    /// map & mode, unlockable hat rewards, final Golden Hat trophy milestone, and secret Road Mode Unusual Hat badge.
     /// </summary>
     public class CampaignMenuUI : MonoBehaviour
     {
@@ -19,8 +19,8 @@ namespace MotorBrawl.Campaign
         public static bool IsAnyModalOpen => Instance != null && Instance.IsModalOpen;
 
         private GameObject _canvasObj;
-        private GameObject _entryButtonObj;
-        private TextMeshProUGUI _entryButtonText;
+        private GameObject _integratedButtonObj;
+        private TextMeshProUGUI _integratedButtonText;
         private GameObject _modalBackdrop;
         private Transform _cardsGrid;
         private TextMeshProUGUI _progressFooterText;
@@ -73,17 +73,6 @@ namespace MotorBrawl.Campaign
 
         private void Update()
         {
-            if (_entryButtonObj != null && !IsModalOpen)
-            {
-                bool otherModalOpen = MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen
-                    || (MotorBrawl.HotPotato.MainMenuModeSelectorUI.Instance != null
-                        && MotorBrawl.HotPotato.MainMenuModeSelectorUI.Instance.IsModeMenuOpen);
-                bool mainState = _mainMenuInputs == null || _mainMenuInputs.menuState == MainMenuManageInputs.MenuState.MAIN;
-                bool show = mainState && !otherModalOpen;
-                if (_entryButtonObj.activeSelf != show)
-                    _entryButtonObj.SetActive(show);
-            }
-
             if (IsModalOpen)
             {
                 bool close = Input.GetKeyDown(KeyCode.Escape)
@@ -107,6 +96,11 @@ namespace MotorBrawl.Campaign
             if (_modalBackdrop == null) return;
             _modalBackdrop.SetActive(false);
             PlayClickSfx();
+            if (_mainMenuInputs != null)
+            {
+                _mainMenuInputs.menuState = MainMenuManageInputs.MenuState.MAIN;
+                _mainMenuInputs.SelectMainButtonByNameContains("Campaign");
+            }
         }
 
         public void LaunchCampaignLevel(int levelNumber)
@@ -159,23 +153,57 @@ namespace MotorBrawl.Campaign
             scaler.matchWidthOrHeight = 0.5f;
             _canvasObj.AddComponent<GraphicRaycaster>();
 
-            // Top-left glossy SunGold CAMPAIGN button (clean mirror of top-right ONLINE PLAY button!)
-            Button entryBtn = CartoonUITheme.CreateComicButton(
-                "CampaignEntryBtn", _canvasObj.transform,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(20f, -14f), new Vector2(264f, 58f),
-                CartoonUITheme.SunGold, "CAMPAIGN  (0/6)", 18.5f, CartoonUITheme.InkNavy,
-                OpenModal, out _, out _entryButtonText, pill: true, shadowY: -6f);
-            _entryButtonObj = entryBtn.gameObject;
-            if (_entryButtonText != null)
-            {
-                _entryButtonText.enableWordWrapping = false;
-                _entryButtonText.enableAutoSizing = true;
-                _entryButtonText.fontSizeMin = 13.5f;
-                _entryButtonText.fontSizeMax = 18.5f;
-            }
+            // F-075: Integrate Campaign directly into the native MainMenuButtons stack (Play, Campaign, Settings, Credits, Exit)
+            BuildIntegratedMainMenuButton();
 
             BuildCampaignModal();
+        }
+
+        private void BuildIntegratedMainMenuButton()
+        {
+            GameObject mainBtns = GameObject.Find("MainMenuButtons");
+            if (mainBtns == null || mainBtns.transform.childCount == 0) return;
+
+            Transform existing = mainBtns.transform.Find("CampaignButton");
+            if (existing != null)
+            {
+                _integratedButtonObj = existing.gameObject;
+                _integratedButtonText = existing.GetComponentInChildren<TextMeshProUGUI>(true);
+            }
+            else
+            {
+                Transform template = mainBtns.transform.GetChild(0);
+                GameObject cloned = Instantiate(template.gameObject, mainBtns.transform);
+                cloned.name = "CampaignButton";
+                cloned.transform.SetSiblingIndex(Mathf.Min(1, mainBtns.transform.childCount - 1));
+                cloned.transform.localScale = Vector3.one;
+
+                Button btn = cloned.GetComponent<Button>();
+                if (btn != null)
+                {
+                    btn.onClick = new Button.ButtonClickedEvent();
+                    btn.onClick.AddListener(OpenModal);
+                }
+
+                _integratedButtonObj = cloned;
+                _integratedButtonText = cloned.GetComponentInChildren<TextMeshProUGUI>(true);
+            }
+
+            if (_integratedButtonText != null)
+                _integratedButtonText.text = LocalizationManager.TranslateText("CAMPAIGN");
+
+            SceneUIBeautifier.LayoutMainMenuButtons();
+
+            if (_mainMenuInputs != null)
+            {
+                _mainMenuInputs.RefreshMainButtons();
+                if (_mainMenuInputs.mainButtons != null && _mainMenuInputs.mainButtons.Length > 0
+                    && _mainMenuInputs.mainIdx < _mainMenuInputs.mainButtons.Length
+                    && _mainMenuInputs.mainButtons[_mainMenuInputs.mainIdx] != null)
+                {
+                    _mainMenuInputs.mainButtons[_mainMenuInputs.mainIdx].Select();
+                }
+            }
         }
 
         private void BuildCampaignModal()
@@ -286,10 +314,9 @@ namespace MotorBrawl.Campaign
             var data = CosmeticProgressStore.Shared.Data;
             int cleared = Mathf.Clamp(data.highestCampaignLevelCleared, 0, CampaignEngine.TotalLevels);
 
-            if (_entryButtonText != null)
+            if (_integratedButtonText != null)
             {
-                string label = LocalizationManager.TranslateText("CAMPAIGN");
-                _entryButtonText.text = $"{label}  ({cleared}/{CampaignEngine.TotalLevels})";
+                _integratedButtonText.text = LocalizationManager.TranslateText("CAMPAIGN");
             }
 
             if (_continueBtnText != null)

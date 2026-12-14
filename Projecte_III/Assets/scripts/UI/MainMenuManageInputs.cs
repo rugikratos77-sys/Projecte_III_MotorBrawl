@@ -22,12 +22,7 @@ public class MainMenuManageInputs : MonoBehaviour
         inputs = GetComponent<GlobalMenuInputs>();
         menuFunctions = GetComponent<MenuFunctions>();
 
-        if (mainFather != null)
-        {
-            mainButtons = new Button[mainFather.childCount];
-            for (int i = 0; i < mainButtons.Length; i++)
-                mainButtons[i] = mainFather.GetChild(i).GetComponent<Button>();
-        }
+        RefreshMainButtons();
 
         if (settingsScript != null)
         {
@@ -38,6 +33,35 @@ public class MainMenuManageInputs : MonoBehaviour
 
         if (mainButtons != null && mainButtons.Length > 0 && mainButtons[mainIdx] != null)
             mainButtons[mainIdx].Select();
+    }
+
+    public void RefreshMainButtons()
+    {
+        if (mainFather == null) return;
+        mainButtons = new Button[mainFather.childCount];
+        for (int i = 0; i < mainButtons.Length; i++)
+            mainButtons[i] = mainFather.GetChild(i).GetComponent<Button>();
+        mainIdx = Mathf.Clamp(mainIdx, 0, Mathf.Max(0, mainButtons.Length - 1));
+    }
+
+    public void SelectMainButtonByNameContains(string needle)
+    {
+        if (mainButtons == null || mainButtons.Length == 0) RefreshMainButtons();
+        if (mainButtons == null || mainButtons.Length == 0) return;
+        for (int i = 0; i < mainButtons.Length; i++)
+        {
+            if (mainButtons[i] != null && mainButtons[i].gameObject.name.IndexOf(needle, System.StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                mainIdx = i;
+                mainButtons[i].Select();
+                return;
+            }
+        }
+        if (mainButtons[0] != null)
+        {
+            mainIdx = 0;
+            mainButtons[0].Select();
+        }
     }
 
     void Update()

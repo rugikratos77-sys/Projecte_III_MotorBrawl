@@ -73,8 +73,7 @@ public class MenuFunctions : MonoBehaviour
         if (mainMenuInputs != null)
         {
             mainMenuInputs.menuState = MainMenuManageInputs.MenuState.MAIN;
-            if (mainMenuInputs.mainButtons != null && (int)MainMenuManageInputs.MenuState.SETTINGS < mainMenuInputs.mainButtons.Length)
-                mainMenuInputs.mainButtons[(int)MainMenuManageInputs.MenuState.SETTINGS].Select();
+            mainMenuInputs.SelectMainButtonByNameContains("Settings");
         }
     }
 
@@ -97,8 +96,7 @@ public class MenuFunctions : MonoBehaviour
             else
             {
                 mainMenuInputs.menuState = MainMenuManageInputs.MenuState.MAIN;
-                if (mainMenuInputs.mainButtons != null && (int)MainMenuManageInputs.MenuState.CREDITS < mainMenuInputs.mainButtons.Length)
-                    mainMenuInputs.mainButtons[(int)MainMenuManageInputs.MenuState.CREDITS].Select();
+                mainMenuInputs.SelectMainButtonByNameContains("Credits");
             }
         }
     }
