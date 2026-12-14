@@ -65,7 +65,10 @@ public class MapWarningInstance : MonoBehaviour
 
         AudioSource src = GetComponent<AudioSource>();
         if (src != null)
+        {
+            AudioManager.ConfigureExternalSfxSource(src, Mathf.Clamp(src.volume, 0.05f, 0.16f));
             src.pitch = Random.Range(0.90f, 1.12f);
+        }
 
         // Replace stiff legacy linear scale Animator with crisp cartoon-arcade spring animation
         Animator anim = GetComponent<Animator>();

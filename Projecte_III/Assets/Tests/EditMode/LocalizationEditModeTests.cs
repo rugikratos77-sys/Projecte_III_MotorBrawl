@@ -67,6 +67,10 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual("ESCOMBRA PERILLOSA!", LocalizationManager.TranslateText("SWEEPER HAZARD!"));
             Assert.AreEqual("PLUJA DE BOMBES!", LocalizationManager.TranslateText("BOMB BARRAGE!"));
             Assert.AreEqual("AFLUIXA EL GAS!", LocalizationManager.TranslateText("EASE OFF GAS!"));
+            Assert.AreEqual("Tria el mode i el mapa!", LocalizationManager.TranslateText("Pick your mode and arena!"));
+            Assert.AreEqual("- Agafa i aguanta la Corona d'Or!", LocalizationManager.TranslateText("- Grab and hold the Golden Crown!"));
+            Assert.AreEqual("BRAWL ARCADE PUR!", LocalizationManager.TranslateText("PURE ARCADE BRAWL!"));
+            Assert.AreEqual("BARREJA LOCAL I ONLINE!", LocalizationManager.TranslateText("LOCAL & ONLINE SHUFFLE!"));
 
             // 4. Toggle back to English -> lossless English restoration
             Assert.AreEqual(GameLanguage.English, LocalizationManager.ToggleLanguage(savePreference: false));

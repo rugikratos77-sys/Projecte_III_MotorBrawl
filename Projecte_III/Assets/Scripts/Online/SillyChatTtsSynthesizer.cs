@@ -101,8 +101,7 @@ namespace MotorBrawl.Online
                 _audioSource = gameObject.AddComponent<AudioSource>();
             _audioSource.playOnAwake = false;
             _audioSource.loop = false;
-            _audioSource.spatialBlend = 0f;
-            _audioSource.volume = 0.88f;
+            AudioManager.ConfigureExternalSfxSource(_audioSource, 0.26f);
         }
 
         private void OnDestroy()

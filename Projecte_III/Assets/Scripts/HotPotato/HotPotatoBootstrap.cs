@@ -73,6 +73,13 @@ namespace MotorBrawl.HotPotato
                     derbyObj.AddComponent<MotorBrawl.Derby.DerbyArenaManager>();
                 }
 
+                // F-088: Floating overhead P1/P2/P3/P4 car identifiers in ALL non-Road modes!
+                if (GameModeConfig.IsDerbyArena && Object.FindObjectOfType<MotorBrawl.Visuals.OverheadPlayerTagHUD>() == null)
+                {
+                    GameObject tagHud = new GameObject("OverheadPlayerTagHUD");
+                    tagHud.AddComponent<MotorBrawl.Visuals.OverheadPlayerTagHUD>();
+                }
+
                 if (GameModeConfig.IsHotPotato && Object.FindObjectOfType<HotPotatoManager>() == null)
                 {
                     GameObject mgrObj = new GameObject("HotPotatoManager");
@@ -96,13 +103,16 @@ namespace MotorBrawl.HotPotato
     }
 
     /// <summary>
-    /// F-084: Self-destroying 3.8s bottom-center Cartoon Comic toast announcing the rolled Random Mode + Map.
+    /// F-084 / F-091: Self-destroying bottom-center Cartoon Comic toast announcing the rolled Random Mode + Map
+    /// with smooth fade-in, elastic slide-up pop, and smooth fade-out.
     /// Zero custom GPU materials -> zero leaked assets.
     /// </summary>
     public sealed class RandomMatchToastUI : MonoBehaviour
     {
-        private float _timer = 3.8f;
+        private const float TotalDuration = 3.8f;
+        private float _elapsed;
         private CanvasGroup _cg;
+        private RectTransform _pillRt;
 
         private void Start()
         {
@@ -117,14 +127,16 @@ namespace MotorBrawl.HotPotato
 
             GameObject pill = new GameObject("RandomRollBanner", typeof(RectTransform));
             pill.transform.SetParent(transform, false);
-            RectTransform rt = pill.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.5f, 0f);
-            rt.anchorMax = new Vector2(0.5f, 0f);
-            rt.pivot = new Vector2(0.5f, 0f);
-            rt.anchoredPosition = new Vector2(0f, 22f);
-            rt.sizeDelta = new Vector2(680f, 54f);
+            _pillRt = pill.GetComponent<RectTransform>();
+            _pillRt.anchorMin = new Vector2(0.5f, 0f);
+            _pillRt.anchorMax = new Vector2(0.5f, 0f);
+            _pillRt.pivot = new Vector2(0.5f, 0f);
+            _pillRt.anchoredPosition = new Vector2(0f, -8f);
+            _pillRt.sizeDelta = new Vector2(680f, 54f);
+            _pillRt.localScale = Vector3.one * 0.88f;
 
             _cg = pill.AddComponent<CanvasGroup>();
+            _cg.alpha = 0f;
             var bg = pill.AddComponent<UnityEngine.UI.Image>();
             bg.raycastTarget = false;
             MotorBrawl.Visuals.CartoonUITheme.StyleComicBox(
@@ -147,14 +159,29 @@ namespace MotorBrawl.HotPotato
 
         private void Update()
         {
-            _timer -= Time.unscaledDeltaTime;
-            if (_timer <= 0f)
+            _elapsed += Time.unscaledDeltaTime;
+            if (_elapsed >= TotalDuration)
             {
                 Destroy(gameObject);
                 return;
             }
-            if (_cg != null && _timer < 0.6f)
-                _cg.alpha = Mathf.Clamp01(_timer / 0.6f);
+
+            float fadeIn = Mathf.Clamp01(_elapsed / 0.28f);
+            float easeIn = 1f - Mathf.Pow(1f - fadeIn, 3f);
+            float remaining = TotalDuration - _elapsed;
+            float fadeOut = remaining < 0.60f ? Mathf.Clamp01(remaining / 0.60f) : 1f;
+            float easeOut = fadeOut * fadeOut;
+
+            if (_cg != null)
+                _cg.alpha = Mathf.Min(easeIn, easeOut);
+            if (_pillRt != null)
+            {
+                float pop = fadeIn < 0.72f
+                    ? Mathf.Lerp(0.88f, 1.04f, fadeIn / 0.72f)
+                    : Mathf.Lerp(1.04f, 1.0f, (fadeIn - 0.72f) / 0.28f);
+                _pillRt.anchoredPosition = new Vector2(0f, 22f - 30f * (1f - easeIn) + (1f - easeOut) * 18f);
+                _pillRt.localScale = Vector3.one * pop;
+            }
         }
     }
 }

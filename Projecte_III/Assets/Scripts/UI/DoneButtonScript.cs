@@ -76,8 +76,8 @@ public class DoneButtonScript : MonoBehaviour
         isReady = !isReady;
         if (isReady)
         {
-            AudioManager.Instance.Play_SFX("Engine_Ignition_SFX 1");
-            AudioManager.Instance.SFX_AudioSource.pitch = Random.Range(0.8f, 1.2f);
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.Play_SFX("Engine_Ignition_SFX 1", Random.Range(0.88f, 1.12f));
             StartCoroutine(LerpBttnImgColor(bttnManager.selectedBttnImgColor));
         }
         else

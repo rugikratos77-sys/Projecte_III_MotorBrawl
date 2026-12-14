@@ -56,9 +56,11 @@ namespace MotorBrawl.CrownRush
         // Animated floating event banner ("+8 CROWN STEAL!", "FINAL 20s - 2X POINTS!")
         private GameObject _eventToastObj;
         private RectTransform _eventToastRect;
+        private CanvasGroup _eventToastCg;
         private Image _eventToastBg;
         private TextMeshProUGUI _eventToastText;
         private float _eventToastTimer;
+        private float _eventToastDuration = 2.0f;
         private float _bannerPopTimer;
 
         // Bottom Victory Competitive Rank Card (shown cleanly alongside WinnerUI)
@@ -172,8 +174,17 @@ namespace MotorBrawl.CrownRush
                     }
                     else
                     {
-                        float pop = 1f + Mathf.Clamp01(_eventToastTimer - 1.6f) * 0.25f;
+                        float elapsed = Mathf.Max(0f, _eventToastDuration - _eventToastTimer);
+                        float fadeIn = Mathf.Clamp01(elapsed / 0.18f);
+                        float easeIn = 1f - Mathf.Pow(1f - fadeIn, 3f);
+                        float fadeOut = _eventToastTimer < 0.38f ? Mathf.Clamp01(_eventToastTimer / 0.38f) : 1f;
+                        if (_eventToastCg != null)
+                            _eventToastCg.alpha = Mathf.Min(easeIn, fadeOut * fadeOut);
+                        float pop = fadeIn < 1f
+                            ? Mathf.Lerp(0.86f, 1.06f, easeIn)
+                            : Mathf.Lerp(1.06f, 1.0f, Mathf.Clamp01((elapsed - 0.18f) / 0.16f));
                         _eventToastRect.localScale = new Vector3(pop, pop, 1f);
+                        _eventToastRect.anchoredPosition = new Vector2(0f, -158f + (1f - easeIn) * 16f);
                     }
                 }
             }
@@ -873,6 +884,8 @@ namespace MotorBrawl.CrownRush
             _eventToastRect.pivot = new Vector2(0.5f, 1f);
             _eventToastRect.anchoredPosition = new Vector2(0f, -158f);
             _eventToastRect.sizeDelta = new Vector2(540f, 44f);
+            _eventToastCg = _eventToastObj.AddComponent<CanvasGroup>();
+            _eventToastCg.alpha = 0f;
             _eventToastBg = _eventToastObj.AddComponent<Image>();
             CartoonUITheme.StyleComicBox(_eventToastBg, CartoonUITheme.SunGold, pill: true, shadowOffsetY: -4f, addInkBorder: true);
             _eventToastText = CartoonUITheme.CreateComicText("ToastTxt", _eventToastObj.transform,
@@ -891,7 +904,9 @@ namespace MotorBrawl.CrownRush
         {
             if (_eventToastObj == null) return;
             _eventToastObj.SetActive(true);
-            _eventToastTimer = duration;
+            _eventToastDuration = Mathf.Max(0.75f, duration);
+            _eventToastTimer = _eventToastDuration;
+            if (_eventToastCg != null) _eventToastCg.alpha = 0f;
             if (_eventToastBg != null) _eventToastBg.color = bgColor;
             if (_eventToastText != null)
             {

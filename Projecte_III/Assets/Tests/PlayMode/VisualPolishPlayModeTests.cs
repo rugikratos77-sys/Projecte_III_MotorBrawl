@@ -1024,7 +1024,8 @@ namespace MotorBrawl.Tests.PlayMode
                 {
                     Transform bt = mainBtns.transform.GetChild(i);
                     var bImg = bt.GetComponent<UnityEngine.UI.Image>();
-                    Assert.IsTrue(bImg.preserveAspect, $"Main menu button {bt.name} must preserve Menu_Button.png aspect ratio.");
+                    Assert.IsNotNull(bImg.sprite, $"F-092: Main menu button {bt.name} must have CartoonUITheme pill sprite.");
+                    Assert.IsNotNull(bt.Find("MB_ComicBorder"), $"F-092: Main menu button {bt.name} must have MB_ComicBorder.");
                     Assert.AreEqual(bt.localScale.x, bt.localScale.y, 0.01f, $"Main menu button {bt.name} must have uniform scale.");
                 }
 
@@ -1121,6 +1122,307 @@ namespace MotorBrawl.Tests.PlayMode
             }
             finally
             {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator F085_To_F094_PolishAudioIconsTagsBoxesRaceAndMenus_AllVerified()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            bool capture = Environment.GetEnvironmentVariable("MB_CAPTURE_F085_F094") == "1";
+            string outDir = "/tmp/mb_f085_f094";
+            if (capture)
+                System.IO.Directory.CreateDirectory(outDir);
+
+            try
+            {
+                MotorBrawl.Core.LocalizationManager.ResetToEnglishForTests();
+                MotorBrawl.Core.GameModeConfig.ResetToDefaults();
+                MotorBrawl.Core.CampaignSession.ResetForTests();
+
+                // F-085: Every HatId produces a valid 128x128 procedural Hat Icon Sprite
+                var hatIconFactoryType = GetGameType("MotorBrawl.Cosmetics.HatIconFactory");
+                Assert.IsNotNull(hatIconFactoryType, "F-085: HatIconFactory must exist.");
+                var getIconMi = hatIconFactoryType.GetMethod("GetIcon", AllFlags);
+                foreach (MotorBrawl.Core.HatId hid in Enum.GetValues(typeof(MotorBrawl.Core.HatId)))
+                {
+                    Sprite icon = getIconMi.Invoke(null, new object[] { hid }) as Sprite;
+                    Assert.IsNotNull(icon, $"F-085: HatIconFactory must generate sprite for {hid}.");
+                    Assert.AreEqual(128, icon.texture.width, $"F-085: Icon width for {hid}.");
+                }
+
+                // 1. Main Menu: F-092 redesigned 5 buttons, F-087 ALL-CAPS, F-093 concise Mode Selector, F-085 Campaign Hat Icons, F-086 audio normalization
+                SceneManager.LoadScene("Menu");
+                yield return null;
+                yield return null;
+
+                // Dismiss intro fade/cutscene for crisp inspection
+                GameObject introCut = GameObject.Find("MenuCutScene");
+                if (introCut != null) introCut.SetActive(false);
+                foreach (var img in UnityEngine.Object.FindObjectsOfType<UnityEngine.UI.Image>(false))
+                {
+                    if (img.gameObject.name.IndexOf("Fade", StringComparison.OrdinalIgnoreCase) >= 0
+                        || img.gameObject.name.IndexOf("Black", StringComparison.OrdinalIgnoreCase) >= 0)
+                        img.gameObject.SetActive(false);
+                }
+                yield return null;
+
+                var tmpType = GetGameType("TMPro.TextMeshProUGUI");
+                var textProp = tmpType.GetProperty("text", AllFlags);
+                var alignProp = tmpType.GetProperty("alignment", AllFlags);
+
+                GameObject mainBtns = GameObject.Find("MainMenuButtons");
+                Assert.IsNotNull(mainBtns);
+                Assert.GreaterOrEqual(mainBtns.transform.childCount, 5, "F-092: Main menu must have 5 buttons.");
+                for (int i = 0; i < mainBtns.transform.childCount; i++)
+                {
+                    Transform bt = mainBtns.transform.GetChild(i);
+                    Assert.IsNotNull(bt.Find("MB_ComicBorder"), $"F-092: {bt.name} must use CartoonUITheme border.");
+                    Component lbl = bt.GetComponentInChildren(tmpType, true);
+                    Assert.IsNotNull(lbl, $"F-087: {bt.name} must have label.");
+                    string txt = (string)textProp.GetValue(lbl);
+                    Assert.AreEqual(txt.ToUpperInvariant(), txt, $"F-087: Main menu button {bt.name} must be ALL-CAPS (got '{txt}').");
+                }
+
+                // F-086: AudioManager keeps shared SFX_AudioSource.volume at 1.0f across overlapping Play_SFX calls
+                var audioMgrType = GetGameType("AudioManager");
+                Component audioMgr = UnityEngine.Object.FindObjectOfType(audioMgrType, true) as Component;
+                if (audioMgr != null)
+                {
+                    var playSfxMi = audioMgrType.GetMethod("Play_SFX", new[] { typeof(string), typeof(float) });
+                    playSfxMi.Invoke(audioMgr, new object[] { "JumpSpring_SFX", -1f });
+                    playSfxMi.Invoke(audioMgr, new object[] { "Click_SFX", 0.9f });
+                    AudioSource sharedSfx = audioMgrType.GetField("SFX_AudioSource", AllFlags).GetValue(audioMgr) as AudioSource;
+                    Assert.IsNotNull(sharedSfx);
+                    Assert.AreEqual(1.0f, sharedSfx.volume, 0.01f, "F-086: Shared SFX_AudioSource.volume must stay normalized at 1.0f.");
+                }
+
+                if (capture)
+                {
+                    yield return null;
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "f092_main_menu_en.png"));
+                }
+
+                // F-093: Mode Selector concise bold copy & zero math formulas on Crown Rush card
+                var modeUiType = GetGameType("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
+                Component modeUi = UnityEngine.Object.FindObjectOfType(modeUiType, true) as Component;
+                Assert.IsNotNull(modeUi);
+                modeUiType.GetMethod("OpenModeMenu", AllFlags).Invoke(modeUi, new object[] { null, null });
+                for (int f = 0; f < 22; f++) yield return null;
+
+                GameObject crownCard = GameObject.Find("ModeCard_CrownRush");
+                Assert.IsNotNull(crownCard);
+                string crownConcat = "";
+                foreach (Component tc in crownCard.GetComponentsInChildren(tmpType, true))
+                    crownConcat += " " + ((string)textProp.GetValue(tc) ?? "");
+                Assert.IsFalse(crownConcat.Contains("+4/s"), "F-093: Crown Rush card must not show '+4/s' formula text.");
+                Assert.IsFalse(crownConcat.Contains("(+8)"), "F-093: Crown Rush card must not show '(+8)' formula text.");
+                Assert.IsFalse(crownConcat.Contains("(+12)"), "F-093: Crown Rush card must not show '(+12)' formula text.");
+
+                if (capture)
+                {
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "f093_mode_selector_en.png"));
+
+                    MotorBrawl.Core.LocalizationManager.SetLanguage(MotorBrawl.Core.GameLanguage.Catalan, savePreference: false);
+                    yield return null;
+                    yield return null;
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "f093_mode_selector_ca.png"));
+                    MotorBrawl.Core.LocalizationManager.ResetToEnglishForTests();
+                    yield return null;
+                }
+
+                modeUiType.GetMethod("CloseModeMenu", AllFlags).Invoke(modeUi, null);
+                float waitClose = 0f;
+                while (waitClose < 0.25f) { waitClose += Time.unscaledDeltaTime; yield return null; }
+
+                // F-085: Campaign Map modal shows RewardHatIcon_Lv1..6 with crisp sprites + F-091 CanvasGroup fade
+                var campUiType = GetGameType("MotorBrawl.Campaign.CampaignMenuUI");
+                Component campUi = UnityEngine.Object.FindObjectOfType(campUiType, true) as Component;
+                Assert.IsNotNull(campUi);
+                campUiType.GetMethod("OpenModal", AllFlags).Invoke(campUi, null);
+                float waitCamp = 0f;
+                while (waitCamp < 0.30f) { waitCamp += Time.unscaledDeltaTime; yield return null; }
+
+                for (int lv = 1; lv <= 6; lv++)
+                {
+                    GameObject icObj = GameObject.Find($"RewardHatIcon_Lv{lv}");
+                    Assert.IsNotNull(icObj, $"F-085: Campaign card level {lv} must have RewardHatIcon_Lv{lv}.");
+                    var icImg = icObj.GetComponent<UnityEngine.UI.Image>();
+                    Assert.IsNotNull(icImg != null ? icImg.sprite : null, $"F-085: RewardHatIcon_Lv{lv} must have a sprite.");
+                }
+                GameObject campModal = GameObject.Find("CampaignMapModal");
+                Assert.IsNotNull(campModal.GetComponent<CanvasGroup>(), "F-091: CampaignMapModal must have CanvasGroup fade.");
+
+                if (capture)
+                {
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "f085_campaign_map_icons.png"));
+                }
+
+                // 2. Garage Lobby: F-094 thicker centered PLAYER 1..4 boxes + F-085/F-091 fading Unlock Banner & Hats Gallery icons
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var ccType = GetGameType("ChangeColor");
+                var activePickers = new List<Component>();
+                foreach (UnityEngine.Object obj in UnityEngine.Object.FindObjectsOfType(ccType, true))
+                {
+                    Component cc = obj as Component;
+                    if (cc != null && cc.gameObject.activeInHierarchy && cc.transform.childCount > 0)
+                        activePickers.Add(cc);
+                }
+                Assert.GreaterOrEqual(activePickers.Count, 4, "F-094: Lobby must have 4 active ChangeColor selectors.");
+                foreach (Component cc in activePickers)
+                {
+                    RectTransform bgRt = cc.transform.GetChild(0).GetComponent<RectTransform>();
+                    Assert.GreaterOrEqual(bgRt.sizeDelta.y, 72f, $"F-094: {cc.name} bar must be thicker (>=72px, got {bgRt.sizeDelta.y:F1}).");
+                    Assert.GreaterOrEqual(bgRt.sizeDelta.x, 330f, $"F-094: {cc.name} bar width must be >=330px.");
+                }
+
+                var pickerUiType = GetGameType("MotorBrawl.Cosmetics.HatPickerLobbyUI");
+                Component pickerUi = UnityEngine.Object.FindObjectOfType(pickerUiType, true) as Component;
+                Assert.IsNotNull(pickerUi);
+                pickerUiType.GetMethod("ShowUnlockBanner", AllFlags).Invoke(pickerUi, new object[] { new List<MotorBrawl.Core.HatId> { MotorBrawl.Core.HatId.RoyalCrown } });
+                float waitBanner = 0f;
+                while (waitBanner < 0.42f) { waitBanner += Time.unscaledDeltaTime; yield return null; }
+
+                GameObject bannerObj = GameObject.Find("HatUnlockLobbyBanner");
+                Assert.IsNotNull(bannerObj);
+                Assert.IsNotNull(bannerObj.GetComponent<CanvasGroup>(), "F-091: HatUnlockLobbyBanner must use CanvasGroup fade.");
+                GameObject bannerIcon = GameObject.Find("UnlockBannerHatIcon");
+                Assert.IsNotNull(bannerIcon, "F-085: HatUnlockLobbyBanner must display UnlockBannerHatIcon.");
+                Assert.IsNotNull(bannerIcon.GetComponent<UnityEngine.UI.Image>().sprite);
+
+                if (capture)
+                {
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "f094_lobby_selector_banner.png"));
+                }
+
+                // Open Hats Gallery -> verify F-085 Hat Icons on cards
+                pickerUiType.GetMethod("ToggleGalleryModal", AllFlags).Invoke(pickerUi, null);
+                float waitGal = 0f;
+                while (waitGal < 0.32f) { waitGal += Time.unscaledDeltaTime; yield return null; }
+                GameObject galIcon = GameObject.Find("GalleryHatIcon_RoyalCrown");
+                Assert.IsNotNull(galIcon, "F-085: HatsGalleryModal must display GalleryHatIcon_RoyalCrown.");
+                Assert.IsNotNull(galIcon.GetComponent<UnityEngine.UI.Image>().sprite);
+
+                if (capture)
+                {
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "f085_lobby_hats_gallery.png"));
+                }
+                pickerUiType.GetMethod("ToggleGalleryModal", AllFlags).Invoke(pickerUi, null);
+                yield return null;
+
+                // 3. Road Mode: F-088 OverheadPlayerTagHUD MUST NOT spawn in Road Mode!
+                var pmType = GetGameType("PlayersManager");
+                Component pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                if (pm != null) pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                MotorBrawl.Core.GameModeConfig.SelectExplicitMode(MotorBrawl.Core.MatchMode.Deathmatch);
+                MotorBrawl.Core.GameModeConfig.CurrentMapType = MotorBrawl.Core.ArenaMapType.Road;
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+
+                var tagHudType = GetGameType("MotorBrawl.Visuals.OverheadPlayerTagHUD");
+                Assert.IsNotNull(tagHudType, "F-088: OverheadPlayerTagHUD type must exist.");
+                Assert.IsNull(UnityEngine.Object.FindObjectOfType(tagHudType, true),
+                    "F-088: OverheadPlayerTagHUD must NOT spawn in Road Mode!");
+
+                // 4. Race Mode: F-088 overhead tags ON, F-089 opaque '?' item boxes, F-090 animated sliding Race HUD pills!
+                foreach (var oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+                    if (oldPm != null) UnityEngine.Object.Destroy(oldPm);
+                yield return null;
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                if (pm != null) pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                MotorBrawl.Core.GameModeConfig.SelectExplicitMode(MotorBrawl.Core.MatchMode.RaceMode);
+                MotorBrawl.Core.GameModeConfig.CurrentRaceMapType = MotorBrawl.Core.RaceMapType.CoastalCircuit;
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+
+                // Dismiss Tutorial so HUD, cars, overhead tags & item boxes are fully active
+                var tutType = GetGameType("TutorialWindow");
+                Component tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+                for (int f = 0; f < 16; f++) yield return null;
+
+                Component tagHud = UnityEngine.Object.FindObjectOfType(tagHudType, true) as Component;
+                Assert.IsNotNull(tagHud, "F-088: OverheadPlayerTagHUD MUST spawn in Race Mode!");
+                int visibleTags = (int)tagHudType.GetProperty("VisibleTagCount", AllFlags).GetValue(tagHud);
+                Assert.GreaterOrEqual(visibleTags, 1, "F-088: Overhead P1..P4 tags must be visible above active cars in Race Mode!");
+
+                // F-089: Spawn/inspect a BoxModifierScript and verify 100% opaque CarToonOutline + '?' texture!
+                var boxType = GetGameType("BoxModifierScript");
+                Component boxComp = UnityEngine.Object.FindObjectOfType(boxType, false) as Component;
+                Assert.IsNotNull(boxComp, "F-089: At least one item box must be spawned on the Race circuit.");
+                MeshRenderer boxMr = boxComp.GetComponentInChildren<MeshRenderer>(false);
+                Assert.IsNotNull(boxMr);
+                Assert.AreEqual("MotorBrawl/URP/CarToonOutline", boxMr.sharedMaterial.shader.name,
+                    "F-089: Item box must use opaque CarToonOutline shader.");
+                float boxAlpha = boxMr.sharedMaterial.HasProperty("_BaseColor")
+                    ? boxMr.sharedMaterial.GetColor("_BaseColor").a
+                    : boxMr.sharedMaterial.color.a;
+                Assert.AreEqual(1.0f, boxAlpha, 0.01f,
+                    "F-089: Item box material must be 100% opaque (alpha = 1).");
+                Texture boxTex = boxMr.sharedMaterial.HasProperty("_BaseMap")
+                    ? boxMr.sharedMaterial.GetTexture("_BaseMap")
+                    : boxMr.sharedMaterial.mainTexture;
+                Assert.IsNotNull(boxTex,
+                    "F-089: Item box material must bind the '?' procedural texture.");
+
+                // F-090: RaceCircuitManager has persistent slot pills (_slotPillRects) for smooth horizontal sliding
+                var raceMgrType = GetGameType("MotorBrawl.Race.RaceCircuitManager");
+                Component raceMgr = UnityEngine.Object.FindObjectOfType(raceMgrType, true) as Component;
+                Assert.IsNotNull(raceMgr);
+                var slotPills = raceMgrType.GetField("_slotPillRects", AllFlags).GetValue(raceMgr) as RectTransform[];
+                Assert.IsNotNull(slotPills, "F-090: RaceCircuitManager must maintain per-player sliding pills.");
+                Assert.AreEqual(4, slotPills.Length);
+
+                if (capture)
+                {
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "f088_f089_f090_race_mode.png"));
+                }
+
+                // 5. Derby Arena: F-088 overhead tags ON + F-089 opaque '?' item boxes
+                foreach (var oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+                    if (oldPm != null) UnityEngine.Object.Destroy(oldPm);
+                yield return null;
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                if (pm != null) pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                MotorBrawl.Core.GameModeConfig.SelectExplicitMode(MotorBrawl.Core.MatchMode.Deathmatch);
+                MotorBrawl.Core.GameModeConfig.CurrentMapType = MotorBrawl.Core.ArenaMapType.DerbyArena;
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+
+                tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+                for (int f = 0; f < 16; f++) yield return null;
+
+                Component derbyTagHud = UnityEngine.Object.FindObjectOfType(tagHudType, true) as Component;
+                Assert.IsNotNull(derbyTagHud, "F-088: OverheadPlayerTagHUD MUST spawn in Derby Arena!");
+                Assert.GreaterOrEqual((int)tagHudType.GetProperty("VisibleTagCount", AllFlags).GetValue(derbyTagHud), 1);
+
+                if (capture)
+                {
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "f088_f089_derby_arena.png"));
+                }
+            }
+            finally
+            {
+                MotorBrawl.Core.LocalizationManager.ResetToEnglishForTests();
+                MotorBrawl.Core.GameModeConfig.ResetToDefaults();
+                MotorBrawl.Core.CampaignSession.ResetForTests();
                 LogAssert.ignoreFailingMessages = false;
             }
         }

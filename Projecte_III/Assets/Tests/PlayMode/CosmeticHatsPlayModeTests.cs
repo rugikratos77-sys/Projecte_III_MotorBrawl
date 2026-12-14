@@ -626,8 +626,10 @@ namespace MotorBrawl.Tests.PlayMode
                     "F-075: CampaignButton must be integrated inside MainMenuButtons.");
                 Assert.AreEqual(1, integratedCampBtn.GetSiblingIndex(),
                     "F-075: CampaignButton should sit right under Play in MainMenuButtons.");
-                Assert.IsTrue(integratedCampBtn.GetComponent<UnityEngine.UI.Image>().preserveAspect,
-                    "F-075: Integrated CampaignButton must preserve Menu_Button.png aspect ratio.");
+                Assert.IsNotNull(integratedCampBtn.Find("MB_ComicBorder"),
+                    "F-075/F-092: Integrated CampaignButton must use MotorBrawl's unified CartoonUITheme comic pill border.");
+                Assert.AreEqual(integratedCampBtn.localScale.x, integratedCampBtn.localScale.y, 0.01f,
+                    "F-075/F-092: Integrated CampaignButton must maintain uniform scale.");
 
                 var mmInputsType = GetGameType("MainMenuManageInputs");
                 Component mmInputs = UnityEngine.Object.FindObjectOfType(mmInputsType, true) as Component;

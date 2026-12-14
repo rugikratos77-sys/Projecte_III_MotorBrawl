@@ -18,13 +18,16 @@ namespace MotorBrawl.HotPotato
         public static MainMenuModeSelectorUI Instance { get; private set; }
 
         public bool IsMainMenuModal => _isMainMenu;
-        public bool IsModeMenuOpen => _isMainMenu && _modalBackdrop != null && _modalBackdrop.activeSelf;
+        public bool IsModeMenuOpen => _isMainMenu && _modalBackdrop != null && _modalBackdrop.activeSelf && !_modalFadingOut;
 
         private GameObject _canvasObj;
 
         // Main Menu full-screen Mode Selection Modal widgets
         private GameObject _modalBackdrop;
+        private CanvasGroup _modalBackdropCg;
         private RectTransform _modalPanelRect;
+        private bool _modalFadingOut;
+        private float _modalFadeOutTimer;
         private RectTransform[] _modeCardRects;
         private Image[] _modeCardBgs;
         private Image[] _modeCardHeaderBgs;
@@ -114,16 +117,42 @@ namespace MotorBrawl.HotPotato
 
         private void Update()
         {
-            if (!_isMainMenu || !IsModeMenuOpen) return;
+            if (!_isMainMenu || _modalBackdrop == null || !_modalBackdrop.activeSelf) return;
 
-            // Smooth spring pop-in animation when modal opens
+            // F-091: Smooth fade-out animation when closing Mode Selection modal
+            if (_modalFadingOut)
+            {
+                _modalFadeOutTimer += Time.unscaledDeltaTime;
+                float ft = Mathf.Clamp01(_modalFadeOutTimer / 0.16f);
+                float ease = ft * ft;
+                if (_modalBackdropCg != null) _modalBackdropCg.alpha = 1f - ease;
+                if (_modalPanelRect != null)
+                {
+                    float s = Mathf.Lerp(1f, 0.92f, ease);
+                    _modalPanelRect.localScale = new Vector3(s, s, 1f);
+                }
+                if (ft >= 1f)
+                {
+                    _modalFadingOut = false;
+                    _modalBackdrop.SetActive(false);
+                }
+                return;
+            }
+
+            // Smooth spring pop-in + fade-in animation when modal opens
             if (_openAnimTimer < 1f && _modalPanelRect != null)
             {
-                _openAnimTimer = Mathf.Min(1f, _openAnimTimer + Time.unscaledDeltaTime * 7.5f);
+                _openAnimTimer = Mathf.Min(1f, _openAnimTimer + Time.unscaledDeltaTime * 5.6f);
                 float t = _openAnimTimer;
-                float overshoot = 1f + Mathf.Sin(t * Mathf.PI) * 0.045f * (1f - t * 0.5f);
-                float scale = Mathf.Lerp(0.88f, 1f, t) * overshoot;
+                float ease = 1f - Mathf.Pow(1f - t, 3f);
+                float overshoot = 1f + Mathf.Sin(t * Mathf.PI) * 0.040f * (1f - t * 0.5f);
+                float scale = Mathf.Lerp(0.90f, 1f, ease) * overshoot;
                 _modalPanelRect.localScale = new Vector3(scale, scale, 1f);
+                if (_modalBackdropCg != null) _modalBackdropCg.alpha = ease;
+            }
+            else if (_modalBackdropCg != null && _modalBackdropCg.alpha < 1f)
+            {
+                _modalBackdropCg.alpha = 1f;
             }
 
             // Smooth card focus scaling
@@ -207,6 +236,10 @@ namespace MotorBrawl.HotPotato
 
             _openedFrame = Time.frameCount;
             _openAnimTimer = 0f;
+            _modalFadingOut = false;
+            _modalFadeOutTimer = 0f;
+            if (_modalBackdropCg != null) _modalBackdropCg.alpha = 0f;
+            if (_modalPanelRect != null) _modalPanelRect.localScale = Vector3.one * 0.90f;
             _modalBackdrop.SetActive(true);
             RefreshLabels();
         }
@@ -214,7 +247,8 @@ namespace MotorBrawl.HotPotato
         public void CloseModeMenu()
         {
             if (!_isMainMenu || _modalBackdrop == null) return;
-            _modalBackdrop.SetActive(false);
+            _modalFadingOut = true;
+            _modalFadeOutTimer = 0f;
             PlayClickSfx(0.7f);
 
             if (_mainMenuInputs == null)
@@ -300,6 +334,7 @@ namespace MotorBrawl.HotPotato
             bdRt.anchorMax = Vector2.one;
             bdRt.offsetMin = Vector2.zero;
             bdRt.offsetMax = Vector2.zero;
+            _modalBackdropCg = _modalBackdrop.AddComponent<CanvasGroup>();
             Image bdImg = _modalBackdrop.AddComponent<Image>();
             bdImg.color = new Color(0.035f, 0.050f, 0.115f, 0.80f);
 
@@ -335,11 +370,11 @@ namespace MotorBrawl.HotPotato
             modalTitleTxt.fontSizeMin = 20f;
             modalTitleTxt.fontSizeMax = 30f;
 
-            // Subtitle under header
+            // F-093: Short, bold subtitle under header
             CartoonUITheme.CreateComicText("Subtitle", window.transform,
                 new Vector2(0f, 1f), new Vector2(1f, 1f),
                 new Vector2(40f, -68f), new Vector2(-40f, -38f),
-                "Pick your rules and arena style before rolling into the Garage Lobby!", 18.5f, CartoonUITheme.CreamCard, TextAlignmentOptions.Center, true, false);
+                "Pick your mode and arena!", 20f, CartoonUITheme.CreamCard, TextAlignmentOptions.Center, true, false);
 
             // Road Mode vs Classic Derby Arena vs Toilet Arena (F-073) + AI Bots (0..3) selector pills
             CartoonUITheme.CreateComicButton(
@@ -525,19 +560,24 @@ namespace MotorBrawl.HotPotato
             Transform hBorder = header.transform.Find("MB_ComicBorder");
             if (hBorder != null) hBorder.SetAsLastSibling();
 
-            // Rules bullet list
-            float yTop = -142f;
+            // F-093: Concise, punchy, thicker/bolder bullet list (2 crisp lines instead of dense wall of text!)
+            float yTop = -146f;
+            float bulletHeight = bullets.Length <= 2 ? 60f : 38f;
+            float bulletStep = bullets.Length <= 2 ? 68f : 42f;
+            Color deepInk = new Color(0.035f, 0.045f, 0.10f, 1f);
             for (int i = 0; i < bullets.Length; i++)
             {
                 TextMeshProUGUI bt = CartoonUITheme.CreateComicText($"Rule_{i}", card.transform,
                     new Vector2(0f, 1f), new Vector2(1f, 1f),
-                    new Vector2(24f, yTop - 36f), new Vector2(-20f, yTop),
-                    "- " + bullets[i], 16.5f, CartoonUITheme.InkNavy, TextAlignmentOptions.MidlineLeft, true, false);
+                    new Vector2(24f, yTop - bulletHeight), new Vector2(-22f, yTop),
+                    "- " + bullets[i], 22f, deepInk, TextAlignmentOptions.MidlineLeft, true, false);
+                bt.characterSpacing = 0.7f;
+                bt.lineSpacing = -4f;
                 bt.enableWordWrapping = true;
                 bt.enableAutoSizing = true;
-                bt.fontSizeMin = 12.5f;
-                bt.fontSizeMax = 16.5f;
-                yTop -= 42f;
+                bt.fontSizeMin = 16f;
+                bt.fontSizeMax = 22.5f;
+                yTop -= bulletStep;
             }
 
             // Bottom Selection Indicator Pill
@@ -567,15 +607,14 @@ namespace MotorBrawl.HotPotato
                 "DEATHMATCH",
                 "CLASSIC  |  3 LIVES",
                 CartoonUITheme.NavyPanel, CartoonUITheme.SunGold,
-                "LAST CAR ON THE ROAD WINS!",
+                "LAST CAR STANDING!",
                 new[]
                 {
-                    "Every racer starts with 3 lives.",
-                    "Grab item boxes: Hot Potato Bomb, Shockwave, Black Hole & more!",
-                    "Knock rivals off the track or out of camera bounds!"
+                    "3 lives per racer.",
+                    "Grab items and smash rivals off!"
                 });
 
-            // Clean info pill matching option-row height on the other cards
+            // F-093: Clean, bold 1-line callout pill
             GameObject note = new GameObject("DeathmatchNote");
             note.transform.SetParent(card.transform, false);
             RectTransform nRt = note.AddComponent<RectTransform>();
@@ -583,13 +622,17 @@ namespace MotorBrawl.HotPotato
             nRt.anchorMax = new Vector2(0.5f, 0f);
             nRt.pivot = new Vector2(0.5f, 0f);
             nRt.anchoredPosition = new Vector2(0f, 80f);
-            nRt.sizeDelta = new Vector2(312f, 68f);
+            nRt.sizeDelta = new Vector2(312f, 54f);
             Image nBg = note.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(nBg, CartoonUITheme.CreamWarm, pill: false, shadowOffsetY: 0f, addInkBorder: true);
-            CartoonUITheme.CreateComicText("NoteTxt", note.transform,
-                Vector2.zero, Vector2.one, new Vector2(14f, 6f), new Vector2(-14f, -6f),
-                "PURE ARCADE SURVIVAL\nGreat for couch chaos & quick warm-ups!", 15.5f,
+            CartoonUITheme.StyleComicBox(nBg, CartoonUITheme.CreamWarm, pill: true, shadowOffsetY: 0f, addInkBorder: true);
+            TextMeshProUGUI noteTxt = CartoonUITheme.CreateComicText("NoteTxt", note.transform,
+                Vector2.zero, Vector2.one, new Vector2(14f, 4f), new Vector2(-14f, -4f),
+                "PURE ARCADE BRAWL!", 18f,
                 CartoonUITheme.NavyPanel, TextAlignmentOptions.Center, true, false);
+            noteTxt.enableWordWrapping = false;
+            noteTxt.enableAutoSizing = true;
+            noteTxt.fontSizeMin = 14f;
+            noteTxt.fontSizeMax = 18.5f;
 
             Transform border = card.transform.Find("MB_ComicBorder");
             if (border != null) border.SetAsLastSibling();
@@ -648,12 +691,11 @@ namespace MotorBrawl.HotPotato
                 "CROWN RUSH",
                 "COMPETITIVE LEAGUE",
                 CartoonUITheme.SunGold, CartoonUITheme.InkNavy,
-                "CLIMB BRONZE TO CHAMPION!",
+                "HOLD THE CROWN TO WIN!",
                 new[]
                 {
-                    "Grab & hold the Golden Crown (+4/s) with fast respawns!",
-                    "Ram to Steal (+8) & KO rivals (+12)  |  Final 30s = 2X!",
-                    "Earn League RP & Win Streaks every match!"
+                    "Grab and hold the Golden Crown!",
+                    "Ram rivals to steal it and score!"
                 });
 
             // Live Competitive League Badge + Progress Bar right inside the Crown Rush card
@@ -730,12 +772,11 @@ namespace MotorBrawl.HotPotato
                 "RACE MODE",
                 "3 LAPS  |  CIRCUIT BRAWL",
                 CartoonUITheme.SunGold, CartoonUITheme.InkNavy,
-                "FINISH 3 LAPS OR SMASH EVERYONE OUT!",
+                "RACE FAST OR SMASH ALL!",
                 new[]
                 {
-                    "Top-down Grand Prix circuit with Derby physics & camera!",
-                    "Grab item boxes & smash rivals off the open cliff corners!",
-                    "Win by crossing 3 laps first OR knocking all rivals out!"
+                    "Finish 3 laps first to win!",
+                    "Or KO every rival on track!"
                 });
 
             GameObject note = new GameObject("RaceModeNote");
@@ -744,14 +785,18 @@ namespace MotorBrawl.HotPotato
             nRt.anchorMin = new Vector2(0.5f, 0f);
             nRt.anchorMax = new Vector2(0.5f, 0f);
             nRt.pivot = new Vector2(0.5f, 0f);
-            nRt.anchoredPosition = new Vector2(0f, 124f);
-            nRt.sizeDelta = new Vector2(312f, 60f);
+            nRt.anchoredPosition = new Vector2(0f, 126f);
+            nRt.sizeDelta = new Vector2(312f, 52f);
             Image nBg = note.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(nBg, CartoonUITheme.CreamWarm, pill: false, shadowOffsetY: 0f, addInkBorder: true);
-            CartoonUITheme.CreateComicText("NoteTxt", note.transform,
+            CartoonUITheme.StyleComicBox(nBg, CartoonUITheme.CreamWarm, pill: true, shadowOffsetY: 0f, addInkBorder: true);
+            TextMeshProUGUI raceNoteTxt = CartoonUITheme.CreateComicText("NoteTxt", note.transform,
                 Vector2.zero, Vector2.one, new Vector2(14f, 4f), new Vector2(-14f, -4f),
-                "NEED FOR MADNESS STYLE!\nPure racing speed meets Smash KOs!", 14f,
+                "SPEED MEETS SMASH KOs!", 17.5f,
                 CartoonUITheme.NavyPanel, TextAlignmentOptions.Center, true, false);
+            raceNoteTxt.enableWordWrapping = false;
+            raceNoteTxt.enableAutoSizing = true;
+            raceNoteTxt.fontSizeMin = 13.5f;
+            raceNoteTxt.fontSizeMax = 17.5f;
 
             CartoonUITheme.CreateComicButton(
                 "RaceMapToggleButton", card.transform,
@@ -784,12 +829,11 @@ namespace MotorBrawl.HotPotato
                 "RANDOM",
                 "MYSTERY  |  ALL MAPS",
                 CartoonUITheme.SunGold, CartoonUITheme.InkNavy,
-                "SURPRISE MODE & MAP EVERY MATCH!",
+                "SURPRISE EVERY MATCH!",
                 new[]
                 {
-                    "Rolls a random mode: Deathmatch, Crown Rush or Race!",
-                    "Rolls a random map: Road, Derby, Toilet or Circuits!",
-                    "Every match brings a fresh surprise combo!"
+                    "Random mode & map every round!",
+                    "Includes every circuit & arena!"
                 });
 
             GameObject note = new GameObject("RandomModeNote");
@@ -799,13 +843,17 @@ namespace MotorBrawl.HotPotato
             nRt.anchorMax = new Vector2(0.5f, 0f);
             nRt.pivot = new Vector2(0.5f, 0f);
             nRt.anchoredPosition = new Vector2(0f, 80f);
-            nRt.sizeDelta = new Vector2(312f, 68f);
+            nRt.sizeDelta = new Vector2(312f, 54f);
             Image nBg = note.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(nBg, CartoonUITheme.CreamWarm, pill: false, shadowOffsetY: 0f, addInkBorder: true);
-            CartoonUITheme.CreateComicText("NoteTxt", note.transform,
-                Vector2.zero, Vector2.one, new Vector2(14f, 6f), new Vector2(-14f, -6f),
-                "PARTY SHUFFLE!\nSynced for Local & Online play!", 15f,
+            CartoonUITheme.StyleComicBox(nBg, CartoonUITheme.CreamWarm, pill: true, shadowOffsetY: 0f, addInkBorder: true);
+            TextMeshProUGUI randNoteTxt = CartoonUITheme.CreateComicText("NoteTxt", note.transform,
+                Vector2.zero, Vector2.one, new Vector2(14f, 4f), new Vector2(-14f, -4f),
+                "LOCAL & ONLINE SHUFFLE!", 17.5f,
                 CartoonUITheme.NavyPanel, TextAlignmentOptions.Center, true, false);
+            randNoteTxt.enableWordWrapping = false;
+            randNoteTxt.enableAutoSizing = true;
+            randNoteTxt.fontSizeMin = 13.5f;
+            randNoteTxt.fontSizeMax = 17.5f;
 
             Transform border = card.transform.Find("MB_ComicBorder");
             if (border != null) border.SetAsLastSibling();

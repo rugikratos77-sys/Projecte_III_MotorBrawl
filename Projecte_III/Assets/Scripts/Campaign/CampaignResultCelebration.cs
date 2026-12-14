@@ -603,12 +603,11 @@ namespace MotorBrawl.Campaign
             if (_backdropImg != null)
                 _backdropImg.color = new Color(_backdropTargetCol.r, _backdropTargetCol.g, _backdropTargetCol.b, 0f);
 
-            // AudioSource configured to play cleanly even while Time.timeScale == 0!
+            // AudioSource configured to play cleanly even while Time.timeScale == 0 and routed to SFX mixer (F-086)!
             _audioSource = gameObject.AddComponent<AudioSource>();
             _audioSource.playOnAwake = false;
-            _audioSource.spatialBlend = 0f;
             _audioSource.ignoreListenerPause = true;
-            _audioSource.volume = 0.65f;
+            AudioManager.ConfigureExternalSfxSource(_audioSource, 0.24f);
 
             if (particleLayer != null)
             {

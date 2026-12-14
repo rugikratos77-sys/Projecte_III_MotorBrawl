@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using MotorBrawl.Core;
+using MotorBrawl.Cosmetics;
 using MotorBrawl.Visuals;
 using TMPro;
 using UnityEngine;
@@ -22,13 +23,17 @@ namespace MotorBrawl.Campaign
         private GameObject _integratedButtonObj;
         private TextMeshProUGUI _integratedButtonText;
         private GameObject _modalBackdrop;
+        private CanvasGroup _modalBackdropCg;
+        private RectTransform _modalWindowRt;
+        private float _modalAnimTimer;
+        private bool _modalFadingOut;
         private Transform _cardsGrid;
         private TextMeshProUGUI _progressFooterText;
         private TextMeshProUGUI _continueBtnText;
         private Button _continueBtn;
         private MainMenuManageInputs _mainMenuInputs;
 
-        public bool IsModalOpen => _modalBackdrop != null && _modalBackdrop.activeSelf;
+        public bool IsModalOpen => _modalBackdrop != null && _modalBackdrop.activeSelf && !_modalFadingOut;
 
         private void Awake()
         {
@@ -73,8 +78,37 @@ namespace MotorBrawl.Campaign
 
         private void Update()
         {
-            if (IsModalOpen)
+            if (_modalBackdrop != null && _modalBackdrop.activeSelf)
             {
+                if (_modalFadingOut)
+                {
+                    _modalAnimTimer += Time.unscaledDeltaTime;
+                    float ft = Mathf.Clamp01(_modalAnimTimer / 0.16f);
+                    float ease = ft * ft;
+                    if (_modalBackdropCg != null) _modalBackdropCg.alpha = 1f - ease;
+                    if (_modalWindowRt != null) _modalWindowRt.localScale = Vector3.one * Mathf.Lerp(1f, 0.92f, ease);
+                    if (ft >= 1f)
+                    {
+                        _modalFadingOut = false;
+                        _modalBackdrop.SetActive(false);
+                    }
+                    return;
+                }
+                else if (_modalAnimTimer < 0.18f)
+                {
+                    _modalAnimTimer += Time.unscaledDeltaTime;
+                    float t = Mathf.Clamp01(_modalAnimTimer / 0.18f);
+                    float ease = 1f - Mathf.Pow(1f - t, 3f);
+                    float overshoot = 1f + Mathf.Sin(t * Mathf.PI) * 0.035f * (1f - t * 0.4f);
+                    if (_modalBackdropCg != null) _modalBackdropCg.alpha = ease;
+                    if (_modalWindowRt != null) _modalWindowRt.localScale = Vector3.one * (Mathf.Lerp(0.90f, 1f, ease) * overshoot);
+                }
+                else
+                {
+                    if (_modalBackdropCg != null && _modalBackdropCg.alpha < 1f) _modalBackdropCg.alpha = 1f;
+                    if (_modalWindowRt != null && _modalWindowRt.localScale != Vector3.one) _modalWindowRt.localScale = Vector3.one;
+                }
+
                 bool close = Input.GetKeyDown(KeyCode.Escape)
                     || (UnityEngine.InputSystem.Gamepad.current != null
                         && UnityEngine.InputSystem.Gamepad.current.buttonEast.wasPressedThisFrame);
@@ -86,6 +120,10 @@ namespace MotorBrawl.Campaign
         public void OpenModal()
         {
             if (_modalBackdrop == null) return;
+            _modalFadingOut = false;
+            _modalAnimTimer = 0f;
+            if (_modalBackdropCg != null) _modalBackdropCg.alpha = 0f;
+            if (_modalWindowRt != null) _modalWindowRt.localScale = Vector3.one * 0.90f;
             _modalBackdrop.SetActive(true);
             RefreshView();
             PlayClickSfx();
@@ -94,7 +132,8 @@ namespace MotorBrawl.Campaign
         public void CloseModal()
         {
             if (_modalBackdrop == null) return;
-            _modalBackdrop.SetActive(false);
+            _modalFadingOut = true;
+            _modalAnimTimer = 0f;
             PlayClickSfx();
             if (_mainMenuInputs != null)
             {
@@ -215,12 +254,14 @@ namespace MotorBrawl.Campaign
             bdRt.anchorMax = Vector2.one;
             bdRt.offsetMin = Vector2.zero;
             bdRt.offsetMax = Vector2.zero;
+            _modalBackdropCg = _modalBackdrop.AddComponent<CanvasGroup>();
             Image bdImg = _modalBackdrop.AddComponent<Image>();
             bdImg.color = new Color(0.035f, 0.048f, 0.115f, 0.86f);
 
             GameObject window = new GameObject("CampaignWindow");
             window.transform.SetParent(_modalBackdrop.transform, false);
             RectTransform wRt = window.AddComponent<RectTransform>();
+            _modalWindowRt = wRt;
             wRt.anchorMin = new Vector2(0.5f, 0.5f);
             wRt.anchorMax = new Vector2(0.5f, 0.5f);
             wRt.pivot = new Vector2(0.5f, 0.5f);
@@ -405,7 +446,7 @@ namespace MotorBrawl.Campaign
                 $"{mapName}  |  {modeName}\n<size=14>1P vs {def.AiCount} {LocalizationManager.TranslateText("AI BOTS")}</size>",
                 16.5f, unlocked ? CartoonUITheme.InkNavy : CartoonUITheme.SoftSlate, TextAlignmentOptions.Center, true, false);
 
-            // Reward Hat badge
+            // F-085: Reward Hat badge with crisp custom Hat Icon preview!
             HatDefinition hatDef = CosmeticProgressStore.GetDefinition(def.RewardHat);
             string hatName = LocalizationManager.TranslateText(hatDef.DisplayName);
             GameObject rewPill = new GameObject("RewardPill");
@@ -414,19 +455,44 @@ namespace MotorBrawl.Campaign
             rRt.anchorMin = new Vector2(0.5f, 0f);
             rRt.anchorMax = new Vector2(0.5f, 0f);
             rRt.pivot = new Vector2(0.5f, 0f);
-            rRt.anchoredPosition = new Vector2(0f, 84f);
-            rRt.sizeDelta = new Vector2(364f, 44f);
+            rRt.anchoredPosition = new Vector2(0f, 82f);
+            rRt.sizeDelta = new Vector2(364f, 50f);
             Image rImg = rewPill.AddComponent<Image>();
             Color rewBg = def.IsFinalLevel ? CartoonUITheme.SunGold : new Color(0.14f, 0.20f, 0.34f, 1f);
             CartoonUITheme.StyleComicBox(rImg, unlocked ? rewBg : new Color(0.15f, 0.18f, 0.26f, 1f), pill: true, shadowOffsetY: -2f, addInkBorder: true);
+
+            // Framed miniature hat icon on the left side of the reward pill
+            GameObject iconBadge = new GameObject("RewardHatIconFrame", typeof(RectTransform));
+            iconBadge.transform.SetParent(rewPill.transform, false);
+            RectTransform ibRt = iconBadge.GetComponent<RectTransform>();
+            ibRt.anchorMin = new Vector2(0f, 0.5f);
+            ibRt.anchorMax = new Vector2(0f, 0.5f);
+            ibRt.pivot = new Vector2(0f, 0.5f);
+            ibRt.anchoredPosition = new Vector2(6f, 0f);
+            ibRt.sizeDelta = new Vector2(40f, 40f);
+            Image ibBg = iconBadge.AddComponent<Image>();
+            CartoonUITheme.StyleComicBox(ibBg, unlocked ? CartoonUITheme.CreamCard : new Color(0.24f, 0.30f, 0.44f, 1f), pill: true, shadowOffsetY: 0f, addInkBorder: true);
+
+            GameObject iconObj = new GameObject($"RewardHatIcon_Lv{def.LevelNumber}", typeof(RectTransform));
+            iconObj.transform.SetParent(iconBadge.transform, false);
+            RectTransform icRt = iconObj.GetComponent<RectTransform>();
+            icRt.anchorMin = new Vector2(0.10f, 0.10f);
+            icRt.anchorMax = new Vector2(0.90f, 0.90f);
+            icRt.offsetMin = Vector2.zero;
+            icRt.offsetMax = Vector2.zero;
+            Image icImg = iconObj.AddComponent<Image>();
+            icImg.sprite = HatIconFactory.GetIcon(def.RewardHat);
+            icImg.preserveAspect = true;
+            icImg.color = unlocked ? Color.white : new Color(0.70f, 0.74f, 0.82f, 0.72f);
+            icImg.raycastTarget = false;
 
             string rewPrefix = isCleared
                 ? LocalizationManager.TranslateText("UNLOCKED")
                 : LocalizationManager.TranslateText("REWARD");
             Color rewFg = (unlocked && def.IsFinalLevel) ? CartoonUITheme.InkNavy : (isCleared ? new Color(0.45f, 0.96f, 0.58f, 1f) : CartoonUITheme.SunGold);
             TextMeshProUGUI rewTxt = CartoonUITheme.CreateComicText("RewardText", rewPill.transform,
-                Vector2.zero, Vector2.one, new Vector2(10f, 0f), new Vector2(-10f, 0f),
-                $"{rewPrefix}: {hatName.ToUpperInvariant()}", 14.5f, unlocked ? rewFg : CartoonUITheme.SoftSlate, TextAlignmentOptions.Center, true, false);
+                Vector2.zero, Vector2.one, new Vector2(52f, 0f), new Vector2(-12f, 0f),
+                $"{rewPrefix}: {hatName.ToUpperInvariant()}", 14.5f, unlocked ? rewFg : CartoonUITheme.SoftSlate, TextAlignmentOptions.MidlineLeft, true, false);
             rewTxt.enableWordWrapping = false;
             rewTxt.enableAutoSizing = true;
             rewTxt.fontSizeMin = 11f;

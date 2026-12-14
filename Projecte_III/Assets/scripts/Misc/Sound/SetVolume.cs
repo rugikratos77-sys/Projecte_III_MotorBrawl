@@ -19,12 +19,15 @@ public class SetVolume : MonoBehaviour
     {
         slider = GetComponent<Slider>();
 
-        float volume = Mathf.Clamp(PlayerPrefs.GetFloat(savedVolumeKey, slider.maxValue), 0.0001f, slider.maxValue);
-        audioMixer.SetFloat(mixerKey, Mathf.Log10(volume) * sliderSpeedMult);
-        slider.value = volume;
-        Debug.Log("init value " + volume);
-
-        slider.onValueChanged.AddListener(HandleSliderValueChanged);
+        float maxVal = Mathf.Clamp(slider != null ? slider.maxValue : 1f, 0.1f, 1.0f);
+        float volume = Mathf.Clamp(PlayerPrefs.GetFloat(savedVolumeKey, maxVal), 0.0001f, maxVal);
+        if (audioMixer != null)
+            audioMixer.SetFloat(mixerKey, Mathf.Log10(volume) * sliderSpeedMult);
+        if (slider != null)
+        {
+            slider.SetValueWithoutNotify(volume);
+            slider.onValueChanged.AddListener(HandleSliderValueChanged);
+        }
     }
 
     private void Update()
@@ -32,17 +35,19 @@ public class SetVolume : MonoBehaviour
         if (firstFrame)
         {
             firstFrame = false;
-            HandleSliderValueChanged(PlayerPrefs.GetFloat(savedVolumeKey, slider.maxValue));
+            float maxVal = Mathf.Clamp(slider != null ? slider.maxValue : 1f, 0.1f, 1.0f);
+            float saved = Mathf.Clamp(PlayerPrefs.GetFloat(savedVolumeKey, maxVal), 0.0001f, maxVal);
+            if (audioMixer != null)
+                audioMixer.SetFloat(mixerKey, Mathf.Log10(saved) * sliderSpeedMult);
         }
     }
 
-
     void HandleSliderValueChanged(float _value)
     {
-        float safeValue = Mathf.Max(_value, 0.0001f);
-        audioMixer.SetFloat(mixerKey, Mathf.Log10(safeValue) * sliderSpeedMult);
-        PlayerPrefs.SetFloat(savedVolumeKey, _value);
-        Debug.Log("value " + _value.ToString("F1"));
+        float clamped = Mathf.Clamp(_value, 0.0001f, 1.0f);
+        if (audioMixer != null)
+            audioMixer.SetFloat(mixerKey, Mathf.Log10(clamped) * sliderSpeedMult);
+        PlayerPrefs.SetFloat(savedVolumeKey, clamped);
     }
 
 }

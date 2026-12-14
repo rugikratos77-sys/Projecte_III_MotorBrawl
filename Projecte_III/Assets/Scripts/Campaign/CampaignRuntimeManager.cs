@@ -571,12 +571,36 @@ namespace MotorBrawl.Campaign
                 badgeTxt.fontSizeMin = 12f;
                 badgeTxt.fontSizeMax = 17f;
 
+                // F-085: Prominent framed Hat Reward Icon right inside the Victory Showcase Plaque!
+                GameObject hatIconFrame = new GameObject("VictoryHatIconFrame", typeof(RectTransform));
+                hatIconFrame.transform.SetParent(plaque.transform, false);
+                RectTransform hiFrRt = hatIconFrame.GetComponent<RectTransform>();
+                hiFrRt.anchorMin = new Vector2(0f, 0.5f);
+                hiFrRt.anchorMax = new Vector2(0f, 0.5f);
+                hiFrRt.pivot = new Vector2(0f, 0.5f);
+                hiFrRt.anchoredPosition = new Vector2(28f, -6f);
+                hiFrRt.sizeDelta = new Vector2(108f, 108f);
+                Image hiFrBg = hatIconFrame.AddComponent<Image>();
+                CartoonUITheme.StyleComicBox(hiFrBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -4f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
+
+                GameObject hatIconObj = new GameObject("VictoryHatIcon", typeof(RectTransform));
+                hatIconObj.transform.SetParent(hatIconFrame.transform, false);
+                RectTransform hiRt = hatIconObj.GetComponent<RectTransform>();
+                hiRt.anchorMin = new Vector2(0.08f, 0.08f);
+                hiRt.anchorMax = new Vector2(0.92f, 0.92f);
+                hiRt.offsetMin = Vector2.zero;
+                hiRt.offsetMax = Vector2.zero;
+                Image hiImg = hatIconObj.AddComponent<Image>();
+                hiImg.sprite = HatIconFactory.GetIcon(rewardHat);
+                hiImg.preserveAspect = true;
+                hiImg.raycastTarget = false;
+
                 // Bold Hat Name + Flavor
                 HatDefinition hatDef = CosmeticProgressStore.GetDefinition(rewardHat);
                 string hatName = LocalizationManager.TranslateText(hatDef.DisplayName).ToUpperInvariant();
                 TextMeshProUGUI hatTitleTxt = CartoonUITheme.CreateComicText("HatName", plaque.transform,
                     new Vector2(0f, 1f), new Vector2(1f, 1f),
-                    new Vector2(24f, -104f), new Vector2(-24f, -54f),
+                    new Vector2(150f, -104f), new Vector2(-24f, -54f),
                     hatName, 34f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
                 hatTitleTxt.enableWordWrapping = false;
                 hatTitleTxt.enableAutoSizing = true;
@@ -586,7 +610,7 @@ namespace MotorBrawl.Campaign
                 // Integrated gleaming EQUIP REWARD HAT button right inside the showcase plaque!
                 CartoonUITheme.CreateComicButton("CampaignEquipRewardBtn", plaque.transform,
                     new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                    new Vector2(0f, 16f), new Vector2(360f, 52f),
+                    new Vector2(56f, 16f), new Vector2(360f, 52f),
                     CartoonUITheme.SunGold, LocalizationManager.TranslateText("EQUIP REWARD HAT"), 19.5f, CartoonUITheme.InkNavy,
                     EquipLastRewardHat, out _, out _equipBtnText, pill: true, shadowY: -4f);
 

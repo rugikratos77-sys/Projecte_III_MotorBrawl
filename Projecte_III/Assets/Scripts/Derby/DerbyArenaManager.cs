@@ -339,8 +339,7 @@ namespace MotorBrawl.Derby
                     _toiletAudioSource = gameObject.AddComponent<AudioSource>();
                 _toiletAudioSource.playOnAwake = false;
                 _toiletAudioSource.loop = false;
-                _toiletAudioSource.spatialBlend = 0f;
-                _toiletAudioSource.volume = 0.90f;
+                AudioManager.ConfigureExternalSfxSource(_toiletAudioSource, 0.24f);
 
                 _boostPads.Clear();
 

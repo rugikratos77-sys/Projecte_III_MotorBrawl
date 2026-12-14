@@ -77,14 +77,22 @@ namespace MotorBrawl.Race
         private int _nextNetBoxId;
         private readonly Dictionary<int, GameObject> _clientNetBoxes = new Dictionary<int, GameObject>();
 
-        // Race Mode Cartoon Comic HUD
+        // Race Mode Cartoon Comic HUD (F-090: per-player persistent sliding pills + F-091 fading lap banner!)
         private GameObject _hudCanvasObj;
         private GameObject _hudTopPanel;
         private TMP_Text _lapText;
         private TMP_Text _subtitleText;
-        private readonly TMP_Text[] _standingTexts = new TMP_Text[4];
-        private readonly Image[] _standingBgs = new Image[4];
+        private readonly TMP_Text[] _standingTexts = new TMP_Text[4]; // Rank-ordered view for backwards compat
+        private readonly Image[] _standingBgs = new Image[4];         // Rank-ordered view for backwards compat
+        private readonly RectTransform[] _slotPillRects = new RectTransform[4];
+        private readonly Image[] _slotPillBgs = new Image[4];
+        private readonly TMP_Text[] _slotPillTexts = new TMP_Text[4];
+        private readonly float[] _slotPillTargetX = new float[4];
+        private readonly int[] _slotLastRank = { -1, -1, -1, -1 };
+        private readonly float[] _slotOvertakePop = new float[4];
+        private readonly bool[] _slotPillInitialized = new bool[4];
         private RectTransform _lapPopBanner;
+        private CanvasGroup _lapPopCanvasGroup;
         private TMP_Text _lapPopText;
         private Image _lapPopBg;
         private float _lapPopTimer;
@@ -1232,32 +1240,41 @@ namespace MotorBrawl.Race
             _subtitleText = CreateHudText(_hudTopPanel.transform, "RaceGoalHint", "3 LAPS OR KO ALL!",
                 new Vector2(115f, 16f), new Vector2(360f, 34f), 20f, new Color(0.76f, 0.96f, 0.84f, 1f), TextAlignmentOptions.MidlineRight);
 
-            // 4 live standing pills (1ST..4TH)
-            for (int i = 0; i < 4; i++)
+            // 4 persistent per-player standing pills that smoothly slide to their target rank slot (F-090: ZERO flicker!)
+            for (int slot = 0; slot < 4; slot++)
             {
-                GameObject pill = new GameObject($"StandingPill_{i}", typeof(RectTransform));
+                GameObject pill = new GameObject($"StandingPill_{slot}", typeof(RectTransform));
                 pill.transform.SetParent(_hudTopPanel.transform, false);
                 RectTransform prt = pill.GetComponent<RectTransform>();
                 prt.anchorMin = new Vector2(0.5f, 0.5f);
                 prt.anchorMax = new Vector2(0.5f, 0.5f);
-                prt.anchoredPosition = new Vector2(-225f + i * 150f, -24f);
+                float initX = -225f + slot * 150f;
+                prt.anchoredPosition = new Vector2(initX, -24f);
                 prt.sizeDelta = new Vector2(138f, 32f);
 
                 Image pBg = pill.AddComponent<Image>();
                 pBg.sprite = CartoonUITheme.CompactBarFillSprite;
                 pBg.type = Image.Type.Sliced;
-                pBg.color = ResolvePlayerCarColor(i);
+                pBg.color = ResolvePlayerCarColor(slot);
                 pBg.raycastTarget = false;
-                _standingBgs[i] = pBg;
 
-                _standingTexts[i] = CreateHudText(pill.transform, "Txt", $"{i + 1}ST  P{i + 1}",
+                TMP_Text pTxt = CreateHudText(pill.transform, "Txt", $"{slot + 1}ST  P{slot + 1}",
                     Vector2.zero, new Vector2(134f, 30f), 19f, Color.white, TextAlignmentOptions.Center);
+
+                _slotPillRects[slot] = prt;
+                _slotPillBgs[slot] = pBg;
+                _slotPillTexts[slot] = pTxt;
+                _slotPillTargetX[slot] = initX;
+                _standingBgs[slot] = pBg;
+                _standingTexts[slot] = pTxt;
             }
 
-            // Celebratory Lap Pop Banner (hidden until lap completion!)
+            // Celebratory Lap Pop Banner with CanvasGroup fade-in & fade-out (F-091!)
             GameObject popObj = new GameObject("RaceLapPopBanner", typeof(RectTransform));
             popObj.transform.SetParent(_hudCanvasObj.transform, false);
             _lapPopBanner = popObj.GetComponent<RectTransform>();
+            _lapPopCanvasGroup = popObj.AddComponent<CanvasGroup>();
+            _lapPopCanvasGroup.alpha = 0f;
             _lapPopBanner.anchorMin = new Vector2(0.5f, 1f);
             _lapPopBanner.anchorMax = new Vector2(0.5f, 1f);
             _lapPopBanner.pivot = new Vector2(0.5f, 0.5f);
@@ -1282,7 +1299,8 @@ namespace MotorBrawl.Race
             _lapPopText.text = text;
             _lapPopBg.color = bgColor;
             _lapPopText.color = (bgColor == CartoonUITheme.SunGold) ? CartoonUITheme.InkNavy : Color.white;
-            _lapPopTimer = 1.9f;
+            _lapPopTimer = 2.15f;
+            if (_lapPopCanvasGroup != null) _lapPopCanvasGroup.alpha = 0f;
             _lapPopBanner.gameObject.SetActive(true);
         }
 
@@ -1393,40 +1411,110 @@ namespace MotorBrawl.Race
             }
 
             string[] ordinals = { "1ST", "2ND", "3RD", "4TH" };
-            for (int i = 0; i < 4; i++)
-            {
-                if (_standingBgs[i] == null || _standingTexts[i] == null) continue;
-                bool activeSlot = i < standings.Count;
-                _standingBgs[i].gameObject.SetActive(activeSlot);
-                if (!activeSlot) continue;
+            bool[] seenSlot = new bool[4];
+            float dtUnscaled = Time.unscaledDeltaTime;
+            float slideFactor = 1f - Mathf.Exp(-12.5f * dtUnscaled);
+            int totalShown = Mathf.Clamp(standings.Count, 1, 4);
+            float startX = -((totalShown - 1) * 150f) * 0.5f;
 
-                RaceCarStanding s = standings[i];
+            for (int rankIdx = 0; rankIdx < standings.Count && rankIdx < 4; rankIdx++)
+            {
+                RaceCarStanding s = standings[rankIdx];
                 int slotIdx = Mathf.Clamp(s.SlotIndex, 0, 3);
+                seenSlot[slotIdx] = true;
+
+                RectTransform prt = _slotPillRects[slotIdx];
+                Image pBg = _slotPillBgs[slotIdx];
+                TMP_Text pTxt = _slotPillTexts[slotIdx];
+                if (prt == null || pBg == null || pTxt == null) continue;
+
+                if (!prt.gameObject.activeSelf) prt.gameObject.SetActive(true);
+
+                // Keep rank-ordered views synced for tests & external readers
+                _standingBgs[rankIdx] = pBg;
+                _standingTexts[rankIdx] = pTxt;
+
                 Color badgeCol = s.Alive ? ResolvePlayerCarColor(slotIdx) : new Color(0.28f, 0.30f, 0.36f, 0.85f);
-                _standingBgs[i].color = badgeCol;
+                pBg.color = badgeCol;
                 bool brightBg = s.Alive && (badgeCol.r * 0.299f + badgeCol.g * 0.587f + badgeCol.b * 0.114f) > 0.65f;
-                _standingTexts[i].color = brightBg ? CartoonUITheme.InkNavy : Color.white;
+                pTxt.color = brightBg ? CartoonUITheme.InkNavy : Color.white;
+
                 string nextStanding = s.Alive
                     ? $"{ordinals[Mathf.Clamp(s.Rank - 1, 0, 3)]} P{slotIdx + 1} L{Mathf.Clamp(s.CompletedLaps + 1, 1, RaceCircuitEngine.TotalLaps)}"
                     : $"KO   P{slotIdx + 1}";
-                if (_lastHudStandings[i] != nextStanding)
+                if (_lastHudStandings[slotIdx] != nextStanding)
                 {
-                    _lastHudStandings[i] = nextStanding;
-                    _standingTexts[i].text = nextStanding;
+                    _lastHudStandings[slotIdx] = nextStanding;
+                    pTxt.text = nextStanding;
+                }
+
+                float targetX = startX + rankIdx * 150f;
+                _slotPillTargetX[slotIdx] = targetX;
+
+                // Trigger cheerful upward pop & bring pill to front when overtaking a rival!
+                if (_slotLastRank[slotIdx] >= 0 && rankIdx < _slotLastRank[slotIdx])
+                {
+                    _slotOvertakePop[slotIdx] = 1f;
+                    prt.SetAsLastSibling();
+                }
+                _slotLastRank[slotIdx] = rankIdx;
+
+                if (!_slotPillInitialized[slotIdx])
+                {
+                    _slotPillInitialized[slotIdx] = true;
+                    prt.anchoredPosition = new Vector2(targetX, -24f);
+                }
+                else
+                {
+                    Vector2 cur = prt.anchoredPosition;
+                    float nextX = Mathf.Lerp(cur.x, targetX, slideFactor);
+                    float distFrac = Mathf.Clamp01(Mathf.Abs(targetX - nextX) / 140f);
+                    // Gentle vertical arc lift while sliding past another pill so crossing pills stay visually distinct!
+                    float liftY = (rankIdx < 2 ? 1f : -1f) * distFrac * 7.5f;
+                    prt.anchoredPosition = new Vector2(nextX, -24f + liftY);
+                }
+
+                if (_slotOvertakePop[slotIdx] > 0f)
+                {
+                    _slotOvertakePop[slotIdx] = Mathf.Max(0f, _slotOvertakePop[slotIdx] - dtUnscaled * 3.8f);
+                    float popScale = 1f + Mathf.Sin(_slotOvertakePop[slotIdx] * Mathf.PI) * 0.14f;
+                    prt.localScale = Vector3.one * popScale;
+                }
+                else
+                {
+                    prt.localScale = Vector3.one;
                 }
             }
 
+            for (int slot = 0; slot < 4; slot++)
+            {
+                if (!seenSlot[slot] && _slotPillRects[slot] != null && _slotPillRects[slot].gameObject.activeSelf)
+                    _slotPillRects[slot].gameObject.SetActive(false);
+            }
+
+            // F-091: Smooth fade-in, elastic bounce, and gentle fade-out for RaceLapPopBanner!
             if (_lapPopBanner != null && _lapPopBanner.gameObject.activeSelf)
             {
-                _lapPopTimer -= Time.unscaledDeltaTime;
+                _lapPopTimer -= dtUnscaled;
                 if (_lapPopTimer <= 0f)
                 {
+                    if (_lapPopCanvasGroup != null) _lapPopCanvasGroup.alpha = 0f;
                     _lapPopBanner.gameObject.SetActive(false);
                 }
                 else
                 {
-                    float pop = _lapPopTimer > 1.55f ? 1f + Mathf.Sin(((1.9f - _lapPopTimer) / 0.35f) * Mathf.PI) * 0.22f : 1f;
+                    float elapsed = 2.15f - _lapPopTimer;
+                    float fadeIn = Mathf.Clamp01(elapsed / 0.22f);
+                    float fadeOut = Mathf.Clamp01(_lapPopTimer / 0.42f);
+                    if (_lapPopCanvasGroup != null)
+                        _lapPopCanvasGroup.alpha = Mathf.Min(fadeIn, fadeOut);
+
+                    float pop = elapsed < 0.35f
+                        ? Mathf.Lerp(0.84f, 1.0f, fadeIn) + Mathf.Sin((elapsed / 0.35f) * Mathf.PI) * 0.16f
+                        : 1f;
                     _lapPopBanner.localScale = Vector3.one * pop;
+                    float slideY = -148f + (1f - fadeIn) * 18f - (1f - fadeOut) * 14f;
+                    _lapPopBanner.anchoredPosition = new Vector2(0f, slideY);
                 }
             }
         }

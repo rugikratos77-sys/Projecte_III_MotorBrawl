@@ -10,6 +10,15 @@ public class AudioManager : MonoBehaviour
     [SerializeField] internal AudioSource SFX_AudioSource;
     [SerializeField] internal AudioSource OST_AudioSource;
 
+    private const float NormalizedSfxMinVolume = 0.04f;
+    private const float NormalizedSfxMaxVolume = 0.24f;
+    private const float NormalizedOstMinVolume = 0.16f;
+    private const float NormalizedOstMaxVolume = 0.22f;
+    private const int PitchVoicePoolSize = 4;
+
+    private AudioSource[] _pitchVoicePool;
+    private int _nextPitchVoiceIdx;
+
     private static AudioManager instance = null;
     public static AudioManager Instance
     {
@@ -47,7 +56,10 @@ public class AudioManager : MonoBehaviour
             SFX_AudioSource.enabled = true;
             SFX_AudioSource.mute = false;
             SFX_AudioSource.spatialBlend = 0f;
-            SFX_AudioSource.volume = SFX_Volume;
+            // F-086: Keep shared SFX source at constant 1.0 volume & 1.0 pitch so concurrent PlayOneShot
+            // clips never jump each other's volume or pitch mid-sound! Master/SFX sliders control the mixer.
+            SFX_AudioSource.volume = 1.0f;
+            SFX_AudioSource.pitch = 1.0f;
         }
         if (OST_AudioSource != null)
         {
@@ -55,10 +67,53 @@ public class AudioManager : MonoBehaviour
             OST_AudioSource.mute = false;
             OST_AudioSource.loop = true;
             OST_AudioSource.spatialBlend = 0f;
-            OST_AudioSource.volume = OST_Volume;
+            OST_AudioSource.volume = Mathf.Clamp(OST_Volume, NormalizedOstMinVolume, NormalizedOstMaxVolume);
         }
 
+        EnsurePitchVoicePool();
         ApplySavedMixerVolumes();
+    }
+
+    /// <summary>
+    /// F-086: Routes any procedural or world-object AudioSource onto the SFX AudioMixerGroup
+    /// at a balanced reference gain matching the game's SFX/OST mix so nothing blasts 5-10x louder
+    /// or ignores the Global/SFX volume sliders.
+    /// </summary>
+    public static void ConfigureExternalSfxSource(AudioSource src, float targetVolume = 0.22f)
+    {
+        if (src == null) return;
+        src.spatialBlend = 0f;
+        src.volume = Mathf.Clamp(targetVolume, 0.03f, 0.30f);
+
+        AudioManager mgr = Instance;
+        if (mgr != null)
+        {
+            mgr.EnsureAudioSources();
+            if (mgr.SFX_AudioSource != null && mgr.SFX_AudioSource.outputAudioMixerGroup != null)
+                src.outputAudioMixerGroup = mgr.SFX_AudioSource.outputAudioMixerGroup;
+        }
+    }
+
+    private void EnsurePitchVoicePool()
+    {
+        if (_pitchVoicePool != null && _pitchVoicePool.Length == PitchVoicePoolSize && _pitchVoicePool[0] != null)
+            return;
+
+        _pitchVoicePool = new AudioSource[PitchVoicePoolSize];
+        for (int i = 0; i < PitchVoicePoolSize; i++)
+        {
+            GameObject voiceObj = new GameObject($"SFX_PitchVoice_{i}");
+            voiceObj.transform.SetParent(transform, false);
+            AudioSource v = voiceObj.AddComponent<AudioSource>();
+            v.playOnAwake = false;
+            v.loop = false;
+            v.spatialBlend = 0f;
+            v.volume = 1.0f;
+            v.pitch = 1.0f;
+            if (SFX_AudioSource != null && SFX_AudioSource.outputAudioMixerGroup != null)
+                v.outputAudioMixerGroup = SFX_AudioSource.outputAudioMixerGroup;
+            _pitchVoicePool[i] = v;
+        }
     }
 
     private void ApplySavedMixerVolumes()
@@ -131,11 +186,40 @@ public class AudioManager : MonoBehaviour
 
         SFX_AudioSource.enabled = true;
         SFX_AudioSource.mute = false;
-        SFX_AudioSource.volume = clipData.volume;
-        if (_customPitch <= 0) SFX_AudioSource.pitch = clipData.pitch;
-        else SFX_AudioSource.pitch = _customPitch;
+        SFX_AudioSource.volume = 1.0f;
 
-        SFX_AudioSource.PlayOneShot(clipData.clip);
+        // F-086: Normalize per-clip volume scale (preventing 12x spikes from JumpSpring/JumpFall 0.58 vs Click 0.05)
+        // and pass volumeScale to PlayOneShot instead of mutating shared AudioSource.volume!
+        float normalizedScale = Mathf.Clamp(clipData.volume, NormalizedSfxMinVolume, NormalizedSfxMaxVolume);
+        float desiredPitch = (_customPitch <= 0f) ? clipData.pitch : _customPitch;
+        desiredPitch = Mathf.Clamp(desiredPitch, 0.5f, 2.0f);
+
+        if (Mathf.Approximately(desiredPitch, 1.0f))
+        {
+            SFX_AudioSource.pitch = 1.0f;
+            SFX_AudioSource.PlayOneShot(clipData.clip, normalizedScale);
+        }
+        else
+        {
+            // Isolate non-1.0 pitch clips onto pooled voice channels so they never warp active SFX pitch!
+            EnsurePitchVoicePool();
+            AudioSource voice = _pitchVoicePool[_nextPitchVoiceIdx % PitchVoicePoolSize];
+            _nextPitchVoiceIdx = (_nextPitchVoiceIdx + 1) % PitchVoicePoolSize;
+            if (voice != null)
+            {
+                if (voice.outputAudioMixerGroup == null && SFX_AudioSource.outputAudioMixerGroup != null)
+                    voice.outputAudioMixerGroup = SFX_AudioSource.outputAudioMixerGroup;
+                voice.enabled = true;
+                voice.mute = false;
+                voice.volume = 1.0f;
+                voice.pitch = desiredPitch;
+                voice.PlayOneShot(clipData.clip, normalizedScale);
+            }
+            else
+            {
+                SFX_AudioSource.PlayOneShot(clipData.clip, normalizedScale);
+            }
+        }
     }
 
     public void Play_SFX(string _audioName, AudioSource _audioSource, bool _usePrefabData = true)
@@ -152,20 +236,23 @@ public class AudioManager : MonoBehaviour
         SoundData clipData = loadObject.GetComponent<SoundData>();
         if (clipData == null || clipData.clip == null) return;
 
-        if (_usePrefabData)
-        {
-            _audioSource.volume = clipData.volume;
-            _audioSource.pitch = clipData.pitch;
-        }
+        if (_audioSource.outputAudioMixerGroup == null && SFX_AudioSource != null && SFX_AudioSource.outputAudioMixerGroup != null)
+            _audioSource.outputAudioMixerGroup = SFX_AudioSource.outputAudioMixerGroup;
 
-        _audioSource.PlayOneShot(clipData.clip);
+        float normalizedScale = _usePrefabData
+            ? Mathf.Clamp(clipData.volume, NormalizedSfxMinVolume, NormalizedSfxMaxVolume)
+            : Mathf.Clamp(_audioSource.volume, NormalizedSfxMinVolume, NormalizedSfxMaxVolume);
+        _audioSource.volume = 1.0f;
+        if (_usePrefabData)
+            _audioSource.pitch = Mathf.Clamp(clipData.pitch, 0.5f, 2.0f);
+
+        _audioSource.PlayOneShot(clipData.clip, normalizedScale);
     }
 
     public void Stop_OST()
     {
         EnsureAudioSources();
         if (OST_AudioSource == null) return;
-        OST_AudioSource.volume = 0.1f;
         OST_AudioSource.Stop();
     }
 
@@ -188,8 +275,8 @@ public class AudioManager : MonoBehaviour
         OST_AudioSource.enabled = true;
         OST_AudioSource.mute = false;
         OST_AudioSource.loop = true;
-        OST_AudioSource.volume = clipData.volume;
-        OST_AudioSource.pitch = clipData.pitch;
+        OST_AudioSource.volume = Mathf.Clamp(clipData.volume, NormalizedOstMinVolume, NormalizedOstMaxVolume);
+        OST_AudioSource.pitch = Mathf.Clamp(clipData.pitch, 0.5f, 2.0f);
 
         OST_AudioSource.clip = clipData.clip;
         OST_AudioSource.Play();

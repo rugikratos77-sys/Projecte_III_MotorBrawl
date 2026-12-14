@@ -241,6 +241,8 @@ namespace MotorBrawl.Visuals
                 }
 
                 string desired = LocalizationManager.TranslateText(sourceEnglish);
+                if (ShouldForceButtonUppercase(t, desired) || IsPlainAllCaps(sourceEnglish))
+                    desired = desired.ToUpperInvariant();
                 _lastAppliedTexts[id] = desired;
                 if (cur != desired)
                     t.text = desired;
@@ -279,6 +281,39 @@ namespace MotorBrawl.Visuals
                 if (cur != desired)
                     t.text = desired;
             }
+        }
+
+        /// <summary>
+        /// F-087: Guarantees consistent ALL-CAPS typography on every UI button label across EN and CA
+        /// without touching multi-line card descriptions or rich-text formatted rows.
+        /// </summary>
+        private static bool IsPlainAllCaps(string text)
+        {
+            if (string.IsNullOrEmpty(text) || text.IndexOf('<') >= 0) return false;
+            bool hasLetter = false;
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (char.IsLetter(c))
+                {
+                    hasLetter = true;
+                    if (char.IsLower(c)) return false;
+                }
+            }
+            return hasLetter;
+        }
+
+        private static bool ShouldForceButtonUppercase(TMP_Text t, string text)
+        {
+            if (t == null || string.IsNullOrEmpty(text) || text.IndexOf('<') >= 0)
+                return false;
+            Transform parent = t.transform.parent;
+            if (parent == null) return false;
+            if (parent.GetComponent<Button>() == null) return false;
+            string pName = parent.name;
+            if (pName.StartsWith("ModeCard_") || pName.StartsWith("ServerRow_") || pName.StartsWith("CampaignCard_") || pName.StartsWith("HatCard_"))
+                return false;
+            return true;
         }
 
         private void ApplyProportionGuard(TMP_Text t, int id, string sourceEnglish, string desired, bool isCatalan)

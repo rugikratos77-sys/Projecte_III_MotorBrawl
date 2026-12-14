@@ -21,6 +21,10 @@ namespace MotorBrawl.Online
         private Image _entryButtonBg;
         private TextMeshProUGUI _entryButtonText;
         private GameObject _modalRoot;
+        private CanvasGroup _modalCg;
+        private RectTransform _modalWindowRt;
+        private float _modalAnimTimer;
+        private bool _modalFadingOut;
         private GameObject _browserPanel;
         private GameObject _lobbyPanel;
 
@@ -63,7 +67,7 @@ namespace MotorBrawl.Online
         public static bool IsAnyModalOpen => Instance != null && Instance.IsModalOpen;
         public static int LastModalClosedFrame { get; private set; } = -1;
 
-        public bool IsModalOpen => _modalRoot != null && _modalRoot.activeSelf;
+        public bool IsModalOpen => _modalRoot != null && _modalRoot.activeSelf && !_modalFadingOut;
 
         private void Awake()
         {
@@ -120,6 +124,37 @@ namespace MotorBrawl.Online
 
         private void Update()
         {
+            if (_modalRoot != null && _modalRoot.activeSelf)
+            {
+                if (_modalFadingOut)
+                {
+                    _modalAnimTimer += Time.unscaledDeltaTime;
+                    float ft = Mathf.Clamp01(_modalAnimTimer / 0.16f);
+                    float ease = ft * ft;
+                    if (_modalCg != null) _modalCg.alpha = 1f - ease;
+                    if (_modalWindowRt != null) _modalWindowRt.localScale = Vector3.one * Mathf.Lerp(1f, 0.92f, ease);
+                    if (ft >= 1f)
+                    {
+                        _modalFadingOut = false;
+                        _modalRoot.SetActive(false);
+                    }
+                }
+                else if (_modalAnimTimer < 0.22f)
+                {
+                    _modalAnimTimer += Time.unscaledDeltaTime;
+                    float t = Mathf.Clamp01(_modalAnimTimer / 0.22f);
+                    float ease = 1f - Mathf.Pow(1f - t, 3f);
+                    float overshoot = 1f + Mathf.Sin(t * Mathf.PI) * 0.035f * (1f - t * 0.4f);
+                    if (_modalCg != null) _modalCg.alpha = ease;
+                    if (_modalWindowRt != null) _modalWindowRt.localScale = Vector3.one * (Mathf.Lerp(0.90f, 1f, ease) * overshoot);
+                }
+                else
+                {
+                    if (_modalCg != null && _modalCg.alpha < 1f) _modalCg.alpha = 1f;
+                    if (_modalWindowRt != null && _modalWindowRt.localScale != Vector3.one) _modalWindowRt.localScale = Vector3.one;
+                }
+            }
+
             if (_isMainMenu && _entryButtonObj != null && !IsModalOpen)
             {
                 bool show = (_mainMenuInputs == null || _mainMenuInputs.menuState == MainMenuManageInputs.MenuState.MAIN)
@@ -142,6 +177,10 @@ namespace MotorBrawl.Online
         public void OpenModal()
         {
             if (_modalRoot == null) return;
+            _modalFadingOut = false;
+            _modalAnimTimer = 0f;
+            if (_modalCg != null) _modalCg.alpha = 0f;
+            if (_modalWindowRt != null) _modalWindowRt.localScale = Vector3.one * 0.90f;
             _modalRoot.SetActive(true);
             OnlineMultiplayerManager.EnsureInstance().Discovery.StartListening();
             RebuildServerListRows();
@@ -153,7 +192,8 @@ namespace MotorBrawl.Online
         {
             if (_modalRoot == null) return;
             LastModalClosedFrame = Time.frameCount;
-            _modalRoot.SetActive(false);
+            _modalFadingOut = true;
+            _modalAnimTimer = 0f;
             if (OnlineMultiplayerManager.Instance != null && OnlineMultiplayerManager.Instance.Discovery != null)
                 OnlineMultiplayerManager.Instance.Discovery.StopListening();
             PlayClickSfx();
@@ -298,12 +338,14 @@ namespace MotorBrawl.Online
             backdropRt.anchorMax = Vector2.one;
             backdropRt.offsetMin = Vector2.zero;
             backdropRt.offsetMax = Vector2.zero;
+            _modalCg = _modalRoot.AddComponent<CanvasGroup>();
             Image backdrop = _modalRoot.AddComponent<Image>();
             backdrop.color = new Color(0.04f, 0.05f, 0.11f, 0.84f);
 
             GameObject window = new GameObject("Window");
             window.transform.SetParent(_modalRoot.transform, false);
             RectTransform winRt = window.AddComponent<RectTransform>();
+            _modalWindowRt = winRt;
             winRt.anchorMin = new Vector2(0.5f, 0.5f);
             winRt.anchorMax = new Vector2(0.5f, 0.5f);
             winRt.pivot = new Vector2(0.5f, 0.5f);

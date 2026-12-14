@@ -16,7 +16,7 @@ namespace MotorBrawl.Cosmetics
     public class HatPickerLobbyUI : MonoBehaviour
     {
         public static HatPickerLobbyUI Instance { get; private set; }
-        public static bool IsAnyGalleryOpen => Instance != null && Instance._galleryModal != null && Instance._galleryModal.activeSelf;
+        public static bool IsAnyGalleryOpen => Instance != null && Instance._galleryModal != null && Instance._galleryModal.activeSelf && !Instance._galleryFadingOut;
         public static int LastGalleryClosedFrame { get; private set; } = -1;
 
         public enum LobbyFocusRow
@@ -64,19 +64,31 @@ namespace MotorBrawl.Cosmetics
 
         private TextMeshProUGUI _statsFooterText;
         private GameObject _galleryModal;
+        private CanvasGroup _galleryModalCg;
+        private RectTransform _galleryWindowRt;
         private Transform _galleryGridContainer;
+        private float _galleryAnimTimer;
+        private bool _galleryFadingOut;
 
-        // F-038: Non-blocking celebratory top banner shown on Lobby return whenever new hats were unlocked
+        // F-038 / F-085 / F-091: Celebratory top banner with Hat Icon + smooth fade-in & fade-out animations
         private GameObject _unlockBanner;
         private RectTransform _unlockBannerRt;
+        private CanvasGroup _unlockBannerCg;
+        private Image _unlockBannerIconImg;
+        private RectTransform _unlockBannerIconFrameRt;
         private TextMeshProUGUI _unlockBannerTagText;
         private TextMeshProUGUI _unlockBannerTitleText;
         private TextMeshProUGUI _unlockBannerSubtitleText;
         private readonly List<HatId> _bannerUnlockedHats = new List<HatId>();
         private float _unlockBannerElapsed;
+        private bool _unlockBannerFadingOut;
+        private float _unlockBannerFadeOutElapsed;
+        private float _unlockBannerFadeOutDuration = 0.45f;
         private const float UnlockBannerAutoHideSeconds = 12f;
+        private const float UnlockBannerFadeInSeconds = 0.34f;
+        private const float UnlockBannerBaseY = -26f;
 
-        public bool IsUnlockBannerVisible => _unlockBanner != null && _unlockBanner.activeSelf;
+        public bool IsUnlockBannerVisible => _unlockBanner != null && _unlockBanner.activeSelf && !_unlockBannerFadingOut;
         public IReadOnlyList<HatId> ActiveUnlockedBannerHats => _bannerUnlockedHats;
 
         private void Awake()
@@ -111,8 +123,9 @@ namespace MotorBrawl.Cosmetics
             // Self-heal bindings if a previous DontDestroyOnLoad PlayersManager was destroyed right after scene reload
             EnsureLobbyBindings();
             UpdateUnlockBannerAnimation();
+            UpdateGalleryModalAnimation();
 
-            if (_galleryModal != null && _galleryModal.activeSelf)
+            if (_galleryModal != null && _galleryModal.activeSelf && !_galleryFadingOut)
             {
                 bool closeGallery = Input.GetKeyDown(KeyCode.Escape)
                     || (UnityEngine.InputSystem.Gamepad.current != null && UnityEngine.InputSystem.Gamepad.current.buttonEast.wasPressedThisFrame);
@@ -348,13 +361,58 @@ namespace MotorBrawl.Cosmetics
         public void ToggleGalleryModal()
         {
             if (_galleryModal == null) return;
-            bool nextActive = !_galleryModal.activeSelf;
-            if (!nextActive) LastGalleryClosedFrame = Time.frameCount;
-            _galleryModal.SetActive(nextActive);
-            if (nextActive)
+            bool currentlyOpen = _galleryModal.activeSelf && !_galleryFadingOut;
+            if (!currentlyOpen)
+            {
+                _galleryFadingOut = false;
+                _galleryAnimTimer = 0f;
+                _galleryModal.transform.SetAsLastSibling();
+                _galleryModal.SetActive(true);
+                if (_galleryModalCg != null) _galleryModalCg.alpha = 0f;
+                if (_galleryWindowRt != null) _galleryWindowRt.localScale = Vector3.one * 0.90f;
                 RebuildGalleryCards();
+            }
+            else
+            {
+                LastGalleryClosedFrame = Time.frameCount;
+                _galleryFadingOut = true;
+                _galleryAnimTimer = 0f;
+            }
             if (AudioManager.Instance != null)
                 AudioManager.Instance.Play_SFX("Click_SFX");
+        }
+
+        private void UpdateGalleryModalAnimation()
+        {
+            if (_galleryModal == null || !_galleryModal.activeSelf) return;
+
+            if (_galleryFadingOut)
+            {
+                _galleryAnimTimer += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(_galleryAnimTimer / 0.18f);
+                float ease = t * t;
+                if (_galleryModalCg != null) _galleryModalCg.alpha = 1f - ease;
+                if (_galleryWindowRt != null) _galleryWindowRt.localScale = Vector3.one * Mathf.Lerp(1f, 0.92f, ease);
+                if (t >= 1f)
+                {
+                    _galleryFadingOut = false;
+                    _galleryModal.SetActive(false);
+                }
+            }
+            else if (_galleryAnimTimer < 0.24f)
+            {
+                _galleryAnimTimer += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(_galleryAnimTimer / 0.24f);
+                float ease = 1f - Mathf.Pow(1f - t, 3f);
+                float overshoot = 1f + Mathf.Sin(t * Mathf.PI) * 0.035f * (1f - t * 0.4f);
+                if (_galleryModalCg != null) _galleryModalCg.alpha = ease;
+                if (_galleryWindowRt != null) _galleryWindowRt.localScale = Vector3.one * (Mathf.Lerp(0.90f, 1f, ease) * overshoot);
+            }
+            else
+            {
+                if (_galleryModalCg != null && _galleryModalCg.alpha < 1f) _galleryModalCg.alpha = 1f;
+                if (_galleryWindowRt != null && _galleryWindowRt.localScale != Vector3.one) _galleryWindowRt.localScale = Vector3.one;
+            }
         }
 
         private void BuildUI()
@@ -362,7 +420,7 @@ namespace MotorBrawl.Cosmetics
             _canvasObj = new GameObject("HatPickerLobbyCanvas");
             Canvas canvas = _canvasObj.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 11;
+            canvas.sortingOrder = 26;
 
             CanvasScaler scaler = _canvasObj.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -371,9 +429,9 @@ namespace MotorBrawl.Cosmetics
             _canvasObj.AddComponent<GraphicRaycaster>();
 
             // Align dead-center inside the 4 VERTICAL car columns (0..25%, 25..50%, 50..75%, 75..100%)
-            // Balanced vertically between < PLAYER 1..4 > color bar (y=-74) and PRESS START button (y=-414)!
+            // F-094: Thicker 406x72 Hat bar evenly centered between < PLAYER 1..4 > (y=-66) and PRESS START (y=-408)!
             float[] columnCentersX = { 0.125f, 0.375f, 0.625f, 0.875f };
-            const float hatRowAnchorY = 0.295f;
+            const float hatRowAnchorY = 0.285f;
 
             for (int i = 0; i < 4; i++)
             {
@@ -385,11 +443,11 @@ namespace MotorBrawl.Cosmetics
                 barRt.anchorMax = new Vector2(columnCentersX[i], hatRowAnchorY);
                 barRt.pivot = new Vector2(0.5f, 0.5f);
                 barRt.anchoredPosition = Vector2.zero;
-                barRt.sizeDelta = new Vector2(396f, 60f);
+                barRt.sizeDelta = new Vector2(406f, 72f);
                 _hatBars[i] = barRt;
 
                 Image barBg = bar.AddComponent<Image>();
-                CartoonUITheme.StyleComicBox(barBg, CartoonUITheme.CreamCard, pill: true, shadowOffsetY: -6f, addInkBorder: true);
+                CartoonUITheme.StyleComicBox(barBg, CartoonUITheme.CreamCard, pill: true, shadowOffsetY: -7f, addInkBorder: true);
 
                 // Small floating "HAT (UP/DN)" pill tag perched cleanly on top edge
                 GameObject tagObj = new GameObject("HatMiniTag");
@@ -398,36 +456,42 @@ namespace MotorBrawl.Cosmetics
                 tagRt.anchorMin = new Vector2(0.5f, 1f);
                 tagRt.anchorMax = new Vector2(0.5f, 1f);
                 tagRt.pivot = new Vector2(0.5f, 0.5f);
-                tagRt.anchoredPosition = new Vector2(0f, 2f);
-                tagRt.sizeDelta = new Vector2(138f, 25f);
+                tagRt.anchoredPosition = new Vector2(0f, 3f);
+                tagRt.sizeDelta = new Vector2(146f, 26f);
                 Image tagBg = tagObj.AddComponent<Image>();
                 CartoonUITheme.StyleComicBox(tagBg, CartoonUITheme.NavyPanel, pill: true, shadowOffsetY: -2f, addInkBorder: true);
                 _hatTagBadges[i] = tagBg;
 
                 _hatTagLabels[i] = CartoonUITheme.CreateComicText("TagLabel", tagObj.transform,
                     Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
-                    "HAT (UP/DN)", 12f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, bold: true, addShadow: false);
+                    "HAT (UP/DN)", 12.5f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, bold: true, addShadow: false);
 
                 // Juicy gold comic left/right arrows matching the lobby aesthetic
                 CartoonUITheme.CreateComicButton(
                     "PrevHatBtn", bar.transform,
                     new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                    new Vector2(10f, 0f), new Vector2(44f, 42f),
-                    CartoonUITheme.SunGold, "<", 24f, CartoonUITheme.InkNavy,
+                    new Vector2(10f, 0f), new Vector2(48f, 48f),
+                    CartoonUITheme.SunGold, "<", 26f, CartoonUITheme.InkNavy,
                     () => CycleHatForPlayer(playerIdx, -1), out _, out _, pill: true, shadowY: -3f);
 
                 CartoonUITheme.CreateComicButton(
                     "NextHatBtn", bar.transform,
                     new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-                    new Vector2(-10f, 0f), new Vector2(44f, 42f),
-                    CartoonUITheme.SunGold, ">", 24f, CartoonUITheme.InkNavy,
+                    new Vector2(-10f, 0f), new Vector2(48f, 48f),
+                    CartoonUITheme.SunGold, ">", 26f, CartoonUITheme.InkNavy,
                     () => CycleHatForPlayer(playerIdx, 1), out _, out _, pill: true, shadowY: -3f);
 
                 _hatLabels[i] = CartoonUITheme.CreateComicText(
                     "HatNameLabel", bar.transform,
                     new Vector2(0f, 0f), new Vector2(1f, 1f),
-                    new Vector2(58f, 2f), new Vector2(-58f, -6f),
-                    "No Hat", 21f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, bold: true, addShadow: false);
+                    new Vector2(62f, 2f), new Vector2(-62f, -6f),
+                    "NO HAT", 23f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, bold: true, addShadow: false);
+                _hatLabels[i].margin = Vector4.zero;
+                _hatLabels[i].characterSpacing = 1.0f;
+                _hatLabels[i].enableWordWrapping = false;
+                _hatLabels[i].enableAutoSizing = true;
+                _hatLabels[i].fontSizeMin = 14.5f;
+                _hatLabels[i].fontSizeMax = 23f;
 
                 Transform border = bar.transform.Find("MB_ComicBorder");
                 if (border != null) border.SetAsLastSibling();
@@ -474,11 +538,38 @@ namespace MotorBrawl.Cosmetics
             _unlockBannerRt.anchorMin = new Vector2(0.5f, 1f);
             _unlockBannerRt.anchorMax = new Vector2(0.5f, 1f);
             _unlockBannerRt.pivot = new Vector2(0.5f, 1f);
-            _unlockBannerRt.anchoredPosition = new Vector2(0f, -26f);
-            _unlockBannerRt.sizeDelta = new Vector2(860f, 114f);
+            _unlockBannerRt.anchoredPosition = new Vector2(0f, UnlockBannerBaseY);
+            _unlockBannerRt.sizeDelta = new Vector2(900f, 118f);
+
+            _unlockBannerCg = _unlockBanner.AddComponent<CanvasGroup>();
+            _unlockBannerCg.alpha = 0f;
 
             Image bg = _unlockBanner.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(bg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -8f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
+            Color solidNavy = new Color(CartoonUITheme.NavyPanel.r, CartoonUITheme.NavyPanel.g, CartoonUITheme.NavyPanel.b, 1f);
+            CartoonUITheme.StyleComicBox(bg, solidNavy, pill: false, shadowOffsetY: -8f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
+
+            // F-085: Framed Hat Icon medallion on the left side of the Unlock Banner
+            GameObject iconFrame = new GameObject("UnlockBannerHatIconFrame", typeof(RectTransform));
+            iconFrame.transform.SetParent(_unlockBanner.transform, false);
+            _unlockBannerIconFrameRt = iconFrame.GetComponent<RectTransform>();
+            _unlockBannerIconFrameRt.anchorMin = new Vector2(0f, 0.5f);
+            _unlockBannerIconFrameRt.anchorMax = new Vector2(0f, 0.5f);
+            _unlockBannerIconFrameRt.pivot = new Vector2(0f, 0.5f);
+            _unlockBannerIconFrameRt.anchoredPosition = new Vector2(20f, -4f);
+            _unlockBannerIconFrameRt.sizeDelta = new Vector2(78f, 78f);
+            Image frameBg = iconFrame.AddComponent<Image>();
+            CartoonUITheme.StyleComicCircle(frameBg, CartoonUITheme.CreamCard, -4f, true, CartoonUITheme.SunGold);
+
+            GameObject iconObj = new GameObject("UnlockBannerHatIcon", typeof(RectTransform));
+            iconObj.transform.SetParent(iconFrame.transform, false);
+            RectTransform icRt = iconObj.GetComponent<RectTransform>();
+            icRt.anchorMin = new Vector2(0.11f, 0.11f);
+            icRt.anchorMax = new Vector2(0.89f, 0.89f);
+            icRt.offsetMin = Vector2.zero;
+            icRt.offsetMax = Vector2.zero;
+            _unlockBannerIconImg = iconObj.AddComponent<Image>();
+            _unlockBannerIconImg.preserveAspect = true;
+            _unlockBannerIconImg.raycastTarget = false;
 
             // Bright emerald ribbon tag perched cleanly on the top edge
             GameObject tagObj = new GameObject("UnlockTag");
@@ -496,15 +587,15 @@ namespace MotorBrawl.Cosmetics
                 Vector2.zero, Vector2.one, new Vector2(10f, 0f), new Vector2(-10f, 0f),
                 "NEW HAT UNLOCKED!", 17f, Color.white, TextAlignmentOptions.Center, bold: true, addShadow: true);
 
-            // Unlocked hat name(s) + unlock milestone
+            // Unlocked hat name(s) + unlock milestone (offset right of the Hat Icon frame)
             _unlockBannerTitleText = CartoonUITheme.CreateComicText("UnlockedHatTitle", _unlockBanner.transform,
-                new Vector2(0f, 0.45f), new Vector2(0.68f, 1f),
-                new Vector2(26f, -4f), new Vector2(-8f, -18f),
+                new Vector2(0f, 0.45f), new Vector2(0.70f, 1f),
+                new Vector2(114f, -4f), new Vector2(-8f, -18f),
                 "", 25f, CartoonUITheme.SunGold, TextAlignmentOptions.MidlineLeft, bold: true, addShadow: true);
 
             _unlockBannerSubtitleText = CartoonUITheme.CreateComicText("UnlockedHatSubtitle", _unlockBanner.transform,
-                new Vector2(0f, 0f), new Vector2(0.68f, 0.48f),
-                new Vector2(26f, 10f), new Vector2(-8f, -2f),
+                new Vector2(0f, 0f), new Vector2(0.70f, 0.48f),
+                new Vector2(114f, 10f), new Vector2(-8f, -2f),
                 "", 16f, CartoonUITheme.CreamCard, TextAlignmentOptions.MidlineLeft, bold: true, addShadow: false);
 
             // Quick Equip on P1 + OK buttons on the right
@@ -555,6 +646,12 @@ namespace MotorBrawl.Cosmetics
                 hints.Add(def.UnlockHint);
             }
 
+            if (_unlockBannerIconImg != null)
+            {
+                HatId featured = _bannerUnlockedHats[_bannerUnlockedHats.Count - 1];
+                _unlockBannerIconImg.sprite = HatIconFactory.GetIcon(featured);
+            }
+
             if (_unlockBannerTagText != null)
                 _unlockBannerTagText.text = _bannerUnlockedHats.Count > 1 ? "NEW HATS UNLOCKED!" : "NEW HAT UNLOCKED!";
             if (_unlockBannerTitleText != null)
@@ -563,8 +660,14 @@ namespace MotorBrawl.Cosmetics
                 _unlockBannerSubtitleText.text = "Earned: " + string.Join("  |  ", hints) + "  -  Ready to equip!";
 
             _unlockBannerElapsed = 0f;
+            _unlockBannerFadingOut = false;
+            _unlockBannerFadeOutElapsed = 0f;
+            if (_unlockBannerCg != null) _unlockBannerCg.alpha = 0f;
             if (_unlockBannerRt != null)
-                _unlockBannerRt.localScale = Vector3.one * 0.72f;
+            {
+                _unlockBannerRt.localScale = Vector3.one * 0.80f;
+                _unlockBannerRt.anchoredPosition = new Vector2(0f, UnlockBannerBaseY + 34f);
+            }
             _unlockBanner.SetActive(true);
 
             if (AudioManager.Instance != null)
@@ -591,8 +694,12 @@ namespace MotorBrawl.Cosmetics
 
         public void DismissUnlockBanner()
         {
-            if (_unlockBanner != null)
-                _unlockBanner.SetActive(false);
+            if (_unlockBanner != null && _unlockBanner.activeSelf && !_unlockBannerFadingOut)
+            {
+                _unlockBannerFadingOut = true;
+                _unlockBannerFadeOutElapsed = 0f;
+                _unlockBannerFadeOutDuration = 0.24f;
+            }
             if (AudioManager.Instance != null)
                 AudioManager.Instance.Play_SFX("Click_SFX");
         }
@@ -602,20 +709,59 @@ namespace MotorBrawl.Cosmetics
             if (_unlockBanner == null || !_unlockBanner.activeSelf)
                 return;
 
-            _unlockBannerElapsed += Time.unscaledDeltaTime;
-            if (_unlockBannerRt != null)
+            float dt = Time.unscaledDeltaTime;
+
+            if (_unlockBannerFadingOut)
             {
-                float t = Mathf.Clamp01(_unlockBannerElapsed / 0.28f);
-                // Snappy comic ease-out overshoot: 0.72 -> 1.05 -> 1.0
-                float scale = t < 0.7f
-                    ? Mathf.Lerp(0.72f, 1.05f, t / 0.7f)
-                    : Mathf.Lerp(1.05f, 1.0f, (t - 0.7f) / 0.3f);
-                _unlockBannerRt.localScale = Vector3.one * scale;
+                _unlockBannerFadeOutElapsed += dt;
+                float ft = Mathf.Clamp01(_unlockBannerFadeOutElapsed / Mathf.Max(0.05f, _unlockBannerFadeOutDuration));
+                float easeOut = ft * ft;
+                if (_unlockBannerCg != null)
+                    _unlockBannerCg.alpha = 1f - easeOut;
+                if (_unlockBannerRt != null)
+                {
+                    _unlockBannerRt.anchoredPosition = new Vector2(0f, UnlockBannerBaseY + 26f * easeOut);
+                    _unlockBannerRt.localScale = Vector3.one * Mathf.Lerp(1f, 0.92f, easeOut);
+                }
+                if (ft >= 1f)
+                {
+                    _unlockBannerFadingOut = false;
+                    _unlockBanner.SetActive(false);
+                }
+                return;
             }
 
-            if (_unlockBannerElapsed >= UnlockBannerAutoHideSeconds)
+            _unlockBannerElapsed += dt;
+            float fadeInT = Mathf.Clamp01(_unlockBannerElapsed / UnlockBannerFadeInSeconds);
+            float easeIn = 1f - Mathf.Pow(1f - fadeInT, 3f);
+
+            if (_unlockBannerCg != null)
+                _unlockBannerCg.alpha = easeIn;
+
+            if (_unlockBannerRt != null)
             {
-                _unlockBanner.SetActive(false);
+                // Smooth fade-in + slide-down + playful spring bounce: 0.80 -> 1.05 -> 1.0 + gentle idle float
+                float scale = fadeInT < 0.72f
+                    ? Mathf.Lerp(0.80f, 1.05f, fadeInT / 0.72f)
+                    : Mathf.Lerp(1.05f, 1.0f, (fadeInT - 0.72f) / 0.28f);
+                float idleFloat = fadeInT >= 1f ? Mathf.Sin((_unlockBannerElapsed - UnlockBannerFadeInSeconds) * 2.6f) * 2.5f : 0f;
+                _unlockBannerRt.localScale = Vector3.one * scale;
+                _unlockBannerRt.anchoredPosition = new Vector2(0f, UnlockBannerBaseY + 34f * (1f - easeIn) + idleFloat);
+            }
+
+            if (_unlockBannerIconFrameRt != null)
+            {
+                float iconBob = 1f + Mathf.Sin(_unlockBannerElapsed * 4.2f) * 0.05f;
+                float iconTilt = Mathf.Sin(_unlockBannerElapsed * 2.8f) * 5f;
+                _unlockBannerIconFrameRt.localScale = Vector3.one * iconBob;
+                _unlockBannerIconFrameRt.localRotation = Quaternion.Euler(0f, 0f, iconTilt);
+            }
+
+            if (_unlockBannerElapsed >= UnlockBannerAutoHideSeconds - 0.50f)
+            {
+                _unlockBannerFadingOut = true;
+                _unlockBannerFadeOutElapsed = 0f;
+                _unlockBannerFadeOutDuration = 0.50f;
             }
         }
 
@@ -643,12 +789,14 @@ namespace MotorBrawl.Cosmetics
             backdropRt.anchorMax = Vector2.one;
             backdropRt.offsetMin = Vector2.zero;
             backdropRt.offsetMax = Vector2.zero;
+            _galleryModalCg = _galleryModal.AddComponent<CanvasGroup>();
             Image backdrop = _galleryModal.AddComponent<Image>();
             backdrop.color = new Color(0.03f, 0.04f, 0.09f, 0.80f);
 
             GameObject window = new GameObject("GalleryWindow");
             window.transform.SetParent(_galleryModal.transform, false);
             RectTransform wRt = window.AddComponent<RectTransform>();
+            _galleryWindowRt = wRt;
             wRt.anchorMin = new Vector2(0.5f, 0.5f);
             wRt.anchorMax = new Vector2(0.5f, 0.5f);
             wRt.pivot = new Vector2(0.5f, 0.5f);
@@ -766,41 +914,60 @@ namespace MotorBrawl.Cosmetics
                 CartoonUITheme.StyleComicBox(cardBg, unlocked ? CartoonUITheme.CreamCard : CartoonUITheme.NavyPanelMid,
                     pill: false, shadowOffsetY: -4f, addInkBorder: true);
 
-                // Left circular badge swatch
+                // F-085: Left circular badge showing crisp custom Hat Icon!
                 GameObject dot = new GameObject("Swatch");
                 dot.transform.SetParent(card.transform, false);
                 RectTransform dRt = dot.AddComponent<RectTransform>();
                 dRt.anchorMin = new Vector2(0f, 0.5f);
                 dRt.anchorMax = new Vector2(0f, 0.5f);
                 dRt.pivot = new Vector2(0f, 0.5f);
-                dRt.anchoredPosition = new Vector2(14f, 0f);
-                dRt.sizeDelta = new Vector2(54f, 54f);
+                dRt.anchoredPosition = new Vector2(12f, 0f);
+                dRt.sizeDelta = new Vector2(58f, 58f);
                 Image dImg = dot.AddComponent<Image>();
                 Color swatch = swatchPalette[i % swatchPalette.Length];
-                CartoonUITheme.StyleComicCircle(dImg, unlocked ? swatch : new Color(0.22f, 0.25f, 0.34f, 1f), -3f, true);
-                CartoonUITheme.CreateComicText("IconTxt", dot.transform,
-                    Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
-                    unlocked ? $"#{i + 1}" : "?", 21f, unlocked ? Color.white : CartoonUITheme.SoftSlate, TextAlignmentOptions.Center, true, true);
+                Color badgeFill = unlocked ? Color.Lerp(swatch, CartoonUITheme.CreamCard, 0.58f) : new Color(0.18f, 0.21f, 0.30f, 1f);
+                CartoonUITheme.StyleComicCircle(dImg, badgeFill, -3f, true);
 
-                // Hat name + hint
-                CartoonUITheme.CreateComicText("HatName", card.transform,
-                    new Vector2(0f, 0.5f), new Vector2(0.72f, 1f),
-                    new Vector2(80f, -4f), new Vector2(-4f, -8f),
-                    def.DisplayName.ToUpperInvariant(), 19f,
+                GameObject hatIconObj = new GameObject($"GalleryHatIcon_{def.Id}", typeof(RectTransform));
+                hatIconObj.transform.SetParent(dot.transform, false);
+                RectTransform hiRt = hatIconObj.GetComponent<RectTransform>();
+                hiRt.anchorMin = new Vector2(0.10f, 0.10f);
+                hiRt.anchorMax = new Vector2(0.90f, 0.90f);
+                hiRt.offsetMin = Vector2.zero;
+                hiRt.offsetMax = Vector2.zero;
+                Image hiImg = hatIconObj.AddComponent<Image>();
+                hiImg.sprite = HatIconFactory.GetIcon(def.Id);
+                hiImg.preserveAspect = true;
+                hiImg.color = unlocked ? Color.white : new Color(0.68f, 0.72f, 0.82f, 0.72f);
+                hiImg.raycastTarget = false;
+
+                // Hat name + hint (clean vertical split -> zero overlap!)
+                TextMeshProUGUI nameTmp = CartoonUITheme.CreateComicText("HatName", card.transform,
+                    new Vector2(0f, 0.50f), new Vector2(0.73f, 0.96f),
+                    new Vector2(82f, 0f), new Vector2(-4f, -2f),
+                    def.DisplayName.ToUpperInvariant(), 18.5f,
                     unlocked ? CartoonUITheme.InkNavy : CartoonUITheme.CreamCard,
-                    TextAlignmentOptions.BottomLeft, bold: true, addShadow: false);
+                    TextAlignmentOptions.MidlineLeft, bold: true, addShadow: false);
+                nameTmp.enableWordWrapping = false;
+                nameTmp.enableAutoSizing = true;
+                nameTmp.fontSizeMin = 13f;
+                nameTmp.fontSizeMax = 18.5f;
 
                 string hintStr = unlocked
                     ? "Ready to equip in Lobby"
                     : (def.Metric == HatUnlockMetric.CampaignLevel || def.Metric == HatUnlockMetric.RoadEasterEgg
                         ? def.UnlockHint
                         : $"{def.UnlockHint} ({cur}/{def.Threshold})");
-                CartoonUITheme.CreateComicText("HatHint", card.transform,
-                    new Vector2(0f, 0f), new Vector2(0.75f, 0.5f),
-                    new Vector2(80f, 8f), new Vector2(-4f, 2f),
-                    hintStr, 14.5f,
-                    unlocked ? new Color(0.18f, 0.23f, 0.38f, 1f) : CartoonUITheme.CreamCard,
-                    TextAlignmentOptions.TopLeft, bold: true, addShadow: false);
+                TextMeshProUGUI hintTmp = CartoonUITheme.CreateComicText("HatHint", card.transform,
+                    new Vector2(0f, 0.06f), new Vector2(0.73f, 0.50f),
+                    new Vector2(82f, 2f), new Vector2(-4f, 0f),
+                    hintStr, 13.5f,
+                    unlocked ? new Color(0.18f, 0.23f, 0.38f, 1f) : CartoonUITheme.SoftSlate,
+                    TextAlignmentOptions.MidlineLeft, bold: true, addShadow: false);
+                hintTmp.enableWordWrapping = false;
+                hintTmp.enableAutoSizing = true;
+                hintTmp.fontSizeMin = 10.5f;
+                hintTmp.fontSizeMax = 13.5f;
 
                 // Status pill on right
                 GameObject pill = new GameObject("StatusPill");

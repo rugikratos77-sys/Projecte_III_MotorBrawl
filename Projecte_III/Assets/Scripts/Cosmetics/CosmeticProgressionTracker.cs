@@ -133,11 +133,12 @@ namespace MotorBrawl.Cosmetics
 
         private void ShowUnlockToast(List<HatId> unlockedHats)
         {
+            if (unlockedHats == null || unlockedHats.Count == 0) return;
             if (_toastCanvasObj != null) Destroy(_toastCanvasObj);
 
             var names = new List<string>();
             foreach (HatId id in unlockedHats)
-                names.Add(CosmeticProgressStore.GetDefinition(id).DisplayName);
+                names.Add(CosmeticProgressStore.GetDefinition(id).DisplayName.ToUpperInvariant());
 
             _toastCanvasObj = new GameObject("HatUnlockToastCanvas");
             Canvas canvas = _toastCanvasObj.AddComponent<Canvas>();
@@ -146,6 +147,7 @@ namespace MotorBrawl.Cosmetics
             CanvasScaler scaler = _toastCanvasObj.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
 
             GameObject panel = new GameObject("UnlockToast");
             panel.transform.SetParent(_toastCanvasObj.transform, false);
@@ -154,25 +156,127 @@ namespace MotorBrawl.Cosmetics
             rt.anchorMax = new Vector2(0.5f, 0f);
             rt.pivot = new Vector2(0.5f, 0f);
             rt.anchoredPosition = new Vector2(0f, 44f);
-            rt.sizeDelta = new Vector2(620f, 76f);
+            rt.sizeDelta = new Vector2(680f, 88f);
+
+            CanvasGroup cg = panel.AddComponent<CanvasGroup>();
+            cg.alpha = 0f;
 
             Image bg = panel.AddComponent<Image>();
-            bg.color = new Color(0.10f, 0.24f, 0.14f, 0.94f);
+            bg.raycastTarget = false;
+            MotorBrawl.Visuals.CartoonUITheme.StyleComicBox(
+                bg, MotorBrawl.Visuals.CartoonUITheme.NavyPanel, pill: true,
+                shadowOffsetY: -6f, addInkBorder: true, borderColor: MotorBrawl.Visuals.CartoonUITheme.SunGold);
 
-            GameObject txtObj = new GameObject("Text");
-            txtObj.transform.SetParent(panel.transform, false);
-            RectTransform tRt = txtObj.AddComponent<RectTransform>();
-            tRt.anchorMin = Vector2.zero;
-            tRt.anchorMax = Vector2.one;
-            tRt.offsetMin = new Vector2(16f, 6f);
-            tRt.offsetMax = new Vector2(-16f, -6f);
+            // F-085: Framed Hat Icon medallion on the left side of the in-game unlock toast
+            GameObject iconFrame = new GameObject("ToastHatIconFrame", typeof(RectTransform));
+            iconFrame.transform.SetParent(panel.transform, false);
+            RectTransform ifRt = iconFrame.GetComponent<RectTransform>();
+            ifRt.anchorMin = new Vector2(0f, 0.5f);
+            ifRt.anchorMax = new Vector2(0f, 0.5f);
+            ifRt.pivot = new Vector2(0f, 0.5f);
+            ifRt.anchoredPosition = new Vector2(14f, 0f);
+            ifRt.sizeDelta = new Vector2(64f, 64f);
+            Image ifBg = iconFrame.AddComponent<Image>();
+            ifBg.raycastTarget = false;
+            MotorBrawl.Visuals.CartoonUITheme.StyleComicCircle(ifBg, MotorBrawl.Visuals.CartoonUITheme.CreamCard, -3f, true, MotorBrawl.Visuals.CartoonUITheme.SunGold);
 
-            TextMeshProUGUI tmp = txtObj.AddComponent<TextMeshProUGUI>();
-            tmp.alignment = TextAlignmentOptions.Center;
-            tmp.fontSize = 24f;
-            tmp.fontStyle = FontStyles.Bold;
-            tmp.color = new Color(1f, 0.92f, 0.35f, 1f);
-            tmp.text = "NEW HAT UNLOCKED: " + string.Join(", ", names) + "!";
+            GameObject iconObj = new GameObject("ToastHatIcon", typeof(RectTransform));
+            iconObj.transform.SetParent(iconFrame.transform, false);
+            RectTransform icRt = iconObj.GetComponent<RectTransform>();
+            icRt.anchorMin = new Vector2(0.10f, 0.10f);
+            icRt.anchorMax = new Vector2(0.90f, 0.90f);
+            icRt.offsetMin = Vector2.zero;
+            icRt.offsetMax = Vector2.zero;
+            Image icImg = iconObj.AddComponent<Image>();
+            icImg.sprite = HatIconFactory.GetIcon(unlockedHats[unlockedHats.Count - 1]);
+            icImg.preserveAspect = true;
+            icImg.raycastTarget = false;
+
+            TextMeshProUGUI tmp = MotorBrawl.Visuals.CartoonUITheme.CreateComicText(
+                "Text", panel.transform,
+                Vector2.zero, Vector2.one, new Vector2(92f, 6f), new Vector2(-24f, -6f),
+                "NEW HAT UNLOCKED: " + string.Join(", ", names) + "!",
+                23f, MotorBrawl.Visuals.CartoonUITheme.SunGold, TextAlignmentOptions.Center, bold: true, addShadow: true);
+            tmp.enableWordWrapping = false;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin = 15f;
+            tmp.fontSizeMax = 23f;
+
+            Transform border = panel.transform.Find("MB_ComicBorder");
+            if (border != null) border.SetAsLastSibling();
+
+            // F-091: Smooth fade-in, playful pulse, and smooth fade-out before destroying
+            UnlockToastAnimator anim = _toastCanvasObj.AddComponent<UnlockToastAnimator>();
+            anim.Initialize(cg, rt, ifRt, 44f, 4.4f);
+        }
+    }
+
+    /// <summary>
+    /// F-091: Drives smooth fade-in (slide + spring pop), lively icon bounce, and smooth fade-out on in-game unlock toasts.
+    /// </summary>
+    public sealed class UnlockToastAnimator : MonoBehaviour
+    {
+        private CanvasGroup _cg;
+        private RectTransform _panelRt;
+        private RectTransform _iconRt;
+        private float _baseY;
+        private float _duration;
+        private float _elapsed;
+
+        public void Initialize(CanvasGroup cg, RectTransform panelRt, RectTransform iconRt, float baseY, float duration)
+        {
+            _cg = cg;
+            _panelRt = panelRt;
+            _iconRt = iconRt;
+            _baseY = baseY;
+            _duration = Mathf.Max(1.5f, duration);
+            _elapsed = 0f;
+            if (_cg != null) _cg.alpha = 0f;
+            if (_panelRt != null)
+            {
+                _panelRt.anchoredPosition = new Vector2(0f, _baseY - 34f);
+                _panelRt.localScale = Vector3.one * 0.84f;
+            }
+        }
+
+        private void Update()
+        {
+            _elapsed += Time.unscaledDeltaTime;
+            if (_elapsed >= _duration)
+            {
+                Destroy(gameObject);
+                return;
+            }
+
+            const float fadeInDur = 0.30f;
+            const float fadeOutDur = 0.55f;
+            float fadeIn = Mathf.Clamp01(_elapsed / fadeInDur);
+            float easeIn = 1f - Mathf.Pow(1f - fadeIn, 3f);
+            float remaining = _duration - _elapsed;
+            float fadeOut = remaining < fadeOutDur ? Mathf.Clamp01(remaining / fadeOutDur) : 1f;
+            float easeOut = fadeOut * fadeOut;
+
+            if (_cg != null)
+                _cg.alpha = Mathf.Min(easeIn, easeOut);
+
+            if (_panelRt != null)
+            {
+                float popScale = fadeIn < 0.72f
+                    ? Mathf.Lerp(0.84f, 1.05f, fadeIn / 0.72f)
+                    : Mathf.Lerp(1.05f, 1.0f, (fadeIn - 0.72f) / 0.28f);
+                float exitLift = remaining < fadeOutDur ? (1f - easeOut) * 24f : 0f;
+                float exitScale = remaining < fadeOutDur ? Mathf.Lerp(0.93f, 1f, easeOut) : 1f;
+                _panelRt.anchoredPosition = new Vector2(0f, _baseY - 34f * (1f - easeIn) + exitLift);
+                _panelRt.localScale = Vector3.one * (popScale * exitScale);
+            }
+
+            if (_iconRt != null)
+            {
+                float s = 1f + Mathf.Sin(_elapsed * 5.2f) * 0.06f;
+                float r = Mathf.Sin(_elapsed * 3.4f) * 6f;
+                _iconRt.localScale = Vector3.one * s;
+                _iconRt.localRotation = Quaternion.Euler(0f, 0f, r);
+            }
         }
     }
 }

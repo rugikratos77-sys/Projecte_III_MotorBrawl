@@ -20,10 +20,46 @@ public class BoxModifierScript : MonoBehaviour
 
     MeshRenderer mesh;
     Material boxMaterial;
+    MaterialPropertyBlock _mpb;
     float lerpTime = 1, currentTime = 0.0f;
     private Light cubeLight;
     private bool alphaUpOrDown;
 
+    private static Texture2D _sharedQuestionBoxTex;
+    private static Material _sharedQuestionBoxMat;
+
+    public static Texture2D GetSharedQuestionBoxTexture()
+    {
+        if (_sharedQuestionBoxTex != null) return _sharedQuestionBoxTex;
+        _sharedQuestionBoxTex = BuildOpaqueQuestionBoxTexture(256);
+        return _sharedQuestionBoxTex;
+    }
+
+    public static Material GetSharedQuestionBoxMaterial()
+    {
+        if (_sharedQuestionBoxMat != null) return _sharedQuestionBoxMat;
+
+        Shader toonShader = Shader.Find("MotorBrawl/URP/CarToonOutline")
+            ?? Shader.Find("MotorBrawl/URP/WorldToonCel")
+            ?? Shader.Find("Universal Render Pipeline/Lit")
+            ?? Shader.Find("Standard");
+        _sharedQuestionBoxMat = new Material(toonShader);
+        _sharedQuestionBoxMat.name = "MB_OpaqueQuestionBoxMat";
+        Texture2D qTex = GetSharedQuestionBoxTexture();
+        if (_sharedQuestionBoxMat.HasProperty("_BaseMap")) _sharedQuestionBoxMat.SetTexture("_BaseMap", qTex);
+        if (_sharedQuestionBoxMat.HasProperty("_MainTex")) _sharedQuestionBoxMat.SetTexture("_MainTex", qTex);
+        if (_sharedQuestionBoxMat.HasProperty("_BaseColor")) _sharedQuestionBoxMat.SetColor("_BaseColor", Color.white);
+        if (_sharedQuestionBoxMat.HasProperty("_Color")) _sharedQuestionBoxMat.SetColor("_Color", Color.white);
+        if (_sharedQuestionBoxMat.HasProperty("_OutlineColor"))
+            _sharedQuestionBoxMat.SetColor("_OutlineColor", new Color(0.08f, 0.11f, 0.21f, 1f));
+        if (_sharedQuestionBoxMat.HasProperty("_OutlinePixels"))
+            _sharedQuestionBoxMat.SetFloat("_OutlinePixels", 3.8f);
+        if (_sharedQuestionBoxMat.HasProperty("_OutlineWidth"))
+            _sharedQuestionBoxMat.SetFloat("_OutlineWidth", 0.034f);
+        if (_sharedQuestionBoxMat.HasProperty("_SaturationBoost"))
+            _sharedQuestionBoxMat.SetFloat("_SaturationBoost", 1.15f);
+        return _sharedQuestionBoxMat;
+    }
 
     private void Start()
     {
@@ -33,35 +69,131 @@ public class BoxModifierScript : MonoBehaviour
         if (hudObj != null)
             hudManager = hudObj.transform.GetComponentInChildren<PlayersHUDManager>();
 
-        currentColor = UseGradientMaterials.GetColor(ref currentColorID);
-        currentColorID++;
-        nextColor = UseGradientMaterials.GetColor(ref currentColorID);
-
-        currentColor.a = 0.45f;
-        nextColor.a = 0.45f;
-
-        Shader glowShader = Shader.Find("MotorBrawl/URP/ItemBoxGlow");
-        boxMaterial = glowShader != null ? new Material(glowShader) : new Material(mesh.material);
+        // F-089: Opaque cartoon-outlined mystery box with bold '?' on all 6 faces (shared zero-leak material!)
+        currentColor = new Color(1.00f, 0.96f, 0.88f, 1.0f);
+        nextColor = new Color(1.00f, 0.92f, 0.78f, 1.0f);
+        boxMaterial = GetSharedQuestionBoxMaterial();
+        _mpb = new MaterialPropertyBlock();
+        if (mesh != null)
+            mesh.sharedMaterial = boxMaterial;
         ApplyBoxColor(currentColor);
-        mesh.material = boxMaterial;
         cubeLight = GetComponent<Light>();
 
         _rotAddition.y = (transform.eulerAngles * rotSpeed).y;
     }
 
-    private void OnDestroy()
+    private static Texture2D BuildOpaqueQuestionBoxTexture(int size)
     {
-        if (boxMaterial != null)
-            Destroy(boxMaterial);
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, true);
+        tex.name = "MB_OpaqueQuestionBoxTex";
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+
+        Color32[] pixels = new Color32[size * size];
+        Color ink = new Color(0.08f, 0.11f, 0.21f, 1f);
+        Color frameGold = new Color(0.95f, 0.62f, 0.10f, 1f);
+        Color faceTop = new Color(1.00f, 0.86f, 0.22f, 1f);
+        Color faceBot = new Color(0.98f, 0.68f, 0.12f, 1f);
+        Color highlight = new Color(1.00f, 0.96f, 0.68f, 1f);
+        Color qFill = new Color(1.00f, 0.99f, 0.95f, 1f);
+        Color boltCol = new Color(0.24f, 0.28f, 0.38f, 1f);
+
+        for (int y = 0; y < size; y++)
+        {
+            float v = (float)y / (size - 1);
+            for (int x = 0; x < size; x++)
+            {
+                float u = (float)x / (size - 1);
+
+                // Base vertical warm golden gradient
+                Color c = Color.Lerp(faceBot, faceTop, v);
+
+                // Inner cartoon bevel rim + thick InkNavy outer comic border
+                float edge = Mathf.Min(Mathf.Min(u, 1f - u), Mathf.Min(v, 1f - v));
+                if (edge < 0.068f)
+                    c = ink;
+                else if (edge < 0.125f)
+                    c = frameGold;
+                else if (edge < 0.145f)
+                    c = ink;
+                else if (v > 0.78f && edge >= 0.145f)
+                    c = Color.Lerp(c, highlight, 0.35f);
+
+                // 4 corner cartoon rivets inside the golden frame
+                float rx = Mathf.Min(Mathf.Abs(u - 0.10f), Mathf.Abs(u - 0.90f));
+                float ry = Mathf.Min(Mathf.Abs(v - 0.10f), Mathf.Abs(v - 0.90f));
+                float boltD = Mathf.Sqrt(rx * rx + ry * ry);
+                if (boltD < 0.022f) c = boltCol;
+
+                // Crisp bold '?' question mark SDF dead-centered on every face (with thick InkNavy outline + shadow)
+                float qDist = EvalQuestionMarkSdf(u, v);
+                float qShadow = EvalQuestionMarkSdf(u - 0.022f, v + 0.024f);
+
+                if (qShadow < 0.082f)
+                    c = Color.Lerp(c, ink, 0.55f);
+                if (qDist < 0.088f)
+                    c = ink;
+                if (qDist < 0.056f)
+                    c = qFill;
+
+                c.a = 1.0f;
+                pixels[y * size + x] = c;
+            }
+        }
+
+        tex.SetPixels32(pixels);
+        tex.Apply(true, true);
+        return tex;
+    }
+
+    private static float EvalQuestionMarkSdf(float u, float v)
+    {
+        Vector2 p = new Vector2(u, v);
+
+        // 1. Upper curved hook arc centered at (0.50, 0.65), radius 0.145, sweeping from 165 deg clockwise through top to -55 deg
+        Vector2 arcC = new Vector2(0.50f, 0.64f);
+        Vector2 rel = p - arcC;
+        float ang = Mathf.Atan2(rel.y, rel.x) * Mathf.Rad2Deg; // -180..180
+        // Clamp angle onto the valid hook arc [-55..175]
+        float clampedAng;
+        if (ang < -55f)
+            clampedAng = (ang < -118f) ? 175f : -55f;
+        else if (ang > 175f)
+            clampedAng = 175f;
+        else
+            clampedAng = ang;
+        float rad = clampedAng * Mathf.Deg2Rad;
+        Vector2 closestOnArc = arcC + new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)) * 0.145f;
+        float dArc = Vector2.Distance(p, closestOnArc);
+
+        // 2. Curved neck segment from hook lower-right (0.583, 0.521) down to vertical stem (0.50, 0.455)
+        float dNeck = DistToSegment(p, new Vector2(0.583f, 0.521f), new Vector2(0.50f, 0.455f));
+
+        // 3. Vertical stem down to (0.50, 0.375)
+        float dStem = DistToSegment(p, new Vector2(0.50f, 0.455f), new Vector2(0.50f, 0.382f));
+
+        // 4. Rounded dot at bottom (0.50, 0.245)
+        float dDot = Vector2.Distance(p, new Vector2(0.50f, 0.245f)) - 0.008f;
+
+        return Mathf.Min(Mathf.Min(dArc, dNeck), Mathf.Min(dStem, dDot));
+    }
+
+    private static float DistToSegment(Vector2 p, Vector2 a, Vector2 b)
+    {
+        Vector2 ab = b - a;
+        float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(0.00001f, ab.sqrMagnitude));
+        return Vector2.Distance(p, a + ab * t);
     }
 
     private void ApplyBoxColor(Color color)
     {
-        if (boxMaterial == null) return;
-        if (boxMaterial.HasProperty("_BaseColor"))
-            boxMaterial.SetColor("_BaseColor", color);
-        else
-            boxMaterial.color = color;
+        color.a = 1.0f;
+        if (mesh == null) return;
+        if (_mpb == null) _mpb = new MaterialPropertyBlock();
+        mesh.GetPropertyBlock(_mpb);
+        _mpb.SetColor("_BaseColor", color);
+        _mpb.SetColor("_Color", color);
+        mesh.SetPropertyBlock(_mpb);
     }
 
     private void OnTriggerEnter(Collider other)
@@ -184,22 +316,18 @@ public class BoxModifierScript : MonoBehaviour
 
     void ChangeColor()
     {
-        currentColor = Color.Lerp(currentColor, nextColor, colorSpeed * Time.deltaTime);
+        // F-089: Keep mystery boxes 100% opaque (alpha = 1.0) with a gentle lively sunny shimmer!
         currentTime += Time.deltaTime;
-        currentColor.a = 0.45f;
-
+        float pulse = 0.5f + 0.5f * Mathf.Sin(currentTime * 3.4f);
+        currentColor = Color.Lerp(new Color(0.95f, 0.92f, 0.85f, 1.0f), Color.white, pulse);
+        currentColor.a = 1.0f;
         ApplyBoxColor(currentColor);
-
-        if (CompareColors(currentColor, nextColor)) SetNextColor();
     }
 
     void SetNextColor()
     {
-        currentColor = nextColor;
-
-        currentColorID++;
-        nextColor = UseGradientMaterials.GetColor(ref currentColorID);
-        nextColor.a = 0.45f;
+        currentColor = Color.white;
+        nextColor = Color.white;
     }
 
     bool CompareColors(Color _a, Color _b)

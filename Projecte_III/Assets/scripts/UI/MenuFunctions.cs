@@ -158,27 +158,30 @@ public class MenuFunctions : MonoBehaviour
 
     IEnumerator ExitMenuAnimationCoroutine()
     {
-        // Gets the gameobjects to fade
-        int arrayDiff = 1;
-        Transform[] mainMenuUIItems = new Transform[mainMenuButtonsFather.childCount + arrayDiff];
-        Color[] initImagesColors = new Color[mainMenuUIItems.Length];
-        Color[] initTextsColors = new Color[mainMenuUIItems.Length];
-        for (int i = 0; i < mainMenuUIItems.Length - arrayDiff; i++) {
-            mainMenuUIItems[i] = mainMenuButtonsFather.GetChild(i);
-            initImagesColors[i] = mainMenuUIItems[i].GetComponent<Image>().color;
-            initTextsColors[i] = mainMenuUIItems[i].GetComponentInChildren<TextMeshProUGUI>().color;
+        // F-092: Fade whole button group + title smoothly via CanvasGroup so comic borders, shadows & labels fade in unison
+        CanvasGroup btnsCg = null;
+        if (mainMenuButtonsFather != null)
+        {
+            btnsCg = mainMenuButtonsFather.GetComponent<CanvasGroup>();
+            if (btnsCg == null) btnsCg = mainMenuButtonsFather.gameObject.AddComponent<CanvasGroup>();
+            btnsCg.alpha = 1f;
+            btnsCg.interactable = false;
+            btnsCg.blocksRaycasts = false;
         }
-        int titleIdx = mainMenuUIItems.Length - arrayDiff;
-        mainMenuUIItems[titleIdx] = menuTitle;
-        initImagesColors[titleIdx] = menuTitle.GetComponent<Image>().color;
-        //initTextsColors[titleIdx] = menuTitle.GetComponentInChildren<TextMeshProUGUI>().color;
 
+        CanvasGroup titleCg = null;
+        if (menuTitle != null)
+        {
+            titleCg = menuTitle.GetComponent<CanvasGroup>();
+            if (titleCg == null) titleCg = menuTitle.gameObject.AddComponent<CanvasGroup>();
+            titleCg.alpha = 1f;
+        }
 
         // Run animations
         float timer = 0, moveCarsTime = 2.0f;
-        while(timer < changeSceneTime)
+        float fadeDuration = Mathf.Max(0.1f, moveCarsTime - ANIMS_MARGIN);
+        while (timer < changeSceneTime)
         {
-            //tunelTransform.position += new Vector3(0, 0, Time.deltaTime * 20);
             yield return new WaitForEndOfFrame();
             timer += Time.deltaTime;
             if (timer > moveCarsTime)
@@ -193,20 +196,14 @@ public class MenuFunctions : MonoBehaviour
             }
             else
             {
-                for (int i = 0; i < mainMenuUIItems.Length; i++)
-                {
-                    mainMenuUIItems[i].GetComponent<Image>().color = Color.Lerp(initImagesColors[i], Color.clear, timer / (moveCarsTime - ANIMS_MARGIN));
-                    if(mainMenuUIItems[i].childCount > 0)
-                        mainMenuUIItems[i].GetComponentInChildren<TextMeshProUGUI>().color = Color.Lerp(initTextsColors[i], Color.clear, timer / (moveCarsTime - ANIMS_MARGIN));
-                }
+                float alpha = Mathf.Clamp01(1f - (timer / fadeDuration));
+                if (btnsCg != null) btnsCg.alpha = alpha;
+                if (titleCg != null) titleCg.alpha = alpha;
             }
-
         }
 
         Destroy(menuCutScene);
         GameObject.FindGameObjectWithTag("SceneManager").GetComponent<LoadSceneManager>().ChangeScene("Current Building Scene");
-        //SceneManager.LoadScene("Current Building Scene");
-
     }
 
 }
