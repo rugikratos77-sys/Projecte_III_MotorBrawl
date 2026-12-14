@@ -27,6 +27,7 @@ namespace MotorBrawl.Race
         public static bool IsRaceActive => Instance != null && Instance.enabled && GameModeConfig.IsRaceMode;
 
         public GameObject CircuitRoot => _circuitRoot;
+        public RaceMapType ActiveRaceMapType => _activeRaceMapType;
         public RaceCircuitEngine.RaceProgressTracker ProgressTracker => _tracker;
         public int ActiveBoxCount => CountActiveBoxes();
         public int TotalSpawnedBoxes { get; private set; }
@@ -46,8 +47,8 @@ namespace MotorBrawl.Race
         private float _colorRefreshTimer;
         private GameObject _boxPrefab;
 
-        private readonly RaceCircuitEngine.RaceProgressTracker _tracker =
-            new RaceCircuitEngine.RaceProgressTracker(RaceCircuitEngine.TotalLaps);
+        private RaceMapType _activeRaceMapType = RaceMapType.CoastalCircuit;
+        private RaceCircuitEngine.RaceProgressTracker _tracker;
         private readonly float[] _slotCatchUpMultipliers = { 1f, 1f, 1f, 1f };
         private bool _carsPositioned;
         private bool _winnerDeclared;
@@ -130,6 +131,8 @@ namespace MotorBrawl.Race
                 return;
             }
             Instance = this;
+            _activeRaceMapType = GameModeConfig.CurrentRaceMapType;
+            _tracker = new RaceCircuitEngine.RaceProgressTracker(RaceCircuitEngine.TotalLaps, _activeRaceMapType);
 
             // Immediately stop Road Mode tile generation & camera scrolling BEFORE their Start() runs!
             GenerateNewTile gen = FindObjectOfType<GenerateNewTile>();
@@ -243,7 +246,13 @@ namespace MotorBrawl.Race
             _circuitRoot = new GameObject("RaceCircuitWorld");
             _circuitRoot.transform.position = Vector3.zero;
 
-            RaceTrackSample[] samples = RaceCircuitEngine.GetCenterlineSamples();
+            RaceTrackSample[] samples = RaceCircuitEngine.GetCenterlineSamples(_activeRaceMapType);
+
+            if (_activeRaceMapType == RaceMapType.ConstructionYard)
+            {
+                ConstructionCircuitBuilder.Build(_circuitRoot.transform, samples, _ownedAssets, _cachedMats);
+                return;
+            }
 
             // 1. Extruded solid drivable Circuit Tarmac Deck (tagged "Road" for WheelCollider grip!)
             GameObject deck = new GameObject("RaceCircuitDeck");
@@ -732,7 +741,7 @@ namespace MotorBrawl.Race
                 CameraNavFollowScript nav = targetObj.GetComponent<CameraNavFollowScript>();
                 if (nav != null) nav.enabled = false;
 
-                RaceCircuitEngine.ComputeStartingGridPose(0, out Vector3 startFocus, out _);
+                RaceCircuitEngine.ComputeStartingGridPose(0, _activeRaceMapType, out Vector3 startFocus, out _);
                 _currentCameraFocus = new Vector3(startFocus.x, 1.0f, startFocus.z);
                 _cameraTarget.position = _currentCameraFocus;
                 _cameraTarget.rotation = Quaternion.identity;
@@ -775,7 +784,7 @@ namespace MotorBrawl.Race
                 Transform car = _playersManager.GetPlayer(i);
                 if (car == null) continue;
 
-                RaceCircuitEngine.ComputeStartingGridPose(i, out Vector3 spawnPos, out Quaternion spawnRot);
+                RaceCircuitEngine.ComputeStartingGridPose(i, _activeRaceMapType, out Vector3 spawnPos, out Quaternion spawnRot);
 
                 if (car.parent != null)
                 {
@@ -813,7 +822,7 @@ namespace MotorBrawl.Race
 
         private void InitItemBoxStations()
         {
-            _boxStationPositions = RaceCircuitEngine.ComputeItemBoxPositions();
+            _boxStationPositions = RaceCircuitEngine.ComputeItemBoxPositions(_activeRaceMapType);
             int n = _boxStationPositions.Length;
             _stationBoxes = new GameObject[n];
             _stationNetIds = new int[n];

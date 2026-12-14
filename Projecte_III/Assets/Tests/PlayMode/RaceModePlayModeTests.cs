@@ -352,6 +352,176 @@ namespace MotorBrawl.Tests.PlayMode
             }
         }
 
+        [UnityTest]
+        public IEnumerator F080_ConstructionYard_BuildsFigure8Circuit_Landmarks_AndDrivesCrossoverCleanly()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                string capDir = Environment.GetEnvironmentVariable("MOTORBRAWL_CAPTURE_DIR");
+                bool capturing = !string.IsNullOrEmpty(capDir) && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null;
+
+                // 1. Verify Main Menu F-082 (no red/white curbs) & F-080 circuit toggle in Mode Select modal
+                GameModeConfig.ResetToDefaults();
+                SceneManager.LoadScene("Menu");
+                yield return null;
+                yield return null;
+
+                Assert.IsNull(GameObject.Find("MenuScrollingCurbs"), "F-082: Main Menu must not have red-and-white racing curbs on outer sidewalks.");
+                if (capturing)
+                {
+                    System.IO.Directory.CreateDirectory(capDir);
+                    yield return null;
+                    CaptureCamera(System.IO.Path.Combine(capDir, "01_main_menu_f082_no_curbs.png"));
+                }
+
+                var uiType = GetGameType("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
+                Assert.IsNotNull(uiType);
+                var ui = UnityEngine.Object.FindObjectOfType(uiType, true) as Component;
+                Assert.IsNotNull(ui);
+                uiType.GetMethod("OpenModeMenu", AllFlags).Invoke(ui, new object[] { null, null });
+                uiType.GetMethod("SelectMode", AllFlags).Invoke(ui, new object[] { MatchMode.RaceMode });
+                uiType.GetMethod("OnToggleRaceMapClicked", AllFlags).Invoke(ui, null);
+                yield return null;
+
+                Assert.AreEqual(MatchMode.RaceMode, GameModeConfig.CurrentMode);
+                Assert.AreEqual(RaceMapType.ConstructionYard, GameModeConfig.CurrentRaceMapType);
+                Assert.IsNotNull(GameObject.Find("RaceMapToggleButton"), "Race Mode card must include interactive RaceMapToggleButton.");
+
+                if (capturing)
+                {
+                    yield return null;
+                    CaptureCameraWithUI(System.IO.Path.Combine(capDir, "02_race_mode_select_f080.png"));
+                }
+
+                // 2. Load Lobby -> Arena with Construction Yard selected!
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+                Assert.IsNotNull(pmObj);
+                var pmComp = pmObj.GetComponent(pmType);
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pmComp, capturing ? 4 : 2);
+
+                if (capturing)
+                {
+                    string[] sampleMats = { "Cars_Red", "Cars_Blue", "Cars_Green", "Cars_Yellow" };
+                    var veType = GetGameType("VehicleTriggerAndCollisionEvents");
+                    var getP = pmType.GetMethod("GetPlayer", AllFlags);
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Material m = Resources.Load<Material>("Materials/CarMaterials/Flat/" + sampleMats[i]);
+                        Transform pi = getP.Invoke(pmComp, new object[] { i }) as Transform;
+                        if (m != null && pi != null && veType != null)
+                        {
+                            var ve = pi.GetComponent(veType);
+                            if (ve != null) veType.GetProperty("DefaultMaterial", AllFlags).SetValue(ve, m);
+                        }
+                    }
+                }
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+                yield return new WaitForFixedUpdate();
+
+                var raceMgrType = GetGameType("MotorBrawl.Race.RaceCircuitManager");
+                var raceMgr = UnityEngine.Object.FindObjectOfType(raceMgrType) as Component;
+                Assert.IsNotNull(raceMgr, "RaceCircuitManager must spawn for Construction Yard.");
+                Assert.AreEqual(RaceMapType.ConstructionYard,
+                    (RaceMapType)raceMgrType.GetProperty("ActiveRaceMapType", AllFlags).GetValue(raceMgr));
+
+                // 3. Verify Figure-8 multi-submesh deck, crossover pad, corner tire barriers, bunting, cranes, water tower, rails & pipe bridges!
+                GameObject deck = GameObject.Find("RaceCircuitDeck");
+                Assert.IsNotNull(deck);
+                Assert.AreEqual("Road", deck.tag);
+                MeshFilter deckMf = deck.GetComponent<MeshFilter>();
+                Assert.IsNotNull(deckMf);
+                Assert.AreEqual(3, deckMf.sharedMesh.subMeshCount, "Construction Yard deck should have 3 submeshes (Asphalt, Gravel, Concrete Side).");
+
+                Assert.IsNotNull(GameObject.Find("ConstructionCrossoverPad"), "Central 4-way crossover asphalt pad must exist.");
+                Assert.IsNotNull(GameObject.Find("ConstructionCrossoverTires_0"), "Crossover corner tire barrier 0 must exist.");
+                Assert.IsNotNull(GameObject.Find("ConstructionCrossoverTires_3"), "Crossover corner tire barrier 3 must exist.");
+                Assert.IsNotNull(GameObject.Find("ConstructionBunting"), "Start straight festive bunting must exist.");
+                Assert.IsNotNull(GameObject.Find("ConstructionBuilding"), "Upper-right building under construction must exist.");
+                Assert.IsNotNull(GameObject.Find("ConstructionCrane_0"), "Green lattice tower crane 0 must exist.");
+                Assert.IsNotNull(GameObject.Find("ConstructionCrane_1"), "Green lattice tower crane 1 must exist.");
+                Assert.IsNotNull(GameObject.Find("ConstructionWaterTower"), "Wooden water tower must exist.");
+                Assert.IsNotNull(GameObject.Find("ConstructionRailTrack_0"), "Railroad track 0 must exist.");
+                Assert.IsNotNull(GameObject.Find("ConstructionRailTrack_1"), "Railroad track 1 must exist.");
+                Assert.IsNotNull(GameObject.Find("ConstructionPipeBridge_0"), "Overhead pipe bridge 0 must exist.");
+                Assert.IsNotNull(GameObject.Find("ConstructionPipeBridge_1"), "Overhead pipe bridge 1 must exist.");
+
+                // All 12 item boxes spawned
+                int activeBoxes = (int)raceMgrType.GetProperty("ActiveBoxCount", AllFlags).GetValue(raceMgr);
+                Assert.AreEqual(RaceCircuitEngine.RaceItemBoxCount, activeBoxes);
+
+                // Verify visual-only landmarks have ZERO intrusive colliders
+                Assert.AreEqual(0, GameObject.Find("ConstructionPipeBridge_0").GetComponentsInChildren<Collider>(true).Length);
+                Assert.AreEqual(0, GameObject.Find("ConstructionRailTrack_0").GetComponentsInChildren<Collider>(true).Length);
+                Assert.AreEqual(0, GameObject.Find("ConstructionCrossoverPad").GetComponentsInChildren<Collider>(true).Length);
+
+                // Verify cars start cleanly on the bottom straight tarmac
+                var getPlayer = pmType.GetMethod("GetPlayer", AllFlags);
+                Transform car0 = getPlayer.Invoke(pmComp, new object[] { 0 }) as Transform;
+                Assert.IsNotNull(car0);
+                RaceCircuitEngine.ProjectPosition(car0.position, 0f, out float car0Lat, RaceMapType.ConstructionYard);
+                Assert.Less(car0Lat, RaceCircuitEngine.TrackHalfWidth);
+
+                if (capturing)
+                {
+                    var tutType = GetGameType("TutorialWindow");
+                    var tut = tutType != null ? UnityEngine.Object.FindObjectOfType(tutType, true) as Component : null;
+                    if (tut != null) tutType.GetMethod("DismissNow", AllFlags)?.Invoke(tut, null);
+                    yield return new WaitForSeconds(0.25f);
+
+                    Camera cam = Camera.main;
+                    if (cam != null)
+                    {
+                        var camFollow = cam.GetComponent(GetGameType("CameraFollow")) as Behaviour;
+                        if (camFollow != null) camFollow.enabled = false;
+
+                        // Full aerial overview matching Xavi's reference camera framing!
+                        cam.fieldOfView = 55f;
+                        cam.transform.position = new Vector3(0f, 152f, -66f);
+                        cam.transform.LookAt(new Vector3(0f, 0f, 2f));
+                        yield return null;
+                        CaptureCameraWithUI(System.IO.Path.Combine(capDir, "03_construction_full_overview.png"));
+
+                        // Close-up of the Central 4-Way Crossover Pad & 4 corner tire barriers!
+                        cam.fieldOfView = 54f;
+                        cam.transform.position = new Vector3(0f, 36f, -24f);
+                        cam.transform.LookAt(new Vector3(0f, 0f, 6f));
+                        yield return null;
+                        CaptureCamera(System.IO.Path.Combine(capDir, "04_construction_crossover_detail.png"));
+
+                        // Close-up of the Upper-Right Construction Building & Twin Green Tower Cranes!
+                        cam.fieldOfView = 56f;
+                        cam.transform.position = new Vector3(28f, 52f, -14f);
+                        cam.transform.LookAt(new Vector3(32f, 4f, 32f));
+                        yield return null;
+                        CaptureCamera(System.IO.Path.Combine(capDir, "05_construction_site_cranes.png"));
+
+                        // Close-up of the West Straight: Water Tower, Twin Railroad Tracks & Twin Silver Pipe Bridges!
+                        cam.fieldOfView = 56f;
+                        cam.transform.position = new Vector3(-50f, 48f, -44f);
+                        cam.transform.LookAt(new Vector3(-56f, 2f, 4f));
+                        yield return null;
+                        CaptureCamera(System.IO.Path.Combine(capDir, "06_construction_west_landmarks.png"));
+
+                        if (camFollow != null) camFollow.enabled = true;
+                    }
+                }
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
         private static void CaptureCamera(string path)
         {
             var cam = Camera.main;

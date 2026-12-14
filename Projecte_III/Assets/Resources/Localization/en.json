@@ -319,6 +319,16 @@
     { "key": "WRECKED!!", "value": "WRECKED!!" },
     { "key": "OUTRACED!", "value": "OUTRACED!" },
     { "key": "SHAKE IT OFF AND HIT RETRY!", "value": "SHAKE IT OFF AND HIT RETRY!" },
-    { "key": "STAGE PROGRESS", "value": "STAGE PROGRESS" }
+    { "key": "STAGE PROGRESS", "value": "STAGE PROGRESS" },
+    { "key": "COASTAL CIRCUIT", "value": "COASTAL CIRCUIT" },
+    { "key": "CONSTRUCTION YARD", "value": "CONSTRUCTION YARD" },
+    { "key": "COASTAL CIRCUIT  (ACTIVE)", "value": "COASTAL CIRCUIT  (ACTIVE)" },
+    { "key": "CONSTRUCTION YARD  (ACTIVE)", "value": "CONSTRUCTION YARD  (ACTIVE)" },
+    { "key": "MAP: COASTAL", "value": "MAP: COASTAL" },
+    { "key": "MAP: CONSTRUCTION", "value": "MAP: CONSTRUCTION" },
+    { "key": "MAP: COASTAL CIRCUIT", "value": "MAP: COASTAL CIRCUIT" },
+    { "key": "MAP: CONSTRUCTION YARD", "value": "MAP: CONSTRUCTION YARD" },
+    { "key": "COASTAL", "value": "COASTAL" },
+    { "key": "CONSTRUCTION", "value": "CONSTRUCTION" }
   ]
 }

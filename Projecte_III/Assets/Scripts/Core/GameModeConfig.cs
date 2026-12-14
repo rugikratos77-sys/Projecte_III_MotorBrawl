@@ -18,6 +18,12 @@ namespace MotorBrawl.Core
         ToiletArena = 2
     }
 
+    public enum RaceMapType
+    {
+        CoastalCircuit = 0,
+        ConstructionYard = 1
+    }
+
     public enum HotPotatoExplosionRule
     {
         EliminateHolder = 0,
@@ -31,6 +37,7 @@ namespace MotorBrawl.Core
     {
         private const string PrefMatchMode = "MotorBrawl_MatchMode";
         private const string PrefMapType = "MotorBrawl_MapType";
+        private const string PrefRaceMapType = "MotorBrawl_RaceMapType";
         private const string PrefHotPotatoRule = "MotorBrawl_HotPotatoRule";
         private const string PrefHotPotatoDuration = "MotorBrawl_HotPotatoDuration";
         private const string PrefCrownRushTarget = "MotorBrawl_CrownRushTarget_v2";
@@ -49,6 +56,7 @@ namespace MotorBrawl.Core
         private static bool _loaded;
         private static MatchMode _currentMode = MatchMode.Deathmatch;
         private static ArenaMapType _currentMapType = ArenaMapType.Road;
+        private static RaceMapType _currentRaceMapType = RaceMapType.CoastalCircuit;
         private static HotPotatoExplosionRule _hotPotatoRule = HotPotatoExplosionRule.EliminateHolder;
         private static float _bombDuration = DefaultBombDuration;
         private static float _passCooldown = DefaultPassCooldown;
@@ -176,6 +184,24 @@ namespace MotorBrawl.Core
             }
         }
 
+        public static RaceMapType CurrentRaceMapType
+        {
+            get
+            {
+                EnsureLoaded();
+                return _currentRaceMapType;
+            }
+            set
+            {
+                EnsureLoaded();
+                if (_currentRaceMapType == value) return;
+                _currentRaceMapType = value;
+                PlayerPrefs.SetInt(PrefRaceMapType, (int)_currentRaceMapType);
+                PlayerPrefs.Save();
+                OnConfigChanged?.Invoke();
+            }
+        }
+
         public static int AiPlayerCount
         {
             get
@@ -198,6 +224,7 @@ namespace MotorBrawl.Core
         public static bool IsHotPotato => CurrentMode == MatchMode.HotPotato;
         public static bool IsCrownRush => CurrentMode == MatchMode.CrownRush;
         public static bool IsRaceMode => CurrentMode == MatchMode.RaceMode;
+        public static bool IsConstructionRaceMap => CurrentRaceMapType == RaceMapType.ConstructionYard;
         public static bool IsAnyDerbyArenaMap => CurrentMapType == ArenaMapType.DerbyArena || CurrentMapType == ArenaMapType.ToiletArena;
         public static bool IsToiletArena => CurrentMapType == ArenaMapType.ToiletArena && !IsRaceMode;
         // F-045 / F-073: Both Derby arenas and Race Mode share Derby physics, steering, Smash knockback & exaggerated items!
@@ -236,6 +263,22 @@ namespace MotorBrawl.Core
                 case ArenaMapType.ToiletArena: return "TOILET ARENA";
                 default: return "ROAD MODE";
             }
+        }
+
+        public static string GetRaceMapDisplayName(RaceMapType raceMapType)
+        {
+            switch (raceMapType)
+            {
+                case RaceMapType.ConstructionYard: return "CONSTRUCTION YARD";
+                default: return "COASTAL CIRCUIT";
+            }
+        }
+
+        public static void ToggleRaceMapType()
+        {
+            CurrentRaceMapType = CurrentRaceMapType == RaceMapType.CoastalCircuit
+                ? RaceMapType.ConstructionYard
+                : RaceMapType.CoastalCircuit;
         }
 
         public static void ToggleMapType()
@@ -344,6 +387,7 @@ namespace MotorBrawl.Core
             _loaded = true;
             _currentMode = MatchMode.Deathmatch;
             _currentMapType = ArenaMapType.Road;
+            _currentRaceMapType = RaceMapType.CoastalCircuit;
             _hotPotatoRule = HotPotatoExplosionRule.EliminateHolder;
             _bombDuration = DefaultBombDuration;
             _passCooldown = DefaultPassCooldown;
@@ -353,6 +397,7 @@ namespace MotorBrawl.Core
             _onlineChatTtsEnabled = true;
             PlayerPrefs.SetInt(PrefMatchMode, (int)_currentMode);
             PlayerPrefs.SetInt(PrefMapType, (int)_currentMapType);
+            PlayerPrefs.SetInt(PrefRaceMapType, (int)_currentRaceMapType);
             PlayerPrefs.SetInt(PrefHotPotatoRule, (int)_hotPotatoRule);
             PlayerPrefs.SetFloat(PrefHotPotatoDuration, _bombDuration);
             PlayerPrefs.SetInt(PrefCrownRushTarget, _crownRushTargetScore);
@@ -372,6 +417,7 @@ namespace MotorBrawl.Core
             if (_currentMode == MatchMode.HotPotato)
                 _currentMode = MatchMode.Deathmatch;
             _currentMapType = (ArenaMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefMapType, (int)ArenaMapType.Road), 0, 2);
+            _currentRaceMapType = (RaceMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefRaceMapType, (int)RaceMapType.CoastalCircuit), 0, 1);
             _hotPotatoRule = (HotPotatoExplosionRule)Mathf.Clamp(
                 PlayerPrefs.GetInt(PrefHotPotatoRule, (int)HotPotatoExplosionRule.EliminateHolder), 0, 1);
             _bombDuration = Mathf.Clamp(PlayerPrefs.GetFloat(PrefHotPotatoDuration, DefaultBombDuration), 5f, 45f);

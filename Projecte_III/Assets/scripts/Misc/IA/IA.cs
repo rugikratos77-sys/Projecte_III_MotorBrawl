@@ -241,11 +241,17 @@ public class IA : MonoBehaviour
             Vector3? boxPos = cachedPickupTarget != null ? (Vector3?)cachedPickupTarget.position : null;
             Vector3? rivalPos = (nearestRival != null && nearestRivalDist < 8.0f) ? (Vector3?)nearestRival.position : null;
 
+            float progressHint = -1f;
+            var raceMgr = MotorBrawl.Race.RaceCircuitManager.Instance;
+            if (raceMgr != null && raceMgr.ProgressTracker != null)
+                progressHint = raceMgr.ProgressTracker.GetSplineProgress(playerNum);
+
             desiredWorldGoal = RaceCircuitEngine.ComputeRaceAiTarget(
                 transform.position,
                 laneBiasOffset * 0.65f,
                 boxPos,
-                rivalPos);
+                rivalPos,
+                progressHint);
             signedAheadOfCamera = 0f;
             sharpTurnAhead = false;
         }

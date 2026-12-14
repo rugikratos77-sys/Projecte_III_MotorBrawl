@@ -59,6 +59,8 @@ namespace MotorBrawl.HotPotato
         private TextMeshProUGUI _ruleButtonText;
         private TextMeshProUGUI _timerButtonText;
         private TextMeshProUGUI _targetScoreButtonText;
+        private Image _raceMapButtonBg;
+        private TextMeshProUGUI _raceMapButtonText;
         private Image _rankPillBg;
         private TextMeshProUGUI _rankPillText;
 
@@ -165,11 +167,13 @@ namespace MotorBrawl.HotPotato
                 {
                     if (GameModeConfig.IsHotPotato) OnToggleRuleClicked();
                     else if (GameModeConfig.IsCrownRush) OnCycleCrownTargetClicked();
+                    else if (GameModeConfig.IsRaceMode) OnToggleRaceMapClicked();
                 }
                 else if (_globalInputs.DownPressed)
                 {
                     if (GameModeConfig.IsHotPotato) OnCycleTimerClicked();
                     else if (GameModeConfig.IsCrownRush) OnCycleCrownTargetClicked();
+                    else if (GameModeConfig.IsRaceMode) OnToggleRaceMapClicked();
                 }
                 else if (_globalInputs.AcceptPressed)
                 {
@@ -715,14 +719,33 @@ namespace MotorBrawl.HotPotato
             nRt.anchorMin = new Vector2(0.5f, 0f);
             nRt.anchorMax = new Vector2(0.5f, 0f);
             nRt.pivot = new Vector2(0.5f, 0f);
-            nRt.anchoredPosition = new Vector2(0f, 80f);
-            nRt.sizeDelta = new Vector2(368f, 68f);
+            nRt.anchoredPosition = new Vector2(0f, 124f);
+            nRt.sizeDelta = new Vector2(368f, 60f);
             Image nBg = note.AddComponent<Image>();
             CartoonUITheme.StyleComicBox(nBg, CartoonUITheme.CreamWarm, pill: false, shadowOffsetY: 0f, addInkBorder: true);
             CartoonUITheme.CreateComicText("NoteTxt", note.transform,
-                Vector2.zero, Vector2.one, new Vector2(14f, 6f), new Vector2(-14f, -6f),
-                "NEED FOR MADNESS STYLE!\nPure racing speed meets Smash KOs!", 15.5f,
+                Vector2.zero, Vector2.one, new Vector2(14f, 4f), new Vector2(-14f, -4f),
+                "NEED FOR MADNESS STYLE!\nPure racing speed meets Smash KOs!", 14.5f,
                 CartoonUITheme.NavyPanel, TextAlignmentOptions.Center, true, false);
+
+            CartoonUITheme.CreateComicButton(
+                "RaceMapToggleButton", card.transform,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 72f), new Vector2(368f, 42f),
+                CartoonUITheme.SunGold, "MAP: COASTAL CIRCUIT", 16f, CartoonUITheme.InkNavy,
+                () =>
+                {
+                    GameModeConfig.CurrentMode = MatchMode.RaceMode;
+                    OnToggleRaceMapClicked();
+                },
+                out _raceMapButtonBg, out _raceMapButtonText, pill: true, shadowY: -3f);
+            if (_raceMapButtonText != null)
+            {
+                _raceMapButtonText.enableWordWrapping = false;
+                _raceMapButtonText.enableAutoSizing = true;
+                _raceMapButtonText.fontSizeMin = 12f;
+                _raceMapButtonText.fontSizeMax = 16f;
+            }
 
             Transform border = card.transform.Find("MB_ComicBorder");
             if (border != null) border.SetAsLastSibling();
@@ -848,12 +871,32 @@ namespace MotorBrawl.HotPotato
 
         public void OnToggleMapTypeClicked()
         {
-            GameModeConfig.ToggleMapType();
+            if (GameModeConfig.IsRaceMode)
+                GameModeConfig.ToggleRaceMapType();
+            else
+                GameModeConfig.ToggleMapType();
+            PlayClickSfx();
+        }
+
+        public void OnToggleRaceMapClicked()
+        {
+            GameModeConfig.ToggleRaceMapType();
             PlayClickSfx();
         }
 
         public void SelectMapType(ArenaMapType mapType)
         {
+            if (GameModeConfig.IsRaceMode)
+            {
+                if (mapType == ArenaMapType.Road)
+                    GameModeConfig.CurrentRaceMapType = RaceMapType.CoastalCircuit;
+                else if (mapType == ArenaMapType.DerbyArena)
+                    GameModeConfig.CurrentRaceMapType = RaceMapType.ConstructionYard;
+                else
+                    GameModeConfig.ToggleRaceMapType();
+                PlayClickSfx();
+                return;
+            }
             GameModeConfig.CurrentMapType = mapType;
             PlayClickSfx();
         }
@@ -935,7 +978,7 @@ namespace MotorBrawl.HotPotato
                 if (_startMatchBtnText != null)
                 {
                     string mapTag = mode == MatchMode.RaceMode
-                        ? "CIRCUIT"
+                        ? (GameModeConfig.IsConstructionRaceMap ? "CONSTRUCTION" : "COASTAL")
                         : (GameModeConfig.CurrentMapType == ArenaMapType.ToiletArena
                             ? "TOILET"
                             : (GameModeConfig.CurrentMapType == ArenaMapType.DerbyArena ? "DERBY" : "ROAD"));
@@ -943,36 +986,60 @@ namespace MotorBrawl.HotPotato
                 }
 
                 ArenaMapType curMap = GameModeConfig.CurrentMapType;
+                RaceMapType curRaceMap = GameModeConfig.CurrentRaceMapType;
                 bool isRace = mode == MatchMode.RaceMode;
                 if (_modalRoadMapBg != null && _modalRoadMapText != null)
                 {
-                    bool roadActive = !isRace && curMap == ArenaMapType.Road;
-                    _modalRoadMapBg.color = roadActive ? CartoonUITheme.ArcadeBlue : CartoonUITheme.NavyPanelMid;
-                    _modalRoadMapText.text = isRace ? "CIRCUIT TRACK (AUTO)" : (roadActive ? "ROAD MODE  (ACTIVE)" : "ROAD MODE");
-                    _modalRoadMapText.color = roadActive ? Color.white : CartoonUITheme.SoftSlate;
+                    bool active = isRace
+                        ? (curRaceMap == RaceMapType.CoastalCircuit)
+                        : (curMap == ArenaMapType.Road);
+                    _modalRoadMapBg.color = active
+                        ? (isRace ? CartoonUITheme.Emerald : CartoonUITheme.ArcadeBlue)
+                        : CartoonUITheme.NavyPanelMid;
+                    _modalRoadMapText.text = isRace
+                        ? (active ? "COASTAL CIRCUIT  (ACTIVE)" : "COASTAL CIRCUIT")
+                        : (active ? "ROAD MODE  (ACTIVE)" : "ROAD MODE");
+                    _modalRoadMapText.color = active ? Color.white : CartoonUITheme.SoftSlate;
                     Transform rb = _modalRoadMapBg.transform.Find("MB_ComicBorder");
                     if (rb != null && rb.GetComponent<Image>() != null)
-                        rb.GetComponent<Image>().color = roadActive ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                        rb.GetComponent<Image>().color = active ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
                 }
                 if (_modalDerbyMapBg != null && _modalDerbyMapText != null)
                 {
-                    bool derbyActive = !isRace && curMap == ArenaMapType.DerbyArena;
-                    _modalDerbyMapBg.color = derbyActive ? CartoonUITheme.HotOrange : CartoonUITheme.NavyPanelMid;
-                    _modalDerbyMapText.text = isRace ? "DERBY PHYSICS (ON)" : (derbyActive ? "DERBY ARENA  (ACTIVE)" : "DERBY ARENA");
-                    _modalDerbyMapText.color = (derbyActive || isRace) ? Color.white : CartoonUITheme.SoftSlate;
+                    bool active = isRace
+                        ? (curRaceMap == RaceMapType.ConstructionYard)
+                        : (curMap == ArenaMapType.DerbyArena);
+                    _modalDerbyMapBg.color = active ? CartoonUITheme.HotOrange : CartoonUITheme.NavyPanelMid;
+                    _modalDerbyMapText.text = isRace
+                        ? (active ? "CONSTRUCTION YARD  (ACTIVE)" : "CONSTRUCTION YARD")
+                        : (active ? "DERBY ARENA  (ACTIVE)" : "DERBY ARENA");
+                    _modalDerbyMapText.color = active ? Color.white : CartoonUITheme.SoftSlate;
                     Transform db = _modalDerbyMapBg.transform.Find("MB_ComicBorder");
                     if (db != null && db.GetComponent<Image>() != null)
-                        db.GetComponent<Image>().color = (derbyActive || isRace) ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                        db.GetComponent<Image>().color = active ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
                 }
                 if (_modalToiletMapBg != null && _modalToiletMapText != null)
                 {
                     bool toiletActive = !isRace && curMap == ArenaMapType.ToiletArena;
-                    _modalToiletMapBg.color = toiletActive ? new Color(0.10f, 0.72f, 0.88f, 1f) : CartoonUITheme.NavyPanelMid;
-                    _modalToiletMapText.text = toiletActive ? "TOILET ARENA  (ACTIVE)" : "TOILET ARENA";
-                    _modalToiletMapText.color = toiletActive ? Color.white : CartoonUITheme.SoftSlate;
+                    _modalToiletMapBg.color = toiletActive
+                        ? new Color(0.10f, 0.72f, 0.88f, 1f)
+                        : CartoonUITheme.NavyPanelMid;
+                    _modalToiletMapText.text = isRace
+                        ? "DERBY PHYSICS (ON)"
+                        : (toiletActive ? "TOILET ARENA  (ACTIVE)" : "TOILET ARENA");
+                    _modalToiletMapText.color = toiletActive
+                        ? Color.white
+                        : (isRace ? CartoonUITheme.SunGold : CartoonUITheme.SoftSlate);
                     Transform tb = _modalToiletMapBg.transform.Find("MB_ComicBorder");
                     if (tb != null && tb.GetComponent<Image>() != null)
                         tb.GetComponent<Image>().color = toiletActive ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                }
+                if (_raceMapButtonBg != null && _raceMapButtonText != null)
+                {
+                    bool isConstruction = curRaceMap == RaceMapType.ConstructionYard;
+                    _raceMapButtonBg.color = isConstruction ? CartoonUITheme.HotOrange : CartoonUITheme.SunGold;
+                    _raceMapButtonText.color = isConstruction ? Color.white : CartoonUITheme.InkNavy;
+                    _raceMapButtonText.text = isConstruction ? "MAP: CONSTRUCTION YARD" : "MAP: COASTAL CIRCUIT";
                 }
                 if (_modalAiCountBg != null && _modalAiCountText != null)
                 {
@@ -991,8 +1058,9 @@ namespace MotorBrawl.HotPotato
                 {
                     if (mode == MatchMode.RaceMode)
                     {
-                        _lobbyMapButtonBg.color = CartoonUITheme.Emerald;
-                        _lobbyMapButtonText.text = "MAP: CIRCUIT";
+                        bool isConstruction = GameModeConfig.IsConstructionRaceMap;
+                        _lobbyMapButtonBg.color = isConstruction ? CartoonUITheme.HotOrange : CartoonUITheme.Emerald;
+                        _lobbyMapButtonText.text = isConstruction ? "MAP: CONSTRUCTION" : "MAP: COASTAL";
                     }
                     else
                     {

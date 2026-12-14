@@ -282,5 +282,118 @@ namespace MotorBrawl.Tests.EditMode
                 RaceCircuitEngine.GetRankCatchUpSpeedMultiplier(2, 2), 0.001f,
                 "In a 2-car race, 2nd (last) should receive the full catch-up boost.");
         }
+
+        [Test]
+        public void F080_ConstructionYardCircuit_HasSmoothFigure8Crossover_DisambiguatesProgress_AndSyncsOnline()
+        {
+            // 1. Config toggle & OnlineLobbyState wire serialization
+            GameModeConfig.ResetToDefaults();
+            Assert.AreEqual(RaceMapType.CoastalCircuit, GameModeConfig.CurrentRaceMapType);
+            Assert.IsFalse(GameModeConfig.IsConstructionRaceMap);
+            Assert.AreEqual("COASTAL CIRCUIT", GameModeConfig.GetRaceMapDisplayName(RaceMapType.CoastalCircuit));
+
+            GameModeConfig.ToggleRaceMapType();
+            Assert.AreEqual(RaceMapType.ConstructionYard, GameModeConfig.CurrentRaceMapType);
+            Assert.IsTrue(GameModeConfig.IsConstructionRaceMap);
+            Assert.AreEqual("CONSTRUCTION YARD", GameModeConfig.GetRaceMapDisplayName(RaceMapType.ConstructionYard));
+
+            var lobby = new OnlineLobbyState
+            {
+                RoomName = "Construction Cup",
+                Mode = MatchMode.RaceMode,
+                RaceMapType = RaceMapType.ConstructionYard
+            };
+            var wire = OnlineLobbyState.Deserialize(lobby.Serialize());
+            Assert.AreEqual(MatchMode.RaceMode, wire.Mode);
+            Assert.AreEqual(RaceMapType.ConstructionYard, wire.RaceMapType);
+
+            // 2. Smoothness: zero inner/outer edge pinching anywhere on the 595m Figure-8 spline
+            RaceTrackSample[] samples = RaceCircuitEngine.GetCenterlineSamples(RaceMapType.ConstructionYard);
+            Assert.AreEqual(RaceCircuitEngine.RibbonSampleCount, samples.Length);
+            Assert.Greater(RaceCircuitEngine.GetTotalTrackLength(RaceMapType.ConstructionYard), 500f);
+
+            int n = samples.Length;
+            int pass1CrossIdx = -1;
+            int pass2CrossIdx = -1;
+            float bestPass1Dist = float.MaxValue;
+            float bestPass2Dist = float.MaxValue;
+
+            for (int i = 0; i < n; i++)
+            {
+                RaceTrackSample cur = samples[i];
+                RaceTrackSample nxt = samples[(i + 1) % n];
+                Vector3 leftStep = (nxt.Position - nxt.Right * RaceCircuitEngine.TrackHalfWidth) - (cur.Position - cur.Right * RaceCircuitEngine.TrackHalfWidth);
+                Vector3 rightStep = (nxt.Position + nxt.Right * RaceCircuitEngine.TrackHalfWidth) - (cur.Position + cur.Right * RaceCircuitEngine.TrackHalfWidth);
+                Assert.Greater(Vector3.Dot(leftStep, cur.Forward), 0.25f, $"Construction left track edge pinched at sample {i}!");
+                Assert.Greater(Vector3.Dot(rightStep, cur.Forward), 0.25f, $"Construction right track edge pinched at sample {i}!");
+
+                float dCross = Vector3.Distance(cur.Position, RaceCircuitEngine.ConstructionCrossoverCenter);
+                if (i < n / 2 && dCross < bestPass1Dist)
+                {
+                    bestPass1Dist = dCross;
+                    pass1CrossIdx = i;
+                }
+                else if (i >= n / 2 && dCross < bestPass2Dist)
+                {
+                    bestPass2Dist = dCross;
+                    pass2CrossIdx = i;
+                }
+            }
+
+            // Verify exact ~90-degree 4-way crossover at (0, 0, 6)!
+            Assert.Less(bestPass1Dist, 2.0f, "Pass 1 must pass directly through ConstructionCrossoverCenter.");
+            Assert.Less(bestPass2Dist, 2.0f, "Pass 2 must pass directly through ConstructionCrossoverCenter.");
+            float crossDot = Mathf.Abs(Vector3.Dot(samples[pass1CrossIdx].Forward, samples[pass2CrossIdx].Forward));
+            Assert.Less(crossDot, 0.12f, $"Figure-8 crossover must be ~90 degrees perpendicular (actual |dot|={crossDot:F3}).");
+
+            // 3. Disambiguation: ProjectPosition + ComputeRaceAiTarget with hintProgress01 MUST stay locked to active pass at (0, 0, 6)!
+            float pass1Prog = samples[pass1CrossIdx].Progress01;
+            float pass2Prog = samples[pass2CrossIdx].Progress01;
+
+            RaceTrackSample projPass1 = RaceCircuitEngine.ProjectPosition(RaceCircuitEngine.ConstructionCrossoverCenter, pass1Prog, out _, RaceMapType.ConstructionYard);
+            RaceTrackSample projPass2 = RaceCircuitEngine.ProjectPosition(RaceCircuitEngine.ConstructionCrossoverCenter, pass2Prog, out _, RaceMapType.ConstructionYard);
+            Assert.Greater(Vector3.Dot(projPass1.Forward, Vector3.forward), 0.90f, "Pass 1 projection at crossover must keep heading North (+Z).");
+            Assert.Greater(Vector3.Dot(projPass2.Forward, Vector3.left), 0.90f, "Pass 2 projection at crossover must keep heading West (-X).");
+
+            Vector3 aiGoalPass1 = RaceCircuitEngine.ComputeRaceAiTarget(RaceCircuitEngine.ConstructionCrossoverCenter, 0f, null, null, pass1Prog, RaceMapType.ConstructionYard);
+            Vector3 aiGoalPass2 = RaceCircuitEngine.ComputeRaceAiTarget(RaceCircuitEngine.ConstructionCrossoverCenter, 0f, null, null, pass2Prog, RaceMapType.ConstructionYard);
+            Assert.Greater(aiGoalPass1.z, RaceCircuitEngine.ConstructionCrossoverCenter.z + 8f, "AI on Pass 1 must continue straight North (+Z) through crossover!");
+            Assert.Less(aiGoalPass2.x, RaceCircuitEngine.ConstructionCrossoverCenter.x - 8f, "AI on Pass 2 must continue straight West (-X) through crossover!");
+
+            // 4. All 8 sequential checkpoints must be safely clear of the central crossover (> CheckpointTriggerRadius)
+            RaceCheckpoint[] cps = RaceCircuitEngine.GetCheckpoints(RaceMapType.ConstructionYard);
+            Assert.AreEqual(RaceCircuitEngine.CheckpointCount, cps.Length);
+            for (int c = 0; c < cps.Length; c++)
+            {
+                float d = Vector3.Distance(cps[c].Position, RaceCircuitEngine.ConstructionCrossoverCenter);
+                Assert.Greater(d, RaceCircuitEngine.CheckpointTriggerRadius + 2.0f,
+                    $"Construction CP {c} must stay clear of crossover trigger overlap (dist={d:F1}m).");
+            }
+
+            // 5. All 12 item boxes lie cleanly on tarmac and stay outside the central crossover clash pad
+            Vector3[] boxes = RaceCircuitEngine.ComputeItemBoxPositions(RaceMapType.ConstructionYard);
+            Assert.AreEqual(RaceCircuitEngine.RaceItemBoxCount, boxes.Length);
+            for (int b = 0; b < boxes.Length; b++)
+            {
+                RaceCircuitEngine.ProjectPosition(boxes[b], -1f, out float lat, RaceMapType.ConstructionYard);
+                Assert.Less(lat, RaceCircuitEngine.TrackHalfWidth * 0.65f, $"Construction item box {b} must sit on tarmac.");
+                Assert.IsFalse(RaceCircuitEngine.IsInsideConstructionCrossover(boxes[b], 10f),
+                    $"Construction item box {b} must not clutter the central crossover.");
+            }
+
+            // 6. Full 3-lap progression tracker works cleanly on Construction Yard
+            var tracker = new RaceCircuitEngine.RaceProgressTracker(3, RaceMapType.ConstructionYard);
+            tracker.RegisterActiveCars(2);
+            for (int lap = 1; lap <= 3; lap++)
+            {
+                for (int c = 1; c < cps.Length; c++)
+                    Assert.IsFalse(tracker.UpdateCar(0, cps[c].Position, true));
+                Assert.IsTrue(tracker.UpdateCar(0, cps[0].Position, true));
+                Assert.AreEqual(lap, tracker.GetCompletedLaps(0));
+            }
+            Assert.IsTrue(tracker.TryGetWinner(out int winSlot, out bool byRace));
+            Assert.AreEqual(0, winSlot);
+            Assert.IsTrue(byRace);
+        }
     }
 }

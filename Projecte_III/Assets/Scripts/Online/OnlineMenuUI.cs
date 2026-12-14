@@ -207,7 +207,10 @@ namespace MotorBrawl.Online
 
         public void OnToggleOnlineMapType()
         {
-            GameModeConfig.ToggleMapType();
+            if (GameModeConfig.IsRaceMode)
+                GameModeConfig.ToggleRaceMapType();
+            else
+                GameModeConfig.ToggleMapType();
             if (OnlineMultiplayerManager.Instance != null && OnlineMultiplayerManager.Instance.IsHost)
                 OnlineMultiplayerManager.Instance.UpdateHostMatchSettings();
             PlayClickSfx();
@@ -704,8 +707,9 @@ namespace MotorBrawl.Online
             {
                 if (curMode == MatchMode.RaceMode)
                 {
-                    _lobbyMapButtonText.text = "MAP: CIRCUIT";
-                    _lobbyMapButtonBg.color = CartoonUITheme.Emerald;
+                    bool isConstruction = GameModeConfig.IsConstructionRaceMap;
+                    _lobbyMapButtonText.text = isConstruction ? "MAP: CONSTRUCTION YARD" : "MAP: COASTAL CIRCUIT";
+                    _lobbyMapButtonBg.color = isConstruction ? CartoonUITheme.HotOrange : CartoonUITheme.Emerald;
                 }
                 else
                 {
@@ -787,7 +791,7 @@ namespace MotorBrawl.Online
                 if (_lobbyTitleText != null)
                 {
                     string mapTitle = net.LobbyState.Mode == MatchMode.RaceMode
-                        ? "CIRCUIT"
+                        ? GameModeConfig.GetRaceMapDisplayName(net.LobbyState.RaceMapType)
                         : GameModeConfig.GetMapDisplayName(net.LobbyState.MapType);
                     string ttsTitle = net.IsChatTtsEnabled ? "TTS: ON" : "TTS: OFF";
                     _lobbyTitleText.text = $"ROOM: {net.LobbyState.RoomName.ToUpperInvariant()} ({net.LobbyState.OccupiedCount}/4) | {GameModeConfig.GetModeDisplayName(net.LobbyState.Mode)} | {mapTitle} | {GameModeConfig.GetAiCountDisplayLabel(net.LobbyState.AiPlayerCount)} | {ttsTitle}";

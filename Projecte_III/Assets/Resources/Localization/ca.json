@@ -319,6 +319,16 @@
     { "key": "WRECKED!!", "value": "DESTROSSAT!!" },
     { "key": "OUTRACED!", "value": "SUPERAT!" },
     { "key": "SHAKE IT OFF AND HIT RETRY!", "value": "AIXECA'T I TORNA-HI!" },
-    { "key": "STAGE PROGRESS", "value": "PROGRÉS DE CAMPANYA" }
+    { "key": "STAGE PROGRESS", "value": "PROGRÉS DE CAMPANYA" },
+    { "key": "COASTAL CIRCUIT", "value": "CIRCUIT COSTER" },
+    { "key": "CONSTRUCTION YARD", "value": "CIRCUIT D'OBRES" },
+    { "key": "COASTAL CIRCUIT  (ACTIVE)", "value": "CIRCUIT COSTER  (ACTIU)" },
+    { "key": "CONSTRUCTION YARD  (ACTIVE)", "value": "CIRCUIT D'OBRES  (ACTIU)" },
+    { "key": "MAP: COASTAL", "value": "MAPA: COSTER" },
+    { "key": "MAP: CONSTRUCTION", "value": "MAPA: OBRES" },
+    { "key": "MAP: COASTAL CIRCUIT", "value": "MAPA: CIRCUIT COSTER" },
+    { "key": "MAP: CONSTRUCTION YARD", "value": "MAPA: CIRCUIT D'OBRES" },
+    { "key": "COASTAL", "value": "COSTER" },
+    { "key": "CONSTRUCTION", "value": "OBRES" }
   ]
 }

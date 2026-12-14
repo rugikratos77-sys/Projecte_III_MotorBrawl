@@ -104,7 +104,7 @@ namespace MotorBrawl.Core
 
         // Classic top-down Grand Prix loop (17 control points with dual-apex semicircular hairpins;
         // mathematically verified min edge forward dot = +0.644 -> ZERO inner-curb pinching anywhere!).
-        private static readonly Vector3[] ControlPoints =
+        private static readonly Vector3[] CoastalControlPoints =
         {
             new Vector3(  0f, 0f, -44f), // P0: Start/Finish line center (heading East +X)
             new Vector3( 32f, 0f, -44f), // P1: Bottom straight end
@@ -125,48 +125,119 @@ namespace MotorBrawl.Core
             new Vector3(-30f, 0f, -44f), // P16: Bottom straight West entry
         };
 
-        private static RaceTrackSample[] _cachedSamples;
-        private static RaceCheckpoint[] _cachedCheckpoints;
-        private static float _cachedTotalLength;
+        // F-080: Industrial Construction Yard Figure-8 Crossover Circuit (27 control points;
+        // mathematically verified min outer-curb forward dot = +0.968 -> ZERO inner-curb pinching,
+        // exact 90-degree 4-way crossover at (0, 0, 6) with Pass 1 heading +Z and Pass 2 heading -X,
+        // and all 8 sequential checkpoints >= 14.7m clear of the crossover!).
+        public static readonly Vector3 ConstructionCrossoverCenter = new Vector3(0f, 0f, 6f);
+        public const float ConstructionCrossoverHalfExtent = 8.8f;
+
+        private static readonly Vector3[] ConstructionControlPoints =
+        {
+            new Vector3(  0f, 0f, -54f), // P0: Start/Finish (heading East +X)
+            new Vector3( 30f, 0f, -54f), // P1: Bottom straight East
+            new Vector3( 56f, 0f, -48f), // P2: SE corner entry
+            new Vector3( 64f, 0f, -32f), // P3: SE hairpin apex
+            new Vector3( 50f, 0f, -20f), // P4: SE exit heading West
+            new Vector3( 22f, 0f, -20f), // P5: Sweeping approach heading West
+            new Vector3(  6f, 0f, -16f), // P6: Wide 90-deg turn North
+            new Vector3(  0f, 0f,  -6f), // P7: South straight approach into crossover
+            new Vector3(  0f, 0f,   6f), // P8: CENTRAL 4-WAY CROSSOVER PASS 1 (heading +Z)
+            new Vector3(  0f, 0f,  22f), // P9: North exit straight from crossover
+            new Vector3(  8f, 0f,  42f), // P10: Construction Yard NW curve
+            new Vector3( 30f, 0f,  52f), // P11: Construction Yard North straight
+            new Vector3( 56f, 0f,  44f), // P12: Construction Yard NE curve
+            new Vector3( 60f, 0f,  20f), // P13: Construction Yard East straight
+            new Vector3( 44f, 0f,   6f), // P14: Construction Yard South curve
+            new Vector3( 18f, 0f,   6f), // P15: East straight approach into crossover (heading -X)
+            new Vector3(  0f, 0f,   6f), // P16: CENTRAL 4-WAY CROSSOVER PASS 2 (heading -X)
+            new Vector3(-18f, 0f,   6f), // P17: West exit straight from crossover
+            new Vector3(-28f, 0f,  18f), // P18: Inner curve turning North
+            new Vector3(-30f, 0f,  38f), // P19: Upper-left inner ascent
+            new Vector3(-40f, 0f,  52f), // P20: NW wide hairpin apex A
+            new Vector3(-56f, 0f,  50f), // P21: NW wide hairpin apex B
+            new Vector3(-64f, 0f,  34f), // P22: West straight North (Pipe Bridge #1 + Rail #1)
+            new Vector3(-64f, 0f,   0f), // P23: West straight Mid (Water Tower + Rail #2 + Pipe Bridge #2)
+            new Vector3(-64f, 0f, -34f), // P24: West straight South
+            new Vector3(-48f, 0f, -54f), // P25: SW wide corner back to Start/Finish
+            new Vector3(-24f, 0f, -54f), // P26: Bottom straight West
+        };
+
+        private sealed class CircuitCache
+        {
+            public RaceTrackSample[] Samples;
+            public RaceCheckpoint[] Checkpoints;
+            public float TotalLength;
+        }
+
+        private static readonly CircuitCache[] _caches = new CircuitCache[2];
+
+        public static bool IsConstructionGravelSample(int sampleIdx)
+        {
+            return sampleIdx >= 47 && sampleIdx <= 89;
+        }
+
+        public static bool IsInsideConstructionCrossover(Vector3 pos, float halfExtent = 9.2f)
+        {
+            return Mathf.Abs(pos.x - ConstructionCrossoverCenter.x) < halfExtent
+                && Mathf.Abs(pos.z - ConstructionCrossoverCenter.z) < halfExtent;
+        }
 
         public static RaceTrackSample[] GetCenterlineSamples()
         {
-            EnsureBuilt();
-            return _cachedSamples;
+            return GetCenterlineSamples(GameModeConfig.CurrentRaceMapType);
+        }
+
+        public static RaceTrackSample[] GetCenterlineSamples(RaceMapType mapType)
+        {
+            return EnsureBuilt(mapType).Samples;
         }
 
         public static RaceCheckpoint[] GetCheckpoints()
         {
-            EnsureBuilt();
-            return _cachedCheckpoints;
+            return GetCheckpoints(GameModeConfig.CurrentRaceMapType);
+        }
+
+        public static RaceCheckpoint[] GetCheckpoints(RaceMapType mapType)
+        {
+            return EnsureBuilt(mapType).Checkpoints;
         }
 
         public static float GetTotalTrackLength()
         {
-            EnsureBuilt();
-            return _cachedTotalLength;
+            return GetTotalTrackLength(GameModeConfig.CurrentRaceMapType);
         }
 
-        private static void EnsureBuilt()
+        public static float GetTotalTrackLength(RaceMapType mapType)
         {
-            if (_cachedSamples != null && _cachedCheckpoints != null)
-                return;
+            return EnsureBuilt(mapType).TotalLength;
+        }
+
+        private static CircuitCache EnsureBuilt(RaceMapType mapType)
+        {
+            int idx = mapType == RaceMapType.ConstructionYard ? 1 : 0;
+            if (_caches[idx] != null)
+                return _caches[idx];
+
+            Vector3[] ctrlPts = mapType == RaceMapType.ConstructionYard
+                ? ConstructionControlPoints
+                : CoastalControlPoints;
 
             // 1. Oversample raw Catmull-Rom curve for uniform arc-length parameterization
             const int oversample = 640;
             Vector3[] rawPts = new Vector3[oversample];
             float[] rawCumDist = new float[oversample + 1];
-            int cpCount = ControlPoints.Length;
+            int cpCount = ctrlPts.Length;
 
             for (int i = 0; i < oversample; i++)
             {
                 float u = (float)i / oversample * cpCount;
                 int seg = Mathf.FloorToInt(u) % cpCount;
                 float localT = u - Mathf.Floor(u);
-                Vector3 p0 = ControlPoints[(seg - 1 + cpCount) % cpCount];
-                Vector3 p1 = ControlPoints[seg];
-                Vector3 p2 = ControlPoints[(seg + 1) % cpCount];
-                Vector3 p3 = ControlPoints[(seg + 2) % cpCount];
+                Vector3 p0 = ctrlPts[(seg - 1 + cpCount) % cpCount];
+                Vector3 p1 = ctrlPts[seg];
+                Vector3 p2 = ctrlPts[(seg + 1) % cpCount];
+                Vector3 p3 = ctrlPts[(seg + 2) % cpCount];
                 rawPts[i] = EvaluateCatmullRom(p0, p1, p2, p3, localT);
                 rawPts[i].y = 0f;
             }
@@ -177,14 +248,14 @@ namespace MotorBrawl.Core
                 Vector3 next = rawPts[(i + 1) % oversample];
                 rawCumDist[i + 1] = rawCumDist[i] + Vector3.Distance(rawPts[i], next);
             }
-            _cachedTotalLength = rawCumDist[oversample];
+            float totalLength = rawCumDist[oversample];
 
             // 2. Resample uniformly into RibbonSampleCount evenly-spaced arc-length samples
-            _cachedSamples = new RaceTrackSample[RibbonSampleCount];
+            RaceTrackSample[] samples = new RaceTrackSample[RibbonSampleCount];
             int rawIdx = 0;
             for (int i = 0; i < RibbonSampleCount; i++)
             {
-                float targetDist = ((float)i / RibbonSampleCount) * _cachedTotalLength;
+                float targetDist = ((float)i / RibbonSampleCount) * totalLength;
                 while (rawIdx < oversample - 1 && rawCumDist[rawIdx + 1] < targetDist)
                     rawIdx++;
 
@@ -193,7 +264,7 @@ namespace MotorBrawl.Core
                 Vector3 pos = Vector3.Lerp(rawPts[rawIdx], rawPts[(rawIdx + 1) % oversample], frac);
                 pos.y = 0f;
 
-                _cachedSamples[i] = new RaceTrackSample
+                samples[i] = new RaceTrackSample
                 {
                     Position = pos,
                     DistanceFromStart = targetDist,
@@ -204,25 +275,25 @@ namespace MotorBrawl.Core
             // 3. Compute smooth tangents & right normals for each uniform sample
             for (int i = 0; i < RibbonSampleCount; i++)
             {
-                Vector3 prev = _cachedSamples[(i - 1 + RibbonSampleCount) % RibbonSampleCount].Position;
-                Vector3 next = _cachedSamples[(i + 1) % RibbonSampleCount].Position;
+                Vector3 prev = samples[(i - 1 + RibbonSampleCount) % RibbonSampleCount].Position;
+                Vector3 next = samples[(i + 1) % RibbonSampleCount].Position;
                 Vector3 fwd = next - prev;
                 fwd.y = 0f;
                 if (fwd.sqrMagnitude < 0.0001f) fwd = Vector3.right;
                 fwd.Normalize();
                 Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
 
-                _cachedSamples[i].Forward = fwd;
-                _cachedSamples[i].Right = right;
+                samples[i].Forward = fwd;
+                samples[i].Right = right;
             }
 
             // 4. Build evenly spaced checkpoints (CP 0 = Start/Finish line at sample 0)
-            _cachedCheckpoints = new RaceCheckpoint[CheckpointCount];
+            RaceCheckpoint[] checkpoints = new RaceCheckpoint[CheckpointCount];
             for (int c = 0; c < CheckpointCount; c++)
             {
                 int sampleIdx = (c * RibbonSampleCount) / CheckpointCount;
-                RaceTrackSample s = _cachedSamples[sampleIdx];
-                _cachedCheckpoints[c] = new RaceCheckpoint
+                RaceTrackSample s = samples[sampleIdx];
+                checkpoints[c] = new RaceCheckpoint
                 {
                     Index = c,
                     Position = s.Position,
@@ -231,6 +302,15 @@ namespace MotorBrawl.Core
                     Progress01 = s.Progress01
                 };
             }
+
+            CircuitCache cache = new CircuitCache
+            {
+                Samples = samples,
+                Checkpoints = checkpoints,
+                TotalLength = totalLength
+            };
+            _caches[idx] = cache;
+            return cache;
         }
 
         private static Vector3 EvaluateCatmullRom(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, float t)
@@ -247,15 +327,20 @@ namespace MotorBrawl.Core
 
         public static RaceTrackSample SampleAtProgress(float progress01)
         {
-            EnsureBuilt();
+            return SampleAtProgress(progress01, GameModeConfig.CurrentRaceMapType);
+        }
+
+        public static RaceTrackSample SampleAtProgress(float progress01, RaceMapType mapType)
+        {
+            CircuitCache cache = EnsureBuilt(mapType);
             float wrapped = progress01 - Mathf.Floor(progress01);
             float fIdx = wrapped * RibbonSampleCount;
             int idx0 = Mathf.FloorToInt(fIdx) % RibbonSampleCount;
             int idx1 = (idx0 + 1) % RibbonSampleCount;
             float frac = fIdx - Mathf.Floor(fIdx);
 
-            RaceTrackSample a = _cachedSamples[idx0];
-            RaceTrackSample b = _cachedSamples[idx1];
+            RaceTrackSample a = cache.Samples[idx0];
+            RaceTrackSample b = cache.Samples[idx1];
 
             Vector3 pos = Vector3.Lerp(a.Position, b.Position, frac);
             Vector3 fwd = Vector3.Slerp(a.Forward, b.Forward, frac);
@@ -269,24 +354,69 @@ namespace MotorBrawl.Core
                 Position = pos,
                 Forward = fwd,
                 Right = right,
-                DistanceFromStart = wrapped * _cachedTotalLength,
+                DistanceFromStart = wrapped * cache.TotalLength,
                 Progress01 = wrapped
             };
         }
 
         /// <summary>
-        /// Projects a world position onto the closest centerline sample on the circuit.
+        /// Projects a world position onto the closest centerline sample on the active circuit.
         /// </summary>
         public static RaceTrackSample ProjectPosition(Vector3 worldPos, out float lateralDistance)
         {
-            EnsureBuilt();
-            int bestIdx = 0;
-            float bestDistSqr = float.MaxValue;
+            return ProjectPosition(worldPos, -1f, out lateralDistance, null);
+        }
+
+        /// <summary>
+        /// Projects a world position onto the circuit centerline. When hintProgress01 >= 0, searches a
+        /// wrapped +/-0.16 progress window around the hint first so Figure-8 crossover intersections
+        /// (Construction Yard) stay unambiguously locked to the car's active pass!
+        /// </summary>
+        public static RaceTrackSample ProjectPosition(
+            Vector3 worldPos,
+            float hintProgress01,
+            out float lateralDistance,
+            RaceMapType? mapOverride = null)
+        {
+            RaceMapType mapType = mapOverride ?? GameModeConfig.CurrentRaceMapType;
+            CircuitCache cache = EnsureBuilt(mapType);
             Vector3 flat = new Vector3(worldPos.x, 0f, worldPos.z);
 
+            if (hintProgress01 >= 0f)
+            {
+                float wrappedHint = hintProgress01 - Mathf.Floor(hintProgress01);
+                int bestWindowIdx = -1;
+                float bestWindowSqr = float.MaxValue;
+                const float windowHalf = 0.16f;
+
+                for (int i = 0; i < RibbonSampleCount; i++)
+                {
+                    float diff = Mathf.Abs(cache.Samples[i].Progress01 - wrappedHint);
+                    if (diff > 0.5f) diff = 1f - diff;
+                    if (diff > windowHalf) continue;
+
+                    Vector3 d = cache.Samples[i].Position - flat;
+                    float sqr = d.x * d.x + d.z * d.z;
+                    if (sqr < bestWindowSqr)
+                    {
+                        bestWindowSqr = sqr;
+                        bestWindowIdx = i;
+                    }
+                }
+
+                float maxAcceptable = TrackHalfWidth * 1.85f;
+                if (bestWindowIdx >= 0 && bestWindowSqr <= maxAcceptable * maxAcceptable)
+                {
+                    lateralDistance = Mathf.Sqrt(bestWindowSqr);
+                    return cache.Samples[bestWindowIdx];
+                }
+            }
+
+            int bestIdx = 0;
+            float bestDistSqr = float.MaxValue;
             for (int i = 0; i < RibbonSampleCount; i++)
             {
-                Vector3 d = _cachedSamples[i].Position - flat;
+                Vector3 d = cache.Samples[i].Position - flat;
                 float sqr = d.x * d.x + d.z * d.z;
                 if (sqr < bestDistSqr)
                 {
@@ -295,9 +425,8 @@ namespace MotorBrawl.Core
                 }
             }
 
-            RaceTrackSample best = _cachedSamples[bestIdx];
             lateralDistance = Mathf.Sqrt(bestDistSqr);
-            return best;
+            return cache.Samples[bestIdx];
         }
 
         /// <summary>
@@ -305,14 +434,19 @@ namespace MotorBrawl.Core
         /// </summary>
         public static void ComputeStartingGridPose(int slotIndex, out Vector3 position, out Quaternion rotation)
         {
-            EnsureBuilt();
+            ComputeStartingGridPose(slotIndex, GameModeConfig.CurrentRaceMapType, out position, out rotation);
+        }
+
+        public static void ComputeStartingGridPose(int slotIndex, RaceMapType mapType, out Vector3 position, out Quaternion rotation)
+        {
+            CircuitCache cache = EnsureBuilt(mapType);
             int clamped = Mathf.Clamp(slotIndex, 0, 3);
             int row = clamped / 2;   // 0 = front row, 1 = back row
             int col = clamped % 2;   // 0 = left lane, 1 = right lane
 
             float metersBehind = 5.5f + row * 6.4f + col * 1.1f;
-            float progressBehind = 1.0f - (metersBehind / Mathf.Max(1f, _cachedTotalLength));
-            RaceTrackSample sample = SampleAtProgress(progressBehind);
+            float progressBehind = 1.0f - (metersBehind / Mathf.Max(1f, cache.TotalLength));
+            RaceTrackSample sample = SampleAtProgress(progressBehind, mapType);
 
             float lateralOffset = (col == 0 ? -2.7f : 2.7f);
             position = sample.Position + sample.Right * lateralOffset + Vector3.up * 1.35f;
@@ -320,18 +454,25 @@ namespace MotorBrawl.Core
         }
 
         /// <summary>
-        /// Computes 12 well-spaced item box positions around the circuit (skipping the start grid zone).
+        /// Computes 12 well-spaced item box positions around the circuit (skipping the start grid & crossover zones).
         /// </summary>
         public static Vector3[] ComputeItemBoxPositions()
         {
-            EnsureBuilt();
+            return ComputeItemBoxPositions(GameModeConfig.CurrentRaceMapType);
+        }
+
+        public static Vector3[] ComputeItemBoxPositions(RaceMapType mapType)
+        {
+            EnsureBuilt(mapType);
             Vector3[] positions = new Vector3[RaceItemBoxCount];
             // Distribute across 6 stations (pairs of 2 boxes side-by-side) at iconic straights & corners!
-            float[] stationProgress = { 0.08f, 0.22f, 0.37f, 0.54f, 0.72f, 0.86f };
+            float[] stationProgress = mapType == RaceMapType.ConstructionYard
+                ? new[] { 0.07f, 0.21f, 0.36f, 0.51f, 0.69f, 0.85f }
+                : new[] { 0.08f, 0.22f, 0.37f, 0.54f, 0.72f, 0.86f };
             int idx = 0;
             for (int s = 0; s < stationProgress.Length && idx < RaceItemBoxCount; s++)
             {
-                RaceTrackSample sample = SampleAtProgress(stationProgress[s]);
+                RaceTrackSample sample = SampleAtProgress(stationProgress[s], mapType);
                 positions[idx++] = sample.Position - sample.Right * 2.6f + Vector3.up * 1.35f;
                 if (idx < RaceItemBoxCount)
                     positions[idx++] = sample.Position + sample.Right * 2.6f + Vector3.up * 1.35f;
@@ -399,24 +540,27 @@ namespace MotorBrawl.Core
             Vector3 carPos,
             float laneBias,
             Vector3? nearbyBoxPos,
-            Vector3? nearbyRivalPos)
+            Vector3? nearbyRivalPos,
+            float hintProgress01 = -1f,
+            RaceMapType? mapOverride = null)
         {
-            EnsureBuilt();
-            RaceTrackSample nearest = ProjectPosition(carPos, out float lateralDist);
+            RaceMapType mapType = mapOverride ?? GameModeConfig.CurrentRaceMapType;
+            CircuitCache cache = EnsureBuilt(mapType);
+            RaceTrackSample nearest = ProjectPosition(carPos, hintProgress01, out float lateralDist, mapType);
 
             // If close to the cliff edge, pull back smoothly onto the safe centerline first!
             if (lateralDist > TrackHalfWidth * 0.72f)
             {
-                float safeLookAhead = (11f / Mathf.Max(1f, _cachedTotalLength));
-                return SampleAtProgress(nearest.Progress01 + safeLookAhead).Position;
+                float safeLookAhead = (11f / Mathf.Max(1f, cache.TotalLength));
+                return SampleAtProgress(nearest.Progress01 + safeLookAhead, mapType).Position;
             }
 
-            float lookAheadProgress = nearest.Progress01 + (13.5f / Mathf.Max(1f, _cachedTotalLength));
-            RaceTrackSample ahead = SampleAtProgress(lookAheadProgress);
+            float lookAheadProgress = nearest.Progress01 + (13.5f / Mathf.Max(1f, cache.TotalLength));
+            RaceTrackSample ahead = SampleAtProgress(lookAheadProgress, mapType);
             float clampedBias = Mathf.Clamp(laneBias, -2.6f, 2.6f);
             Vector3 baseGoal = ahead.Position + ahead.Right * clampedBias;
 
-            // Opportunistic item box pickup if it lies cleanly ahead on the track
+            // Opportunistic item box pickup if it lies cleanly ahead on the active branch of the track
             if (nearbyBoxPos.HasValue)
             {
                 Vector3 toBox = nearbyBoxPos.Value - carPos;
@@ -424,13 +568,13 @@ namespace MotorBrawl.Core
                 float boxDist = toBox.magnitude;
                 if (boxDist > 1.5f && boxDist < 14f && Vector3.Dot(toBox / boxDist, nearest.Forward) > 0.55f)
                 {
-                    ProjectPosition(nearbyBoxPos.Value, out float boxLat);
+                    ProjectPosition(nearbyBoxPos.Value, nearest.Progress01, out float boxLat, mapType);
                     if (boxLat <= TrackHalfWidth * 0.75f)
                         return nearbyBoxPos.Value;
                 }
             }
 
-            // Aggressive Need-for-Madness side-ram if a rival is right beside/ahead and safely on track
+            // Aggressive Need-for-Madness side-ram if a rival is right beside/ahead and safely on the active branch
             if (nearbyRivalPos.HasValue)
             {
                 Vector3 toRival = nearbyRivalPos.Value - carPos;
@@ -438,7 +582,7 @@ namespace MotorBrawl.Core
                 float rivalDist = toRival.magnitude;
                 if (rivalDist > 1.8f && rivalDist < 7.5f && Vector3.Dot(toRival / rivalDist, nearest.Forward) > 0.45f)
                 {
-                    ProjectPosition(nearbyRivalPos.Value, out float rivalLat);
+                    ProjectPosition(nearbyRivalPos.Value, nearest.Progress01, out float rivalLat, mapType);
                     if (rivalLat <= TrackHalfWidth * 0.65f)
                         return Vector3.Lerp(baseGoal, nearbyRivalPos.Value, 0.52f);
                 }
@@ -566,6 +710,7 @@ namespace MotorBrawl.Core
         public class RaceProgressTracker
         {
             private readonly int _totalLaps;
+            private readonly RaceMapType _mapType;
             private readonly RaceCheckpoint[] _checkpoints;
 
             private readonly bool[] _registered = new bool[4];
@@ -580,11 +725,13 @@ namespace MotorBrawl.Core
 
             public int TotalLapsTarget => _totalLaps;
             public int InitialActiveCount => _initialActiveCount;
+            public RaceMapType MapType => _mapType;
 
-            public RaceProgressTracker(int totalLaps = TotalLaps)
+            public RaceProgressTracker(int totalLaps = TotalLaps, RaceMapType? mapType = null)
             {
                 _totalLaps = Mathf.Max(1, totalLaps);
-                _checkpoints = GetCheckpoints();
+                _mapType = mapType ?? GameModeConfig.CurrentRaceMapType;
+                _checkpoints = GetCheckpoints(_mapType);
             }
 
             public void RegisterActiveCars(int activeCount)
@@ -617,8 +764,9 @@ namespace MotorBrawl.Core
                 if (!isAlive)
                     return false;
 
-                // Continuous spline progress for tie-breaking standings within the same checkpoint sector
-                RaceTrackSample projected = ProjectPosition(worldPos, out _);
+                // Continuous spline progress for tie-breaking standings within the same checkpoint sector.
+                // Pass previous spline progress as hint so Figure-8 crossover intersections stay locked to the active pass!
+                RaceTrackSample projected = ProjectPosition(worldPos, _splineProgress[slot], out _, _mapType);
                 _splineProgress[slot] = projected.Progress01;
 
                 int expected = _nextCheckpoint[slot];
@@ -656,6 +804,8 @@ namespace MotorBrawl.Core
             }
 
             public int GetCompletedLaps(int slot) => (slot >= 0 && slot < 4) ? _completedLaps[slot] : 0;
+
+            public float GetSplineProgress(int slot) => (slot >= 0 && slot < 4) ? _splineProgress[slot] : 0f;
 
             public int GetDisplayLap(int slot)
             {

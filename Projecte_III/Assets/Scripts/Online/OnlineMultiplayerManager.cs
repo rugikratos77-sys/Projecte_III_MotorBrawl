@@ -202,6 +202,7 @@ namespace MotorBrawl.Online
                 RoomName = string.IsNullOrWhiteSpace(roomName) ? "MotorBrawl Room" : roomName.Trim(),
                 Mode = GameModeConfig.CurrentMode,
                 MapType = GameModeConfig.CurrentMapType,
+                RaceMapType = GameModeConfig.CurrentRaceMapType,
                 HotPotatoRule = GameModeConfig.HotPotatoRule,
                 BombDuration = GameModeConfig.HotPotatoBombDuration,
                 CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore,
@@ -304,6 +305,7 @@ namespace MotorBrawl.Online
             if (!IsHost) return;
             LobbyState.Mode = GameModeConfig.CurrentMode;
             LobbyState.MapType = GameModeConfig.CurrentMapType;
+            LobbyState.RaceMapType = GameModeConfig.CurrentRaceMapType;
             LobbyState.HotPotatoRule = GameModeConfig.HotPotatoRule;
             LobbyState.BombDuration = GameModeConfig.HotPotatoBombDuration;
             LobbyState.CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore;
@@ -500,6 +502,7 @@ namespace MotorBrawl.Online
             ClearWorldReplicationBuffers();
             LobbyState.Mode = GameModeConfig.CurrentMode;
             LobbyState.MapType = GameModeConfig.CurrentMapType;
+            LobbyState.RaceMapType = GameModeConfig.CurrentRaceMapType;
             LobbyState.HotPotatoRule = GameModeConfig.HotPotatoRule;
             LobbyState.BombDuration = GameModeConfig.HotPotatoBombDuration;
             LobbyState.CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore;
@@ -821,6 +824,7 @@ namespace MotorBrawl.Online
 
             GameModeConfig.CurrentMode = LobbyState.Mode;
             GameModeConfig.CurrentMapType = LobbyState.MapType;
+            GameModeConfig.CurrentRaceMapType = LobbyState.RaceMapType;
             GameModeConfig.HotPotatoRule = LobbyState.HotPotatoRule;
             GameModeConfig.HotPotatoBombDuration = LobbyState.BombDuration;
             if (LobbyState.CrownRushTargetScore >= 25)
@@ -842,6 +846,7 @@ namespace MotorBrawl.Online
 
             GameModeConfig.CurrentMode = LobbyState.Mode;
             GameModeConfig.CurrentMapType = LobbyState.MapType;
+            GameModeConfig.CurrentRaceMapType = LobbyState.RaceMapType;
             GameModeConfig.HotPotatoRule = LobbyState.HotPotatoRule;
             GameModeConfig.HotPotatoBombDuration = LobbyState.BombDuration;
             if (LobbyState.CrownRushTargetScore >= 25)
@@ -896,6 +901,7 @@ namespace MotorBrawl.Online
                 LocalSlotIndex = LobbyState.FindSlotByClientId(_networkManager.LocalClientId);
                 GameModeConfig.CurrentMode = LobbyState.Mode;
                 GameModeConfig.CurrentMapType = LobbyState.MapType;
+                GameModeConfig.CurrentRaceMapType = LobbyState.RaceMapType;
                 GameModeConfig.HotPotatoRule = LobbyState.HotPotatoRule;
                 GameModeConfig.HotPotatoBombDuration = LobbyState.BombDuration;
                 if (LobbyState.CrownRushTargetScore >= 25)
