@@ -14,6 +14,7 @@ namespace MotorBrawl.HotPotato
     public class HotPotatoBombVisual : MonoBehaviour
     {
         private Transform _bombRoot;
+        private Transform _attachedCarRoot;
         private Transform _bodySphere;
         private Transform _auraRing;
         private Renderer _bodyRenderer;
@@ -154,11 +155,13 @@ namespace MotorBrawl.HotPotato
         /// </summary>
         private void BuildScreenTimerOverlay()
         {
+            // Keep BombTimerOverlayCanvas as a clean root Canvas (never parented under the 3D rotating car)
+            // so its CanvasScaler (1920x1080) matches OverheadPlayerTagHUD pixel-for-pixel! Destroyed in OnDestroy().
             GameObject canvasObj = new GameObject("BombTimerOverlayCanvas");
-            canvasObj.transform.SetParent(transform, false);
             _hudCanvas = canvasObj.AddComponent<Canvas>();
             _hudCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            _hudCanvas.sortingOrder = 22;
+            // F-114: Render cleanly above OverheadPlayerTagHUD (sortingOrder 40) and float strictly above P1..P4
+            _hudCanvas.sortingOrder = 42;
 
             CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -172,7 +175,7 @@ namespace MotorBrawl.HotPotato
             _hudBadgeRect.anchorMin = new Vector2(0.5f, 0.5f);
             _hudBadgeRect.anchorMax = new Vector2(0.5f, 0.5f);
             _hudBadgeRect.pivot = new Vector2(0.5f, 0.0f);
-            _hudBadgeRect.sizeDelta = new Vector2(182f, 70f);
+            _hudBadgeRect.sizeDelta = new Vector2(178f, 66f);
 
             _hudBadgeBg = badgeObj.AddComponent<Image>();
             _hudBadgeBg.raycastTarget = false;
@@ -184,14 +187,17 @@ namespace MotorBrawl.HotPotato
             _hudTimerText = CartoonUITheme.CreateComicText(
                 "BombCountdownValue", badgeObj.transform,
                 Vector2.zero, Vector2.one, new Vector2(8f, 4f), new Vector2(-8f, -4f),
-                "10.0s", 44f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, bold: true, addShadow: true);
+                "10.0s", 44f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, bold: true, addShadow: false);
             TMP_FontAsset bombFont = CartoonUITheme.GetCursedDisplayFont();
             if (bombFont != null) { _hudTimerText.font = bombFont; _hudTimerText.fontStyle = FontStyles.Normal; }
             _hudTimerText.enableWordWrapping = false;
             _hudTimerText.raycastTarget = false;
-            Outline txtOut = _hudTimerText.gameObject.AddComponent<Outline>();
-            txtOut.effectColor = CartoonUITheme.InkNavy;
-            txtOut.effectDistance = new Vector2(3.0f, -3.0f);
+            CartoonUITheme.ApplyCrispTextOutline(
+                _hudTimerText,
+                outlineWidth: 0.28f,
+                outlineColor: CartoonUITheme.InkNavy,
+                withUnderlayShadow: true,
+                faceDilate: 0.06f);
 
             if (borderT != null) borderT.SetAsLastSibling();
             _hudCanvas.enabled = false;
@@ -218,7 +224,29 @@ namespace MotorBrawl.HotPotato
                 return;
             }
 
-            Vector3 worldAnchor = _bombRoot.position + Vector3.up * 1.15f;
+            RectTransform canvasRt = _hudCanvas.GetComponent<RectTransform>();
+            Vector2 canvasSize = canvasRt != null && canvasRt.rect.size.x > 1f
+                ? canvasRt.rect.size
+                : new Vector2(1920f, 1080f);
+            float halfW = canvasSize.x * 0.5f;
+            float halfH = canvasSize.y * 0.5f;
+
+            // F-114: When OverheadPlayerTagHUD (P1..P4) is visible on this car (Derby, Toilet, Race),
+            // align pixel-for-pixel on the exact same X and stack cleanly +8px strictly above the P1..P4 tag!
+            if (OverheadPlayerTagHUD.Instance != null && _attachedCarRoot != null
+                && OverheadPlayerTagHUD.Instance.TryGetTagAnchoredPosition(_attachedCarRoot, out Vector2 tagPos, out float tagHeight))
+            {
+                float pxAligned = Mathf.Clamp(tagPos.x, -halfW + 100f, halfW - 100f);
+                float pyAligned = Mathf.Clamp(tagPos.y + tagHeight + 8f, -halfH + 24f, halfH - 86f);
+                _hudBadgeRect.anchoredPosition = new Vector2(pxAligned, pyAligned);
+                _hudCanvas.enabled = true;
+                return;
+            }
+
+            bool hasOverheadTag = MotorBrawl.Core.GameModeConfig.IsDerbyArena || OverheadPlayerTagHUD.Instance != null;
+            Vector3 worldAnchor = (hasOverheadTag && _attachedCarRoot != null)
+                ? (_attachedCarRoot.position + Vector3.up * OverheadPlayerTagHUD.TagAnchorWorldHeight)
+                : (_bombRoot.position + Vector3.up * 1.15f);
             Vector3 vp = cam.WorldToViewportPoint(worldAnchor);
             if (vp.z <= 0.1f)
             {
@@ -226,12 +254,11 @@ namespace MotorBrawl.HotPotato
                 return;
             }
 
-            RectTransform canvasRt = _hudCanvas.GetComponent<RectTransform>();
-            Vector2 canvasSize = canvasRt != null ? canvasRt.rect.size : new Vector2(1920f, 1080f);
-            float halfW = canvasSize.x * 0.5f;
-            float halfH = canvasSize.y * 0.5f;
-            float px = Mathf.Clamp((vp.x - 0.5f) * canvasSize.x, -halfW + 115f, halfW - 115f);
-            float py = Mathf.Clamp((vp.y - 0.5f) * canvasSize.y + 18f, -halfH + 24f, halfH - 108f);
+            float verticalLift = hasOverheadTag
+                ? (OverheadPlayerTagHUD.TagBaseLiftPx + OverheadPlayerTagHUD.TagBoxHeightPx + 10f)
+                : 22f;
+            float px = Mathf.Clamp((vp.x - 0.5f) * canvasSize.x, -halfW + 100f, halfW - 100f);
+            float py = Mathf.Clamp((vp.y - 0.5f) * canvasSize.y + verticalLift, -halfH + 24f, halfH - 86f);
 
             _hudBadgeRect.anchoredPosition = new Vector2(px, py);
             _hudCanvas.enabled = true;
@@ -257,10 +284,12 @@ namespace MotorBrawl.HotPotato
         {
             if (vehicleTransform == null)
             {
+                _attachedCarRoot = null;
                 gameObject.SetActive(false);
                 return;
             }
 
+            _attachedCarRoot = vehicleTransform;
             Transform chasis = vehicleTransform.Find("vehicleChasis");
             Transform parentTarget = chasis != null ? chasis : vehicleTransform;
             transform.SetParent(parentTarget, false);
@@ -273,6 +302,7 @@ namespace MotorBrawl.HotPotato
 
         public void Detach()
         {
+            _attachedCarRoot = null;
             transform.SetParent(null);
             if (_hudCanvas != null) _hudCanvas.enabled = false;
             gameObject.SetActive(false);
@@ -407,6 +437,11 @@ namespace MotorBrawl.HotPotato
 
         private void OnDestroy()
         {
+            if (_hudCanvas != null)
+            {
+                Destroy(_hudCanvas.gameObject);
+                _hudCanvas = null;
+            }
             if (_bodyMat != null) Destroy(_bodyMat);
             if (_collarMat != null) Destroy(_collarMat);
             if (_fuseMat != null) Destroy(_fuseMat);

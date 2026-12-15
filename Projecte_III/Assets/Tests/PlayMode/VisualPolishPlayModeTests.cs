@@ -1431,7 +1431,8 @@ namespace MotorBrawl.Tests.PlayMode
         public IEnumerator F103_PixelatedShaderStyle_KeepsOriginalModelsAndAppliesRetroPixelShadersAndCrt()
         {
             LogAssert.ignoreFailingMessages = true;
-            bool capture = Environment.GetEnvironmentVariable("MB_CAPTURE_F103") == "1";
+            bool capture = Environment.GetEnvironmentVariable("MB_CAPTURE_F103") == "1"
+                || System.IO.File.Exists("/tmp/mb_capture_f103.flag");
             string outDir = "/tmp/mb_f103";
             if (capture) System.IO.Directory.CreateDirectory(outDir);
 
@@ -1660,8 +1661,132 @@ namespace MotorBrawl.Tests.PlayMode
                 // F-109: Derby Arena reduces pixelation to crisp readable 460p
                 Assert.AreEqual(460f, (float)crtType.GetProperty("ActivePixelHeight", AllFlags).GetValue(null), 0.1f,
                     "F-109: Derby Arena must use reduced crisp 460p pixelation.");
+
+                // F-114 Part 3: Verify 3, 2, 1, Drive them wild! countdown labels all have real TMP SDF dark outlines
+                var tmpUguiType = GetGameType("TMPro.TextMeshProUGUI");
+                int outlineWidthPropId = Shader.PropertyToID("_OutlineWidth");
+                GameObject startAnimObj = GameObject.Find("StartAnimation");
+                if (startAnimObj != null && tmpUguiType != null)
+                {
+                    Component[] cdLabels = startAnimObj.GetComponentsInChildren(tmpUguiType, true);
+                    Assert.GreaterOrEqual(cdLabels.Length, 4, "F-114: StartAnimation must contain 3, 2, 1, and Drive them wild! labels.");
+                    var sharedMatProp = tmpUguiType.GetProperty("fontSharedMaterial", AllFlags);
+                    for (int c = 0; c < cdLabels.Length; c++)
+                    {
+                        Material sm = sharedMatProp.GetValue(cdLabels[c]) as Material;
+                        Assert.IsNotNull(sm, $"F-114: Countdown label '{cdLabels[c].name}' must have a valid TMP fontSharedMaterial.");
+                        Assert.IsTrue(sm.IsKeywordEnabled("OUTLINE_ON"),
+                            $"F-114: Countdown label '{cdLabels[c].name}' must enable TMP OUTLINE_ON.");
+                        Assert.GreaterOrEqual(sm.GetFloat(outlineWidthPropId), 0.12f,
+                            $"F-114: Countdown label '{cdLabels[c].name}' must have a crisp visible outline width.");
+                    }
+                    if (capture)
+                    {
+                        // Temporarily show "3" and "Drive them wild!" on-screen so we visually inspect their crisp SDF outlines
+                        Animator cdAnim = startAnimObj.GetComponent<Animator>();
+                        if (cdAnim != null) cdAnim.enabled = false;
+                        Transform btuT = startAnimObj.transform.Find("Beat Them Up");
+                        Transform scT = startAnimObj.transform.Find("StartCount");
+                        if (btuT != null) btuT.gameObject.SetActive(true);
+                        if (scT != null) scT.gameObject.SetActive(true);
+                        Transform t3 = scT != null ? scT.Find("3") : null;
+                        Transform t2 = scT != null ? scT.Find("2") : null;
+                        Transform t1 = scT != null ? scT.Find("1") : null;
+                        if (t3 != null) t3.gameObject.SetActive(true);
+                        if (t2 != null) t2.gameObject.SetActive(false);
+                        if (t1 != null) t1.gameObject.SetActive(false);
+                        Component btuTxt = btuT != null ? btuT.GetComponentInChildren(tmpUguiType, true) : null;
+                        RectTransform t3Rt = t3 != null ? t3.GetComponent<RectTransform>() : null;
+                        RectTransform btuRt = btuTxt != null ? btuTxt.GetComponent<RectTransform>() : null;
+                        Vector2 savedT3Pos = t3Rt != null ? t3Rt.anchoredPosition : Vector2.zero;
+                        Vector2 savedBtuPos = btuRt != null ? btuRt.anchoredPosition : Vector2.zero;
+                        if (t3Rt != null) t3Rt.anchoredPosition = new Vector2(0f, 150f);
+                        if (btuTxt != null)
+                        {
+                            if (btuRt != null) btuRt.anchoredPosition = new Vector2(0f, -150f);
+                            var colProp = tmpUguiType.GetProperty("color", AllFlags);
+                            Color col = (Color)colProp.GetValue(btuTxt);
+                            col.a = 1f;
+                            colProp.SetValue(btuTxt, col);
+                            tmpUguiType.GetProperty("fontSize", AllFlags).SetValue(btuTxt, 24f);
+                        }
+                        yield return null;
+                        CaptureCameraWithUI(System.IO.Path.Combine(outDir, "08_f114_countdown_outline.png"));
+                        if (t3Rt != null) t3Rt.anchoredPosition = savedT3Pos;
+                        if (btuRt != null) btuRt.anchoredPosition = savedBtuPos;
+                        if (btuT != null) btuT.gameObject.SetActive(false);
+                        if (t3 != null) t3.gameObject.SetActive(false);
+                    }
+                }
+
                 if (capture)
                     CaptureCameraWithUI(System.IO.Path.Combine(outDir, "06_derby_sunset.png"));
+
+                // 6. F-114 Parts 1 & 2: Toilet Arena — verify P1..P4 overhead tags have real SDF outlines AND
+                //    active bomb countdown badge floats STRICTLY ABOVE the carrier's P# tag with zero overlap!
+                foreach (var oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+                    if (oldPm != null) UnityEngine.Object.Destroy(oldPm);
+                yield return null;
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                for (int s = 0; s < 4 && pm != null && colorUtilType != null; s++)
+                {
+                    Transform carT = pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { s }) as Transform;
+                    if (carT != null)
+                        colorUtilType.GetMethod("ApplyColorToCar", AllFlags).Invoke(null, new object[] { carT, previewCols[s], true, false, null });
+                }
+                if (pm != null) pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                MotorBrawl.Core.GameModeConfig.SelectExplicitMode(MotorBrawl.Core.MatchMode.Deathmatch);
+                MotorBrawl.Core.GameModeConfig.CurrentMapType = MotorBrawl.Core.ArenaMapType.ToiletArena;
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+                for (int f = 0; f < 10; f++) yield return null;
+
+                var tagHudType = GetGameType("MotorBrawl.Visuals.OverheadPlayerTagHUD");
+                Component tagHud = UnityEngine.Object.FindObjectOfType(tagHudType, true) as Component;
+                Assert.IsNotNull(tagHud, "F-114: OverheadPlayerTagHUD must exist in Toilet Arena.");
+                Array tagLabels = tagHudType.GetField("_tagLabels", AllFlags).GetValue(tagHud) as Array;
+                RectTransform[] tagRoots = tagHudType.GetField("_tagRoots", AllFlags).GetValue(tagHud) as RectTransform[];
+                Assert.IsNotNull(tagLabels);
+                for (int i = 0; i < 4; i++)
+                {
+                    object lbl = tagLabels.GetValue(i);
+                    Assert.IsNotNull(lbl, $"F-114: Overhead P{i + 1} label must exist.");
+                    Material tm = lbl.GetType().GetProperty("fontSharedMaterial", AllFlags).GetValue(lbl) as Material;
+                    Assert.IsNotNull(tm, $"F-114: Overhead P{i + 1} label must have fontSharedMaterial.");
+                    Assert.IsTrue(tm.IsKeywordEnabled("OUTLINE_ON"), $"F-114: Overhead P{i + 1} must enable TMP OUTLINE_ON.");
+                    Assert.GreaterOrEqual(tm.GetFloat(outlineWidthPropId), 0.25f,
+                        $"F-114: Overhead P{i + 1} must have bold outline width.");
+                }
+
+                // Activate bomb on Player 1 (slot 0) and assert bomb timer badge sits STRICTLY ABOVE P1's tag!
+                Transform p1Car = pm != null ? pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 }) as Transform : null;
+                if (p1Car != null && bombModType != null)
+                {
+                    Component bmToilet = p1Car.GetComponent(bombModType) ?? p1Car.gameObject.AddComponent(bombModType);
+                    bombModType.GetMethod("Activate", AllFlags).Invoke(bmToilet, new object[] { 5.8f });
+                    yield return null;
+                    yield return null;
+                    Component bvToilet = UnityEngine.Object.FindObjectOfType(bombVisType, true) as Component;
+                    Assert.IsNotNull(bvToilet, "F-114: Bomb visual must spawn in Toilet Arena.");
+                    RectTransform toiletBadgeRt = bombVisType.GetProperty("ScreenTimerBadgeRect", AllFlags).GetValue(bvToilet) as RectTransform;
+                    Assert.IsNotNull(toiletBadgeRt);
+                    float p1TagTopY = tagRoots[0].anchoredPosition.y + tagRoots[0].sizeDelta.y;
+                    float bombBottomY = toiletBadgeRt.anchoredPosition.y;
+                    Assert.Greater(bombBottomY, p1TagTopY,
+                        $"F-114: Bomb badge bottom ({bombBottomY:F1}) must sit STRICTLY ABOVE P1 overhead tag top ({p1TagTopY:F1}) with zero overlap!");
+                    Assert.LessOrEqual(Mathf.Abs(toiletBadgeRt.anchoredPosition.x - tagRoots[0].anchoredPosition.x), 2f,
+                        $"F-114: Bomb badge X ({toiletBadgeRt.anchoredPosition.x:F1}) must align dead-center over P1 overhead tag X ({tagRoots[0].anchoredPosition.x:F1})!");
+                    if (capture)
+                        CaptureCameraWithUI(System.IO.Path.Combine(outDir, "09_f114_toilet_bomb_above_p_tag.png"));
+                    bombModType.GetMethod("ClearAllActiveBombs", AllFlags).Invoke(null, null);
+                }
             }
             finally
             {

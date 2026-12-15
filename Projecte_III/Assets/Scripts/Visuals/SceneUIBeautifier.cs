@@ -979,14 +979,25 @@ namespace MotorBrawl.Visuals
                 }
             }
 
-            // 2. Start Countdown ("3 / 2 / 1 / Beat Them Up")
+            // 2. Start Countdown ("3 / 2 / 1 / Drive them wild!") — F-114: chunky 1998 PS1 pixel font + crisp TMP SDF dark outline!
+            //    Note: StartAnimation child RectTransforms are scaled (6.03 x 10.66), so a tight 0.16 SDF outline without
+            //    stretched underlay renders as a razor-sharp bold comic border with zero purple blotching!
             GameObject startAnim = FindIncludingInactive("StartAnimation");
             if (startAnim != null)
             {
+                TMP_FontAsset countdownFont = CartoonUITheme.GetCartoonFont();
                 foreach (TextMeshProUGUI tmp in startAnim.GetComponentsInChildren<TextMeshProUGUI>(true))
                 {
                     if (tmp == null) continue;
-                    CartoonUITheme.StyleComicText(tmp, tmp.fontSize, CartoonUITheme.SunGold, bold: true, addShadow: true, forceCartoonFont: false);
+                    if (countdownFont != null) tmp.font = countdownFont;
+                    CartoonUITheme.StyleComicText(tmp, tmp.fontSize, CartoonUITheme.SunGold, bold: true, addShadow: false, forceCartoonFont: false);
+                    tmp.fontStyle = FontStyles.Normal;
+                    CartoonUITheme.ApplyCrispTextOutline(
+                        tmp,
+                        outlineWidth: 0.16f,
+                        outlineColor: CartoonUITheme.InkNavy,
+                        withUnderlayShadow: false,
+                        faceDilate: 0.02f);
                 }
             }
 

@@ -48,6 +48,7 @@ namespace MotorBrawl.Visuals
         private static Sprite _hazardStripeSprite;
         private static TMP_FontAsset _cachedCartoonFont;
         private static TMP_FontAsset _cachedCursedDisplayFont;
+        private static readonly Dictionary<string, Material> _outlinedFontMaterials = new Dictionary<string, Material>();
         private static bool _searchedFont;
         private static bool _searchedDisplayFont;
 
@@ -71,8 +72,8 @@ namespace MotorBrawl.Visuals
             if (!_searchedFont)
             {
                 _searchedFont = true;
-                // Calibrate Jersey10 visual scale (+24%) so compact pixel pills & HUD captions stay bold & easy to read
-                _cachedCartoonFont = BuildCachedRetroFont("Fonts/Jersey10-Regular", "MB_Jersey10_TMP", 68, 6, 1.24f);
+                // Calibrate Jersey10 visual scale (+24%) and generous 9px SDF padding for crisp outlines
+                _cachedCartoonFont = BuildCachedRetroFont("Fonts/Jersey10-Regular", "MB_Jersey10_TMP", 64, 9, 1.24f);
                 if (_cachedCartoonFont != null) return _cachedCartoonFont;
 
                 TMP_FontAsset def = TMP_Settings.defaultFontAsset;
@@ -106,7 +107,8 @@ namespace MotorBrawl.Visuals
             if (!_searchedDisplayFont)
             {
                 _searchedDisplayFont = true;
-                _cachedCursedDisplayFont = BuildCachedRetroFont("Fonts/RubikGlitch-Regular", "MB_RubikGlitch_TMP", 64, 6, 1.0f);
+                // Generous 9px SDF padding so bold dark outlines on P1..P4 and 3-2-1 countdown never clip
+                _cachedCursedDisplayFont = BuildCachedRetroFont("Fonts/RubikGlitch-Regular", "MB_RubikGlitch_TMP", 60, 9, 1.0f);
             }
             return _cachedCursedDisplayFont != null ? _cachedCursedDisplayFont : GetCartoonFont();
         }
@@ -148,6 +150,73 @@ namespace MotorBrawl.Visuals
                 "ÀÁÈÉÍÏÒÓÚÜÇÑàáèéíïòóúüçñ·¡¿";
             fa.TryAddCharacters(preloadChars, out _);
             return fa;
+        }
+
+        /// <summary>
+        /// F-114: Applies a true 360-degree TextMeshPro SDF dark ink outline + optional hard drop shadow
+        /// using a statically cached shared Material per (font, style preset) so ZERO Materials leak across scenes.
+        /// (uGUI Outline/Shadow components are ignored by TMP_Text; TMP renders outlines via SDF material keywords.)
+        /// </summary>
+        public static void ApplyCrispTextOutline(
+            TMP_Text tmp,
+            float outlineWidth = 0.30f,
+            Color? outlineColor = null,
+            bool withUnderlayShadow = true,
+            float faceDilate = 0.08f)
+        {
+            if (tmp == null) return;
+            TMP_FontAsset font = tmp.font;
+            if (font == null || font.material == null) return;
+
+            Color outCol = outlineColor ?? InkNavy;
+            outCol.a = 1f;
+            float ow = Mathf.Clamp(outlineWidth, 0.05f, 0.65f);
+            float fd = Mathf.Clamp(faceDilate, -0.25f, 0.35f);
+            string key = $"{font.name}|ow:{ow:F2}|fd:{fd:F2}|ul:{(withUnderlayShadow ? 1 : 0)}|oc:{ColorUtility.ToHtmlStringRGBA(outCol)}";
+
+            if (!_outlinedFontMaterials.TryGetValue(key, out Material mat) || mat == null)
+            {
+                mat = new Material(font.material);
+                mat.name = $"MB_TMP_Outline_{font.name}_{ow:F2}";
+                mat.hideFlags = HideFlags.DontUnloadUnusedAsset;
+                if (font.atlasTexture != null)
+                    mat.SetTexture(ShaderUtilities.ID_MainTex, font.atlasTexture);
+
+                mat.EnableKeyword(ShaderUtilities.Keyword_Outline);
+                if (mat.HasProperty(ShaderUtilities.ID_FaceDilate))
+                    mat.SetFloat(ShaderUtilities.ID_FaceDilate, fd);
+                if (mat.HasProperty(ShaderUtilities.ID_OutlineWidth))
+                    mat.SetFloat(ShaderUtilities.ID_OutlineWidth, ow);
+                if (mat.HasProperty(ShaderUtilities.ID_OutlineColor))
+                    mat.SetColor(ShaderUtilities.ID_OutlineColor, outCol);
+                if (mat.HasProperty(ShaderUtilities.ID_OutlineSoftness))
+                    mat.SetFloat(ShaderUtilities.ID_OutlineSoftness, 0.02f);
+
+                if (withUnderlayShadow)
+                {
+                    mat.EnableKeyword(ShaderUtilities.Keyword_Underlay);
+                    if (mat.HasProperty(ShaderUtilities.ID_UnderlayColor))
+                        mat.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0.02f, 0.005f, 0.06f, 0.94f));
+                    if (mat.HasProperty(ShaderUtilities.ID_UnderlayOffsetX))
+                        mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0.42f);
+                    if (mat.HasProperty(ShaderUtilities.ID_UnderlayOffsetY))
+                        mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.52f);
+                    if (mat.HasProperty(ShaderUtilities.ID_UnderlayDilate))
+                        mat.SetFloat(ShaderUtilities.ID_UnderlayDilate, 0.28f);
+                    if (mat.HasProperty(ShaderUtilities.ID_UnderlaySoftness))
+                        mat.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.04f);
+                }
+
+                ShaderUtilities.UpdateShaderRatios(mat);
+                _outlinedFontMaterials[key] = mat;
+            }
+            else if (font.atlasTexture != null && mat.GetTexture(ShaderUtilities.ID_MainTex) != font.atlasTexture)
+            {
+                mat.SetTexture(ShaderUtilities.ID_MainTex, font.atlasTexture);
+            }
+
+            tmp.fontSharedMaterial = mat;
+            tmp.UpdateMeshPadding();
         }
 
         /// <summary>

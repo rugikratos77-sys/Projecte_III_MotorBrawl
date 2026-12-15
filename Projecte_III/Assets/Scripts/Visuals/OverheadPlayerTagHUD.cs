@@ -16,6 +16,9 @@ namespace MotorBrawl.Visuals
     public sealed class OverheadPlayerTagHUD : MonoBehaviour
     {
         public static OverheadPlayerTagHUD Instance { get; private set; }
+        public const float TagAnchorWorldHeight = 2.55f;
+        public const float TagBaseLiftPx = 14f;
+        public const float TagBoxHeightPx = 58f;
 
         private static Sprite _pointerTriangleSprite;
         private static readonly Color[] DefaultSlotColors =
@@ -49,6 +52,36 @@ namespace MotorBrawl.Visuals
                     if (_tagRoots[i] != null && _tagRoots[i].gameObject.activeSelf) count++;
                 return count;
             }
+        }
+
+        /// <summary>
+        /// F-114: Returns the exact current canvas anchoredPosition & height of the overhead P1..P4 tag
+        /// for a given vehicle Transform so the Hot Potato bomb timer stacks dead-center directly above P1..P4.
+        /// </summary>
+        public bool TryGetTagAnchoredPosition(Transform carTransform, out Vector2 anchoredPos, out float tagHeight)
+        {
+            anchoredPos = Vector2.zero;
+            tagHeight = TagBoxHeightPx;
+            if (carTransform == null || _playersManager == null || _playersManager.players == null)
+                return false;
+
+            int activeLimit = Mathf.Clamp(_playersManager.numOfPlayers, 1, Mathf.Min(4, _playersManager.players.Length));
+            for (int i = 0; i < activeLimit; i++)
+            {
+                Transform car = _playersManager.GetPlayer(i);
+                if (car == null) continue;
+                if (car == carTransform || carTransform.IsChildOf(car))
+                {
+                    if (_tagRoots[i] != null && _tagRoots[i].gameObject.activeSelf)
+                    {
+                        anchoredPos = _tagRoots[i].anchoredPosition;
+                        tagHeight = _tagRoots[i].sizeDelta.y;
+                        return true;
+                    }
+                    return false;
+                }
+            }
+            return false;
         }
 
         private void Awake()
@@ -93,31 +126,31 @@ namespace MotorBrawl.Visuals
 
             Color32[] pixels = new Color32[size * size];
             Color32 clear = new Color32(0, 0, 0, 0);
-            Color32 ink = new Color32(18, 24, 46, 255);
+            Color32 ink = new Color32(9, 3, 22, 255);
             Color32 white = new Color32(255, 255, 255, 255);
 
-            // Crisp downward-pointing triangle: top flat base at v=0.92 (u=0.12..0.88), bottom tip at (0.50, 0.08)
+            // Crisp downward-pointing triangle with thick retro ink border: top base at v=0.92, bottom tip at (0.50, 0.08)
             for (int y = 0; y < size; y++)
             {
                 float v = (float)y / (size - 1);
                 for (int x = 0; x < size; x++)
                 {
                     float u = (float)x / (size - 1);
-                    if (v < 0.06f || v > 0.94f)
+                    if (v < 0.04f || v > 0.96f)
                     {
                         pixels[y * size + x] = clear;
                         continue;
                     }
 
                     float t = Mathf.Clamp01((v - 0.08f) / 0.84f); // 0 at bottom tip, 1 at top edge
-                    float halfW = t * 0.40f;
+                    float halfW = t * 0.42f;
                     float dx = Mathf.Abs(u - 0.50f);
 
-                    if (dx > halfW + 0.06f)
+                    if (dx > halfW + 0.095f)
                     {
                         pixels[y * size + x] = clear;
                     }
-                    else if (dx > halfW - 0.055f || v > 0.82f || v < 0.16f)
+                    else if (dx > halfW - 0.065f || v > 0.80f || v < 0.19f)
                     {
                         pixels[y * size + x] = ink;
                     }
@@ -154,21 +187,26 @@ namespace MotorBrawl.Visuals
                 rt.anchorMin = new Vector2(0.5f, 0.5f);
                 rt.anchorMax = new Vector2(0.5f, 0.5f);
                 rt.pivot = new Vector2(0.5f, 0f);
-                rt.sizeDelta = new Vector2(96f, 54f);
+                rt.sizeDelta = new Vector2(124f, TagBoxHeightPx);
                 _tagRoots[i] = rt;
 
-                // F-088 / F-105: Bold skewed 1998 PS1 arcade P1..P4 label with heavy black ink outline!
+                // F-088 / F-105 / F-114: Bold 1998 PS1 arcade P1..P4 label with real TMP SDF dark ink outline + hard shadow!
                 TextMeshProUGUI txt = CartoonUITheme.CreateComicText(
                     "TagText", root.transform,
-                    new Vector2(0f, 0.38f), new Vector2(1f, 1f),
+                    new Vector2(0f, 0.34f), new Vector2(1f, 1f),
                     Vector2.zero, Vector2.zero,
-                    $"P{i + 1}", 31f, DefaultSlotColors[i], TextAlignmentOptions.Center,
-                    bold: true, addShadow: true);
-                txt.fontStyle = FontStyles.Bold | FontStyles.Italic;
+                    $"P{i + 1}", 34f, DefaultSlotColors[i], TextAlignmentOptions.Center,
+                    bold: true, addShadow: false);
+                TMP_FontAsset displayFont = CartoonUITheme.GetCursedDisplayFont();
+                if (displayFont != null) txt.font = displayFont;
+                txt.fontStyle = FontStyles.Normal;
                 txt.enableWordWrapping = false;
-                Outline txtOutline = txt.gameObject.AddComponent<Outline>();
-                txtOutline.effectColor = CartoonUITheme.InkNavy;
-                txtOutline.effectDistance = new Vector2(3.0f, -3.0f);
+                CartoonUITheme.ApplyCrispTextOutline(
+                    txt,
+                    outlineWidth: 0.34f,
+                    outlineColor: CartoonUITheme.InkNavy,
+                    withUnderlayShadow: true,
+                    faceDilate: 0.10f);
                 _tagLabels[i] = txt;
 
                 // Downward colored pointer triangle pointing straight onto the car roof!
@@ -178,8 +216,8 @@ namespace MotorBrawl.Visuals
                 prt.anchorMin = new Vector2(0.5f, 0f);
                 prt.anchorMax = new Vector2(0.5f, 0f);
                 prt.pivot = new Vector2(0.5f, 0f);
-                prt.anchoredPosition = new Vector2(0f, 2f);
-                prt.sizeDelta = new Vector2(22f, 18f);
+                prt.anchoredPosition = new Vector2(0f, 1f);
+                prt.sizeDelta = new Vector2(24f, 20f);
 
                 Image ptrImg = ptrObj.AddComponent<Image>();
                 ptrImg.sprite = _pointerTriangleSprite;
@@ -285,7 +323,8 @@ namespace MotorBrawl.Visuals
             }
 
             int activeLimit = Mathf.Clamp(_playersManager.numOfPlayers, 1, Mathf.Min(4, _playersManager.players.Length));
-            Vector2 canvasSize = _canvasRect.sizeDelta;
+            Vector2 canvasSize = _canvasRect.rect.size;
+            if (canvasSize.x < 1f || canvasSize.y < 1f) canvasSize = _canvasRect.sizeDelta;
             float bob = Mathf.Sin(Time.unscaledTime * 5.2f) * 3.0f;
 
             for (int i = 0; i < 4; i++)
@@ -315,7 +354,7 @@ namespace MotorBrawl.Visuals
                     continue;
                 }
 
-                Vector3 worldAnchor = car.position + Vector3.up * 2.55f;
+                Vector3 worldAnchor = car.position + Vector3.up * TagAnchorWorldHeight;
                 Vector3 vp = cam.WorldToViewportPoint(worldAnchor);
                 if (vp.z <= 0.2f || vp.x < -0.05f || vp.x > 1.05f || vp.y < -0.05f || vp.y > 1.05f)
                 {
@@ -327,7 +366,7 @@ namespace MotorBrawl.Visuals
                     _tagRoots[i].gameObject.SetActive(true);
 
                 float px = (vp.x - 0.5f) * canvasSize.x;
-                float py = (vp.y - 0.5f) * canvasSize.y + 14f + bob;
+                float py = (vp.y - 0.5f) * canvasSize.y + TagBaseLiftPx + bob;
                 _tagRoots[i].anchoredPosition = new Vector2(px, py);
             }
         }
