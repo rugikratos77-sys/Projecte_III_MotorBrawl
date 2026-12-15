@@ -399,5 +399,48 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual("Player 3", lobby.Slots[2].PlayerName);
             Assert.AreNotEqual(lobby.Slots[1].PlayerName, lobby.Slots[2].PlayerName);
         }
+
+        [Test]
+        public void F144_OnlineCpuBotsAndDefaultClients_AlwaysPickBrightDistinctColorsNeverDarkDefaults()
+        {
+            // Indices 1 (Cars_BlueDark), 2 (Cars_Brown), and 3 (Cars_Gray) render dark/black under PSX lighting
+            // and must never be auto-assigned to CPU bots or default newly-joining Clients.
+            var forbiddenAutoColors = new System.Collections.Generic.HashSet<int> { 1, 2, 3 };
+
+            for (int hostColor = 0; hostColor < 12; hostColor++)
+            {
+                var lobby = new OnlineLobbyState();
+                lobby.AssignClient(0, "Host (P1)", HatId.None, hostColor);
+                lobby.EnsureDistinctBotColors(12);
+
+                var used = new System.Collections.Generic.HashSet<int> { lobby.Slots[0].ColorIndex };
+                Assert.AreEqual(hostColor, lobby.Slots[0].ColorIndex, "Host's chosen color must be preserved.");
+
+                for (int bot = 1; bot < OnlineLobbyState.MaxSlots; bot++)
+                {
+                    int c = lobby.Slots[bot].ColorIndex;
+                    Assert.IsFalse(forbiddenAutoColors.Contains(c),
+                        $"F-144: Bot slot {bot} must not get dark/drab auto color {c} when Host chose {hostColor}.");
+                    Assert.IsTrue(used.Add(c),
+                        $"F-144: Bot slot {bot} color {c} must be distinct from Host ({hostColor}) and other bots.");
+                }
+            }
+
+            // Joining human clients without an explicit color must also receive vibrant non-colliding defaults
+            var joinLobby = new OnlineLobbyState();
+            joinLobby.AssignClient(0, "Host", HatId.None, 7);
+            joinLobby.AssignClient(10, null, HatId.None);
+            joinLobby.AssignClient(20, null, HatId.None);
+            joinLobby.EnsureDistinctBotColors(12);
+
+            var allSlots = new System.Collections.Generic.HashSet<int>();
+            for (int i = 0; i < OnlineLobbyState.MaxSlots; i++)
+            {
+                int c = joinLobby.Slots[i].ColorIndex;
+                Assert.IsFalse(i > 0 && forbiddenAutoColors.Contains(c),
+                    $"F-144: Auto-assigned slot {i} must not get dark/drab color {c}.");
+                Assert.IsTrue(allSlots.Add(c), $"F-144: All 4 slots must have distinct colors (collision on {c}).");
+            }
+        }
     }
 }

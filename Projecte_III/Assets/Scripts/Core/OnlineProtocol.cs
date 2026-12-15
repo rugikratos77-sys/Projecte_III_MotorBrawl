@@ -148,6 +148,14 @@ namespace MotorBrawl.Core
     {
         public const int MaxSlots = 4;
 
+        /// <summary>
+        /// F-144: Curated high-contrast arcade paint order matching OnlineCarColorUtility's 12-color catalog
+        /// (7=Red, 0=Blue, 11=Yellow, 4=Green, 8=Turquoise, 6=Pink, 5=Orange, 10=White, 9=Violet).
+        /// Skips dark/drab 1=Cars_BlueDark (reads nearly black under PSX lighting), 2=Cars_Brown, and 3=Cars_Gray
+        /// so Online CPU bots and newly joining players always spawn with vivid, unmistakable colors.
+        /// </summary>
+        public static readonly int[] VibrantColorPreferenceOrder = { 7, 0, 11, 4, 8, 6, 5, 10, 9 };
+
         public string RoomName = "MotorBrawl Room";
         public MatchMode Mode = MatchMode.Deathmatch;
         public ArenaMapType MapType = ArenaMapType.Road;
@@ -164,8 +172,29 @@ namespace MotorBrawl.Core
         {
             for (int i = 0; i < MaxSlots; i++)
             {
-                Slots[i] = new OnlineSlotInfo { SlotIndex = i, ColorIndex = i };
+                Slots[i] = new OnlineSlotInfo
+                {
+                    SlotIndex = i,
+                    ColorIndex = VibrantColorPreferenceOrder[i % VibrantColorPreferenceOrder.Length]
+                };
             }
+        }
+
+        private int PickUnusedVibrantColor(int fallbackSlotIndex)
+        {
+            var used = new HashSet<int>();
+            for (int i = 0; i < MaxSlots; i++)
+            {
+                if (Slots[i] != null && Slots[i].Occupied)
+                    used.Add(Slots[i].ColorIndex);
+            }
+            for (int k = 0; k < VibrantColorPreferenceOrder.Length; k++)
+            {
+                int pref = VibrantColorPreferenceOrder[k];
+                if (!used.Contains(pref))
+                    return pref;
+            }
+            return VibrantColorPreferenceOrder[fallbackSlotIndex % VibrantColorPreferenceOrder.Length];
         }
 
         public int OccupiedCount
@@ -188,11 +217,12 @@ namespace MotorBrawl.Core
             {
                 if (!Slots[i].Occupied)
                 {
+                    int resolvedColor = colorIndex >= 0 ? colorIndex : PickUnusedVibrantColor(i);
                     Slots[i].Occupied = true;
                     Slots[i].ClientId = clientId;
                     Slots[i].PlayerName = string.IsNullOrWhiteSpace(playerName) ? $"Player {i + 1}" : playerName;
                     Slots[i].Hat = hat;
-                    Slots[i].ColorIndex = colorIndex >= 0 ? colorIndex : i;
+                    Slots[i].ColorIndex = resolvedColor;
                     Slots[i].Ready = i == 0;
                     return i;
                 }
@@ -218,21 +248,38 @@ namespace MotorBrawl.Core
             for (int i = 0; i < MaxSlots; i++)
             {
                 if (Slots[i].Occupied) continue;
-                int candidate = ((Slots[i].ColorIndex % paletteCount) + paletteCount) % paletteCount;
-                if (used.Contains(candidate))
+
+                int chosen = -1;
+                if (paletteCount >= 12)
                 {
+                    for (int k = 0; k < VibrantColorPreferenceOrder.Length; k++)
+                    {
+                        int pref = VibrantColorPreferenceOrder[k];
+                        if (pref < paletteCount && !used.Contains(pref))
+                        {
+                            chosen = pref;
+                            break;
+                        }
+                    }
+                }
+
+                if (chosen < 0)
+                {
+                    int candidate = ((Slots[i].ColorIndex % paletteCount) + paletteCount) % paletteCount;
                     for (int offset = 0; offset < paletteCount; offset++)
                     {
                         int probe = (candidate + offset) % paletteCount;
                         if (!used.Contains(probe))
                         {
-                            candidate = probe;
+                            chosen = probe;
                             break;
                         }
                     }
+                    if (chosen < 0) chosen = candidate;
                 }
-                Slots[i].ColorIndex = candidate;
-                used.Add(candidate);
+
+                Slots[i].ColorIndex = chosen;
+                used.Add(chosen);
             }
         }
 

@@ -1590,5 +1590,131 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator F144_OnlineCpuCars_RenderBrightDistinctColorsAndSingleLineCpuLabel()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.ResetToDefaults();
+                foreach (var oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+                    if (oldPm != null) UnityEngine.Object.Destroy(oldPm);
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var mgrType = GetGameType("MotorBrawl.Online.OnlineMultiplayerManager");
+                var pmType = GetGameType("PlayersManager");
+                var veType = GetGameType("VehicleTriggerAndCollisionEvents");
+                var colorUtilType = GetGameType("MotorBrawl.Online.OnlineCarColorUtility");
+                var tmpType = GetGameType("TMPro.TextMeshPro");
+                var net = mgrType.GetMethod("EnsureInstance", AllFlags).Invoke(null, null) as Component;
+                Assert.IsNotNull(net);
+
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.Road;
+                GameModeConfig.AiPlayerCount = 2;
+
+                bool hosted = (bool)mgrType.GetMethod("StartHost", AllFlags)
+                    .Invoke(net, new object[] { "F144 CPU Color Room", (ushort)7796, (int?)47996 });
+                Assert.IsTrue(hosted);
+
+                // Match Xavi's scenario: Host selects Red (index 7), 2 CPU bots active
+                mgrType.GetMethod("SetLocalColor", AllFlags).Invoke(net, new object[] { 7 });
+                yield return null;
+
+                mgrType.GetMethod("HostStartMatch", AllFlags).Invoke(net, null);
+                float tWait = 0f;
+                while (SceneManager.GetActiveScene().name != "ProceduralMapSceneTest" && tWait < 4f)
+                {
+                    tWait += Time.unscaledDeltaTime;
+                    yield return null;
+                }
+                Assert.AreEqual("ProceduralMapSceneTest", SceneManager.GetActiveScene().name);
+                for (int f = 0; f < 8; f++) yield return null;
+
+                var lobby = mgrType.GetProperty("LobbyState", AllFlags).GetValue(net) as OnlineLobbyState;
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                Assert.IsNotNull(pm);
+
+                string captureDir = Environment.GetEnvironmentVariable("MOTORBRAWL_CAPTURE_DIR");
+                if (!string.IsNullOrEmpty(captureDir) && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null && Camera.main != null)
+                {
+                    System.IO.Directory.CreateDirectory(captureDir);
+                    Camera cam = Camera.main;
+                    RenderTexture rt = new RenderTexture(1280, 720, 24);
+                    RenderTexture prevTarget = cam.targetTexture;
+                    RenderTexture prevActive = RenderTexture.active;
+                    cam.targetTexture = rt;
+                    cam.Render();
+                    cam.Render();
+                    RenderTexture.active = rt;
+                    Texture2D tex2d = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+                    tex2d.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+                    tex2d.Apply();
+                    System.IO.File.WriteAllBytes(System.IO.Path.Combine(captureDir, "f144_online_road.png"), tex2d.EncodeToPNG());
+                    RenderTexture.active = prevActive;
+                    cam.targetTexture = prevTarget;
+                    UnityEngine.Object.Destroy(tex2d);
+                    UnityEngine.Object.Destroy(rt);
+                }
+
+                // Assertions for F-144: CPU bots (slots 1 & 2) must NEVER use dark/black/brown/gray materials or BlockedCarMaterial,
+                // must be bright & distinct from Host (7=Red) and each other, and must keep single-line "CPU" roof labels!
+                var seenMatNames = new System.Collections.Generic.HashSet<string>();
+                for (int i = 0; i < 3; i++)
+                {
+                    Transform p = pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { i }) as Transform;
+                    var ve = p.GetComponent(veType);
+                    Material defMat = veType.GetProperty("DefaultMaterial", AllFlags).GetValue(ve) as Material;
+                    MeshRenderer mr = p.GetChild(0).GetChild(0).GetComponent<MeshRenderer>();
+                    Material curMat = mr != null ? mr.sharedMaterial : null;
+                    Assert.IsNotNull(defMat, $"F-144: Slot {i} DefaultMaterial must not be null.");
+                    Assert.IsNotNull(curMat, $"F-144: Slot {i} MeshRenderer.sharedMaterial must not be null.");
+                    Assert.IsTrue(curMat.name.StartsWith("Cars_", StringComparison.OrdinalIgnoreCase),
+                        $"F-144: Slot {i} must use a real Cars_* material (got '{curMat.name}').");
+                    Assert.IsTrue(seenMatNames.Add(curMat.name),
+                        $"F-144: Slot {i} material '{curMat.name}' must be distinct from other active cars.");
+
+                    if (i > 0)
+                    {
+                        Assert.IsFalse(curMat.name.Equals("Cars_Black", StringComparison.OrdinalIgnoreCase)
+                            || curMat.name.Equals("Cars_BlueDark", StringComparison.OrdinalIgnoreCase)
+                            || curMat.name.Equals("Cars_Brown", StringComparison.OrdinalIgnoreCase)
+                            || curMat.name.Equals("Cars_Gray", StringComparison.OrdinalIgnoreCase),
+                            $"F-144: Online CPU slot {i} must receive a bright vibrant paint color, not dark/drab '{curMat.name}'.");
+
+                        Transform chasis = p.Find("vehicleChasis");
+                        Transform numTxt = chasis != null ? chasis.Find("PlayerNumText") : null;
+                        Component tmPro = numTxt != null ? numTxt.GetComponent(tmpType) : null;
+                        Assert.IsNotNull(tmPro);
+                        Assert.AreEqual("CPU", tmpType.GetProperty("text", AllFlags).GetValue(tmPro));
+                        Assert.IsFalse((bool)tmpType.GetProperty("enableWordWrapping", AllFlags).GetValue(tmPro),
+                            $"F-144: Online CPU slot {i} roof label must disable word wrapping so 'CPU' never splits into 'CP / U'.");
+                    }
+                }
+
+                // Verify Host's authoritative snapshot streams those exact bright bot colors to Clients
+                var syncType = GetGameType("MotorBrawl.Online.OnlineMatchSync");
+                var sync = UnityEngine.Object.FindObjectOfType(syncType, true) as Component;
+                Assert.IsNotNull(sync, "F-144: OnlineMatchSync must be active in Online Arena.");
+                var snap = syncType.GetMethod("BuildCurrentHostSnapshot", AllFlags).Invoke(sync, null) as OnlineWorldSnapshot;
+                Assert.IsNotNull(snap);
+                Assert.AreEqual((byte)lobby.Slots[0].ColorIndex, snap.Cars[0].ColorIndex, "Host snapshot must stream Host's exact color.");
+                Assert.AreEqual((byte)lobby.Slots[1].ColorIndex, snap.Cars[1].ColorIndex, "Host snapshot must stream CPU 1's vibrant color.");
+                Assert.AreEqual((byte)lobby.Slots[2].ColorIndex, snap.Cars[2].ColorIndex, "Host snapshot must stream CPU 2's vibrant color.");
+
+                mgrType.GetMethod("Disconnect", AllFlags).Invoke(net, null);
+            }
+            finally
+            {
+                Time.timeScale = 1f;
+                CampaignSession.ResetForTests();
+                GameModeConfig.ResetToDefaults();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }

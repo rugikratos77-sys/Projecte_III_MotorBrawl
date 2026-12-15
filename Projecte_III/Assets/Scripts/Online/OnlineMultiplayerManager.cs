@@ -413,6 +413,7 @@ namespace MotorBrawl.Online
             LobbyState.Slots[LocalSlotIndex].ColorIndex = wrapped;
             if (IsHost)
             {
+                LobbyState.EnsureDistinctBotColors(OnlineCarColorUtility.Count);
                 BroadcastLobbySnapshot();
                 OnLobbyStateChanged?.Invoke();
             }
@@ -818,7 +819,10 @@ namespace MotorBrawl.Online
             LobbyState.Slots[slot].Hat = pkt.Hat;
             LobbyState.Slots[slot].Ready = pkt.Ready;
             if (pkt.HasColor)
+            {
                 LobbyState.Slots[slot].ColorIndex = OnlineCarColorUtility.WrapIndex(pkt.ColorIndex);
+                LobbyState.EnsureDistinctBotColors(OnlineCarColorUtility.Count);
+            }
             BroadcastLobbySnapshot();
             OnLobbyStateChanged?.Invoke();
         }
@@ -1103,13 +1107,17 @@ namespace MotorBrawl.Online
                             }
                         }
 
-                        // F-078: Keep car roof labels crisp and accurate (P1..P4 for humans, CPU for bots)
+                        // F-078 / F-144: Keep car roof labels crisp, single-line, and accurate (P1..P4 for humans, CPU for bots)
                         Transform chasis = p.Find("vehicleChasis");
                         Transform numTxt = chasis != null ? chasis.Find("PlayerNumText") : null;
                         TMPro.TextMeshPro tmPro = numTxt != null ? numTxt.GetComponent<TMPro.TextMeshPro>() : null;
                         if (tmPro != null)
                         {
                             tmPro.text = isBot ? "CPU" : $"P{i + 1}";
+                            tmPro.enableWordWrapping = false;
+                            tmPro.overflowMode = TMPro.TextOverflowModes.Overflow;
+                            if (isBot)
+                                tmPro.fontSize = 22f;
                         }
 
                         OnlineCarColorUtility.ApplyColorToCar(p, slot.ColorIndex, applyToonIfEnabled: true);
@@ -1180,7 +1188,13 @@ namespace MotorBrawl.Online
             Transform chasis = p.Find("vehicleChasis");
             Transform numTxt = chasis != null ? chasis.Find("PlayerNumText") : null;
             TMPro.TextMeshPro tmPro = numTxt != null ? numTxt.GetComponent<TMPro.TextMeshPro>() : null;
-            if (tmPro != null) tmPro.text = "CPU";
+            if (tmPro != null)
+            {
+                tmPro.text = "CPU";
+                tmPro.enableWordWrapping = false;
+                tmPro.overflowMode = TMPro.TextOverflowModes.Overflow;
+                tmPro.fontSize = 22f;
+            }
         }
 
         private void SetStatus(string status)
