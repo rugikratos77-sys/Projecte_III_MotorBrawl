@@ -224,7 +224,9 @@ public class PlayerVehicleScript : MonoBehaviour
         smokeBoostParticlesStart.Stop();
         smokeBoostParticlesMenu.Stop();
         
-        if(GetComponent<IA>().enabled && SceneManager.GetActiveScene().name.Contains("ProceduralMapScene"))
+        // F-141: Only run AI random start-turbo coroutine for actual AI bots (iaEnabled), never for
+        // remote Online human players on Host whose IA component is enabled for parsecP input routing!
+        if (iaEnabled && GetComponent<IA>().enabled && SceneManager.GetActiveScene().name.Contains("ProceduralMapScene"))
             StartCoroutine(ActivateIAStartTurbo());
         //Debug.Log("currScene"+SceneManager.GetActiveScene().name);
 

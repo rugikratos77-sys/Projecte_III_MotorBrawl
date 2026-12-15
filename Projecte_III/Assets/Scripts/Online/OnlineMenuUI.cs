@@ -41,6 +41,8 @@ namespace MotorBrawl.Online
         private Image _hostAiButtonBg;
         private TextMeshProUGUI _hostTtsButtonText;
         private Image _hostTtsButtonBg;
+        private Image _directConnectBtnBg;
+        private TextMeshProUGUI _directConnectBtnText;
         private Transform _serverListContainer;
         private TextMeshProUGUI _emptyListLabel;
 
@@ -211,10 +213,18 @@ namespace MotorBrawl.Online
 
         public void OnDirectConnectClicked()
         {
+            var net = OnlineMultiplayerManager.EnsureInstance();
+            if (net.IsConnecting)
+            {
+                net.Disconnect();
+                PlayClickSfx();
+                RefreshView();
+                return;
+            }
             CampaignSession.ExitCampaign(openCampaignModalNext: false);
             string ip = _directIpInput != null ? _directIpInput.text : "127.0.0.1";
             ushort port = ParsePort(_directPortInput != null ? _directPortInput.text : "7777");
-            OnlineMultiplayerManager.EnsureInstance().StartClient(ip, port);
+            net.StartClient(ip, port);
             PlayClickSfx();
             RefreshView();
         }
@@ -502,7 +512,7 @@ namespace MotorBrawl.Online
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(22f, -412f), new Vector2(430f, 54f),
                 CartoonUITheme.ArcadeBlue, "CONNECT BY IP", 22f, Color.white,
-                OnDirectConnectClicked, out _, out _, pill: true, shadowY: -5f);
+                OnDirectConnectClicked, out _directConnectBtnBg, out _directConnectBtnText, pill: true, shadowY: -5f);
 
             Transform border = col.transform.Find("MB_ComicBorder");
             if (border != null) border.SetAsLastSibling();
@@ -563,7 +573,11 @@ namespace MotorBrawl.Online
 
             _lobbyTitleText = CartoonUITheme.CreateComicText("LobbyTitle", parent,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(26f, -58f), new Vector2(-26f, -14f),
-                "ONLINE ROOM LOBBY", 26f, CartoonUITheme.SunGold, TextAlignmentOptions.MidlineLeft, true, true);
+                "ONLINE ROOM LOBBY", 24f, CartoonUITheme.SunGold, TextAlignmentOptions.MidlineLeft, true, true);
+            _lobbyTitleText.enableWordWrapping = false;
+            _lobbyTitleText.enableAutoSizing = true;
+            _lobbyTitleText.fontSizeMin = 13f;
+            _lobbyTitleText.fontSizeMax = 24f;
 
             // 4 vertical player bay columns mirroring the Players Lobby layout (P1 | P2 | P3 | P4)
             GameObject slotsHost = new GameObject("LobbySlotCards");
@@ -723,10 +737,14 @@ namespace MotorBrawl.Online
                     $"<b>{srv.RoomName}</b>   ({srv.CurrentPlayers}/{srv.MaxPlayers})\n<size=14>{srv.HostAddress}:{srv.GamePort}  |  {modeLabel}  |  {statusLabel}</size>",
                     18f, CartoonUITheme.InkNavy, TextAlignmentOptions.MidlineLeft, true, false);
 
-                CartoonUITheme.CreateComicButton("JoinBtn", row.transform,
+                bool joinBlocked = srv.InProgress || srv.CurrentPlayers >= srv.MaxPlayers;
+                string joinLabel = srv.InProgress ? "IN MATCH" : (srv.CurrentPlayers >= srv.MaxPlayers ? "FULL" : "JOIN");
+                Color joinCol = joinBlocked ? CartoonUITheme.SoftSlate : CartoonUITheme.Emerald;
+                Button joinBtn = CartoonUITheme.CreateComicButton("JoinBtn", row.transform,
                     new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-                    new Vector2(-14f, 0f), new Vector2(118f, 46f), CartoonUITheme.Emerald, "JOIN", 19f, Color.white,
+                    new Vector2(-14f, 0f), new Vector2(118f, 46f), joinCol, joinLabel, joinBlocked ? 15f : 19f, Color.white,
                     () => OnJoinDiscoveredServer(captured), out _, out _, pill: true, shadowY: -4f);
+                joinBtn.interactable = !joinBlocked;
 
                 Transform border = row.transform.Find("MB_ComicBorder");
                 if (border != null) border.SetAsLastSibling();
@@ -736,10 +754,19 @@ namespace MotorBrawl.Online
         private void RefreshView()
         {
             var net = OnlineMultiplayerManager.Instance;
-            bool connected = net != null && net.IsOnlineSessionActive;
+            // F-141: Only flip into Connected Lobby Panel once Host is live OR Client received an actual slot!
+            // While Client is still connecting (LocalSlotIndex == -1), keep BrowserPanel open with a Cancel button.
+            bool connected = net != null && net.IsConnectedToRoom;
+            bool connecting = net != null && net.IsConnecting;
 
             if (_browserPanel != null) _browserPanel.SetActive(!connected);
             if (_lobbyPanel != null) _lobbyPanel.SetActive(connected);
+
+            if (_directConnectBtnText != null && _directConnectBtnBg != null)
+            {
+                _directConnectBtnText.text = connecting ? "CANCEL CONNECT" : "CONNECT BY IP";
+                _directConnectBtnBg.color = connecting ? CartoonUITheme.CoralRed : CartoonUITheme.ArcadeBlue;
+            }
 
             bool isRandom = (connected && net != null) ? net.LobbyState.RandomMatchEnabled : GameModeConfig.IsRandomMatchEnabled;
             MatchMode curMode = (connected && net != null) ? net.LobbyState.Mode : GameModeConfig.CurrentMode;
@@ -765,14 +792,15 @@ namespace MotorBrawl.Online
                 }
                 else if (curMode == MatchMode.RaceMode)
                 {
-                    bool isConstruction = GameModeConfig.IsConstructionRaceMap;
+                    RaceMapType curRaceMap = (connected && net != null) ? net.LobbyState.RaceMapType : GameModeConfig.CurrentRaceMapType;
+                    bool isConstruction = curRaceMap == RaceMapType.ConstructionYard;
                     _lobbyMapButtonText.text = isConstruction ? "MAP: CONSTRUCTION YARD" : "MAP: COASTAL CIRCUIT";
                     _lobbyMapButtonBg.color = isConstruction ? CartoonUITheme.HotOrange : CartoonUITheme.Emerald;
                     _lobbyMapButtonText.color = Color.white;
                 }
                 else
                 {
-                    ArenaMapType curMap = GameModeConfig.CurrentMapType;
+                    ArenaMapType curMap = (connected && net != null) ? net.LobbyState.MapType : GameModeConfig.CurrentMapType;
                     _lobbyMapButtonText.color = Color.white;
                     if (curMap == ArenaMapType.ToiletArena)
                     {
@@ -837,6 +865,12 @@ namespace MotorBrawl.Online
                         : $"ONLINE ROOM ({net.LobbyState.OccupiedCount}/4)";
                     _entryButtonBg.color = CartoonUITheme.SunGold;
                     _entryButtonText.color = CartoonUITheme.InkNavy;
+                }
+                else if (connecting)
+                {
+                    _entryButtonText.text = "CONNECTING...";
+                    _entryButtonBg.color = CartoonUITheme.HotOrange;
+                    _entryButtonText.color = Color.white;
                 }
                 else
                 {

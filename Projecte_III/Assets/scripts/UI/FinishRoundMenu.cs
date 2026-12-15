@@ -99,6 +99,10 @@ public class FinishRoundMenu : MonoBehaviour
         if (_transitioning) return;
         _transitioning = true;
         MotorBrawl.Core.CampaignSession.ExitCampaign(openCampaignModalNext: false);
+        // F-141: Disconnect active Online session cleanly before leaving Victory screen to Main Menu!
+        var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+        if (onlineNet != null && onlineNet.IsOnlineSessionActive)
+            onlineNet.Disconnect();
 
         if (AudioManager.Instance != null)
             AudioManager.Instance.Play_SFX("Click_SFX");

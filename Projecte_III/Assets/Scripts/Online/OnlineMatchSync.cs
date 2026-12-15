@@ -741,6 +741,10 @@ namespace MotorBrawl.Online
                         ? $"PLAYER {winnerId + 1} WINS THE RACE!"
                         : $"PLAYER {winnerId + 1} WINS BY KO!";
                 }
+                else if (snap.CrownRushActive || GameModeConfig.IsCrownRush)
+                {
+                    headline = $"PLAYER {winnerId + 1} CROWNED CHAMPION!";
+                }
                 _roundManager.FinishRoundWithWinner(winnerId, headline);
             }
         }
@@ -903,7 +907,9 @@ namespace MotorBrawl.Online
                 {
                     var gc = caster.GetComponent<GravityChaosModifier>();
                     if (gc == null) gc = caster.gameObject.AddComponent<GravityChaosModifier>();
-                    gc.Activate(null, ev.Seed);
+                    // F-141: Spawn singularity at Host's exact ev.Origin with empty local physics targets on Client
+                    // so Client renders the exact Black Hole visual/audio without fighting kinematic car sync!
+                    gc.ActivateNetworkMirror(ev.Origin, ev.Seed);
                     break;
                 }
                 case OnlineItemEventType.Plunger:

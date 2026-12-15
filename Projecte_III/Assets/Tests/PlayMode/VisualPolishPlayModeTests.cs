@@ -1897,9 +1897,9 @@ namespace MotorBrawl.Tests.PlayMode
                         Assert.AreEqual(1f, ls.x, 0.02f, $"F-139: Countdown '{cdLabels[c].name}' must use 1:1 localScale.x (no stretch blur).");
                         Assert.AreEqual(1f, ls.y, 0.02f, $"F-139: Countdown '{cdLabels[c].name}' must use 1:1 localScale.y (no 10.66x distortion).");
                         var cdFontObj = fontProp.GetValue(cdLabels[c]) as UnityEngine.Object;
-                        Assert.IsNotNull(cdFontObj, $"F-139: Countdown '{cdLabels[c].name}' must have a valid font.");
-                        Assert.IsFalse(cdFontObj.name.Contains("Jersey10"),
-                            $"F-139: Countdown '{cdLabels[c].name}' must use high-res smooth vector SDF instead of tiny 10px bitmap font (got {cdFontObj.name}).");
+                        Assert.IsNotNull(cdFontObj, $"F-139/F-142: Countdown '{cdLabels[c].name}' must have a valid font.");
+                        Assert.IsTrue(cdFontObj.name.Contains("Jersey10_HD"),
+                            $"F-142: Countdown '{cdLabels[c].name}' must use the high-res 2048x2048 retro Jersey10_HD font atlas (got {cdFontObj.name}).");
 
                         if (moveInitType != null)
                         {
@@ -1951,7 +1951,7 @@ namespace MotorBrawl.Tests.PlayMode
                         Vector2 savedBtuPos = btuRt != null ? btuRt.anchoredPosition : Vector2.zero;
                         if (t3Rt != null) t3Rt.anchoredPosition = new Vector2(0f, 155f);
                         if (t3Txt != null)
-                            tmpUguiType.GetProperty("fontSize", AllFlags).SetValue(t3Txt, 240f);
+                            tmpUguiType.GetProperty("fontSize", AllFlags).SetValue(t3Txt, 272f);
                         if (btuTxt != null)
                         {
                             if (btuRt != null) btuRt.anchoredPosition = new Vector2(0f, -135f);
@@ -1959,7 +1959,7 @@ namespace MotorBrawl.Tests.PlayMode
                             Color col = (Color)colProp.GetValue(btuTxt);
                             col.a = 1f;
                             colProp.SetValue(btuTxt, col);
-                            tmpUguiType.GetProperty("fontSize", AllFlags).SetValue(btuTxt, 124f);
+                            tmpUguiType.GetProperty("fontSize", AllFlags).SetValue(btuTxt, 156f);
                         }
                         yield return null;
                         CaptureCameraWithUI(System.IO.Path.Combine(outDir, "08_f114_countdown_outline.png"));

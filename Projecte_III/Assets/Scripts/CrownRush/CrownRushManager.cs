@@ -295,7 +295,8 @@ namespace MotorBrawl.CrownRush
             }
             else if (active)
             {
-                _crownVisual.PlaceLooseAt(looseCrownPos);
+                if (_crownVisual.IsAttached || Vector3.SqrMagnitude(_crownVisual.transform.position - looseCrownPos) > 0.04f)
+                    _crownVisual.PlaceLooseAt(looseCrownPos);
             }
 
             if (_topDashboardObj == null) return;

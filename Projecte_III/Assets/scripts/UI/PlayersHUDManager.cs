@@ -13,17 +13,23 @@ public class PlayersHUDManager : MonoBehaviour
     {
         playerHud = new PlayersHUD[transform.childCount];
         GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
-        int playersNum = pmObj != null ? pmObj.GetComponent<PlayersManager>().numOfPlayers : playerHud.Length;
+        PlayersManager pm = pmObj != null ? pmObj.GetComponent<PlayersManager>() : null;
+        int playersNum = pm != null ? pm.numOfPlayers : playerHud.Length;
         playersNum = Mathf.Clamp(playersNum, 1, playerHud.Length);
+        var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+        bool useActualSlotState = onlineNet != null && onlineNet.IsOnlineSessionActive && pm != null && pm.players != null;
 
         for (int i = 0; i < playerHud.Length; i++)
         {
             playerHud[i] = transform.GetChild(i).GetComponent<PlayersHUD>();
             if (playerHud[i] == null) continue;
             playerHud[i].id = i;
-            // F-028: Show active slots (0..playersNum-1) and hide unused slots cleanly WITHOUT shifting
-            // active cards off-screen (old +700/+500/+200 horizontal shift pushed vertical right-side cards off-screen!).
-            playerHud[i].gameObject.SetActive(i < playersNum);
+            // F-028 / F-141: Show active slots cleanly without shifting off-screen; in Online Mode respect
+            // non-contiguous active slots (e.g. P1 + P3 with P2 empty) so real human HUD cards never vanish!
+            bool slotActive = useActualSlotState
+                ? (i < pm.players.Length && pm.GetPlayer(i) != null && pm.GetPlayer(i).parent != null && pm.GetPlayer(i).parent.gameObject.activeSelf)
+                : (i < playersNum);
+            playerHud[i].gameObject.SetActive(slotActive);
         }
 
         // Re-apply clean cartoon Arena HUD positioning after TutorialWindow activates PlayersHUDManager

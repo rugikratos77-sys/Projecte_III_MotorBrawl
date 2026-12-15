@@ -1053,7 +1053,8 @@ namespace MotorBrawl.Race
         {
             if (_playersManager == null || _playersManager.players == null || _winnerDeclared) return;
 
-            int count = Mathf.Clamp(_playersManager.numOfPlayers, 1, Mathf.Min(4, _playersManager.players.Length));
+            // F-141: Scan all 4 slots so non-contiguous Online slots (e.g. P1 + P3 after P2 left) are always tracked!
+            int count = Mathf.Min(4, _playersManager.players.Length);
             for (int i = 0; i < count; i++)
             {
                 Transform car = _playersManager.GetPlayer(i);
@@ -1126,8 +1127,21 @@ namespace MotorBrawl.Race
                     if (!p.gameObject.activeInHierarchy) continue;
 
                     _allCarPosBuffer.Add(p.position);
-                    PlayerVehicleScript pv = p.GetComponent<PlayerVehicleScript>();
-                    if (pv != null && !pv.iaEnabled)
+                    // F-141: On Online Clients, PlayerVehicleScript.iaEnabled is false for ALL cars (including bots).
+                    // Use LobbyState.Slots[i].Occupied so Client camera zoom matches Host's human-only framing!
+                    bool isHumanCar;
+                    if (isOnlineClient && MotorBrawl.Online.OnlineMultiplayerManager.Instance != null
+                        && MotorBrawl.Online.OnlineMultiplayerManager.Instance.LobbyState != null
+                        && i < MotorBrawl.Online.OnlineMultiplayerManager.Instance.LobbyState.Slots.Length)
+                    {
+                        isHumanCar = MotorBrawl.Online.OnlineMultiplayerManager.Instance.LobbyState.Slots[i].Occupied;
+                    }
+                    else
+                    {
+                        PlayerVehicleScript pv = p.GetComponent<PlayerVehicleScript>();
+                        isHumanCar = pv != null && !pv.iaEnabled;
+                    }
+                    if (isHumanCar)
                         _humanCarPosBuffer.Add(p.position);
                 }
             }

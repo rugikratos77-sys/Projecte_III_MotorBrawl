@@ -50,16 +50,24 @@ public class PlayersManager : MonoBehaviour
             }
             else
             {
-                for (int i = 0; i < transform.childCount; i++)
+                // F-141: When Online Multiplayer already configured active slots (which may be non-contiguous if
+                // a middle bay disconnected before launch), preserve each slot's configured activeSelf instead of
+                // blindly overwriting slots with i < numOfPlayers!
+                var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+                bool preserveOnlineSlots = onlineNet != null && onlineNet.IsOnlineSessionActive;
+                if (!preserveOnlineSlots)
                 {
-                    GameObject player = transform.GetChild(i).gameObject;
-                    if (i < numOfPlayers)
+                    for (int i = 0; i < transform.childCount; i++)
                     {
-                        player.SetActive(true);
-                    }
-                    else
-                    {
-                        player.SetActive(false);
+                        GameObject player = transform.GetChild(i).gameObject;
+                        if (i < numOfPlayers)
+                        {
+                            player.SetActive(true);
+                        }
+                        else
+                        {
+                            player.SetActive(false);
+                        }
                     }
                 }
             }

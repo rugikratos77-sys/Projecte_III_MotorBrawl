@@ -49,6 +49,20 @@ namespace MotorBrawl.Modifiers
         /// </summary>
         public GravityChaosSingularity Activate(List<Rigidbody> explicitTargets = null, int? seed = null)
         {
+            return ActivateInternal(explicitTargets, seed, explicitOrigin: null);
+        }
+
+        /// <summary>
+        /// F-141: Spawns the Gravity Chaos singularity visual/audio at Host's exact world origin on Online Clients
+        /// with zero local rival physics overrides so kinematic Client car interpolation stays silky smooth.
+        /// </summary>
+        public GravityChaosSingularity ActivateNetworkMirror(Vector3 explicitOrigin, int? seed = null)
+        {
+            return ActivateInternal(new List<Rigidbody>(), seed, explicitOrigin);
+        }
+
+        private GravityChaosSingularity ActivateInternal(List<Rigidbody> explicitTargets, int? seed, Vector3? explicitOrigin)
+        {
             Rigidbody selfRb = GetComponent<Rigidbody>();
             PlayerVehicleScript selfVehicle = GetComponent<PlayerVehicleScript>();
             List<Rigidbody> rawTargets = explicitTargets ?? CollectAllActiveRivalRigidbodies(selfRb);
@@ -60,7 +74,7 @@ namespace MotorBrawl.Modifiers
                 candidateTargets.Add(rb);
             }
 
-            Vector3 singularityCenter = ComputeSingularityCenter(candidateTargets);
+            Vector3 singularityCenter = explicitOrigin.HasValue ? explicitOrigin.Value : ComputeSingularityCenter(candidateTargets);
             int actualSeed = seed ?? UnityEngine.Random.Range(1, int.MaxValue);
 
             if (MotorBrawl.Online.OnlineMultiplayerManager.Instance != null && MotorBrawl.Online.OnlineMultiplayerManager.Instance.IsHost)

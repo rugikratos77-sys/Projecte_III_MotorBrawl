@@ -308,6 +308,11 @@ public class InGameMenu : MonoBehaviour
         if (_transitioning) return;
         _transitioning = true;
         MotorBrawl.Core.CampaignSession.ExitCampaign(openCampaignModalNext: false);
+        // F-141: Disconnect any active Online session immediately before returning to Menu so LAN beacons
+        // stop right away and connected peers get notified cleanly without hanging during transition!
+        var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+        if (onlineNet != null && onlineNet.IsOnlineSessionActive)
+            onlineNet.Disconnect();
         if (AudioManager.Instance != null)
             AudioManager.Instance.Play_SFX("Click_SFX");
         Time.timeScale = 1.0f;

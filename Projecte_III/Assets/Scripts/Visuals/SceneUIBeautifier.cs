@@ -1154,9 +1154,10 @@ namespace MotorBrawl.Visuals
                     }
 
                     if (countdownFont != null) tmp.font = countdownFont;
-                    float nativeSize = isGoBanner ? 124f : 240f;
-                    CartoonUITheme.StyleComicText(tmp, nativeSize, Color.white, bold: true, addShadow: false, forceCartoonFont: false);
-                    tmp.fontStyle = FontStyles.Bold | FontStyles.Italic | FontStyles.UpperCase;
+                    float nativeSize = isGoBanner ? 156f : 272f;
+                    CartoonUITheme.StyleComicText(tmp, nativeSize, Color.white, bold: false, addShadow: false, forceCartoonFont: false);
+                    // F-142: Keep authentic upright retro pixel Jersey10 geometry (no italic slant!) at crisp 1:1 HD resolution
+                    tmp.fontStyle = FontStyles.Normal;
                     tmp.alignment = TextAlignmentOptions.Center;
                     tmp.enableWordWrapping = false;
                     tmp.overflowMode = TextOverflowModes.Overflow;
@@ -1165,10 +1166,10 @@ namespace MotorBrawl.Visuals
                     tmp.color = Color.white;
                     CartoonUITheme.ApplyCrispTextOutline(
                         tmp,
-                        outlineWidth: 0.24f,
+                        outlineWidth: 0.18f,
                         outlineColor: CartoonUITheme.InkNavy,
                         withUnderlayShadow: true,
-                        faceDilate: 0.14f);
+                        faceDilate: 0.04f);
                 }
             }
 

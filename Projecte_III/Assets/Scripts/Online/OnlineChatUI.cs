@@ -114,7 +114,9 @@ namespace MotorBrawl.Online
 
             Canvas canvas = _canvasObj.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 26;
+            // F-141: Sit cleanly above OnlineMultiplayerCanvas (32) so chat stays bright & clickable
+            // in the bottom-left margin (x=14..346, clear of the centered modal x=370..1550) while in the room!
+            canvas.sortingOrder = 36;
 
             CanvasScaler scaler = _canvasObj.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -254,7 +256,7 @@ namespace MotorBrawl.Online
 
         private void Update()
         {
-            bool activeOnline = _net != null && _net.IsOnlineSessionActive;
+            bool activeOnline = _net != null && _net.IsConnectedToRoom;
             if (_panelRoot != null && _panelRoot.activeSelf != activeOnline)
                 RefreshVisibilityAndBadges();
 
@@ -321,7 +323,7 @@ namespace MotorBrawl.Online
 
         public void OpenChatInput()
         {
-            if (_net == null || !_net.IsOnlineSessionActive) return;
+            if (_net == null || !_net.IsConnectedToRoom) return;
             _isInputOpen = true;
             _lastActivityTime = Time.unscaledTime;
             if (_collapsedBar != null) _collapsedBar.SetActive(false);
@@ -373,7 +375,7 @@ namespace MotorBrawl.Online
         private void HandleLobbyStateChanged()
         {
             RefreshVisibilityAndBadges();
-            if (_net != null && !_net.IsOnlineSessionActive)
+            if (_net != null && !_net.IsConnectedToRoom)
             {
                 _formattedLines.Clear();
                 if (_feedText != null) _feedText.text = string.Empty;
@@ -424,7 +426,7 @@ namespace MotorBrawl.Online
 
         public void RefreshVisibilityAndBadges()
         {
-            bool activeOnline = _net != null && _net.IsOnlineSessionActive;
+            bool activeOnline = _net != null && _net.IsConnectedToRoom;
             if (_panelRoot != null)
                 _panelRoot.SetActive(activeOnline);
 

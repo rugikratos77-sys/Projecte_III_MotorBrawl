@@ -40,6 +40,10 @@ namespace MotorBrawl.Online
         public bool IsOnlineSessionActive => Role != OnlineRole.OfflineLocal && _networkManager != null && _networkManager.IsListening;
         public bool IsHost => Role == OnlineRole.Host && _networkManager != null && _networkManager.IsHost;
         public bool IsClientOnly => Role == OnlineRole.Client && _networkManager != null && _networkManager.IsClient && !_networkManager.IsHost;
+        /// <summary>F-141: True only once Host is running OR Client has received an authoritative slot from Host.</summary>
+        public bool IsConnectedToRoom => IsHost || (IsClientOnly && LocalSlotIndex >= 0 && LocalSlotIndex < OnlineLobbyState.MaxSlots);
+        /// <summary>F-141: True while a Client is still attempting its initial handshake with Host.</summary>
+        public bool IsConnecting => IsClientOnly && LocalSlotIndex < 0;
         public bool MatchInProgress { get; private set; }
 
         public OnlineLobbyState LobbyState { get; private set; } = new OnlineLobbyState();
@@ -267,7 +271,7 @@ namespace MotorBrawl.Online
 
             Role = OnlineRole.Client;
             LocalSlotIndex = -1;
-            _pendingClientTiles.Clear();
+            ClearWorldReplicationBuffers();
             RegisterNamedMessages();
             SetStatus($"Connecting to {targetIp}:{ActivePort}...");
             OnLobbyStateChanged?.Invoke();
@@ -516,6 +520,7 @@ namespace MotorBrawl.Online
             LobbyState.CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore;
             LobbyState.AiPlayerCount = (byte)GameModeConfig.AiPlayerCount;
             LobbyState.ChatTtsEnabled = GameModeConfig.OnlineChatTtsEnabled;
+            LobbyState.CompactOccupiedSlots();
             LobbyState.EnsureDistinctBotColors(OnlineCarColorUtility.Count);
 
             BroadcastLobbySnapshot();
@@ -675,7 +680,14 @@ namespace MotorBrawl.Online
             {
                 if (clientId != _networkManager.LocalClientId)
                 {
-                    int assigned = LobbyState.AssignClient(clientId, $"Player {LobbyState.OccupiedCount + 1}", HatId.None);
+                    // F-141: Reject late mid-match joiners cleanly instead of trapping them in an eternal Lobby!
+                    if (MatchInProgress)
+                    {
+                        _networkManager.DisconnectClient(clientId);
+                        return;
+                    }
+                    // Pass null name so AssignClient derives "Player {slot+1}" from the actual slot index (no duplicate names!)
+                    int assigned = LobbyState.AssignClient(clientId, null, HatId.None);
                     if (assigned < 0)
                     {
                         _networkManager.DisconnectClient(clientId);
@@ -698,9 +710,21 @@ namespace MotorBrawl.Online
         {
             if (IsHost)
             {
+                int droppedSlot = LobbyState.FindSlotByClientId(clientId);
                 if (LobbyState.RemoveClient(clientId))
                 {
-                    SetStatus($"Player disconnected ({LobbyState.OccupiedCount}/4)");
+                    // F-141: If a remote human Client drops mid-match, immediately clear any stuck parsecP inputs
+                    // and hand their car over to Smart CPU so the match never stalls with a frozen/spinning zombie car!
+                    if (MatchInProgress && droppedSlot > 0 && droppedSlot < OnlineLobbyState.MaxSlots)
+                    {
+                        HandOverDisconnectedSlotToCpu(droppedSlot);
+                    }
+                    else if (!MatchInProgress)
+                    {
+                        LobbyState.CompactOccupiedSlots();
+                        LobbyState.EnsureDistinctBotColors(OnlineCarColorUtility.Count);
+                    }
+                    SetStatus($"Player P{droppedSlot + 1} disconnected ({LobbyState.OccupiedCount}/4)");
                     BroadcastLobbySnapshot();
                     OnLobbyStateChanged?.Invoke();
                 }
@@ -866,7 +890,7 @@ namespace MotorBrawl.Online
             MatchInProgress = true;
             _returningToLobby = false;
             _autoOpenRoomOnLobbyLoad = false;
-            _pendingClientTiles.Clear();
+            ClearWorldReplicationBuffers();
 
             StartCoroutine(TransitionToOnlineArenaCoroutine());
         }
@@ -925,7 +949,7 @@ namespace MotorBrawl.Online
             _returningToLobby = true;
             MatchInProgress = false;
             _autoOpenRoomOnLobbyLoad = true;
-            _pendingClientTiles.Clear();
+            ClearWorldReplicationBuffers();
             SetStatus($"Returning to '{LobbyState.RoomName}' lobby...");
             OnLobbyStateChanged?.Invoke();
 
@@ -1117,6 +1141,46 @@ namespace MotorBrawl.Online
             yield return null;
 
             SceneManager.LoadScene("Current Building Scene");
+        }
+
+        /// <summary>
+        /// F-141: Clears stuck remote inputs and smoothly transfers a mid-match disconnected Client's car
+        /// to Smart CPU control on Host so remaining players finish the round cleanly.
+        /// </summary>
+        public void HandOverDisconnectedSlotToCpu(int slotIndex)
+        {
+            if (slotIndex <= 0 || slotIndex >= OnlineLobbyState.MaxSlots) return;
+            GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+            if (pmObj == null) return;
+            PlayersManager pm = pmObj.GetComponent<PlayersManager>();
+            if (pm == null || pm.players == null || slotIndex >= pm.players.Length) return;
+
+            Transform p = pm.GetPlayer(slotIndex);
+            if (p == null) return;
+
+            PlayerInputs pInputs = p.GetComponent<PlayerInputs>();
+            if (pInputs != null)
+            {
+                pInputs.parsecP.forward = false;
+                pInputs.parsecP.backward = false;
+                pInputs.parsecP.left = false;
+                pInputs.parsecP.right = false;
+                pInputs.parsecP.upArrow = false;
+                pInputs.parsecP.downArrow = false;
+                pInputs.parsecP.leftArrow = false;
+                pInputs.parsecP.rightArrow = false;
+            }
+
+            IA ia = p.GetComponent<IA>();
+            if (ia != null) ia.parsecEnabled = false;
+
+            PlayerVehicleScript pv = p.GetComponent<PlayerVehicleScript>();
+            if (pv != null) pv.iaEnabled = true;
+
+            Transform chasis = p.Find("vehicleChasis");
+            Transform numTxt = chasis != null ? chasis.Find("PlayerNumText") : null;
+            TMPro.TextMeshPro tmPro = numTxt != null ? numTxt.GetComponent<TMPro.TextMeshPro>() : null;
+            if (tmPro != null) tmPro.text = "CPU";
         }
 
         private void SetStatus(string status)

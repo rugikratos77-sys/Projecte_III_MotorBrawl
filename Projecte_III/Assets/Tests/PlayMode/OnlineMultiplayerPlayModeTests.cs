@@ -1438,5 +1438,127 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator F141_OnlineAuditFixes_ConnectingGuardChatLayerCpuHandoverAndExactBlackHoleOrigin()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.ResetToDefaults();
+                foreach (var oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+                    if (oldPm != null) UnityEngine.Object.Destroy(oldPm);
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var mgrType = GetGameType("MotorBrawl.Online.OnlineMultiplayerManager");
+                var menuUiType = GetGameType("MotorBrawl.Online.OnlineMenuUI");
+                var net = mgrType.GetMethod("EnsureInstance", AllFlags).Invoke(null, null) as Component;
+                var menuUi = UnityEngine.Object.FindObjectOfType(menuUiType, true) as Component;
+                Assert.IsNotNull(net);
+                Assert.IsNotNull(menuUi);
+
+                // 1. Verify OnlineChatCanvas sorts STRICTLY ABOVE OnlineMultiplayerCanvas (36 > 32)
+                GameObject chatCanvasObj = GameObject.Find("OnlineChatCanvas");
+                GameObject menuCanvasObj = GameObject.Find("OnlineMultiplayerCanvas");
+                Assert.IsNotNull(chatCanvasObj, "F-141: OnlineChatCanvas must exist.");
+                Assert.IsNotNull(menuCanvasObj, "F-141: OnlineMultiplayerCanvas must exist.");
+                Assert.Greater(chatCanvasObj.GetComponent<Canvas>().sortingOrder, menuCanvasObj.GetComponent<Canvas>().sortingOrder,
+                    "F-141: OnlineChatCanvas must sort above OnlineMultiplayerCanvas so chat stays clickable in the room modal.");
+
+                // 2. Verify StartClient while still connecting stays on BrowserPanel with IsConnecting=true, IsConnectedToRoom=false
+                menuUiType.GetMethod("OpenModal", AllFlags).Invoke(menuUi, null);
+                yield return null;
+                bool startedCli = (bool)mgrType.GetMethod("StartClient", AllFlags)
+                    .Invoke(net, new object[] { "127.0.0.1", (ushort)59199 });
+                Assert.IsTrue(startedCli);
+                yield return null;
+                Assert.IsTrue((bool)mgrType.GetProperty("IsConnecting", AllFlags).GetValue(net),
+                    "F-141: Client awaiting Host handshake must report IsConnecting=true.");
+                Assert.IsFalse((bool)mgrType.GetProperty("IsConnectedToRoom", AllFlags).GetValue(net),
+                    "F-141: Client awaiting Host handshake must NOT report IsConnectedToRoom=true.");
+                var browserPanel = menuUiType.GetField("_browserPanel", AllFlags).GetValue(menuUi) as GameObject;
+                var lobbyPanel = menuUiType.GetField("_lobbyPanel", AllFlags).GetValue(menuUi) as GameObject;
+                Assert.IsTrue(browserPanel.activeSelf, "F-141: BrowserPanel must stay visible while connecting.");
+                Assert.IsFalse(lobbyPanel.activeSelf, "F-141: LobbyPanel must NOT show empty 0/4 room before handshake completes.");
+                mgrType.GetMethod("Disconnect", AllFlags).Invoke(net, null);
+                yield return null;
+
+                // 3. Host starts Arena -> verify mid-match CPU handover clears stuck inputs & GravityChaos uses exact Host Origin!
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
+                GameModeConfig.AiPlayerCount = 1;
+                bool hosted = (bool)mgrType.GetMethod("StartHost", AllFlags)
+                    .Invoke(net, new object[] { "Audit Room", (ushort)7795, (int?)47995 });
+                Assert.IsTrue(hosted);
+                var lobby = mgrType.GetProperty("LobbyState", AllFlags).GetValue(net) as OnlineLobbyState;
+                lobby.AssignClient(999, null, HatId.TopHat, 4);
+
+                mgrType.GetMethod("HostStartMatch", AllFlags).Invoke(net, null);
+                float tWait = 0f;
+                while (SceneManager.GetActiveScene().name != "ProceduralMapSceneTest" && tWait < 3f)
+                {
+                    tWait += Time.unscaledDeltaTime;
+                    yield return null;
+                }
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pvType = GetGameType("PlayerVehicleScript");
+                var iaType = GetGameType("IA");
+                var inputsType = GetGameType("PlayerInputs");
+                var syncType = GetGameType("MotorBrawl.Online.OnlineMatchSync");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                var sync = UnityEngine.Object.FindObjectOfType(syncType, true) as Component;
+                Transform p1 = pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 1 }) as Transform;
+                Assert.IsNotNull(p1);
+
+                // Feed stuck forward input onto P2, then invoke HandOverDisconnectedSlotToCpu(1)
+                syncType.GetMethod("HandleRemoteInput", AllFlags).Invoke(sync, new object[]
+                {
+                    new OnlineInputPacket { SlotIndex = 1, ButtonsMask = OnlineInputPacket.PackButtons(true, false, true, false, false), ShootDir = 1, Sequence = 1 }
+                });
+                mgrType.GetMethod("HandOverDisconnectedSlotToCpu", AllFlags).Invoke(net, new object[] { 1 });
+
+                Assert.IsTrue((bool)pvType.GetField("iaEnabled", AllFlags).GetValue(p1.GetComponent(pvType)),
+                    "F-141: Disconnected mid-match Client slot must seamlessly hand over to AI.");
+                Assert.IsFalse((bool)iaType.GetField("parsecEnabled", AllFlags).GetValue(p1.GetComponent(iaType)),
+                    "F-141: Disconnected mid-match Client slot must disable parsecEnabled.");
+                object parsecStruct = inputsType.GetField("parsecP", AllFlags).GetValue(p1.GetComponent(inputsType));
+                Assert.IsFalse((bool)parsecStruct.GetType().GetField("forward", AllFlags).GetValue(parsecStruct),
+                    "F-141: Disconnected mid-match Client slot must clear stuck forward input.");
+
+                // Verify GravityChaos HandleItemEvent places singularity at exact Host ev.Origin!
+                Vector3 exactHostOrigin = new Vector3(11.25f, 1.5f, -7.75f);
+                syncType.GetMethod("HandleItemEvent", AllFlags).Invoke(sync, new object[]
+                {
+                    new OnlineItemEventPacket
+                    {
+                        EventType = OnlineItemEventType.GravityChaos,
+                        CasterSlot = 0,
+                        Origin = exactHostOrigin,
+                        Seed = 4242
+                    }
+                });
+                yield return null;
+                GameObject bhObj = GameObject.Find("GravityChaosSingularity");
+                Assert.IsNotNull(bhObj, "F-141: GravityChaos event must spawn singularity visual.");
+                Assert.Less(Vector3.Distance(bhObj.transform.position, exactHostOrigin), 0.05f,
+                    $"F-141: Client Black Hole singularity must spawn at exact Host Origin {exactHostOrigin}, got {bhObj.transform.position}.");
+                UnityEngine.Object.Destroy(bhObj);
+
+                mgrType.GetMethod("Disconnect", AllFlags).Invoke(net, null);
+            }
+            finally
+            {
+                Time.timeScale = 1f;
+                CampaignSession.ResetForTests();
+                GameModeConfig.ResetToDefaults();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }

@@ -71,7 +71,8 @@ public class RoundManager : MonoBehaviour
     {
         if (playersManager == null || playersManager.players == null) return 0;
         int carsAlive = 0;
-        int limit = Mathf.Min(playersManager.numOfPlayers, playersManager.players.Length);
+        // F-141: Scan all slots (not truncated at numOfPlayers) so non-contiguous Online slots (e.g. P1 + P3) count!
+        int limit = Mathf.Min(4, playersManager.players.Length);
         for (int i = 0; i < limit; i++)
         {
             Transform p = playersManager.GetPlayer(i);
@@ -86,7 +87,7 @@ public class RoundManager : MonoBehaviour
     int GetPlayerWinner()
     {
         if (playersManager == null || playersManager.players == null) return 0;
-        int limit = Mathf.Min(playersManager.numOfPlayers, playersManager.players.Length);
+        int limit = Mathf.Min(4, playersManager.players.Length);
         for (int i = 0; i < limit; i++)
         {
             Transform p = playersManager.GetPlayer(i);

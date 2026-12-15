@@ -248,6 +248,39 @@ namespace MotorBrawl.Core
             return true;
         }
 
+        /// <summary>
+        /// F-141: Compacts occupied human slots to contiguous indices 0..OccupiedCount-1 while preserving
+        /// each player's ClientId, ColorIndex, Hat, and Ready state (safe to call in Lobby before match launch
+        /// so Race Mode, Derby/Toilet Arena, and HUD never see holes from a departed middle slot!).
+        /// </summary>
+        public void CompactOccupiedSlots()
+        {
+            int write = 0;
+            for (int read = 0; read < MaxSlots; read++)
+            {
+                if (!Slots[read].Occupied) continue;
+                if (write != read)
+                {
+                    var dst = Slots[write];
+                    var src = Slots[read];
+                    dst.Occupied = true;
+                    dst.ClientId = src.ClientId;
+                    dst.ColorIndex = src.ColorIndex;
+                    dst.Hat = src.Hat;
+                    dst.Ready = src.Ready;
+                    bool wasDefaultName = string.IsNullOrWhiteSpace(src.PlayerName) || src.PlayerName == $"Player {read + 1}";
+                    dst.PlayerName = wasDefaultName ? $"Player {write + 1}" : src.PlayerName;
+
+                    src.Occupied = false;
+                    src.ClientId = 0;
+                    src.PlayerName = "";
+                    src.Hat = HatId.None;
+                    src.Ready = false;
+                }
+                write++;
+            }
+        }
+
         public int FindSlotByClientId(ulong clientId)
         {
             for (int i = 0; i < MaxSlots; i++)

@@ -364,5 +364,40 @@ namespace MotorBrawl.Tests.EditMode
                 GameModeConfig.ResetToDefaults();
             }
         }
+
+        [Test]
+        public void F141_LobbySlotCompaction_PreservesClientCustomizationAndAvoidsDuplicateNames()
+        {
+            var lobby = new OnlineLobbyState();
+            int s0 = lobby.AssignClient(100, "Host (P1)", HatId.TopHat, 7);
+            int s1 = lobby.AssignClient(200, null, HatId.TrafficCone, 2);
+            int s2 = lobby.AssignClient(300, null, HatId.VikingHelmet, 5);
+            lobby.Slots[2].Ready = true;
+
+            Assert.AreEqual(0, s0);
+            Assert.AreEqual(1, s1);
+            Assert.AreEqual(2, s2);
+            Assert.AreEqual("Player 2", lobby.Slots[1].PlayerName);
+            Assert.AreEqual("Player 3", lobby.Slots[2].PlayerName);
+
+            // Middle player leaves -> compacting shifts P3 cleanly into slot 1 preserving ClientId, Color, Hat & Ready!
+            Assert.IsTrue(lobby.RemoveClient(200));
+            lobby.CompactOccupiedSlots();
+
+            Assert.AreEqual(2, lobby.OccupiedCount);
+            Assert.IsTrue(lobby.Slots[0].Occupied && lobby.Slots[0].ClientId == 100);
+            Assert.IsTrue(lobby.Slots[1].Occupied && lobby.Slots[1].ClientId == 300);
+            Assert.AreEqual(5, lobby.Slots[1].ColorIndex);
+            Assert.AreEqual(HatId.VikingHelmet, lobby.Slots[1].Hat);
+            Assert.IsTrue(lobby.Slots[1].Ready);
+            Assert.AreEqual("Player 2", lobby.Slots[1].PlayerName);
+            Assert.IsFalse(lobby.Slots[2].Occupied);
+
+            // New player joining next gets slot 2 with unique name "Player 3"
+            int sNew = lobby.AssignClient(400, null, HatId.None);
+            Assert.AreEqual(2, sNew);
+            Assert.AreEqual("Player 3", lobby.Slots[2].PlayerName);
+            Assert.AreNotEqual(lobby.Slots[1].PlayerName, lobby.Slots[2].PlayerName);
+        }
     }
 }

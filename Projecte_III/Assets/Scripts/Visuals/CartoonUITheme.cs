@@ -48,9 +48,11 @@ namespace MotorBrawl.Visuals
         private static Sprite _hazardStripeSprite;
         private static TMP_FontAsset _cachedCartoonFont;
         private static TMP_FontAsset _cachedCursedDisplayFont;
+        private static TMP_FontAsset _cachedCountdownHdFont;
         private static readonly Dictionary<string, Material> _outlinedFontMaterials = new Dictionary<string, Material>();
         private static bool _searchedFont;
         private static bool _searchedDisplayFont;
+        private static bool _searchedCountdownHdFont;
 
         public static Sprite CardFillSprite => _cardFillSprite != null ? _cardFillSprite : (_cardFillSprite = BuildRoundedRectSprite(128, 128, 20f, 0f, true));
         public static Sprite CardBorderSprite => _cardBorderSprite != null ? _cardBorderSprite : (_cardBorderSprite = BuildRoundedRectSprite(128, 128, 20f, 4.5f, false));
@@ -114,30 +116,40 @@ namespace MotorBrawl.Visuals
         }
 
         /// <summary>
-        /// F-139: Returns the ultra-crisp smooth vector SDF font (86pt LiberationSans SDF, full EN+CA glyphs)
-        /// for oversized fullscreen hero countdown overlays ("3 / 2 / 1 / DRIVE THEM WILD!") so huge 240pt text
-        /// renders razor-sharp at native 1080p with zero 10-pixel bitmap stair-stepping or scale blur.
+        /// F-139 / F-142: Returns a dedicated statically cached ultra-high-resolution (120pt, 2048x2048 atlas, 16px SDF padding)
+        /// retro pixel Jersey10-Regular TMP font for fullscreen 3-2-1 "Drive them wild!" countdown overlays so the authentic
+        /// retro pixel typography renders razor-sharp at native 1:1 1080p scale with zero stretch blur or soft SDF corners.
         /// </summary>
         public static TMP_FontAsset GetHighResCountdownFont()
         {
-            TMP_FontAsset def = TMP_Settings.defaultFontAsset;
-            if (def != null) return def;
-            TMP_FontAsset[] loaded = Resources.FindObjectsOfTypeAll<TMP_FontAsset>();
-            for (int i = 0; i < loaded.Length; i++)
+            if (_cachedCountdownHdFont != null) return _cachedCountdownHdFont;
+            if (!_searchedCountdownHdFont)
             {
-                if (loaded[i] != null && loaded[i].name.IndexOf("LiberationSans", System.StringComparison.OrdinalIgnoreCase) >= 0)
-                    return loaded[i];
+                _searchedCountdownHdFont = true;
+                _cachedCountdownHdFont = BuildCachedRetroFont(
+                    "Fonts/Jersey10-Regular",
+                    "MB_Jersey10_HD_TMP",
+                    samplingPointSize: 120,
+                    padding: 16,
+                    faceScale: 1.24f,
+                    atlasSize: 2048);
             }
-            return GetCartoonFont();
+            return _cachedCountdownHdFont != null ? _cachedCountdownHdFont : GetCartoonFont();
         }
 
-        private static TMP_FontAsset BuildCachedRetroFont(string resourcePath, string assetName, int samplingPointSize, int padding, float faceScale)
+        private static TMP_FontAsset BuildCachedRetroFont(
+            string resourcePath,
+            string assetName,
+            int samplingPointSize,
+            int padding,
+            float faceScale,
+            int atlasSize = 1024)
         {
             Font ttf = Resources.Load<Font>(resourcePath);
             if (ttf == null) return null;
 
             TMP_FontAsset fa = TMP_FontAsset.CreateFontAsset(
-                ttf, samplingPointSize, padding, GlyphRenderMode.SDFAA, 1024, 1024,
+                ttf, samplingPointSize, padding, GlyphRenderMode.SDFAA, atlasSize, atlasSize,
                 AtlasPopulationMode.Dynamic, true);
             if (fa == null) return null;
 
@@ -244,6 +256,7 @@ namespace MotorBrawl.Visuals
         {
             if (_cachedCartoonFont == null) _searchedFont = false;
             if (_cachedCursedDisplayFont == null) _searchedDisplayFont = false;
+            if (_cachedCountdownHdFont == null) _searchedCountdownHdFont = false;
             GetCartoonFont();
             GetCursedDisplayFont();
         }
