@@ -18,6 +18,8 @@ namespace MotorBrawl.Visuals
         private static TutorialWindow _cachedTutorialWindow;
         private static Image _cachedTutorialImage;
         private static InGameMenu _cachedInGameMenu;
+        public static int LastLobbyBeautifySceneHandle { get; private set; } = -1;
+        public static bool IsActiveLobbyBeautified => SceneManager.GetActiveScene().handle == LastLobbyBeautifySceneHandle;
 
         /// <summary>
         /// F-124: Returns true whenever an in-game blocking modal (Pause menu, in-game Settings,
@@ -621,8 +623,8 @@ namespace MotorBrawl.Visuals
                 }
             }
 
-            // 4. F-094: Thicker, bolder, dead-centered < PLAYER 1..4 > color selector bars aligned via true canvas-to-local
-            //    world projection so all 4 bays sit razor-centered at (-720, -240, +240, +720) with crisp bold typography!
+            // 4. F-094 / F-126 / F-128: Coherent 1998 PS1 retro 384x72 PLAYER 1..4 color boxes matching HatPicker & PRESS START,
+            //    with consistent chunky SunGold [<] [>] buttons cleanly inset inside the box and a floating COLOR mini-tag!
             ChangeColor[] colorPickers = Object.FindObjectsOfType<ChangeColor>(true);
             for (int i = 0; i < colorPickers.Length; i++)
             {
@@ -650,7 +652,8 @@ namespace MotorBrawl.Visuals
                     ccRt.anchorMax = new Vector2(0.5f, 0.5f);
                     ccRt.pivot = new Vector2(0.5f, 0.5f);
                     ccRt.localScale = new Vector3(1f / relX, 1f / relY, 1f);
-                    const float targetCanvasY = -66f;
+                    ccRt.sizeDelta = new Vector2(384f, 72f);
+                    const float targetCanvasY = -74f;
                     if (ccCanvasRt != null && parentT != null)
                     {
                         Vector3 worldTarget = ccCanvasRt.TransformPoint(new Vector3(bayCentersX[slotIdx], targetCanvasY, 0f));
@@ -663,7 +666,7 @@ namespace MotorBrawl.Visuals
                     }
                 }
 
-                // Child 0: Bg pill -> F-126: 292x74 comic pill + arrows at ±174 (390px total span -> 30px crisp margin inside 450px inner bays!)
+                // Child 0: Bg box -> exact 384x72 beveled 1998 PS1 box matching HatPicker & PRESS START (zero squashing!)
                 Transform bgT = cc.transform.GetChild(0);
                 RectTransform bgRt = bgT.GetComponent<RectTransform>();
                 if (bgRt != null)
@@ -672,15 +675,26 @@ namespace MotorBrawl.Visuals
                     bgRt.anchorMax = new Vector2(0.5f, 0.5f);
                     bgRt.pivot = new Vector2(0.5f, 0.5f);
                     bgRt.localScale = Vector3.one;
+                    bgRt.localRotation = Quaternion.identity;
                     bgRt.anchoredPosition = Vector2.zero;
-                    bgRt.sizeDelta = new Vector2(292f, 74f);
+                    bgRt.sizeDelta = new Vector2(384f, 72f);
                 }
                 Image barBg = bgT.GetComponent<Image>();
                 if (barBg != null)
                     CartoonUITheme.StyleComicBox(barBg, barBg.color, pill: true, shadowOffsetY: -7f, addInkBorder: true);
+                bgT.SetSiblingIndex(0);
 
-                // Player Text -> dead-centered thick bold ALL-CAPS typography with dark ink contour
-                TextMeshProUGUI pTxt = cc.GetComponentInChildren<TextMeshProUGUI>(true);
+                // Player Text -> dead-centered bold SDF-outlined ALL-CAPS label strictly between the inset [<] [>] buttons
+                TextMeshProUGUI pTxt = null;
+                foreach (TextMeshProUGUI candidate in cc.GetComponentsInChildren<TextMeshProUGUI>(true))
+                {
+                    if (candidate == null) continue;
+                    if (candidate.gameObject.name == "MB_ArrowGlyph" || candidate.gameObject.name == "MB_ColorTagLabel") continue;
+                    if (cc.buttonLeft != null && candidate.transform.IsChildOf(cc.buttonLeft.transform)) continue;
+                    if (cc.buttonRight != null && candidate.transform.IsChildOf(cc.buttonRight.transform)) continue;
+                    pTxt = candidate;
+                    break;
+                }
                 if (pTxt != null)
                 {
                     RectTransform tRt = pTxt.rectTransform;
@@ -688,63 +702,73 @@ namespace MotorBrawl.Visuals
                     tRt.anchorMax = new Vector2(0.5f, 0.5f);
                     tRt.pivot = new Vector2(0.5f, 0.5f);
                     tRt.localScale = Vector3.one;
-                    tRt.anchoredPosition = Vector2.zero;
-                    tRt.sizeDelta = new Vector2(268f, 62f);
+                    tRt.localRotation = Quaternion.identity;
+                    tRt.anchoredPosition = new Vector2(0f, -2f);
+                    tRt.sizeDelta = new Vector2(246f, 54f);
                     pTxt.margin = Vector4.zero;
                     pTxt.text = (pTxt.text ?? "").Trim().ToUpperInvariant();
                     pTxt.alignment = TextAlignmentOptions.Center;
-                    CartoonUITheme.StyleComicText(pTxt, 30f, Color.white, bold: true, addShadow: true);
-                    pTxt.characterSpacing = 1.4f;
+                    CartoonUITheme.StyleComicText(pTxt, 28f, Color.white, bold: true, addShadow: false);
+                    CartoonUITheme.ApplyCrispTextOutline(pTxt, outlineWidth: 0.28f, outlineColor: CartoonUITheme.InkNavy, withUnderlayShadow: true, faceDilate: 0.06f);
+                    pTxt.characterSpacing = 1.2f;
                     pTxt.enableWordWrapping = false;
                     pTxt.enableAutoSizing = true;
-                    pTxt.fontSizeMin = 19f;
-                    pTxt.fontSizeMax = 30f;
+                    pTxt.fontSizeMin = 17f;
+                    pTxt.fontSizeMax = 28f;
                 }
 
-                // Left & Right Arrows -> 42x42 arrows tucked at ±174px (never crossing EdgeLines at ±450!)
-                if (cc.buttonLeft != null)
+                // F-128: Consistent chunky 48x48 retro SunGold [<] [>] buttons tucked cleanly INSIDE the 384x72 box (±158px = 10px inset!)
+                StyleLobbyColorArrowButton(cc.buttonLeft, isLeft: true);
+                StyleLobbyColorArrowButton(cc.buttonRight, isLeft: false);
+
+                // F-128: Matching floating "COLOR (UP/DN)" mini-tag perched cleanly on top edge (mirrors HatMiniTag below!)
+                Transform existingTag = cc.transform.Find("MB_ColorMiniTag");
+                GameObject tagObj = existingTag != null ? existingTag.gameObject : new GameObject("MB_ColorMiniTag", typeof(RectTransform), typeof(Image));
+                if (existingTag == null)
+                    tagObj.transform.SetParent(cc.transform, false);
+                RectTransform tagRt = tagObj.GetComponent<RectTransform>();
+                tagRt.anchorMin = new Vector2(0.5f, 0.5f);
+                tagRt.anchorMax = new Vector2(0.5f, 0.5f);
+                tagRt.pivot = new Vector2(0.5f, 0.5f);
+                tagRt.localScale = Vector3.one;
+                tagRt.localRotation = Quaternion.identity;
+                tagRt.anchoredPosition = new Vector2(0f, 39f);
+                tagRt.sizeDelta = new Vector2(146f, 26f);
+                Image tagBg = tagObj.GetComponent<Image>();
+                tagBg.raycastTarget = false;
+                CartoonUITheme.StyleComicBox(tagBg, CartoonUITheme.NavyPanel, pill: true, shadowOffsetY: -2f, addInkBorder: true);
+
+                Transform existingTagLbl = tagObj.transform.Find("MB_ColorTagLabel");
+                TextMeshProUGUI tagLbl;
+                if (existingTagLbl != null)
                 {
-                    RectTransform lRt = cc.buttonLeft.GetComponent<RectTransform>();
-                    if (lRt != null)
-                    {
-                        lRt.anchorMin = new Vector2(0.5f, 0.5f);
-                        lRt.anchorMax = new Vector2(0.5f, 0.5f);
-                        lRt.pivot = new Vector2(0.5f, 0.5f);
-                        lRt.localScale = new Vector3(-1f, 1f, 1f);
-                        lRt.anchoredPosition = new Vector2(-174f, 0f);
-                        lRt.sizeDelta = new Vector2(42f, 42f);
-                    }
-                    CartoonUITheme.EnsurePreserveAspect(cc.buttonLeft.GetComponent<Image>());
-                    CartoonUITheme.AttachButtonJuice(cc.buttonLeft.gameObject, 1.15f);
-                    Shadow s = cc.buttonLeft.GetComponent<Shadow>();
-                    if (s == null) s = cc.buttonLeft.gameObject.AddComponent<Shadow>();
-                    s.enabled = true;
-                    s.effectColor = CartoonUITheme.InkShadow;
-                    s.effectDistance = new Vector2(0f, -4f);
+                    tagLbl = existingTagLbl.GetComponent<TextMeshProUGUI>();
                 }
-                if (cc.buttonRight != null)
+                else
                 {
-                    RectTransform rRt = cc.buttonRight.GetComponent<RectTransform>();
-                    if (rRt != null)
-                    {
-                        rRt.anchorMin = new Vector2(0.5f, 0.5f);
-                        rRt.anchorMax = new Vector2(0.5f, 0.5f);
-                        rRt.pivot = new Vector2(0.5f, 0.5f);
-                        rRt.localScale = Vector3.one;
-                        rRt.anchoredPosition = new Vector2(174f, 0f);
-                        rRt.sizeDelta = new Vector2(42f, 42f);
-                    }
-                    CartoonUITheme.EnsurePreserveAspect(cc.buttonRight.GetComponent<Image>());
-                    CartoonUITheme.AttachButtonJuice(cc.buttonRight.gameObject, 1.15f);
-                    Shadow s = cc.buttonRight.GetComponent<Shadow>();
-                    if (s == null) s = cc.buttonRight.gameObject.AddComponent<Shadow>();
-                    s.enabled = true;
-                    s.effectColor = CartoonUITheme.InkShadow;
-                    s.effectDistance = new Vector2(0f, -4f);
+                    tagLbl = CartoonUITheme.CreateComicText("MB_ColorTagLabel", tagObj.transform,
+                        Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+                        "COLOR (UP/DN)", 12.5f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, bold: true, addShadow: false);
                 }
+                if (tagLbl != null)
+                {
+                    tagLbl.raycastTarget = false;
+                    tagLbl.enableWordWrapping = false;
+                    tagLbl.enableAutoSizing = true;
+                    tagLbl.fontSizeMin = 9.5f;
+                    tagLbl.fontSizeMax = 12.5f;
+                }
+                Transform tagBorder = tagObj.transform.Find("MB_ComicBorder");
+                if (tagBorder != null) tagBorder.SetAsLastSibling();
+
+                // Clean draw order: Bg -> Player Text -> Left/Right Buttons -> Top COLOR Mini-Tag
+                if (pTxt != null) pTxt.transform.SetAsLastSibling();
+                if (cc.buttonLeft != null) cc.buttonLeft.transform.SetAsLastSibling();
+                if (cc.buttonRight != null) cc.buttonRight.transform.SetAsLastSibling();
+                tagObj.transform.SetAsLastSibling();
             }
 
-            // 5. F-094: Thicker, dead-centered bottom READY / PRESS START buttons (406x72) aligned via canvas-to-local projection!
+            // 5. F-094 / F-126 / F-128: Thicker, dead-centered bottom READY / PRESS START buttons (384x72) aligned via canvas-to-local projection!
             DoneButtonManager doneMgr = Object.FindObjectOfType<DoneButtonManager>(true);
             DoneButtonScript[] doneBtns = Object.FindObjectsOfType<DoneButtonScript>(true);
             for (int i = 0; i < doneBtns.Length; i++)
@@ -765,13 +789,13 @@ namespace MotorBrawl.Visuals
 
                 if (rt != null && slotIdx >= 0 && slotIdx < bayCentersX.Length)
                 {
-                    // Place dead-center in each bay at canvasY=-408 (clean breathing room above CosmeticsFooter at -478!)
+                    // Place dead-center in each bay at canvasY=-404 (equal vertical pitch from Color=-74 and Hat=-240!)
                     rt.anchorMin = new Vector2(0.5f, 0.5f);
                     rt.anchorMax = new Vector2(0.5f, 0.5f);
                     rt.pivot = new Vector2(0.5f, 0.5f);
                     rt.localScale = new Vector3(1f / relX, 1f / relY, 1f);
                     rt.sizeDelta = new Vector2(384f, 72f);
-                    const float targetCanvasY = -408f;
+                    const float targetCanvasY = -404f;
                     if (dbCanvasRt != null && parentT != null)
                     {
                         Vector3 worldTarget = dbCanvasRt.TransformPoint(new Vector3(bayCentersX[slotIdx], targetCanvasY, 0f));
@@ -826,6 +850,72 @@ namespace MotorBrawl.Visuals
                         CartoonUITheme.StyleComicBox(bg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -6f, addInkBorder: true);
                 }
             }
+
+            LastLobbyBeautifySceneHandle = SceneManager.GetActiveScene().handle;
+        }
+
+        private static void StyleLobbyColorArrowButton(Button btn, bool isLeft)
+        {
+            if (btn == null) return;
+
+            RectTransform rt = btn.GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                rt.anchorMin = new Vector2(0.5f, 0.5f);
+                rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.localScale = Vector3.one;
+                rt.localRotation = Quaternion.identity;
+                rt.sizeDelta = new Vector2(48f, 48f);
+                rt.anchoredPosition = new Vector2(isLeft ? -158f : 158f, 0f);
+            }
+
+            Image img = btn.GetComponent<Image>();
+            if (img != null)
+            {
+                img.preserveAspect = false;
+                CartoonUITheme.StyleComicBox(img, CartoonUITheme.SunGold, pill: true, shadowOffsetY: -3f, addInkBorder: true);
+            }
+
+            btn.transition = Selectable.Transition.ColorTint;
+            ColorBlock cb = btn.colors;
+            cb.normalColor = Color.white;
+            cb.highlightedColor = new Color(1f, 1f, 1f, 1f);
+            cb.pressedColor = new Color(0.88f, 0.88f, 0.88f, 1f);
+            cb.selectedColor = Color.white;
+            cb.disabledColor = new Color(0.75f, 0.75f, 0.75f, 0.65f);
+            cb.colorMultiplier = 1f;
+            cb.fadeDuration = 0.06f;
+            btn.colors = cb;
+
+            Transform existingGlyph = btn.transform.Find("MB_ArrowGlyph");
+            TextMeshProUGUI glyphTxt;
+            if (existingGlyph != null)
+            {
+                glyphTxt = existingGlyph.GetComponent<TextMeshProUGUI>();
+            }
+            else
+            {
+                glyphTxt = CartoonUITheme.CreateComicText("MB_ArrowGlyph", btn.transform,
+                    Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+                    isLeft ? "<" : ">", 26f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, bold: true, addShadow: false);
+            }
+            if (glyphTxt != null)
+            {
+                glyphTxt.text = isLeft ? "<" : ">";
+                glyphTxt.raycastTarget = false;
+                glyphTxt.margin = Vector4.zero;
+                glyphTxt.alignment = TextAlignmentOptions.Center;
+                CartoonUITheme.StyleComicText(glyphTxt, 26f, CartoonUITheme.InkNavy, bold: true, addShadow: false);
+                RectTransform gRt = glyphTxt.rectTransform;
+                gRt.localScale = Vector3.one;
+                gRt.localRotation = Quaternion.identity;
+            }
+
+            Transform border = btn.transform.Find("MB_ComicBorder");
+            if (border != null) border.SetAsLastSibling();
+
+            CartoonUITheme.AttachButtonJuice(btn.gameObject, 1.10f);
         }
 
         private static int ResolveDoneButtonSlot(DoneButtonScript db, DoneButtonManager mgr, int fallback)

@@ -59,8 +59,10 @@ namespace MotorBrawl.Cosmetics
         private readonly bool[] _prevRight = new bool[4];
         private readonly bool[] _hatTagInitialized = new bool[4];
         private readonly bool[] _lastHatTagFocused = new bool[4];
-        private readonly Vector3[] _colorBarBaseScale = new Vector3[4];
-        private readonly bool[] _capturedColorScale = new bool[4];
+        private readonly bool[] _colorTagInitialized = new bool[4];
+        private readonly bool[] _lastColorTagFocused = new bool[4];
+        private readonly Vector3[] _colorRootBaseScale = new Vector3[4];
+        private readonly bool[] _capturedColorRootScale = new bool[4];
 
         private TextMeshProUGUI _statsFooterText;
         private GameObject _galleryModal;
@@ -235,17 +237,21 @@ namespace MotorBrawl.Cosmetics
             }
 
             ChangeColor cc = _colorPickers[idx];
-            if (cc != null && cc.transform.childCount > 0)
+            if (cc != null && cc.transform.childCount > 0 && SceneUIBeautifier.IsActiveLobbyBeautified)
             {
                 Transform colorBarT = cc.transform.GetChild(0);
-                if (!_capturedColorScale[idx])
+                // F-128: Never squash Bg — keep Bg.localScale strictly (1,1,1) and animate the unified cc root instead!
+                if (colorBarT.localScale != Vector3.one)
+                    colorBarT.localScale = Vector3.one;
+
+                if (!_capturedColorRootScale[idx])
                 {
-                    _capturedColorScale[idx] = true;
-                    _colorBarBaseScale[idx] = colorBarT.localScale.sqrMagnitude > 0.001f ? colorBarT.localScale : Vector3.one;
+                    _capturedColorRootScale[idx] = true;
+                    _colorRootBaseScale[idx] = cc.transform.localScale.sqrMagnitude > 0.001f ? cc.transform.localScale : Vector3.one;
                 }
 
-                float cMul = colorFocused ? 1.06f : (joined ? 0.96f : 1.0f);
-                colorBarT.localScale = Vector3.Lerp(colorBarT.localScale, _colorBarBaseScale[idx] * cMul, dt);
+                float cMul = colorFocused ? 1.05f : (joined ? 0.97f : 1.0f);
+                cc.transform.localScale = Vector3.Lerp(cc.transform.localScale, _colorRootBaseScale[idx] * cMul, dt);
 
                 Transform cBorder = colorBarT.Find("MB_ComicBorder");
                 if (cBorder != null)
@@ -253,6 +259,26 @@ namespace MotorBrawl.Cosmetics
                     Image cbImg = cBorder.GetComponent<Image>();
                     if (cbImg != null)
                         cbImg.color = colorFocused ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                }
+
+                Transform cTag = cc.transform.Find("MB_ColorMiniTag");
+                if (cTag != null)
+                {
+                    Image cTagBg = cTag.GetComponent<Image>();
+                    if (cTagBg != null)
+                        cTagBg.color = colorFocused ? CartoonUITheme.SunGold : CartoonUITheme.NavyPanel;
+                    Transform cTagLblT = cTag.Find("MB_ColorTagLabel");
+                    TextMeshProUGUI cTagLbl = cTagLblT != null ? cTagLblT.GetComponent<TextMeshProUGUI>() : null;
+                    if (cTagLbl != null)
+                    {
+                        cTagLbl.color = colorFocused ? CartoonUITheme.InkNavy : CartoonUITheme.SunGold;
+                        if (!_colorTagInitialized[idx] || _lastColorTagFocused[idx] != colorFocused)
+                        {
+                            _colorTagInitialized[idx] = true;
+                            _lastColorTagFocused[idx] = colorFocused;
+                            cTagLbl.text = colorFocused ? "COLOR  < >" : "COLOR (UP/DN)";
+                        }
+                    }
                 }
             }
         }
@@ -431,7 +457,7 @@ namespace MotorBrawl.Cosmetics
             // F-126: Align dead-center inside the 4 real Lobby bay dividers (EdgeLines at -450, 0, +450 in 1920-wide space ->
             // centers at -705, -225, +225, +705 = 0.1328, 0.3828, 0.6172, 0.8672) with uniform 384x72 width & 33px symmetric padding!
             float[] columnCentersX = { 0.1328f, 0.3828f, 0.6172f, 0.8672f };
-            const float hatRowAnchorY = 0.285f;
+            const float hatRowAnchorY = 0.278f;
 
             for (int i = 0; i < 4; i++)
             {

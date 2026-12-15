@@ -34,8 +34,8 @@ public class ChangeColor : MonoBehaviour
 
         textBackgroundColor = transform.GetChild(0).GetComponent<Image>();
 
-        buttonRight.GetComponent<Image>().color = Color.yellow;
-        buttonLeft.GetComponent<Image>().color = Color.yellow;
+        buttonRight.GetComponent<Image>().color = MotorBrawl.Visuals.CartoonUITheme.SunGold;
+        buttonLeft.GetComponent<Image>().color = MotorBrawl.Visuals.CartoonUITheme.SunGold;
 
         int _rand = Random.Range(0, colorList.Count);
 
@@ -207,11 +207,11 @@ public class ChangeColor : MonoBehaviour
 
     public void PressButton(Button _button)
     {
-        if(lastButton != null)
-            lastButton.GetComponent<Image>().color = Color.yellow;
+        if (lastButton != null)
+            lastButton.GetComponent<Image>().color = MotorBrawl.Visuals.CartoonUITheme.SunGold;
 
         _button.GetComponent<Image>().color = Color.white;
-        StartCoroutine(LerpColor(_button.GetComponent<Image>(), Color.yellow));
+        StartCoroutine(LerpColor(_button.GetComponent<Image>(), MotorBrawl.Visuals.CartoonUITheme.SunGold));
         lastButton = _button;
     }
 

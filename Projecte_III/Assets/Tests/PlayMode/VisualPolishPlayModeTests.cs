@@ -1276,9 +1276,9 @@ namespace MotorBrawl.Tests.PlayMode
                 foreach (Component cc in activePickers)
                 {
                     RectTransform bgRt = cc.transform.GetChild(0).GetComponent<RectTransform>();
-                    Assert.GreaterOrEqual(bgRt.sizeDelta.y, 72f, $"F-094: {cc.name} bar must be thicker (>=72px, got {bgRt.sizeDelta.y:F1}).");
-                    Assert.GreaterOrEqual(bgRt.sizeDelta.x, 280f, $"F-094/F-126: {cc.name} bar width must be >=280px (got {bgRt.sizeDelta.x:F1}).");
-                    Assert.LessOrEqual(bgRt.sizeDelta.x, 310f, $"F-126: {cc.name} bar width must be <=310px so arrows stay cleanly clear of EdgeLines dividers (got {bgRt.sizeDelta.x:F1}).");
+                    Assert.GreaterOrEqual(bgRt.sizeDelta.y, 70f, $"F-094/F-128: {cc.name} bar must be thick (>=70px, got {bgRt.sizeDelta.y:F1}).");
+                    Assert.GreaterOrEqual(bgRt.sizeDelta.x, 376f, $"F-094/F-128: {cc.name} bar width must match 384px Hat/Start boxes (got {bgRt.sizeDelta.x:F1}).");
+                    Assert.LessOrEqual(bgRt.sizeDelta.x, 392f, $"F-126/F-128: {cc.name} bar width must stay <=392px inside 450px bays (got {bgRt.sizeDelta.x:F1}).");
                 }
 
                 var pickerUiType = GetGameType("MotorBrawl.Cosmetics.HatPickerLobbyUI");
@@ -1497,6 +1497,36 @@ namespace MotorBrawl.Tests.PlayMode
                     AudioClip lastSfx = amType.GetProperty("LastPlayedSfxClip", AllFlags).GetValue(am) as AudioClip;
                     Assert.IsNotNull(lastSfx, "F-110/F-111: Bomb explosion SFX must play a non-null audio clip.");
                     Assert.AreEqual("Psx98_Explosion_SFX", lastSfx.name, "F-111: Explosion SFX must use remade Psx98_Explosion_SFX.");
+
+                    // F-129: Verify 3 distinct frantic randomized gameplay OST variants exist and never repeat back-to-back!
+                    var getVarM = synthType.GetMethod("TryGetGameplayTrackVariant", AllFlags);
+                    Assert.IsNotNull(getVarM, "F-129: TryGetGameplayTrackVariant must exist.");
+                    var seenVariantNames = new HashSet<string>();
+                    for (int v = 0; v < 3; v++)
+                    {
+                        object[] vArgs = { v, null };
+                        bool okV = (bool)getVarM.Invoke(null, vArgs);
+                        AudioClip vc = vArgs[1] as AudioClip;
+                        Assert.IsTrue(okV && vc != null && vc.samples > 44100, $"F-129: Gameplay OST variant {v} must synthesize cleanly.");
+                        seenVariantNames.Add(vc.name);
+                    }
+                    Assert.AreEqual(3, seenVariantNames.Count, "F-129: All 3 frantic gameplay OST variants must have distinct names.");
+
+                    var tryTrackM = synthType.GetMethod("TryGetRetroTrack", AllFlags);
+                    string prevTrackName = null;
+                    var randomPicked = new HashSet<string>();
+                    for (int pick = 0; pick < 8; pick++)
+                    {
+                        object[] tArgs = { "InGameMusic_OST", null };
+                        bool okT = (bool)tryTrackM.Invoke(null, tArgs);
+                        AudioClip tc = tArgs[1] as AudioClip;
+                        Assert.IsTrue(okT && tc != null, "F-129: Random InGameMusic_OST pick must succeed.");
+                        if (prevTrackName != null)
+                            Assert.AreNotEqual(prevTrackName, tc.name, "F-129: Consecutive gameplay OST picks must not repeat immediately.");
+                        prevTrackName = tc.name;
+                        randomPicked.Add(tc.name);
+                    }
+                    Assert.GreaterOrEqual(randomPicked.Count, 2, "F-129: Gameplay OST must randomize across multiple frantic variants.");
                 }
                 // F-113: Verify retro cursed typography (Jersey10 + RubikGlitch) loaded cleanly!
                 var pixelFont = themeType.GetMethod("GetCartoonFont", AllFlags).Invoke(null, null) as UnityEngine.Object;
@@ -1559,7 +1589,43 @@ namespace MotorBrawl.Tests.PlayMode
                     if (carT != null)
                         colorUtilType.GetMethod("ApplyColorToCar", AllFlags).Invoke(null, new object[] { carT, previewCols[s], true, false, null });
                 }
-                yield return null;
+                // Wait 25 frames so HatPickerLobbyUI focus lerp settles -> verify F-128 never squashes Bg or lets arrows escape box!
+                for (int f = 0; f < 25; f++) yield return null;
+                var lobbyCcType = GetGameType("ChangeColor");
+                Assert.IsNotNull(lobbyCcType);
+                int checkedLobbyBoxes = 0;
+                foreach (UnityEngine.Object obj in UnityEngine.Object.FindObjectsOfType(lobbyCcType, true))
+                {
+                    Component cc = obj as Component;
+                    if (cc == null || !cc.gameObject.activeInHierarchy || cc.transform.childCount == 0) continue;
+                    checkedLobbyBoxes++;
+                    RectTransform bgRt = cc.transform.GetChild(0).GetComponent<RectTransform>();
+                    Assert.AreEqual(1f, bgRt.localScale.x, 0.02f, $"F-128: {cc.name}/Bg must stay unstretched (localScale.x=1) after settling.");
+                    Assert.AreEqual(1f, bgRt.localScale.y, 0.02f, $"F-128: {cc.name}/Bg must stay unsquashed (localScale.y=1) after settling.");
+                    Vector3 bgLossy = bgRt.lossyScale;
+                    float bgRatio = Mathf.Abs(bgLossy.x) / Mathf.Max(0.0001f, Mathf.Abs(bgLossy.y));
+                    Assert.AreEqual(1f, bgRatio, 0.05f, $"F-128: {cc.name}/Bg lossyScale must remain 1:1 uniform after settling (got {bgRatio:F2}).");
+                    Assert.AreEqual(384f, bgRt.sizeDelta.x, 1f, $"F-128: {cc.name}/Bg must be 384px wide matching HatPicker & Start.");
+                    Assert.AreEqual(72f, bgRt.sizeDelta.y, 1f, $"F-128: {cc.name}/Bg must be 72px tall matching HatPicker & Start.");
+                    Assert.IsNotNull(cc.transform.Find("MB_ColorMiniTag"), $"F-128: {cc.name} must have coherent MB_ColorMiniTag.");
+
+                    var btnLeft = lobbyCcType.GetField("buttonLeft", AllFlags).GetValue(cc) as UnityEngine.UI.Button;
+                    var btnRight = lobbyCcType.GetField("buttonRight", AllFlags).GetValue(cc) as UnityEngine.UI.Button;
+                    Assert.IsNotNull(btnLeft);
+                    Assert.IsNotNull(btnRight);
+                    foreach (var arrBtn in new[] { btnLeft, btnRight })
+                    {
+                        RectTransform aRt = arrBtn.GetComponent<RectTransform>();
+                        Assert.IsNotNull(arrBtn.transform.Find("MB_ArrowGlyph"), $"F-128: {cc.name}/{arrBtn.name} must use consistent retro MB_ArrowGlyph.");
+                        Assert.AreEqual(1f, aRt.localScale.x, 0.02f, $"F-128: {cc.name}/{arrBtn.name} must not have mirrored -1 scale.");
+                        float maxX = Mathf.Abs(aRt.anchoredPosition.x) + aRt.sizeDelta.x * 0.5f;
+                        float maxY = Mathf.Abs(aRt.anchoredPosition.y) + aRt.sizeDelta.y * 0.5f;
+                        Assert.LessOrEqual(maxX, bgRt.sizeDelta.x * 0.5f - 4f, $"F-128: {cc.name}/{arrBtn.name} must stay strictly inside box width.");
+                        Assert.LessOrEqual(maxY, bgRt.sizeDelta.y * 0.5f - 4f, $"F-128: {cc.name}/{arrBtn.name} must stay strictly inside box height.");
+                    }
+                }
+                Assert.GreaterOrEqual(checkedLobbyBoxes, 4, "F-128: Must verify all 4 active Lobby player color boxes.");
+
                 if (capture)
                     CaptureCameraWithUI(System.IO.Path.Combine(outDir, "02_lobby_pixelated_original.png"));
 

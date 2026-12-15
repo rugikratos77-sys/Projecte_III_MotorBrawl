@@ -491,6 +491,14 @@
       "value": "BARRET (A/B)"
     },
     {
+      "key": "COLOR  < >",
+      "value": "COLOR < >"
+    },
+    {
+      "key": "COLOR (UP/DN)",
+      "value": "COLOR (A/B)"
+    },
+    {
       "key": "NEW HAT UNLOCKED!",
       "value": "NOU BARRET DESBLOQUEJAT!"
     },

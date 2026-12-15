@@ -4,13 +4,16 @@ using UnityEngine;
 namespace MotorBrawl.Audio
 {
     /// <summary>
-    /// F-111 (features/gemini-2026-12-04): Complete cohesive 1998 PlayStation 1 street-punk / sunset-racer
+    /// F-111 / F-129 (features/gemini-2026-12-04): Complete cohesive 1998 PlayStation 1 street-punk / sunset-racer
     /// procedural audio suite (22.05 kHz, authentic 11-bit SPU grit + warm saturation, zero external files,
     /// statically cached so ZERO AudioClip leaks ever occur):
-    /// - 3 full 8-bar looping retro OSTs:
-    ///   * MainMenuMusic_OST ("PSX '98 Sunset Ignition", 132 BPM)
-    ///   * MenuMusic_OST     ("Garage Tuning '98", 118 BPM)
-    ///   * InGameMusic_OST   ("Macarrilla Turbo Drift '98", 152 BPM)
+    /// - Energetic 8-bar looping retro OSTs:
+    ///   * MainMenuMusic_OST ("PSX '98 Sunset Ignition", 146 BPM)
+    ///   * MenuMusic_OST     ("Garage Tuning '98", 132 BPM)
+    ///   * InGameMusic_OST   (3 randomized frantic arcade gameplay variants, never repeating back-to-back):
+    ///       - Psx98_InGame_OST_1 ("Turbo Rush '98", 174 BPM, Em)
+    ///       - Psx98_InGame_OST_2 ("Nitro Riot '98", 178 BPM, Am)
+    ///       - Psx98_InGame_OST_3 ("Overdrive Brawl '98", 182 BPM, Gm)
     /// - Complete remade 1998 PS1 arcade SFX library covering every Play_SFX key in MotorBrawl
     ///   (UI clicks/hovers/color-spray, countdown/GO fanfare, rusty ignition, massive PS1 bomb/barrel explosion,
     ///    metallic car hits, nitro boost, spring boing, crate pickup, oil/paint/plunger/umbrella, fall/KO/respawn).
@@ -18,23 +21,67 @@ namespace MotorBrawl.Audio
     public static class PsxRetroAudioSynthesizer
     {
         private const int SampleRate = 22050;
+        public const int GameplayTrackVariantCount = 3;
         private static readonly Dictionary<string, AudioClip> TrackCache = new Dictionary<string, AudioClip>();
         private static readonly Dictionary<string, AudioClip> SfxCache = new Dictionary<string, AudioClip>();
+        private static int _lastGameplayVariant = -1;
+
+        public static int LastGameplayVariantIndex => _lastGameplayVariant;
+
+        public static bool TryGetGameplayTrackVariant(int variantIndex, out AudioClip clip)
+        {
+            int idx = ((variantIndex % GameplayTrackVariantCount) + GameplayTrackVariantCount) % GameplayTrackVariantCount;
+            string key = $"Psx98_InGame_OST_{idx + 1}";
+            if (TrackCache.TryGetValue(key, out AudioClip cached) && cached != null)
+            {
+                clip = cached;
+                return true;
+            }
+
+            switch (idx)
+            {
+                case 0:
+                    clip = BuildInGameTurboRushVariant1(key);
+                    break;
+                case 1:
+                    clip = BuildInGameNitroRiotVariant2(key);
+                    break;
+                default:
+                    clip = BuildInGameOverdriveBrawlVariant3(key);
+                    break;
+            }
+
+            if (clip != null)
+                TrackCache[key] = clip;
+            return clip != null;
+        }
 
         public static bool TryGetRetroTrack(string ostName, out AudioClip clip)
         {
             clip = null;
             if (string.IsNullOrEmpty(ostName)) return false;
 
-            string key;
-            if (ostName.IndexOf("MainMenu", System.StringComparison.OrdinalIgnoreCase) >= 0)
-                key = "Psx98_MainMenu_OST";
-            else if (ostName.IndexOf("InGame", System.StringComparison.OrdinalIgnoreCase) >= 0
-                  || ostName.IndexOf("Arena", System.StringComparison.OrdinalIgnoreCase) >= 0
-                  || ostName.IndexOf("Race", System.StringComparison.OrdinalIgnoreCase) >= 0)
-                key = "Psx98_InGame_OST";
-            else
-                key = "Psx98_Lobby_OST";
+            if (ostName.IndexOf("InGame", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || ostName.IndexOf("Arena", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || ostName.IndexOf("Race", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                int chosen;
+                if (_lastGameplayVariant >= 0 && GameplayTrackVariantCount > 1)
+                {
+                    int offset = Random.Range(1, GameplayTrackVariantCount);
+                    chosen = (_lastGameplayVariant + offset) % GameplayTrackVariantCount;
+                }
+                else
+                {
+                    chosen = Random.Range(0, GameplayTrackVariantCount);
+                }
+                _lastGameplayVariant = chosen;
+                return TryGetGameplayTrackVariant(chosen, out clip);
+            }
+
+            string key = ostName.IndexOf("MainMenu", System.StringComparison.OrdinalIgnoreCase) >= 0
+                ? "Psx98_MainMenu_OST"
+                : "Psx98_Lobby_OST";
 
             if (TrackCache.TryGetValue(key, out AudioClip cached) && cached != null)
             {
@@ -42,12 +89,9 @@ namespace MotorBrawl.Audio
                 return true;
             }
 
-            if (key == "Psx98_MainMenu_OST")
-                clip = BuildMainMenuSunsetTrack(key);
-            else if (key == "Psx98_InGame_OST")
-                clip = BuildInGameTurboDriftTrack(key);
-            else
-                clip = BuildLobbyGarageFunkTrack(key);
+            clip = key == "Psx98_MainMenu_OST"
+                ? BuildMainMenuSunsetTrack(key)
+                : BuildLobbyGarageFunkTrack(key);
 
             if (clip != null)
                 TrackCache[key] = clip;
@@ -225,11 +269,11 @@ namespace MotorBrawl.Audio
         }
 
         // =========================================================================
-        // 1. MAIN MENU OST — "PSX '98 Sunset Ignition" (132 BPM, 8-bar D minor arcade anthem)
+        // 1. MAIN MENU OST — "PSX '98 Sunset Ignition" (146 BPM, high-energy 8-bar D minor arcade anthem)
         // =========================================================================
         private static AudioClip BuildMainMenuSunsetTrack(string clipName)
         {
-            const float bpm = 132f;
+            const float bpm = 146f;
             const int totalSteps = 128; // 8 bars x 16 sixteenth steps
             float stepSec = 60f / bpm / 4f;
             int totalSamples = Mathf.RoundToInt(totalSteps * stepSec * SampleRate);
@@ -335,11 +379,11 @@ namespace MotorBrawl.Audio
         }
 
         // =========================================================================
-        // 2. GARAGE LOBBY OST — "Garage Tuning '98" (118 BPM, funky PS1 car-select groove)
+        // 2. GARAGE LOBBY OST — "Garage Tuning '98" (132 BPM, upbeat PS1 car-select groove)
         // =========================================================================
         private static AudioClip BuildLobbyGarageFunkTrack(string clipName)
         {
-            const float bpm = 118f;
+            const float bpm = 132f;
             const int totalSteps = 128; // 8 bars
             float stepSec = 60f / bpm / 4f;
             int totalSamples = Mathf.RoundToInt(totalSteps * stepSec * SampleRate);
@@ -425,34 +469,26 @@ namespace MotorBrawl.Audio
         }
 
         // =========================================================================
-        // 3. IN-GAME OST — "Macarrilla Turbo Drift '98" (152 BPM, high-energy PS1 street brawler!)
+        // 3. IN-GAME FRANTIC OST VARIANTS (F-129: 3 simple, catchy, high-tempo PS1 arcade brawlers)
         // =========================================================================
-        private static AudioClip BuildInGameTurboDriftTrack(string clipName)
+
+        private static AudioClip SynthesizeFranticGameplayLoop(
+            string clipName,
+            float bpm,
+            int[] riff,
+            int[] barRoots,
+            int[] arpOffsets,
+            int turnaroundRoot,
+            bool breakbeatKicks,
+            float leadDuty,
+            float drive)
         {
-            const float bpm = 152f;
-            const int totalSteps = 128; // 8 bars high-octane loop
+            const int totalSteps = 128; // 8 bars x 16 sixteenth steps
             float stepSec = 60f / bpm / 4f;
             int totalSamples = Mathf.RoundToInt(totalSteps * stepSec * SampleRate);
             float[] data = new float[totalSamples];
 
-            // High-energy E-minor street-racer riff (8 bars x 16 steps)
-            int[] riff =
-            {
-                76, 0, 79, 0, 83, 0, 79, 76,  74, 0, 76, 79, 76, 0, 71, 0,
-                72, 0, 76, 0, 79, 0, 81, 79,  74, 0, 78, 0, 81, 0, 83, 0,
-                88, 0, 86, 83, 79, 0, 83, 0,  81, 0, 79, 76, 74, 0, 76, 0,
-                79, 76, 74, 71, 72, 0, 74, 0, 76, 0, 79, 0, 83, 0, 0, 0,
-
-                76, 76, 79, 83, 88, 0, 86, 83, 81, 0, 79, 76, 74, 76, 79, 0,
-                72, 72, 76, 79, 84, 0, 83, 79, 78, 0, 81, 83, 86, 0, 83, 0,
-                88, 0, 88, 86, 83, 81, 79, 76, 79, 0, 81, 79, 76, 74, 71, 0,
-                72, 74, 76, 79, 81, 83, 86, 88, 83, 0, 79, 0, 76, 0, 0, 0
-            };
-
-            // Driving bass roots per bar: Em, C, D, B7 | Em, C, G, D->B7
-            int[] barRoots = { 40, 36, 38, 35, 40, 36, 43, 38 };
-
-            float bassP = 0f, leadP = 0f, leadP2 = 0f, stabP0 = 0f, stabP1 = 0f;
+            float bassP = 0f, leadP = 0f, leadP2 = 0f, arpP = 0f, stabP0 = 0f, stabP1 = 0f;
 
             for (int i = 0; i < totalSamples; i++)
             {
@@ -464,57 +500,134 @@ namespace MotorBrawl.Audio
 
                 float mix = 0f;
 
-                // Relentless 152 BPM PS1 breakbeat / four-on-the-floor turbo drums
-                if (stepInBar == 0 || stepInBar == 4 || stepInBar == 8 || stepInBar == 12 || (bar % 2 == 1 && stepInBar == 14))
+                // 1. Frantic driving arcade drums (tight kick + snappy backbeat snare + 16th hi-hats + bar 4/8 fills)
+                bool isKick = breakbeatKicks
+                    ? (stepInBar == 0 || stepInBar == 3 || stepInBar == 6 || stepInBar == 8 || stepInBar == 10 || (bar % 2 == 1 && stepInBar == 14))
+                    : (stepInBar == 0 || stepInBar == 4 || stepInBar == 8 || stepInBar == 12 || stepInBar == 14);
+                if (isKick && stepT < 0.85f)
                 {
                     float kt = stepT * stepSec;
-                    mix += Mathf.Sin(2f * Mathf.PI * (140f * Mathf.Exp(-kt * 32f) + 42f) * kt) * Mathf.Exp(-kt * 18f) * 0.44f;
+                    mix += Mathf.Sin(2f * Mathf.PI * (152f * Mathf.Exp(-kt * 38f) + 44f) * kt) * Mathf.Exp(-kt * 21f) * 0.44f;
                 }
-                if (stepInBar == 4 || stepInBar == 12 || (bar == 7 && (stepInBar == 14 || stepInBar == 15)))
+
+                bool isSnare = stepInBar == 4 || stepInBar == 12
+                    || (bar == 3 && (stepInBar == 14 || stepInBar == 15))
+                    || (bar == 7 && (stepInBar == 13 || stepInBar == 14 || stepInBar == 15));
+                if (isSnare && stepT < 0.85f)
                 {
                     float st = stepT * stepSec;
-                    mix += (Mathf.Sin(2f * Mathf.PI * 210f * st) * Mathf.Exp(-st * 28f) * 0.22f
-                          + HashNoise(i + 41) * Mathf.Exp(-st * 22f) * 0.28f);
+                    mix += (Mathf.Sin(2f * Mathf.PI * 225f * st) * Mathf.Exp(-st * 32f) * 0.22f
+                          + HashNoise(i + 41) * Mathf.Exp(-st * 26f) * 0.28f);
                 }
-                if ((stepInBar & 1) == 1)
+
+                // Continuous frantic 16th hi-hat engine (accented off-beats)
                 {
                     float ht = stepT * stepSec;
-                    mix += HashNoise(i + 109) * Mathf.Exp(-ht * 64f) * 0.09f;
+                    bool accent = (stepInBar & 3) == 2;
+                    float decay = accent ? 48f : 78f;
+                    float gain = accent ? 0.095f : 0.055f;
+                    mix += HashNoise(i + 109) * Mathf.Exp(-ht * decay) * gain;
                 }
 
-                // Rapid pumping 16th-note Eurobeat / PS1 rave octave bass
+                // 2. Relentless 16th-note Eurobeat / PS1 rave octave bass
                 int root = barRoots[bar % barRoots.Length];
-                if (bar == 7 && stepInBar >= 8) root = 35; // Turnaround to B
+                if (bar == 7 && stepInBar >= 8) root = turnaroundRoot;
                 int bMidi = root + ((stepInBar & 1) == 1 ? 12 : 0);
                 bassP = (bassP + MidiToHz(bMidi) / SampleRate) % 1f;
-                float bEnv = Mathf.Exp(-stepT * 2.5f);
-                mix += (Saw(bassP) * 0.62f + Square(bassP, 0.40f) * 0.38f) * bEnv * 0.27f;
+                float bEnv = Mathf.Exp(-stepT * 2.8f);
+                mix += (Saw(bassP) * 0.60f + Square(bassP, 0.38f) * 0.40f) * bEnv * 0.26f;
 
-                // Aggressive power-5th brass hits on bar downbeats
-                if (stepInBar == 0 || stepInBar == 6 || stepInBar == 10)
+                // 3. Crisp 16th-note arcade sparkle arpeggio (creates instant frantic racing momentum!)
+                int arpMidi = root + 12 + arpOffsets[stepInBar % arpOffsets.Length];
+                arpP = (arpP + MidiToHz(arpMidi) / SampleRate) % 1f;
+                float aEnv = Mathf.Exp(-stepT * 4.4f);
+                mix += Square(arpP, 0.25f) * aEnv * 0.085f;
+
+                // 4. Punchy syncopated power-5th brass hits
+                if (stepInBar == 0 || stepInBar == 6 || stepInBar == 10 || (breakbeatKicks && stepInBar == 14))
                 {
                     stabP0 = (stabP0 + MidiToHz(root + 12) / SampleRate) % 1f;
                     stabP1 = (stabP1 + MidiToHz(root + 19) / SampleRate) % 1f;
-                    float se = Mathf.Exp(-stepT * 3.4f);
-                    mix += (Saw(stabP0) + Saw(stabP1)) * se * 0.09f;
+                    float se = Mathf.Exp(-stepT * 3.8f);
+                    mix += (Saw(stabP0) + Saw(stabP1)) * se * 0.085f;
                 }
 
-                // Screaming 1998 PS1 arcade dual-saw/square riff lead
-                int lm = riff[step];
+                // 5. Simple, super-catchy dual-detuned 1998 arcade lead hook
+                int lm = riff[step % riff.Length];
                 if (lm > 0)
                 {
-                    float vib = 1f + Mathf.Sin(t * 36f) * 0.006f;
+                    float vib = 1f + Mathf.Sin(t * 42f) * 0.0055f;
                     float lHz = MidiToHz(lm) * vib;
                     leadP = (leadP + lHz / SampleRate) % 1f;
-                    leadP2 = (leadP2 + lHz * 1.007f / SampleRate) % 1f;
-                    float le = Mathf.Clamp01(stepT * 24f) * Mathf.Exp(-stepT * 2.0f);
-                    mix += (Square(leadP, 0.26f) * 0.52f + Saw(leadP2) * 0.48f) * le * 0.24f;
+                    leadP2 = (leadP2 + lHz * 1.0065f / SampleRate) % 1f;
+                    float le = Mathf.Clamp01(stepT * 28f) * Mathf.Exp(-stepT * 2.1f);
+                    mix += (Square(leadP, leadDuty) * 0.54f + Saw(leadP2) * 0.46f) * le * 0.23f;
                 }
 
                 data[i] = mix;
             }
 
-            return FinalizePsxClip(clipName, data, drive: 1.42f, sPuBits: 1024f);
+            return FinalizePsxClip(clipName, data, drive: drive, sPuBits: 1024f);
+        }
+
+        // Variant 1: "Turbo Rush '98" — 174 BPM, E minor, driving four-on-the-floor arcade sprint
+        private static AudioClip BuildInGameTurboRushVariant1(string clipName)
+        {
+            int[] riff =
+            {
+                76, 0, 79, 76,  83, 0, 79, 76,  74, 76, 79, 0,  76, 0, 71, 0,
+                72, 0, 76, 72,  79, 0, 81, 79,  74, 0, 78, 81,  83, 0, 79, 0,
+                88, 0, 86, 83,  79, 83, 86, 0,  81, 0, 79, 76,  74, 76, 79, 0,
+                79, 76, 74, 71, 72, 74, 76, 0,  79, 0, 83, 0,   88, 0, 83, 0,
+
+                76, 76, 79, 83, 88, 0, 86, 83,  81, 79, 76, 74, 76, 79, 83, 0,
+                72, 72, 76, 79, 84, 0, 83, 79,  78, 81, 83, 86, 83, 0, 79, 0,
+                88, 88, 86, 83, 81, 79, 76, 79, 81, 79, 76, 74, 71, 74, 76, 0,
+                72, 74, 76, 79, 81, 83, 86, 88, 86, 83, 79, 76, 74, 76, 79, 0
+            };
+            int[] barRoots = { 40, 36, 38, 35, 40, 36, 43, 38 }; // Em, C, D, B | Em, C, G, D->B
+            int[] arp = { 0, 7, 12, 7 };
+            return SynthesizeFranticGameplayLoop(clipName, 174f, riff, barRoots, arp, 35, breakbeatKicks: false, leadDuty: 0.26f, drive: 1.44f);
+        }
+
+        // Variant 2: "Nitro Riot '98" — 178 BPM, A minor, punchy street-punk breakbeat brawler
+        private static AudioClip BuildInGameNitroRiotVariant2(string clipName)
+        {
+            int[] riff =
+            {
+                81, 0, 81, 84,  88, 0, 84, 81,  79, 0, 81, 84,  79, 0, 76, 0,
+                77, 0, 81, 84,  86, 0, 84, 81,  79, 81, 83, 0,  88, 0, 84, 0,
+                81, 84, 88, 0,  91, 88, 84, 81, 84, 0, 81, 79,  76, 79, 81, 0,
+                77, 79, 81, 84, 83, 81, 79, 76, 81, 0, 84, 0,   88, 0, 83, 0,
+
+                81, 81, 84, 88, 84, 88, 91, 0,  88, 84, 81, 79, 81, 84, 81, 0,
+                77, 77, 81, 84, 86, 84, 81, 77, 79, 83, 86, 88, 86, 83, 79, 0,
+                93, 0, 91, 88,  86, 84, 81, 84, 88, 84, 81, 79, 76, 79, 81, 0,
+                77, 81, 84, 86, 88, 86, 84, 83, 81, 79, 76, 79, 81, 0, 88, 0
+            };
+            int[] barRoots = { 45, 41, 43, 40, 45, 41, 48, 43 }; // Am, F, G, E | Am, F, C, G->E
+            int[] arp = { 0, 3, 7, 12 };
+            return SynthesizeFranticGameplayLoop(clipName, 178f, riff, barRoots, arp, 40, breakbeatKicks: true, leadDuty: 0.34f, drive: 1.46f);
+        }
+
+        // Variant 3: "Overdrive Brawl '98" — 182 BPM, G minor, hyper-speed final-lap arcade rush
+        private static AudioClip BuildInGameOverdriveBrawlVariant3(string clipName)
+        {
+            int[] riff =
+            {
+                79, 82, 86, 0,  84, 82, 79, 77, 79, 0, 82, 86,  91, 0, 86, 0,
+                75, 79, 82, 0,  86, 84, 82, 79, 77, 81, 84, 0,  86, 0, 82, 0,
+                91, 0, 89, 86,  84, 82, 79, 82, 86, 84, 82, 79, 77, 79, 82, 0,
+                75, 77, 79, 82, 84, 86, 84, 82, 81, 0, 86, 0,   91, 0, 86, 0,
+
+                79, 79, 82, 86, 91, 89, 86, 84, 82, 79, 82, 86, 84, 82, 79, 0,
+                75, 75, 79, 82, 87, 86, 82, 79, 77, 81, 84, 89, 86, 84, 81, 0,
+                91, 91, 89, 86, 84, 82, 79, 82, 84, 86, 89, 86, 84, 82, 79, 0,
+                79, 82, 84, 86, 89, 91, 89, 86, 84, 82, 81, 79, 77, 79, 86, 0
+            };
+            int[] barRoots = { 43, 39, 41, 38, 43, 39, 46, 41 }; // Gm, Eb, F, D | Gm, Eb, Bb, F->D
+            int[] arp = { 0, 7, 10, 12 };
+            return SynthesizeFranticGameplayLoop(clipName, 182f, riff, barRoots, arp, 38, breakbeatKicks: false, leadDuty: 0.22f, drive: 1.48f);
         }
 
         // =========================================================================

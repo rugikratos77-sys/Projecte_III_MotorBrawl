@@ -491,6 +491,14 @@
       "value": "HAT (UP/DN)"
     },
     {
+      "key": "COLOR  < >",
+      "value": "COLOR  < >"
+    },
+    {
+      "key": "COLOR (UP/DN)",
+      "value": "COLOR (UP/DN)"
+    },
+    {
       "key": "NEW HAT UNLOCKED!",
       "value": "NEW HAT UNLOCKED!"
     },
