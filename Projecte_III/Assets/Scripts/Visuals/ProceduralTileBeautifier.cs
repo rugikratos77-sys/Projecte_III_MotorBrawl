@@ -1242,8 +1242,20 @@ namespace MotorBrawl.Visuals
                 if (mat.HasProperty("_ShadeColor")) mat.SetColor("_ShadeColor", new Color(0.56f, 0.65f, 0.88f, 1f));
                 if (mat.HasProperty("_OutlineColor")) mat.SetColor("_OutlineColor", new Color(0.07f, 0.06f, 0.12f, 1f));
                 if (mat.HasProperty("_OutlinePixels")) mat.SetFloat("_OutlinePixels", outlinePixels);
-                if (mat.HasProperty("_OutlineWidth")) mat.SetFloat("_OutlineWidth", 0.02f);
-                if (mat.HasProperty("_InnerInkStrength")) mat.SetFloat("_InnerInkStrength", 0.12f);
+                if (mat.HasProperty("_OutlineWidth")) mat.SetFloat("_OutlineWidth", 0.018f);
+                if (mat.HasProperty("_InnerInkStrength")) mat.SetFloat("_InnerInkStrength", 0.14f);
+                // F-104: Ugly crusty PSX prop textures & chunky lumpy vertex crushing (keep flat curbs & thin umbrella canopies clean!)
+                bool isCurb = key.IndexOf("Curb", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                bool isThinProp = key.IndexOf("Umbrella", System.StringComparison.OrdinalIgnoreCase) >= 0
+                    || key.IndexOf("Skylight", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                if (mat.HasProperty("_BaseMap") && mat.GetTexture("_BaseMap") == null)
+                {
+                    mat.SetTexture("_BaseMap", PsxUglyAssetStyler.GetCrustyPsxPropTexture());
+                    mat.SetTextureScale("_BaseMap", new Vector2(2f, 2f));
+                }
+                float crush = isCurb ? 0.03f : (isThinProp ? 0.065f : 0.115f);
+                if (mat.HasProperty("_PsxCrushScale")) mat.SetFloat("_PsxCrushScale", crush);
+                if (mat.HasProperty("_PsxGrimeStrength")) mat.SetFloat("_PsxGrimeStrength", isCurb ? 0.22f : 0.30f);
             }
             else
             {

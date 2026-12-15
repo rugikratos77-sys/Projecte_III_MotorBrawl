@@ -31,7 +31,8 @@ public class BoxModifierScript : MonoBehaviour
     public static Texture2D GetSharedQuestionBoxTexture()
     {
         if (_sharedQuestionBoxTex != null) return _sharedQuestionBoxTex;
-        _sharedQuestionBoxTex = BuildOpaqueQuestionBoxTexture(256);
+        // F-104: Crunchy 64x64 point-filtered ugly PSX wood/orange mystery crate with jagged pixel '?'!
+        _sharedQuestionBoxTex = BuildOpaqueQuestionBoxTexture(64);
         return _sharedQuestionBoxTex;
     }
 
@@ -84,19 +85,20 @@ public class BoxModifierScript : MonoBehaviour
 
     private static Texture2D BuildOpaqueQuestionBoxTexture(int size)
     {
-        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, true);
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
         tex.name = "MB_OpaqueQuestionBoxTex";
         tex.wrapMode = TextureWrapMode.Clamp;
-        tex.filterMode = FilterMode.Bilinear;
+        tex.filterMode = FilterMode.Point;
 
         Color32[] pixels = new Color32[size * size];
-        Color ink = new Color(0.08f, 0.11f, 0.21f, 1f);
-        Color frameGold = new Color(0.95f, 0.62f, 0.10f, 1f);
-        Color faceTop = new Color(1.00f, 0.86f, 0.22f, 1f);
-        Color faceBot = new Color(0.98f, 0.68f, 0.12f, 1f);
-        Color highlight = new Color(1.00f, 0.96f, 0.68f, 1f);
-        Color qFill = new Color(1.00f, 0.99f, 0.95f, 1f);
-        Color boltCol = new Color(0.24f, 0.28f, 0.38f, 1f);
+        Color ink = new Color(0.06f, 0.05f, 0.09f, 1f);
+        Color frameGold = new Color(0.76f, 0.42f, 0.10f, 1f);
+        Color faceTop = new Color(0.92f, 0.68f, 0.16f, 1f);
+        Color faceBot = new Color(0.74f, 0.44f, 0.10f, 1f);
+        Color highlight = new Color(0.96f, 0.88f, 0.48f, 1f);
+        Color qFill = new Color(0.96f, 0.94f, 0.80f, 1f);
+        Color boltCol = new Color(0.22f, 0.20f, 0.24f, 1f);
+        int[] bayer = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
 
         for (int y = 0; y < size; y++)
         {
@@ -105,44 +107,52 @@ public class BoxModifierScript : MonoBehaviour
             {
                 float u = (float)x / (size - 1);
 
-                // Base vertical warm golden gradient
+                // Crusty PSX crate plank grain + grime noise
+                uint h = (uint)((x / 2) * 374761393 + (y / 2) * 668265263);
+                h = (h ^ (h >> 13)) * 1274126177u;
+                float grime = (((h ^ (h >> 16)) & 0x7FFFFFFFu) / (float)0x7FFFFFFF - 0.5f) * 0.22f;
+
                 Color c = Color.Lerp(faceBot, faceTop, v);
+                if ((y % 12) == 0) c *= 0.84f; // wood slat seams
+                c = new Color(Mathf.Clamp01(c.r + grime), Mathf.Clamp01(c.g + grime), Mathf.Clamp01(c.b + grime), 1f);
 
-                // Inner cartoon bevel rim + thick InkNavy outer comic border
                 float edge = Mathf.Min(Mathf.Min(u, 1f - u), Mathf.Min(v, 1f - v));
-                if (edge < 0.068f)
+                if (edge < 0.075f)
                     c = ink;
-                else if (edge < 0.125f)
+                else if (edge < 0.14f)
                     c = frameGold;
-                else if (edge < 0.145f)
+                else if (edge < 0.165f)
                     c = ink;
-                else if (v > 0.78f && edge >= 0.145f)
-                    c = Color.Lerp(c, highlight, 0.35f);
+                else if (v > 0.78f && edge >= 0.165f)
+                    c = Color.Lerp(c, highlight, 0.28f);
 
-                // 4 corner cartoon rivets inside the golden frame
-                float rx = Mathf.Min(Mathf.Abs(u - 0.10f), Mathf.Abs(u - 0.90f));
-                float ry = Mathf.Min(Mathf.Abs(v - 0.10f), Mathf.Abs(v - 0.90f));
+                float rx = Mathf.Min(Mathf.Abs(u - 0.105f), Mathf.Abs(u - 0.895f));
+                float ry = Mathf.Min(Mathf.Abs(v - 0.105f), Mathf.Abs(v - 0.895f));
                 float boltD = Mathf.Sqrt(rx * rx + ry * ry);
-                if (boltD < 0.022f) c = boltCol;
+                if (boltD < 0.03f) c = boltCol;
 
-                // Crisp bold '?' question mark SDF dead-centered on every face (with thick InkNavy outline + shadow)
                 float qDist = EvalQuestionMarkSdf(u, v);
-                float qShadow = EvalQuestionMarkSdf(u - 0.022f, v + 0.024f);
+                float qShadow = EvalQuestionMarkSdf(u - 0.025f, v + 0.028f);
 
-                if (qShadow < 0.082f)
-                    c = Color.Lerp(c, ink, 0.55f);
-                if (qDist < 0.088f)
+                if (qShadow < 0.088f)
+                    c = Color.Lerp(c, ink, 0.62f);
+                if (qDist < 0.092f)
                     c = ink;
                 if (qDist < 0.056f)
                     c = qFill;
 
-                c.a = 1.0f;
+                // 15-bit PSX Bayer quantization baked right into the 64x64 crate texture!
+                float bd = (bayer[(y & 3) * 4 + (x & 3)] / 16f - 0.5f) / 12f;
+                c = new Color(
+                    Mathf.Round(Mathf.Clamp01(c.r + bd) * 12f) / 12f,
+                    Mathf.Round(Mathf.Clamp01(c.g + bd) * 12f) / 12f,
+                    Mathf.Round(Mathf.Clamp01(c.b + bd) * 12f) / 12f, 1f);
                 pixels[y * size + x] = c;
             }
         }
 
         tex.SetPixels32(pixels);
-        tex.Apply(true, true);
+        tex.Apply(false, true);
         return tex;
     }
 

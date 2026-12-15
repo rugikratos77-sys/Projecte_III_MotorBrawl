@@ -17,7 +17,9 @@ Shader "MotorBrawl/URP/CarToonOutline"
         _InnerInkStrength ("Inner Contour Ink", Range(0.0, 1.0)) = 0.22
         _OutlineColor ("Outline Color", Color) = (0.07, 0.06, 0.12, 1)
         _OutlineWidth ("Outline Width (Legacy Scale)", Range(0.0, 0.08)) = 0.024
-        _OutlinePixels ("Outline Thickness (Pixels)", Range(0.0, 8.0)) = 3.2
+        _OutlinePixels ("Outline Thickness (Pixels)", Range(0.0, 8.0)) = 2.4
+        _PsxCrushScale ("PSX Vertex Crush (Meters)", Range(0.0, 0.35)) = 0.115
+        _PsxGrimeStrength ("PSX Crusty Grime", Range(0.0, 0.6)) = 0.24
     }
 
     SubShader
@@ -60,7 +62,9 @@ Shader "MotorBrawl/URP/CarToonOutline"
                 float2 uv : TEXCOORD0;
                 float3 normalWS : TEXCOORD1;
                 float3 positionWS : TEXCOORD2;
-                float fogCoord : TEXCOORD3;
+                float3 positionObj : TEXCOORD3;
+                float gouraudLit : TEXCOORD4;
+                float fogCoord : TEXCOORD5;
             };
 
             TEXTURE2D(_BaseMap);
@@ -83,6 +87,8 @@ Shader "MotorBrawl/URP/CarToonOutline"
                 half4 _OutlineColor;
                 float _OutlineWidth;
                 float _OutlinePixels;
+                float _PsxCrushScale;
+                float _PsxGrimeStrength;
             CBUFFER_END
 
             half3 BoostSaturation(half3 col, float sat)
@@ -91,7 +97,32 @@ Shader "MotorBrawl/URP/CarToonOutline"
                 return saturate(lerp(half3(luma, luma, luma), col, (half)sat));
             }
 
-            // F-103: Subtle retro PS1 clip-space vertex snapping (guarded strictly in front of camera to prevent near-plane wrap)
+            float3 PsxHash3(float3 q)
+            {
+                float h1 = frac(sin(dot(q, float3(127.1, 311.7, 74.7))) * 43758.5453);
+                float h2 = frac(sin(dot(q, float3(269.5, 183.3, 246.1))) * 43758.5453);
+                float h3 = frac(sin(dot(q, float3(113.5, 271.9, 124.6))) * 43758.5453);
+                return float3(h1, h2, h3) - 0.5;
+            }
+
+            // F-104: Deterministic scale-normalized ugly PSX low-poly vertex crusher (100% welded seams, zero holes!)
+            float3 DeformPsxObjectPos(float3 posOS)
+            {
+                if (_PsxCrushScale <= 0.001) return posOS;
+                float sx = length(float3(UNITY_MATRIX_M[0].x, UNITY_MATRIX_M[1].x, UNITY_MATRIX_M[2].x));
+                float sy = length(float3(UNITY_MATRIX_M[0].y, UNITY_MATRIX_M[1].y, UNITY_MATRIX_M[2].y));
+                float sz = length(float3(UNITY_MATRIX_M[0].z, UNITY_MATRIX_M[1].z, UNITY_MATRIX_M[2].z));
+                float3 scaleVec = max(float3(sx, sy, sz), float3(0.01, 0.01, 0.01));
+                float3 posMeters = posOS * scaleVec;
+                float3 cell = floor(posMeters / _PsxCrushScale + 0.5);
+                float3 snappedMeters = cell * _PsxCrushScale;
+                // Add deterministic lumpy asymmetrical 1996 PSX crunch so sleek cars/wheels/houses look raw & ugly!
+                float3 lump = PsxHash3(cell) * (_PsxCrushScale * 0.42);
+                float3 finalMeters = lerp(posMeters, snappedMeters + lump, 0.78);
+                return finalMeters / scaleVec;
+            }
+
+            // F-104: Crunchy PlayStation 1 clip-space vertex jitter (strictly guarded in front of camera)
             float4 SnapPs1Clip(float4 clipPos)
             {
                 if (clipPos.w > 0.35)
@@ -99,7 +130,7 @@ Shader "MotorBrawl/URP/CarToonOutline"
                     float2 ndc = clipPos.xy / clipPos.w;
                     if (abs(ndc.x) < 1.65 && abs(ndc.y) < 1.65)
                     {
-                        float2 grid = float2(270.0, 202.0);
+                        float2 grid = float2(164.0, 123.0);
                         ndc = floor(ndc * grid + 0.5) / grid;
                         clipPos.xy = ndc * clipPos.w;
                     }
@@ -107,7 +138,7 @@ Shader "MotorBrawl/URP/CarToonOutline"
                 return clipPos;
             }
 
-            // F-103: Pure branchless 4x4 Bayer matrix (zero static arrays -> 100% Apple Metal & SRP Batcher safe)
+            // F-103/F-104: Pure branchless 4x4 Bayer matrix (zero static arrays -> 100% Apple Metal & SRP Batcher safe)
             float Bayer4x4(float2 screenPos)
             {
                 int2 p = int2(floor(screenPos * 0.5)) & 3;
@@ -121,88 +152,100 @@ Shader "MotorBrawl/URP/CarToonOutline"
             {
                 half peak = max(col.r, max(col.g, col.b));
                 half ditherMask = smoothstep(0.03h, 0.14h, peak);
-                float d = Bayer4x4(screenPos) * (1.0 / 28.0) * (float)ditherMask;
+                float d = Bayer4x4(screenPos) * (1.0 / 18.0) * (float)ditherMask;
                 half3 dithered = saturate(col + (half3)d);
-                half3 quant = floor(dithered * 28.0h + 0.5h) / 28.0h;
-                return lerp(col, quant, 0.68h);
+                half3 quant = floor(dithered * 18.0h + 0.5h) / 18.0h;
+                return lerp(col, quant, 0.82h);
             }
 
             Varyings vert(Attributes IN)
             {
                 Varyings OUT;
-                VertexPositionInputs posInputs = GetVertexPositionInputs(IN.positionOS.xyz);
+                float3 deformedOS = DeformPsxObjectPos(IN.positionOS.xyz);
+                VertexPositionInputs posInputs = GetVertexPositionInputs(deformedOS);
                 OUT.positionCS = SnapPs1Clip(posInputs.positionCS);
                 OUT.positionWS = posInputs.positionWS;
                 OUT.normalWS = TransformObjectToWorldNormal(IN.normalOS);
+                float sx = length(float3(UNITY_MATRIX_M[0].x, UNITY_MATRIX_M[1].x, UNITY_MATRIX_M[2].x));
+                float sy = length(float3(UNITY_MATRIX_M[0].y, UNITY_MATRIX_M[1].y, UNITY_MATRIX_M[2].y));
+                float sz = length(float3(UNITY_MATRIX_M[0].z, UNITY_MATRIX_M[1].z, UNITY_MATRIX_M[2].z));
+                OUT.positionObj = deformedOS * max(float3(sx, sy, sz), float3(0.01, 0.01, 0.01));
                 OUT.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
+
+                // F-104: Authentic PlayStation 1 per-vertex Gouraud diffuse calculation!
+                Light mainLight = GetMainLight();
+                float3 nws = normalize(OUT.normalWS);
+                OUT.gouraudLit = saturate(dot(nws, normalize(mainLight.direction)) * 0.55 + 0.45);
                 OUT.fogCoord = ComputeFogFactor(OUT.positionCS.z);
                 return OUT;
             }
 
             half4 frag(Varyings IN) : SV_Target
             {
-                // Preserve exact palette-atlas UVs on original cars & buildings (pixelation happens cleanly in screen space!)
+                // Preserve exact palette-atlas UVs on original cars & buildings while layering crusty object-locked PSX grime!
                 half4 texCol = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, IN.uv) * _BaseColor;
                 half maxC = max(texCol.r, max(texCol.g, texCol.b));
-                half3 baseRgb = BoostSaturation(texCol.rgb, _SaturationBoost);
-                half lift = maxC > 0.08h ? 0.025h : 0.01h;
-                baseRgb = saturate(baseRgb * 1.06h + half3(lift, lift, lift));
+                // Slightly muted dusty 1996 PS1 color compression + harsh contrast
+                half3 baseRgb = BoostSaturation(texCol.rgb, _SaturationBoost * 0.88);
+                half lift = maxC > 0.08h ? 0.02h : 0.008h;
+                baseRgb = saturate(baseRgb * 1.03h + half3(lift, lift, lift));
 
-                float2 wPix = floor(IN.positionWS.xz * 5.0 + IN.positionWS.y * 5.0);
-                float grain = frac(sin(dot(wPix, float2(12.9898, 78.233))) * 43758.5453) - 0.5;
-                baseRgb = saturate(baseRgb * (1.0h + (half)(grain * 0.05)));
+                // F-104: Crusty object-locked low-res 1996 PSX bitmap grime, blotchy dirt & rust specks (sticks to moving cars!)
+                float3 coarsePix = floor(IN.positionObj * 5.2);
+                float3 finePix = floor(IN.positionObj * 10.5);
+                float blotch = frac(sin(dot(coarsePix, float3(12.9898, 78.233, 37.719))) * 43758.5453);
+                float speck = frac(sin(dot(finePix, float3(93.989, 67.345, 19.123))) * 24634.6345);
+                float grimeDark = (blotch - 0.5) * _PsxGrimeStrength + (speck - 0.5) * (_PsxGrimeStrength * 0.65);
+                // Crusty muddy rust-brown stain patches on ~14% of coarse PSX texels
+                float rustPatch = step(0.86, blotch) * _PsxGrimeStrength * 0.85;
+                half3 rustTint = half3(0.42h, 0.30h, 0.20h);
+                baseRgb = saturate(baseRgb * (1.0h + (half)grimeDark));
+                baseRgb = lerp(baseRgb, baseRgb * rustTint + rustTint * 0.22h, (half)rustPatch);
 
-                float3 N = normalize(IN.normalWS);
+                // F-104: Ugly faceted flat-polygon PSX triangle normal + per-vertex Gouraud shading!
+                float3 smoothN = normalize(IN.normalWS);
+                float3 faceN = normalize(cross(ddx(IN.positionWS), ddy(IN.positionWS)));
+                if (dot(faceN, smoothN) < 0.0) faceN = -faceN;
+                float3 N = normalize(lerp(smoothN, faceN, 0.68));
                 float3 V = GetWorldSpaceNormalizeViewDir(IN.positionWS);
 
                 float4 shadowCoord = TransformWorldToShadowCoord(IN.positionWS);
                 Light mainLight = GetMainLight(shadowCoord);
                 float3 L = normalize(mainLight.direction);
 
-                // Expressive warm-key vs cool-sky cartoon lighting
-                float ndotl = dot(N, L) * 0.5 + 0.5;
+                float faceNdotL = dot(N, L) * 0.5 + 0.5;
+                float ndotl = lerp(IN.gouraudLit, faceNdotL, 0.55);
                 float ndotv = saturate(dot(N, V));
                 float skyHemi = saturate(N.y * 0.5 + 0.5);
 
-                // Smoothly filtered graphic cast shadow blended with NdotL so surfaces have rich 3D volume
-                float castShadow = smoothstep(0.25, 0.75, mainLight.shadowAttenuation);
-                float lit = saturate(ndotl * 0.84 + skyHemi * 0.14 + ndotv * 0.10) * lerp(0.58, 1.0, castShadow);
+                float castShadow = smoothstep(0.25, 0.72, mainLight.shadowAttenuation);
+                float lit = saturate(ndotl * 0.88 + skyHemi * 0.12) * lerp(0.50, 1.0, castShadow);
 
-                // Crisp 3-step anime/Nintendo cel ramp: cool blue-violet shadow -> vibrant mid -> warm sunlit crown
-                float mainBand = smoothstep(_ShadowThreshold - _ShadowFeather, _ShadowThreshold + _ShadowFeather, lit);
-                float midBand = smoothstep(0.26, 0.30, lit);
-                float hiBand = smoothstep(0.80, 0.84, lit) * castShadow;
+                // Stepped harsh PSX Gouraud lighting bands (gritty shadow -> flat mid -> warm dusty highlight)
+                float mainBand = smoothstep(_ShadowThreshold - 0.09, _ShadowThreshold + 0.09, lit);
+                float midBand = smoothstep(0.24, 0.34, lit);
+                float hiBand = smoothstep(0.82, 0.88, lit) * castShadow;
 
-                // Deep cool shadow -> rich mid shadow -> warm golden sunlit color
-                half3 deepShade = _ShadeColor.rgb * 0.84h;
-                half3 celTint = lerp(deepShade, _ShadeColor.rgb, (half)midBand);
-                celTint = lerp(celTint, _SunTint.rgb, (half)mainBand);
-                celTint = lerp(celTint, _HighlightColor.rgb, (half)(hiBand * 0.26));
+                half3 deepShade = _ShadeColor.rgb * 0.74h;
+                half3 celTint = lerp(deepShade, _ShadeColor.rgb * 0.92h, (half)midBand);
+                celTint = lerp(celTint, _SunTint.rgb * 0.96h, (half)mainBand);
+                celTint = lerp(celTint, _HighlightColor.rgb, (half)(hiBand * 0.18));
 
-                // Subtle sky-blue zenith bounce + warm ground bounce for painterly polish
-                half3 hemiBounce = lerp(half3(0.96h, 0.92h, 0.88h), half3(0.96h, 1.00h, 1.05h), (half)skyHemi);
-                half3 lightCol = lerp(half3(1.0h, 0.98h, 0.94h), max(mainLight.color, half3(0.92h, 0.90h, 0.86h)), 0.45h);
-                half3 diffuse = baseRgb * celTint * hemiBounce * lightCol;
+                half3 lightCol = lerp(half3(0.98h, 0.96h, 0.90h), max(mainLight.color, half3(0.88h, 0.86h, 0.82h)), 0.45h);
+                half3 diffuse = baseRgb * celTint * lightCol;
 
-                // Crisp painted cartoon specular glint on sunlit curves
+                // Harsh crusty low-res specular glint on flat facets
                 float3 H = normalize(L + V);
                 float ndoth = saturate(dot(N, H));
-                float specBand = smoothstep(_SpecSmoothness, _SpecSmoothness + 0.015, ndoth) * mainBand * castShadow;
-                half3 specular = half3(1.0h, 0.98h, 0.88h) * (half)(specBand * 0.20);
+                float specBand = step(0.945, ndoth) * mainBand * castShadow;
+                half3 specular = half3(0.95h, 0.92h, 0.82h) * (half)(specBand * 0.16);
 
-                // Lush sunny golden rim light on sunlit edges + gentle cool sky rim on shadow side
-                float fresnel = pow(1.0 - ndotv, _RimPower);
-                float rimStep = smoothstep(0.38, 0.48, fresnel);
-                half3 rimTint = lerp(half3(0.55h, 0.78h, 1.0h) * 0.45h, _RimColor.rgb, (half)(mainBand * castShadow));
-                half3 rim = rimTint * (half)(rimStep * _RimIntensity);
+                half3 finalCol = diffuse + specular;
 
-                half3 finalCol = diffuse + specular + rim;
-
-                // Subtle colored dark-indigo inner contour line on grazing curved edges
                 if (_InnerInkStrength > 0.001)
                 {
-                    float grazing = 1.0 - smoothstep(0.08, 0.20, ndotv);
-                    finalCol = lerp(finalCol, _OutlineColor.rgb, (half)(grazing * _InnerInkStrength));
+                    float grazing = 1.0 - smoothstep(0.08, 0.18, ndotv);
+                    finalCol = lerp(finalCol, _OutlineColor.rgb, (half)(grazing * _InnerInkStrength * 0.85));
                 }
 
                 finalCol = MixFog(finalCol, IN.fogCoord);
@@ -256,12 +299,37 @@ Shader "MotorBrawl/URP/CarToonOutline"
                 half4 _OutlineColor;
                 float _OutlineWidth;
                 float _OutlinePixels;
+                float _PsxCrushScale;
+                float _PsxGrimeStrength;
             CBUFFER_END
+
+            float3 PsxHash3Out(float3 q)
+            {
+                float h1 = frac(sin(dot(q, float3(127.1, 311.7, 74.7))) * 43758.5453);
+                float h2 = frac(sin(dot(q, float3(269.5, 183.3, 246.1))) * 43758.5453);
+                float h3 = frac(sin(dot(q, float3(113.5, 271.9, 124.6))) * 43758.5453);
+                return float3(h1, h2, h3) - 0.5;
+            }
+
+            float3 DeformPsxObjectPosOut(float3 posOS)
+            {
+                if (_PsxCrushScale <= 0.001) return posOS;
+                float sx = length(float3(UNITY_MATRIX_M[0].x, UNITY_MATRIX_M[1].x, UNITY_MATRIX_M[2].x));
+                float sy = length(float3(UNITY_MATRIX_M[0].y, UNITY_MATRIX_M[1].y, UNITY_MATRIX_M[2].y));
+                float sz = length(float3(UNITY_MATRIX_M[0].z, UNITY_MATRIX_M[1].z, UNITY_MATRIX_M[2].z));
+                float3 scaleVec = max(float3(sx, sy, sz), float3(0.01, 0.01, 0.01));
+                float3 posMeters = posOS * scaleVec;
+                float3 cell = floor(posMeters / _PsxCrushScale + 0.5);
+                float3 snappedMeters = cell * _PsxCrushScale;
+                float3 lump = PsxHash3Out(cell) * (_PsxCrushScale * 0.42);
+                return lerp(posMeters, snappedMeters + lump, 0.78) / scaleVec;
+            }
 
             Varyings vertOutline(Attributes IN)
             {
                 Varyings OUT;
-                float3 posOS = IN.positionOS.xyz + normalize(IN.normalOS) * (_OutlineWidth * 0.14);
+                float3 baseOS = DeformPsxObjectPosOut(IN.positionOS.xyz);
+                float3 posOS = baseOS + normalize(IN.normalOS) * (_OutlineWidth * 0.14);
                 VertexPositionInputs posInputs = GetVertexPositionInputs(posOS);
                 float3 normalWS = TransformObjectToWorldNormal(IN.normalOS);
                 float3 normalCS = TransformWorldToHClipDir(normalWS, true);
@@ -271,7 +339,7 @@ Shader "MotorBrawl/URP/CarToonOutline"
                 dir2D = len2D > 0.0001 ? (dir2D / len2D) : float2(0.0, 0.0);
 
                 float resScale = max(_ScreenParams.y / 1080.0, 0.65);
-                float distTaper = clamp(20.0 / max(posInputs.positionCS.w, 2.0), 0.55, 1.18);
+                float distTaper = clamp(20.0 / max(posInputs.positionCS.w, 2.0), 0.55, 1.15);
                 float px = _OutlinePixels * resScale * distTaper;
                 float2 ndcOffset = dir2D * (px / _ScreenParams.xy) * 2.0;
 
@@ -282,7 +350,7 @@ Shader "MotorBrawl/URP/CarToonOutline"
                     float2 ndc = OUT.positionCS.xy / OUT.positionCS.w;
                     if (abs(ndc.x) < 1.65 && abs(ndc.y) < 1.65)
                     {
-                        float2 grid = float2(270.0, 202.0);
+                        float2 grid = float2(164.0, 123.0);
                         ndc = floor(ndc * grid + 0.5) / grid;
                         OUT.positionCS.xy = ndc * OUT.positionCS.w;
                     }
@@ -344,6 +412,8 @@ Shader "MotorBrawl/URP/CarToonOutline"
                 half4 _OutlineColor;
                 float _OutlineWidth;
                 float _OutlinePixels;
+                float _PsxCrushScale;
+                float _PsxGrimeStrength;
             CBUFFER_END
 
             float3 _LightDirection;

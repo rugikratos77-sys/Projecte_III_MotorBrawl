@@ -3,9 +3,9 @@ Shader "MotorBrawl/Post/RetroPixelatePass"
     Properties
     {
         _MainTex ("Source", 2D) = "white" {}
-        _PixelHeight ("Virtual Pixel Height", Float) = 320.0
-        _ColorSteps ("Color Quantization Steps", Float) = 28.0
-        _DitherStrength ("Dither Blend", Range(0, 1)) = 0.65
+        _PixelHeight ("Virtual Pixel Height", Float) = 240.0
+        _ColorSteps ("Color Quantization Steps", Float) = 18.0
+        _DitherStrength ("Dither Blend", Range(0, 1)) = 0.84
     }
 
     SubShader

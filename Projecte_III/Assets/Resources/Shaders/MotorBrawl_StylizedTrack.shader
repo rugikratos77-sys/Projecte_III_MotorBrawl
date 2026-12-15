@@ -87,7 +87,7 @@ Shader "MotorBrawl/URP/StylizedTrack"
                 return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
             }
 
-            // F-103: Guarded subtle PS1 clip-space vertex snap + Bayer 15-bit dithering
+            // F-104: Crunchy PSX clip-space vertex jitter + heavy 15-bit Bayer dithering
             float4 SnapPs1Clip(float4 clipPos)
             {
                 if (clipPos.w > 0.35)
@@ -95,7 +95,7 @@ Shader "MotorBrawl/URP/StylizedTrack"
                     float2 ndc = clipPos.xy / clipPos.w;
                     if (abs(ndc.x) < 1.65 && abs(ndc.y) < 1.65)
                     {
-                        float2 grid = float2(270.0, 202.0);
+                        float2 grid = float2(164.0, 123.0);
                         ndc = floor(ndc * grid + 0.5) / grid;
                         clipPos.xy = ndc * clipPos.w;
                     }
@@ -116,10 +116,10 @@ Shader "MotorBrawl/URP/StylizedTrack"
             {
                 half peak = max(col.r, max(col.g, col.b));
                 half ditherMask = smoothstep(0.03h, 0.14h, peak);
-                float d = Bayer4x4(screenPos) * (1.0 / 28.0) * (float)ditherMask;
+                float d = Bayer4x4(screenPos) * (1.0 / 18.0) * (float)ditherMask;
                 half3 dithered = saturate(col + (half3)d);
-                half3 quant = floor(dithered * 28.0h + 0.5h) / 28.0h;
-                return lerp(col, quant, 0.68h);
+                half3 quant = floor(dithered * 18.0h + 0.5h) / 18.0h;
+                return lerp(col, quant, 0.82h);
             }
 
             Varyings vert(Attributes IN)
@@ -144,10 +144,11 @@ Shader "MotorBrawl/URP/StylizedTrack"
                 half minC = min(rawCol.r, min(rawCol.g, rawCol.b));
                 half chroma = maxC - minC;
 
-                // Pixelated world-space tarmac micro-grain + paving stone seams
-                float2 wp = floor((IN.positionWS.xz - float2(0.0, _Time.y * _ScrollSpeedZ)) * 5.0) / 5.0;
-                float fineGrain = Hash21(floor(wp * 5.0)) - 0.5;
-                float broadWear = SmoothNoise(wp * 0.25) - 0.5;
+                // F-104: Coarse chunky crusty PSX asphalt, cracked tar patches & grimy concrete slabs
+                float2 wp = floor((IN.positionWS.xz - float2(0.0, _Time.y * _ScrollSpeedZ)) * 3.0) / 3.0;
+                float fineGrain = Hash21(floor(wp * 3.0)) - 0.5;
+                float tarPatch = step(0.84, Hash21(floor(wp * 0.75))) * -0.14;
+                float broadWear = (SmoothNoise(wp * 0.25) - 0.5) + tarPatch;
 
                 // Classify in LINEAR space: asphalt ~0.08-0.18, sidewalk ~0.26-0.52, white dashes ~0.65-1.0
                 float isNeutral = 1.0 - smoothstep(0.06, 0.16, chroma);

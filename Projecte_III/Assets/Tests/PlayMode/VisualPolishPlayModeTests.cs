@@ -1467,14 +1467,21 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsNotNull(crt, "F-103: RetroCrtOverlay must attach cleanly.");
                 Assert.IsTrue((bool)crtType.GetProperty("IsCrtVisible", AllFlags).GetValue(crt));
                 Assert.IsNull(GameObject.Find("MB_CursedVehicleRig"), "F-103: Original Menu cars must remain untouched.");
+                // F-104: Verify crusty 64x64 point-filtered ugly PSX textures & 240p retro pass exist
+                var psxType = GetGameType("MotorBrawl.Visuals.PsxUglyAssetStyler");
+                Assert.IsNotNull(psxType, "F-104: PsxUglyAssetStyler must exist.");
+                Texture2D carPsxTex = (Texture2D)psxType.GetMethod("GetCrustyPsxCarTexture", AllFlags).Invoke(null, null);
+                Assert.IsNotNull(carPsxTex);
+                Assert.AreEqual(FilterMode.Point, carPsxTex.filterMode, "F-104: Crusty PSX car texture must be Point-filtered.");
                 if (capture)
                     CaptureCameraWithUI(System.IO.Path.Combine(outDir, "01_menu_pixelated_original.png"));
 
-                // 2. Garage Lobby: original 4 cars with pixelated cel shaders (apply vibrant player colors so we inspect painted cars too!)
+                // 2. Garage Lobby: original 4 cars with ugly PSX textures, chunky bumpers/grilles, and pixelated cel shaders
                 SceneManager.LoadScene("Current Building Scene");
                 yield return null;
                 yield return null;
                 Assert.IsNull(GameObject.Find("MB_CursedVehicleRig"), "F-103: Original Lobby cars must remain untouched.");
+                Assert.IsNotNull(GameObject.Find("MB_PsxJunkerDetails"), "F-104: Cars must receive crusty PSX junker bumpers/grilles.");
                 var pmType = GetGameType("PlayersManager");
                 var tutType = GetGameType("TutorialWindow");
                 var colorUtilType = GetGameType("MotorBrawl.Online.OnlineCarColorUtility");
@@ -1515,6 +1522,12 @@ namespace MotorBrawl.Tests.PlayMode
                 SceneManager.LoadScene("Current Building Scene");
                 yield return null;
                 pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                for (int s = 0; s < 4 && pm != null && colorUtilType != null; s++)
+                {
+                    Transform carT = pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { s }) as Transform;
+                    if (carT != null)
+                        colorUtilType.GetMethod("ApplyColorToCar", AllFlags).Invoke(null, new object[] { carT, previewCols[s], true, false, null });
+                }
                 if (pm != null) pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
 
                 MotorBrawl.Core.GameModeConfig.SelectExplicitMode(MotorBrawl.Core.MatchMode.RaceMode);

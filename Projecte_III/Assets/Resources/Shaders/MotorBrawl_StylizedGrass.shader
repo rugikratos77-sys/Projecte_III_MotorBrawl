@@ -86,7 +86,7 @@ Shader "MotorBrawl/URP/StylizedGrass"
                 return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
             }
 
-            // F-103: Guarded subtle PS1 clip-space vertex snap + Bayer 15-bit dithering
+            // F-104: Crunchy PSX clip-space vertex jitter + heavy 15-bit Bayer dithering
             float4 SnapPs1Clip(float4 clipPos)
             {
                 if (clipPos.w > 0.35)
@@ -94,7 +94,7 @@ Shader "MotorBrawl/URP/StylizedGrass"
                     float2 ndc = clipPos.xy / clipPos.w;
                     if (abs(ndc.x) < 1.65 && abs(ndc.y) < 1.65)
                     {
-                        float2 grid = float2(270.0, 202.0);
+                        float2 grid = float2(164.0, 123.0);
                         ndc = floor(ndc * grid + 0.5) / grid;
                         clipPos.xy = ndc * clipPos.w;
                     }
@@ -115,10 +115,10 @@ Shader "MotorBrawl/URP/StylizedGrass"
             {
                 half peak = max(col.r, max(col.g, col.b));
                 half ditherMask = smoothstep(0.03h, 0.14h, peak);
-                float d = Bayer4x4(screenPos) * (1.0 / 28.0) * (float)ditherMask;
+                float d = Bayer4x4(screenPos) * (1.0 / 18.0) * (float)ditherMask;
                 half3 dithered = saturate(col + (half3)d);
-                half3 quant = floor(dithered * 28.0h + 0.5h) / 28.0h;
-                return lerp(col, quant, 0.68h);
+                half3 quant = floor(dithered * 18.0h + 0.5h) / 18.0h;
+                return lerp(col, quant, 0.82h);
             }
 
             Varyings vert(Attributes IN)
@@ -135,8 +135,8 @@ Shader "MotorBrawl/URP/StylizedGrass"
 
             half4 frag(Varyings IN) : SV_Target
             {
-                // F-103: Pixelated world-space grass/flower sampling (preserving original sunny Mediterranean grass colors!)
-                float2 wp = floor((IN.positionWS.xz - float2(0.0, _Time.y * _ScrollSpeedZ)) * 4.2) / 4.2;
+                // F-104: Coarse chunky mottled 1996 PSX turf texels
+                float2 wp = floor((IN.positionWS.xz - float2(0.0, _Time.y * _ScrollSpeedZ)) * 2.6) / 2.6;
 
                 // Soft wind-swept sunlit meadow patches + painterly grass tuft clusters
                 float windWave = sin(wp.x * 0.12 + wp.y * 0.08 + _Time.y * 0.45) * 0.5 + 0.5;

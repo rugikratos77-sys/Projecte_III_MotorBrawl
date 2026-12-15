@@ -63,25 +63,33 @@ namespace MotorBrawl.Visuals
             // Preserve exact original material name so UseGradientMaterials.GetColor(mat.name) continues working!
             toonMat.name = source.name;
 
+            Texture existingTex = null;
             if (source.HasProperty("_BaseMap"))
             {
-                Texture tex = source.GetTexture("_BaseMap");
-                if (tex != null)
+                existingTex = source.GetTexture("_BaseMap");
+                if (existingTex != null)
                 {
-                    toonMat.SetTexture("_BaseMap", tex);
+                    toonMat.SetTexture("_BaseMap", existingTex);
                     toonMat.SetTextureScale("_BaseMap", source.GetTextureScale("_BaseMap"));
                     toonMat.SetTextureOffset("_BaseMap", source.GetTextureOffset("_BaseMap"));
                 }
             }
             else if (source.HasProperty("_MainTex"))
             {
-                Texture tex = source.GetTexture("_MainTex");
-                if (tex != null)
+                existingTex = source.GetTexture("_MainTex");
+                if (existingTex != null)
                 {
-                    toonMat.SetTexture("_BaseMap", tex);
+                    toonMat.SetTexture("_BaseMap", existingTex);
                     toonMat.SetTextureScale("_BaseMap", source.GetTextureScale("_MainTex"));
                     toonMat.SetTextureOffset("_BaseMap", source.GetTextureOffset("_MainTex"));
                 }
+            }
+
+            // F-104: Bind crusty 64x64 point-filtered ugly PSX painted metal texture onto solid Cars_* materials!
+            if (existingTex == null)
+            {
+                toonMat.SetTexture("_BaseMap", PsxUglyAssetStyler.GetCrustyPsxCarTexture());
+                toonMat.SetTextureScale("_BaseMap", new Vector2(2.2f, 2.2f));
             }
 
             Color baseCol = Color.white;
@@ -89,19 +97,21 @@ namespace MotorBrawl.Visuals
             else if (source.HasProperty("_Color")) baseCol = source.GetColor("_Color");
             toonMat.SetColor("_BaseColor", baseCol);
 
-            // Lush warm-sunlight vs cool-sky-shadow cartoon palette with deep indigo-black ink lines
-            toonMat.SetColor("_SunTint", new Color(1.07f, 1.02f, 0.92f, 1f));
-            toonMat.SetColor("_ShadeColor", new Color(0.55f, 0.64f, 0.88f, 1f));
-            toonMat.SetColor("_HighlightColor", new Color(1.16f, 1.13f, 1.04f, 1f));
+            // F-104: Authentic ugly 1996 PSX gritty shading, lumpy vertex crush, and crusty car grime
+            toonMat.SetColor("_SunTint", new Color(1.04f, 0.99f, 0.88f, 1f));
+            toonMat.SetColor("_ShadeColor", new Color(0.46f, 0.50f, 0.68f, 1f));
+            toonMat.SetColor("_HighlightColor", new Color(1.12f, 1.08f, 0.96f, 1f));
             toonMat.SetFloat("_ShadowThreshold", 0.50f);
-            toonMat.SetFloat("_ShadowFeather", 0.022f);
-            toonMat.SetFloat("_SaturationBoost", 1.24f);
-            toonMat.SetColor("_RimColor", new Color(1f, 0.96f, 0.82f, 1f));
-            toonMat.SetFloat("_RimIntensity", 0.52f);
+            toonMat.SetFloat("_ShadowFeather", 0.045f);
+            toonMat.SetFloat("_SaturationBoost", 1.12f);
+            toonMat.SetColor("_RimColor", new Color(0.95f, 0.90f, 0.76f, 1f));
+            toonMat.SetFloat("_RimIntensity", 0.28f);
             toonMat.SetFloat("_InnerInkStrength", innerInk);
-            toonMat.SetColor("_OutlineColor", new Color(0.07f, 0.06f, 0.12f, 1f));
-            toonMat.SetFloat("_OutlineWidth", 0.024f);
-            toonMat.SetFloat("_OutlinePixels", outlinePixels);
+            toonMat.SetColor("_OutlineColor", new Color(0.06f, 0.05f, 0.09f, 1f));
+            toonMat.SetFloat("_OutlineWidth", 0.020f);
+            toonMat.SetFloat("_OutlinePixels", Mathf.Min(outlinePixels, 2.4f));
+            if (toonMat.HasProperty("_PsxCrushScale")) toonMat.SetFloat("_PsxCrushScale", 0.135f);
+            if (toonMat.HasProperty("_PsxGrimeStrength")) toonMat.SetFloat("_PsxGrimeStrength", 0.28f);
 
             ToonCache[source] = toonMat;
             OriginalByToon[toonMat] = source;

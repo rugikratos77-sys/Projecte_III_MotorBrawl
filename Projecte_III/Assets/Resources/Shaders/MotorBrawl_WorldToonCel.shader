@@ -21,6 +21,21 @@ Shader "MotorBrawl/URP/WorldToonCel"
             "RenderPipeline" = "UniversalPipeline"
         }
 
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+        CBUFFER_START(UnityPerMaterial)
+            float4 _BaseMap_ST;
+            float4 _BaseColor;
+            float4 _SunTint;
+            float4 _ShadeColor;
+            float _ShadowThreshold;
+            float _ShadowFeather;
+            float _SaturationBoost;
+            float _BrightnessLift;
+        CBUFFER_END
+        ENDHLSL
+
         // Lush golden-sunlit vs cool-sky-shadow cel shading for roads, sidewalks, and grass
         Pass
         {
@@ -36,7 +51,6 @@ Shader "MotorBrawl/URP/WorldToonCel"
             #pragma multi_compile _ _SHADOWS_SOFT
             #pragma multi_compile_fog
 
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             struct Attributes
@@ -58,24 +72,13 @@ Shader "MotorBrawl/URP/WorldToonCel"
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
 
-            CBUFFER_START(UnityPerMaterial)
-                float4 _BaseMap_ST;
-                half4 _BaseColor;
-                half4 _SunTint;
-                half4 _ShadeColor;
-                float _ShadowThreshold;
-                float _ShadowFeather;
-                float _SaturationBoost;
-                float _BrightnessLift;
-            CBUFFER_END
-
             half3 BoostSaturation(half3 col, float sat)
             {
                 half luma = dot(col, half3(0.299h, 0.587h, 0.114h));
                 return saturate(lerp(half3(luma, luma, luma), col, (half)sat));
             }
 
-            // F-103: Guarded subtle PS1 clip-space vertex snap + Bayer 15-bit dithering
+            // F-104: Crunchy PlayStation 1 clip-space vertex jitter + heavy 15-bit Bayer dithering
             float4 SnapPs1Clip(float4 clipPos)
             {
                 if (clipPos.w > 0.35)
@@ -83,7 +86,7 @@ Shader "MotorBrawl/URP/WorldToonCel"
                     float2 ndc = clipPos.xy / clipPos.w;
                     if (abs(ndc.x) < 1.65 && abs(ndc.y) < 1.65)
                     {
-                        float2 grid = float2(270.0, 202.0);
+                        float2 grid = float2(164.0, 123.0);
                         ndc = floor(ndc * grid + 0.5) / grid;
                         clipPos.xy = ndc * clipPos.w;
                     }
@@ -104,10 +107,10 @@ Shader "MotorBrawl/URP/WorldToonCel"
             {
                 half peak = max(col.r, max(col.g, col.b));
                 half ditherMask = smoothstep(0.03h, 0.14h, peak);
-                float d = Bayer4x4(screenPos) * (1.0 / 28.0) * (float)ditherMask;
+                float d = Bayer4x4(screenPos) * (1.0 / 18.0) * (float)ditherMask;
                 half3 dithered = saturate(col + (half3)d);
-                half3 quant = floor(dithered * 28.0h + 0.5h) / 28.0h;
-                return lerp(col, quant, 0.68h);
+                half3 quant = floor(dithered * 18.0h + 0.5h) / 18.0h;
+                return lerp(col, quant, 0.82h);
             }
 
             Varyings vert(Attributes IN)
@@ -124,15 +127,16 @@ Shader "MotorBrawl/URP/WorldToonCel"
 
             half4 frag(Varyings IN) : SV_Target
             {
-                half4 texCol = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, IN.uv) * _BaseColor;
+                half4 texCol = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, IN.uv) * (half4)_BaseColor;
                 half3 baseRgb = BoostSaturation(texCol.rgb, _SaturationBoost);
                 baseRgb = saturate(baseRgb * (half)_BrightnessLift + half3(0.02h, 0.02h, 0.025h));
 
-                // Pixelated world-space retro grain & subtle sun variation
-                float2 wCell = floor(IN.positionWS.xz * 4.5 + IN.positionWS.y * 4.5);
+                // F-104: Crusty 1996 PSX concrete/grime blocky world-space texels (preserve crisp black/white contrast)
+                float2 wCell = floor(IN.positionWS.xz * 2.8 + IN.positionWS.y * 2.8);
+                float2 wFine = floor(IN.positionWS.xz * 6.0 + IN.positionWS.y * 6.0);
                 float pixGrain = frac(sin(dot(wCell, float2(12.9898, 78.233))) * 43758.5453) - 0.5;
-                float subtleWave = sin(IN.positionWS.x * 0.16) * cos(IN.positionWS.z * 0.14) * 0.028;
-                baseRgb = saturate(baseRgb * (1.0h + (half)(subtleWave + pixGrain * 0.065)));
+                float fineNoise = frac(sin(dot(wFine, float2(93.989, 67.345))) * 24634.6345) - 0.5;
+                baseRgb = saturate(baseRgb * (1.0h + (half)(pixGrain * 0.14 + fineNoise * 0.07)));
 
                 float3 N = normalize(IN.normalWS);
                 float4 shadowCoord = TransformWorldToShadowCoord(IN.positionWS);
@@ -145,7 +149,7 @@ Shader "MotorBrawl/URP/WorldToonCel"
                 float diffuseBand = smoothstep(_ShadowThreshold - _ShadowFeather, _ShadowThreshold + _ShadowFeather, ndotl);
                 float combinedLit = diffuseBand * shadowBand;
 
-                half3 celTint = lerp(_ShadeColor.rgb, _SunTint.rgb, (half)combinedLit);
+                half3 celTint = lerp((half3)_ShadeColor.rgb, (half3)_SunTint.rgb, (half)combinedLit);
 
                 half3 lightCol = lerp(half3(1.0h, 0.98h, 0.94h), max(mainLight.color, half3(0.92h, 0.90h, 0.86h)), 0.40h);
                 half3 finalCol = baseRgb * celTint * lightCol;
@@ -170,7 +174,6 @@ Shader "MotorBrawl/URP/WorldToonCel"
             #pragma vertex ShadowPassVertex
             #pragma fragment ShadowPassFragment
 
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             struct Attributes
@@ -183,17 +186,6 @@ Shader "MotorBrawl/URP/WorldToonCel"
             {
                 float4 positionCS : SV_POSITION;
             };
-
-            CBUFFER_START(UnityPerMaterial)
-                float4 _BaseMap_ST;
-                half4 _BaseColor;
-                half4 _SunTint;
-                half4 _ShadeColor;
-                float _ShadowThreshold;
-                float _ShadowFeather;
-                float _SaturationBoost;
-                float _BrightnessLift;
-            CBUFFER_END
 
             float3 _LightDirection;
 

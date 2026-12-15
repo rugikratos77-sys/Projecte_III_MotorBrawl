@@ -230,6 +230,19 @@ namespace MotorBrawl.Visuals
                 if (v == null) continue;
                 if (v.GetComponent<CarToonStylizer>() == null)
                     v.gameObject.AddComponent<CarToonStylizer>();
+                PsxUglyAssetStyler.AttachPsxCarDetailing(v.gameObject);
+            }
+
+            // F-104: Also dress the 2 Main Menu showcase cars (MenuCars/car1 & car2) with crooked PSX bumpers & grilles
+            GameObject menuCars = GameObject.Find("MenuCars");
+            if (menuCars != null)
+            {
+                for (int i = 0; i < menuCars.transform.childCount; i++)
+                {
+                    Transform mc = menuCars.transform.GetChild(i);
+                    if (mc != null)
+                        PsxUglyAssetStyler.AttachPsxMenuCarDetailing(mc.gameObject);
+                }
             }
         }
 
@@ -452,7 +465,10 @@ namespace MotorBrawl.Visuals
                 else if (flatCelOnly)
                     stylized = GetOrCreateStylizedTrackMaterial(src);
                 else
-                    stylized = GetOrCreateOutlinedWorldMaterial(src, heroPart ? 3.1f : 2.1f);
+                {
+                    bool isWheel = r.gameObject.name.IndexOf("wheel", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                    stylized = GetOrCreateOutlinedWorldMaterial(src, heroPart ? 3.1f : 2.1f, isWheel);
+                }
 
                 if (stylized != null && stylized != src)
                 {
@@ -485,7 +501,7 @@ namespace MotorBrawl.Visuals
                 r.sharedMaterials = mats;
         }
 
-        private static Material GetOrCreateOutlinedWorldMaterial(Material source, float outlinePixels)
+        private static Material GetOrCreateOutlinedWorldMaterial(Material source, float outlinePixels, bool isWheel = false)
         {
             if (WorldOutlinedCache.TryGetValue(source, out Material cached) && cached != null)
                 return cached;
@@ -497,18 +513,29 @@ namespace MotorBrawl.Visuals
             mat.name = source.name;
             CopyBaseTextureAndColor(source, mat);
 
-            mat.SetColor("_SunTint", new Color(1.07f, 1.02f, 0.92f, 1f));
-            mat.SetColor("_ShadeColor", new Color(0.56f, 0.65f, 0.88f, 1f));
-            mat.SetColor("_HighlightColor", new Color(1.14f, 1.11f, 1.03f, 1f));
+            mat.SetColor("_SunTint", new Color(1.04f, 0.99f, 0.89f, 1f));
+            mat.SetColor("_ShadeColor", new Color(0.46f, 0.50f, 0.68f, 1f));
+            mat.SetColor("_HighlightColor", new Color(1.10f, 1.07f, 0.96f, 1f));
             mat.SetFloat("_ShadowThreshold", 0.50f);
-            mat.SetFloat("_ShadowFeather", 0.022f);
-            mat.SetFloat("_SaturationBoost", 1.24f);
-            mat.SetColor("_RimColor", new Color(1f, 0.96f, 0.84f, 1f));
-            mat.SetFloat("_RimIntensity", 0.42f);
+            mat.SetFloat("_ShadowFeather", 0.045f);
+            mat.SetFloat("_SaturationBoost", 1.12f);
+            mat.SetColor("_RimColor", new Color(0.95f, 0.90f, 0.78f, 1f));
+            mat.SetFloat("_RimIntensity", 0.24f);
             mat.SetFloat("_InnerInkStrength", 0.16f);
-            mat.SetColor("_OutlineColor", new Color(0.07f, 0.06f, 0.12f, 1f));
-            mat.SetFloat("_OutlineWidth", 0.022f);
-            mat.SetFloat("_OutlinePixels", outlinePixels);
+            mat.SetColor("_OutlineColor", new Color(0.06f, 0.05f, 0.09f, 1f));
+            mat.SetFloat("_OutlineWidth", 0.018f);
+            mat.SetFloat("_OutlinePixels", Mathf.Min(outlinePixels, 2.2f));
+            // F-104: Lumpy quantized ugly PSX low-poly deformation + crusty grimy texture overlay on world assets & octagonal wheels!
+            if (mat.HasProperty("_BaseMap") && mat.GetTexture("_BaseMap") == null)
+            {
+                mat.SetTexture("_BaseMap", isWheel
+                    ? PsxUglyAssetStyler.GetCrustyPsxWheelTexture()
+                    : PsxUglyAssetStyler.GetCrustyPsxPropTexture());
+                mat.SetTextureScale("_BaseMap", isWheel ? Vector2.one : new Vector2(2f, 2f));
+            }
+            float crush = isWheel ? 0.165f : (outlinePixels > 2.5f ? 0.13f : 0.145f);
+            if (mat.HasProperty("_PsxCrushScale")) mat.SetFloat("_PsxCrushScale", crush);
+            if (mat.HasProperty("_PsxGrimeStrength")) mat.SetFloat("_PsxGrimeStrength", 0.30f);
 
             WorldOutlinedCache[source] = mat;
             OriginalByStylized[mat] = source;

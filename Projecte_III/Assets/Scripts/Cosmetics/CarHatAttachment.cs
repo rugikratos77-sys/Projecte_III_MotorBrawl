@@ -173,8 +173,15 @@ namespace MotorBrawl.Cosmetics
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
             if (mat.HasProperty("_OutlinePixels")) mat.SetFloat("_OutlinePixels", 2.3f);
             if (mat.HasProperty("_OutlineWidth")) mat.SetFloat("_OutlineWidth", 0.016f);
-            if (mat.HasProperty("_OutlineColor")) mat.SetColor("_OutlineColor", new Color(0.07f, 0.06f, 0.12f, 1f));
+            if (mat.HasProperty("_OutlineColor")) mat.SetColor("_OutlineColor", new Color(0.06f, 0.05f, 0.09f, 1f));
             if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.58f);
+            if (!unlit)
+            {
+                if (mat.HasProperty("_BaseMap") && mat.GetTexture("_BaseMap") == null)
+                    mat.SetTexture("_BaseMap", MotorBrawl.Visuals.PsxUglyAssetStyler.GetCrustyPsxPropTexture());
+                if (mat.HasProperty("_PsxCrushScale")) mat.SetFloat("_PsxCrushScale", 0.085f);
+                if (mat.HasProperty("_PsxGrimeStrength")) mat.SetFloat("_PsxGrimeStrength", 0.24f);
+            }
             SharedHatMaterials[key] = mat;
             return mat;
         }
