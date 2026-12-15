@@ -1498,7 +1498,11 @@ namespace MotorBrawl.Tests.PlayMode
                     Assert.IsNotNull(lastSfx, "F-110/F-111: Bomb explosion SFX must play a non-null audio clip.");
                     Assert.AreEqual("Psx98_Explosion_SFX", lastSfx.name, "F-111: Explosion SFX must use remade Psx98_Explosion_SFX.");
 
-                    // F-129: Verify 3 distinct frantic randomized gameplay OST variants exist and never repeat back-to-back!
+                    // F-129 / F-132: Verify all 3 chaotic frantic stereo PSX CD-DA gameplay OST variants load cleanly (NOT mono MIDI synth!)
+                    // and randomize cleanly across matches without repeating back-to-back!
+                    Assert.AreEqual(2, ostSrc.clip.channels, "F-132: Main Menu PSX OST must load stereo CD-DA asset (not mono MIDI fallback).");
+                    Assert.GreaterOrEqual(ostSrc.clip.frequency, 32000, "F-132: Main Menu PSX OST must be >=32 kHz studio CD-DA audio.");
+
                     var getVarM = synthType.GetMethod("TryGetGameplayTrackVariant", AllFlags);
                     Assert.IsNotNull(getVarM, "F-129: TryGetGameplayTrackVariant must exist.");
                     var seenVariantNames = new HashSet<string>();
@@ -1507,7 +1511,9 @@ namespace MotorBrawl.Tests.PlayMode
                         object[] vArgs = { v, null };
                         bool okV = (bool)getVarM.Invoke(null, vArgs);
                         AudioClip vc = vArgs[1] as AudioClip;
-                        Assert.IsTrue(okV && vc != null && vc.samples > 44100, $"F-129: Gameplay OST variant {v} must synthesize cleanly.");
+                        Assert.IsTrue(okV && vc != null && vc.samples > 44100, $"F-129: Gameplay OST variant {v} must load cleanly.");
+                        Assert.AreEqual(2, vc.channels, $"F-132: Gameplay OST variant {v} must be stereo PSX CD-DA audio.");
+                        Assert.GreaterOrEqual(vc.frequency, 32000, $"F-132: Gameplay OST variant {v} must be >=32 kHz studio audio.");
                         seenVariantNames.Add(vc.name);
                     }
                     Assert.AreEqual(3, seenVariantNames.Count, "F-129: All 3 frantic gameplay OST variants must have distinct names.");

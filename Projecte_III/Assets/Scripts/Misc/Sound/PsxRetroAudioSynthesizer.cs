@@ -4,19 +4,19 @@ using UnityEngine;
 namespace MotorBrawl.Audio
 {
     /// <summary>
-    /// F-111 / F-129 (features/gemini-2026-12-04): Complete cohesive 1998 PlayStation 1 street-punk / sunset-racer
-    /// procedural audio suite (22.05 kHz, authentic 11-bit SPU grit + warm saturation, zero external files,
-    /// statically cached so ZERO AudioClip leaks ever occur):
-    /// - Energetic 8-bar looping retro OSTs:
-    ///   * MainMenuMusic_OST ("PSX '98 Sunset Ignition", 146 BPM)
-    ///   * MenuMusic_OST     ("Garage Tuning '98", 132 BPM)
-    ///   * InGameMusic_OST   (3 randomized frantic arcade gameplay variants, never repeating back-to-back):
-    ///       - Psx98_InGame_OST_1 ("Turbo Rush '98", 174 BPM, Em)
-    ///       - Psx98_InGame_OST_2 ("Nitro Riot '98", 178 BPM, Am)
-    ///       - Psx98_InGame_OST_3 ("Overdrive Brawl '98", 182 BPM, Gm)
-    /// - Complete remade 1998 PS1 arcade SFX library covering every Play_SFX key in MotorBrawl
-    ///   (UI clicks/hovers/color-spray, countdown/GO fanfare, rusty ignition, massive PS1 bomb/barrel explosion,
-    ///    metallic car hits, nitro boost, spring boing, crate pickup, oil/paint/plunger/umbrella, fall/KO/respawn).
+    /// F-111 / F-129 / F-132 (features/gemini-2026-12-04): Complete cohesive 1998 PlayStation 1 street-punk / sunset-racer
+    /// audio suite (zero MIDI feel, statically cached so ZERO AudioClip leaks ever occur):
+    /// - 5 authentic stereo 32 kHz PlayStation 1 CD-DA chaotic frantic OST tracks loaded from Resources/Audio/OST/Psx98/
+    ///   (sliced & stutter-chopped Amen/jungle/big-beat breakbeats, Reese & liquid TB-303 acid bass, high-gain distortion
+    ///    guitars, lush 90s Rhodes / Korg M1 rave piano stabs, Akai Orchestra Hits, vinyl turntable scratches, formant
+    ///    vocal chops, stereo SPU reverb & ping-pong delay, seamless tail-wrapped loops):
+    ///   * Psx98_MainMenu_OST ("PSX '98 Street Ignition", 148 BPM, Dm Big-Beat Punk)
+    ///   * Psx98_Lobby_OST    ("Garage Scratch '98", 138 BPM, Cm Funky Breakbeat + Scratches)
+    ///   * InGameMusic_OST    (3 distinct randomized chaotic frantic gameplay tracks, never repeating back-to-back):
+    ///       - Psx98_InGame_OST_1 ("Amen Chaos '98", 176 BPM, Em Chaotic Jungle + Rhodes)
+    ///       - Psx98_InGame_OST_2 ("Twisted Big Beat '98", 166 BPM, Am Guitar Punk Big-Beat)
+    ///       - Psx98_InGame_OST_3 ("Ridge Acid Rush '98", 182 BPM, Gm Acid-Rave + Korg M1 Piano)
+    /// - Complete remade 1998 PS1 arcade SFX library covering every Play_SFX key in MotorBrawl.
     /// </summary>
     public static class PsxRetroAudioSynthesizer
     {
@@ -28,6 +28,14 @@ namespace MotorBrawl.Audio
 
         public static int LastGameplayVariantIndex => _lastGameplayVariant;
 
+        private static AudioClip LoadStudioPsxTrack(string key)
+        {
+            AudioClip studio = Resources.Load<AudioClip>("Audio/OST/Psx98/" + key);
+            if (studio != null)
+                return studio;
+            return null;
+        }
+
         public static bool TryGetGameplayTrackVariant(int variantIndex, out AudioClip clip)
         {
             int idx = ((variantIndex % GameplayTrackVariantCount) + GameplayTrackVariantCount) % GameplayTrackVariantCount;
@@ -38,17 +46,21 @@ namespace MotorBrawl.Audio
                 return true;
             }
 
-            switch (idx)
+            clip = LoadStudioPsxTrack(key);
+            if (clip == null)
             {
-                case 0:
-                    clip = BuildInGameTurboRushVariant1(key);
-                    break;
-                case 1:
-                    clip = BuildInGameNitroRiotVariant2(key);
-                    break;
-                default:
-                    clip = BuildInGameOverdriveBrawlVariant3(key);
-                    break;
+                switch (idx)
+                {
+                    case 0:
+                        clip = BuildInGameTurboRushVariant1(key);
+                        break;
+                    case 1:
+                        clip = BuildInGameNitroRiotVariant2(key);
+                        break;
+                    default:
+                        clip = BuildInGameOverdriveBrawlVariant3(key);
+                        break;
+                }
             }
 
             if (clip != null)
@@ -89,9 +101,13 @@ namespace MotorBrawl.Audio
                 return true;
             }
 
-            clip = key == "Psx98_MainMenu_OST"
-                ? BuildMainMenuSunsetTrack(key)
-                : BuildLobbyGarageFunkTrack(key);
+            clip = LoadStudioPsxTrack(key);
+            if (clip == null)
+            {
+                clip = key == "Psx98_MainMenu_OST"
+                    ? BuildMainMenuSunsetTrack(key)
+                    : BuildLobbyGarageFunkTrack(key);
+            }
 
             if (clip != null)
                 TrackCache[key] = clip;
