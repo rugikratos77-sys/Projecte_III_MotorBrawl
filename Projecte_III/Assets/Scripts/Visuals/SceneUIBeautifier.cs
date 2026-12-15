@@ -32,6 +32,27 @@ namespace MotorBrawl.Visuals
             {
                 BeautifyArenaHUD();
             }
+
+            // F-113: Sweep any remaining scene-baked UI TextMeshPro labels onto our retro cursed typography!
+            ApplyRetroFontToAllSceneUiText();
+        }
+
+        private static void ApplyRetroFontToAllSceneUiText()
+        {
+            TMP_FontAsset pixelFont = CartoonUITheme.GetCartoonFont();
+            TMP_FontAsset glitchFont = CartoonUITheme.GetCursedDisplayFont();
+            if (pixelFont == null) return;
+
+            TextMeshProUGUI[] allTexts = Object.FindObjectsOfType<TextMeshProUGUI>(true);
+            for (int i = 0; i < allTexts.Length; i++)
+            {
+                TextMeshProUGUI t = allTexts[i];
+                if (t == null) continue;
+                if (t.font == pixelFont || t.font == glitchFont) continue;
+                t.font = (t.fontSize >= 28f && (t.fontStyle & FontStyles.Bold) != 0 && glitchFont != null)
+                    ? glitchFont
+                    : pixelFont;
+            }
         }
 
         private static void NormalizeAllRootCanvasScalers()
@@ -330,7 +351,13 @@ namespace MotorBrawl.Visuals
                     lbl.text = (lbl.text ?? "").Trim().ToUpperInvariant();
                     lbl.alignment = TextAlignmentOptions.Center;
                     CartoonUITheme.StyleComicText(lbl, fontMax, textCol, bold: true, addShadow: darkFill);
-                    lbl.characterSpacing = 1.4f;
+                    TMP_FontAsset displayFont = CartoonUITheme.GetCursedDisplayFont();
+                    if (displayFont != null)
+                    {
+                        lbl.font = displayFont;
+                        lbl.fontStyle = FontStyles.Normal;
+                    }
+                    lbl.characterSpacing = 1.6f;
                     lbl.enableWordWrapping = false;
                     lbl.enableAutoSizing = true;
                     lbl.fontSizeMin = 17f;
@@ -1474,11 +1501,13 @@ namespace MotorBrawl.Visuals
                 CartoonUITheme.StyleComicBox(rImg, CartoonUITheme.SunGold, pill: false, shadowOffsetY: -6f, addInkBorder: true, borderColor: CartoonUITheme.CoralRed);
                 TextMeshProUGUI ribTxt = CartoonUITheme.CreateComicText("RibbonTitle", ribbonObj.transform,
                     Vector2.zero, Vector2.one, new Vector2(16f, 0f), new Vector2(-16f, 0f),
-                    titleText, 27f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, bold: true, addShadow: false);
+                    titleText, 28f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, bold: true, addShadow: false);
+                TMP_FontAsset ribFont = CartoonUITheme.GetCursedDisplayFont();
+                if (ribFont != null) { ribTxt.font = ribFont; ribTxt.fontStyle = FontStyles.Normal; }
                 ribTxt.enableWordWrapping = false;
                 ribTxt.enableAutoSizing = true;
                 ribTxt.fontSizeMin = 18f;
-                ribTxt.fontSizeMax = 27f;
+                ribTxt.fontSizeMax = 28f;
                 CursedUiWobble wob = ribbonObj.AddComponent<CursedUiWobble>();
                 wob.BaseAngleZ = -1.6f;
                 wob.WobbleDegrees = 1.3f;

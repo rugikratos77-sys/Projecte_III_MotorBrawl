@@ -1,6 +1,9 @@
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.TextCore;
+using UnityEngine.TextCore.LowLevel;
 using UnityEngine.UI;
 
 namespace MotorBrawl.Visuals
@@ -44,7 +47,9 @@ namespace MotorBrawl.Visuals
         private static Sprite _circleBorderSprite;
         private static Sprite _hazardStripeSprite;
         private static TMP_FontAsset _cachedCartoonFont;
+        private static TMP_FontAsset _cachedCursedDisplayFont;
         private static bool _searchedFont;
+        private static bool _searchedDisplayFont;
 
         public static Sprite CardFillSprite => _cardFillSprite != null ? _cardFillSprite : (_cardFillSprite = BuildRoundedRectSprite(128, 128, 20f, 0f, true));
         public static Sprite CardBorderSprite => _cardBorderSprite != null ? _cardBorderSprite : (_cardBorderSprite = BuildRoundedRectSprite(128, 128, 20f, 4.5f, false));
@@ -57,8 +62,8 @@ namespace MotorBrawl.Visuals
         public static Sprite HazardStripeSprite => _hazardStripeSprite != null ? _hazardStripeSprite : (_hazardStripeSprite = BuildHazardStripeSprite(128, 32));
 
         /// <summary>
-        /// Returns a crisp, full-glyph bold arcade sans-serif TMP font (LiberationSans SDF) so all labels,
-        /// arrows, numbers, and badges render razor-sharp with zero missing-glyph boxes at every size.
+        /// F-113: Returns the statically cached 1998 PS1 pixelated arcade font (Jersey10-Regular, full EN+CA glyphs,
+        /// with LiberationSans SDF fallback so exotic symbols never show missing-glyph boxes, ZERO leaks across scenes).
         /// </summary>
         public static TMP_FontAsset GetCartoonFont()
         {
@@ -66,6 +71,10 @@ namespace MotorBrawl.Visuals
             if (!_searchedFont)
             {
                 _searchedFont = true;
+                // Calibrate Jersey10 visual scale (+24%) so compact pixel pills & HUD captions stay bold & easy to read
+                _cachedCartoonFont = BuildCachedRetroFont("Fonts/Jersey10-Regular", "MB_Jersey10_TMP", 68, 6, 1.24f);
+                if (_cachedCartoonFont != null) return _cachedCartoonFont;
+
                 TMP_FontAsset def = TMP_Settings.defaultFontAsset;
                 if (def != null)
                 {
@@ -88,13 +97,68 @@ namespace MotorBrawl.Visuals
         }
 
         /// <summary>
-        /// Resets cached font lookup on scene change so scene-referenced fonts (MODERNA_ / dassault) are always picked up.
+        /// F-113: Returns the statically cached retro cursed VHS glitch display font (RubikGlitch-Regular, full EN+CA glyphs)
+        /// for hero buttons, modal ribbons, Race LAP counter, overhead P1..P4 tags, and the Bomb countdown badge!
+        /// </summary>
+        public static TMP_FontAsset GetCursedDisplayFont()
+        {
+            if (_cachedCursedDisplayFont != null) return _cachedCursedDisplayFont;
+            if (!_searchedDisplayFont)
+            {
+                _searchedDisplayFont = true;
+                _cachedCursedDisplayFont = BuildCachedRetroFont("Fonts/RubikGlitch-Regular", "MB_RubikGlitch_TMP", 64, 6, 1.0f);
+            }
+            return _cachedCursedDisplayFont != null ? _cachedCursedDisplayFont : GetCartoonFont();
+        }
+
+        private static TMP_FontAsset BuildCachedRetroFont(string resourcePath, string assetName, int samplingPointSize, int padding, float faceScale)
+        {
+            Font ttf = Resources.Load<Font>(resourcePath);
+            if (ttf == null) return null;
+
+            TMP_FontAsset fa = TMP_FontAsset.CreateFontAsset(
+                ttf, samplingPointSize, padding, GlyphRenderMode.SDFAA, 1024, 1024,
+                AtlasPopulationMode.Dynamic, true);
+            if (fa == null) return null;
+
+            fa.name = assetName;
+            if (Mathf.Abs(faceScale - 1f) > 0.001f)
+            {
+                FaceInfo fi = fa.faceInfo;
+                fi.scale = faceScale;
+                fa.faceInfo = fi;
+            }
+            fa.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            if (fa.material != null)
+                fa.material.hideFlags = HideFlags.DontUnloadUnusedAsset;
+
+            // Attach default LiberationSans SDF as fallback so arrows & special symbols never render empty boxes
+            TMP_FontAsset fallback = TMP_Settings.defaultFontAsset;
+            if (fallback != null && fallback != fa)
+            {
+                if (fa.fallbackFontAssetTable == null)
+                    fa.fallbackFontAssetTable = new List<TMP_FontAsset>();
+                fa.fallbackFontAssetTable.Add(fallback);
+            }
+
+            // Pre-populate crisp ASCII + Catalan/Spanish accented characters once so first frame renders with zero hitch
+            const string preloadChars =
+                "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789" +
+                " !?.,:;/'\"()-_+*/%#&<>[]|\\" +
+                "ÀÁÈÉÍÏÒÓÚÜÇÑàáèéíïòóúüçñ·¡¿";
+            fa.TryAddCharacters(preloadChars, out _);
+            return fa;
+        }
+
+        /// <summary>
+        /// Ensures cached retro TMP font assets remain warm across scene loads without leaking duplicate dynamic atlases.
         /// </summary>
         public static void RefreshFontCache()
         {
-            _searchedFont = false;
-            _cachedCartoonFont = null;
+            if (_cachedCartoonFont == null) _searchedFont = false;
+            if (_cachedCursedDisplayFont == null) _searchedDisplayFont = false;
             GetCartoonFont();
+            GetCursedDisplayFont();
         }
 
         /// <summary>
@@ -407,13 +471,17 @@ namespace MotorBrawl.Visuals
             if (tmp == null) return;
             if (forceCartoonFont)
             {
-                TMP_FontAsset font = GetCartoonFont();
+                // F-113: Use RubikGlitch cursed display typography for large hero headlines (>= 27pt bold),
+                // and crisp tall Jersey10 1998 PS1 pixel typography for all other UI text!
+                float szCheck = fontSize > 0f ? fontSize : tmp.fontSize;
+                TMP_FontAsset font = (bold && szCheck >= 27f) ? GetCursedDisplayFont() : GetCartoonFont();
                 if (font != null) tmp.font = font;
             }
             if (fontSize > 0f) tmp.fontSize = fontSize;
             tmp.color = color;
-            // F-100: Skewed chunky 1998 arcade italic-bold typography with punchy offset CRT drop shadow
-            tmp.fontStyle = bold ? (FontStyles.Bold | FontStyles.Italic) : FontStyles.Normal;
+            // F-100 / F-113: Slightly skewed chunky 1998 arcade typography (keep RubikGlitch upright-bold so glitch lines stay crisp)
+            bool isGlitchDisplay = tmp.font != null && tmp.font == _cachedCursedDisplayFont;
+            tmp.fontStyle = bold ? (isGlitchDisplay ? FontStyles.Normal : (FontStyles.Bold | FontStyles.Italic)) : FontStyles.Normal;
 
             float effectiveSize = fontSize > 0f ? fontSize : tmp.fontSize;
             bool shouldShadow = addShadow && effectiveSize >= 15f;

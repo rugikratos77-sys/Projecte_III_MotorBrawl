@@ -1233,14 +1233,15 @@ namespace MotorBrawl.Race
             barBg.raycastTarget = false;
             CartoonUITheme.StyleComicBox(barBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -6f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
 
-            // F-105: Bold skewed 1998 retro arcade lap counter headline
+            // F-105 / F-113: Bold retro cursed arcade lap counter headline
             _lapText = CreateHudText(_hudTopPanel.transform, "LapHeadline", "LAP 1 / 3",
-                new Vector2(-190f, 14f), new Vector2(236f, 44f), 34f, CartoonUITheme.SunGold, TextAlignmentOptions.MidlineLeft);
-            _lapText.fontStyle = FontStyles.Bold | FontStyles.Italic;
+                new Vector2(-190f, 14f), new Vector2(236f, 44f), 32f, CartoonUITheme.SunGold, TextAlignmentOptions.MidlineLeft);
+            TMP_FontAsset glitchLapFont = CartoonUITheme.GetCursedDisplayFont();
+            if (glitchLapFont != null) { _lapText.font = glitchLapFont; _lapText.fontStyle = FontStyles.Normal; }
 
             // Dual win-condition subtitle
             _subtitleText = CreateHudText(_hudTopPanel.transform, "RaceGoalHint", "3 LAPS OR KO ALL!",
-                new Vector2(115f, 16f), new Vector2(360f, 34f), 20f, new Color(0.86f, 0.98f, 0.90f, 1f), TextAlignmentOptions.MidlineRight);
+                new Vector2(115f, 16f), new Vector2(360f, 34f), 22f, new Color(0.86f, 0.98f, 0.90f, 1f), TextAlignmentOptions.MidlineRight);
             _subtitleText.fontStyle = FontStyles.Bold | FontStyles.Italic;
 
             // 4 persistent per-player standing pills that smoothly slide to their target rank slot (F-090: ZERO flicker!)

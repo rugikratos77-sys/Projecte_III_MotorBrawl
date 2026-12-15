@@ -1,11 +1,14 @@
+using MotorBrawl.Visuals;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace MotorBrawl.HotPotato
 {
     /// <summary>
     /// Procedural 3D bomb mounted above the current Hot Potato holder's car,
-    /// including a pulsing danger aura, glowing fuse tip, world-space countdown text,
+    /// including a pulsing danger aura, glowing fuse tip, oversized crisp screen-space countdown badge
+    /// (F-110: razor-sharp above the pixelation pass and never occluded), world-space backup label,
     /// and an explosion particle burst on detonation.
     /// </summary>
     public class HotPotatoBombVisual : MonoBehaviour
@@ -17,6 +20,11 @@ namespace MotorBrawl.HotPotato
         private Renderer _sparkRenderer;
         private Renderer _auraRenderer;
         private TextMeshPro _timerLabel;
+        private Canvas _hudCanvas;
+        private RectTransform _hudBadgeRect;
+        private Image _hudBadgeBg;
+        private Image _hudBadgeBorder;
+        private TextMeshProUGUI _hudTimerText;
         private Material _bodyMat;
         private Material _collarMat;
         private Material _fuseMat;
@@ -26,6 +34,11 @@ namespace MotorBrawl.HotPotato
 
         private float _pulsePhase;
         private float _passFlashTimer;
+        private float _lastTimeRemaining = 10f;
+
+        public RectTransform ScreenTimerBadgeRect => _hudBadgeRect;
+        public TextMeshProUGUI ScreenTimerLabel => _hudTimerText;
+        public float LastTimeRemaining => _lastTimeRemaining;
 
         private static readonly Color BodyBaseColor = new Color(0.12f, 0.12f, 0.16f, 1f);
         private static readonly Color BodyDangerColor = new Color(0.85f, 0.12f, 0.08f, 1f);
@@ -116,17 +129,112 @@ namespace MotorBrawl.HotPotato
             SetTransparentMaterial(_auraMat, new Color(1f, 0.35f, 0.05f, 0.35f));
             _auraRenderer.sharedMaterial = _auraMat;
 
-            // World-space timer text above bomb
+            // World-space timer text above bomb (kept enlarged as 3D backup & test hook)
             GameObject textObj = new GameObject("BombTimerWorldText");
             textObj.transform.SetParent(_bombRoot, false);
-            textObj.transform.localPosition = new Vector3(0f, 1.55f, 0f);
+            textObj.transform.localPosition = new Vector3(0f, 1.95f, 0f);
             _timerLabel = textObj.AddComponent<TextMeshPro>();
             _timerLabel.alignment = TextAlignmentOptions.Center;
-            _timerLabel.fontSize = 7.5f;
-            _timerLabel.fontStyle = FontStyles.Bold;
-            _timerLabel.color = new Color(1f, 0.92f, 0.25f, 1f);
-            _timerLabel.text = "15.0";
+            _timerLabel.fontSize = 14f;
+            _timerLabel.fontStyle = FontStyles.Bold | FontStyles.Italic;
+            _timerLabel.color = new Color(1f, 0.92f, 0.15f, 1f);
+            _timerLabel.outlineWidth = 0.28f;
+            _timerLabel.outlineColor = new Color32(10, 4, 24, 255);
+            _timerLabel.text = "10.0";
             _timerLabel.enableWordWrapping = false;
+            // Hide 3D text when crisp screen-space overlay badge is active so there is zero double-text overlap!
+            _timerLabel.enabled = false;
+
+            BuildScreenTimerOverlay();
+        }
+
+        /// <summary>
+        /// F-110: Builds a large, high-contrast, razor-sharp 1998 arcade screen-space countdown badge
+        /// that tracks right above the bomb car (never blurred by RetroPixelatePass, never occluded by roofs/hats/bridges).
+        /// </summary>
+        private void BuildScreenTimerOverlay()
+        {
+            GameObject canvasObj = new GameObject("BombTimerOverlayCanvas");
+            canvasObj.transform.SetParent(transform, false);
+            _hudCanvas = canvasObj.AddComponent<Canvas>();
+            _hudCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _hudCanvas.sortingOrder = 22;
+
+            CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
+
+            GameObject badgeObj = new GameObject("BombTimerBadge", typeof(RectTransform));
+            badgeObj.transform.SetParent(canvasObj.transform, false);
+            _hudBadgeRect = badgeObj.GetComponent<RectTransform>();
+            _hudBadgeRect.anchorMin = new Vector2(0.5f, 0.5f);
+            _hudBadgeRect.anchorMax = new Vector2(0.5f, 0.5f);
+            _hudBadgeRect.pivot = new Vector2(0.5f, 0.0f);
+            _hudBadgeRect.sizeDelta = new Vector2(182f, 70f);
+
+            _hudBadgeBg = badgeObj.AddComponent<Image>();
+            _hudBadgeBg.raycastTarget = false;
+            CartoonUITheme.StyleComicBox(_hudBadgeBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -6f,
+                addInkBorder: true, borderColor: CartoonUITheme.SunGold);
+            Transform borderT = badgeObj.transform.Find("MB_ComicBorder");
+            if (borderT != null) _hudBadgeBorder = borderT.GetComponent<Image>();
+
+            _hudTimerText = CartoonUITheme.CreateComicText(
+                "BombCountdownValue", badgeObj.transform,
+                Vector2.zero, Vector2.one, new Vector2(8f, 4f), new Vector2(-8f, -4f),
+                "10.0s", 44f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, bold: true, addShadow: true);
+            TMP_FontAsset bombFont = CartoonUITheme.GetCursedDisplayFont();
+            if (bombFont != null) { _hudTimerText.font = bombFont; _hudTimerText.fontStyle = FontStyles.Normal; }
+            _hudTimerText.enableWordWrapping = false;
+            _hudTimerText.raycastTarget = false;
+            Outline txtOut = _hudTimerText.gameObject.AddComponent<Outline>();
+            txtOut.effectColor = CartoonUITheme.InkNavy;
+            txtOut.effectDistance = new Vector2(3.0f, -3.0f);
+
+            if (borderT != null) borderT.SetAsLastSibling();
+            _hudCanvas.enabled = false;
+        }
+
+        private void LateUpdate()
+        {
+            SyncScreenBadgePosition();
+        }
+
+        private void SyncScreenBadgePosition()
+        {
+            if (_hudCanvas == null || _hudBadgeRect == null) return;
+            if (!gameObject.activeInHierarchy || _bombRoot == null)
+            {
+                _hudCanvas.enabled = false;
+                return;
+            }
+
+            Camera cam = Camera.main;
+            if (cam == null)
+            {
+                _hudCanvas.enabled = false;
+                return;
+            }
+
+            Vector3 worldAnchor = _bombRoot.position + Vector3.up * 1.15f;
+            Vector3 vp = cam.WorldToViewportPoint(worldAnchor);
+            if (vp.z <= 0.1f)
+            {
+                _hudCanvas.enabled = false;
+                return;
+            }
+
+            RectTransform canvasRt = _hudCanvas.GetComponent<RectTransform>();
+            Vector2 canvasSize = canvasRt != null ? canvasRt.rect.size : new Vector2(1920f, 1080f);
+            float halfW = canvasSize.x * 0.5f;
+            float halfH = canvasSize.y * 0.5f;
+            float px = Mathf.Clamp((vp.x - 0.5f) * canvasSize.x, -halfW + 115f, halfW - 115f);
+            float py = Mathf.Clamp((vp.y - 0.5f) * canvasSize.y + 18f, -halfH + 24f, halfH - 108f);
+
+            _hudBadgeRect.anchoredPosition = new Vector2(px, py);
+            _hudCanvas.enabled = true;
         }
 
         private static void SetTransparentMaterial(Material mat, Color color)
@@ -166,6 +274,7 @@ namespace MotorBrawl.HotPotato
         public void Detach()
         {
             transform.SetParent(null);
+            if (_hudCanvas != null) _hudCanvas.enabled = false;
             gameObject.SetActive(false);
         }
 
@@ -214,10 +323,14 @@ namespace MotorBrawl.HotPotato
                 _auraRing.localScale = new Vector3(ringScale, 0.04f, ringScale);
             }
 
+            _lastTimeRemaining = timeRemaining;
+            bool urgent = timeRemaining <= 3.5f;
+            string formatted = urgent ? (timeRemaining.ToString("0.0") + "!") : (timeRemaining.ToString("0.0") + "s");
+
             if (_timerLabel != null)
             {
-                _timerLabel.text = timeRemaining.ToString("0.0") + "s";
-                _timerLabel.color = timeRemaining <= 4f
+                _timerLabel.text = formatted;
+                _timerLabel.color = urgent
                     ? Color.Lerp(Color.yellow, Color.red, pulse)
                     : new Color(1f, 0.92f, 0.25f, 1f);
 
@@ -226,6 +339,33 @@ namespace MotorBrawl.HotPotato
                 {
                     _timerLabel.transform.rotation = Quaternion.LookRotation(_timerLabel.transform.position - cam.transform.position);
                 }
+            }
+
+            if (_hudTimerText != null && _hudBadgeRect != null)
+            {
+                _hudTimerText.text = formatted;
+                _hudTimerText.fontSize = urgent ? 48f : 42f;
+                _hudTimerText.color = urgent
+                    ? Color.Lerp(CartoonUITheme.SunGold, Color.white, pulse)
+                    : CartoonUITheme.SunGold;
+
+                if (_hudBadgeBg != null)
+                {
+                    _hudBadgeBg.color = urgent
+                        ? Color.Lerp(CartoonUITheme.HotCrimson, new Color(0.55f, 0.04f, 0.14f, 0.98f), pulse)
+                        : CartoonUITheme.NavyPanel;
+                }
+                if (_hudBadgeBorder != null)
+                {
+                    _hudBadgeBorder.color = urgent
+                        ? Color.Lerp(CartoonUITheme.SunGold, Color.white, pulse)
+                        : (passCooldownRemaining > 0f ? CartoonUITheme.ArcadeBlue : CartoonUITheme.HotOrange);
+                }
+
+                float badgeScale = urgent ? (1.08f + 0.16f * pulse) : (1.0f + 0.04f * pulse);
+                _hudBadgeRect.localScale = Vector3.one * badgeScale;
+                _hudBadgeRect.localRotation = Quaternion.Euler(0f, 0f, urgent ? Mathf.Sin(_pulsePhase * 1.4f) * 4.5f : -1.5f);
+                SyncScreenBadgePosition();
             }
         }
 

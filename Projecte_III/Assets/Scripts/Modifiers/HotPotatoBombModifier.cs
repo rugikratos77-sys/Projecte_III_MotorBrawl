@@ -125,8 +125,7 @@ namespace MotorBrawl.Modifiers
         {
             ClearClientMirrorBomb();
             HotPotatoBombVisual.SpawnExplosionBurst(worldPos);
-            if (AudioManager.Instance != null)
-                AudioManager.Instance.Play_SFX("Hit_SFX", 0.72f);
+            PlayExplosionSfx();
             if (GameModeConfig.IsDerbyArena)
             {
                 DerbyArenaManager.TriggerCameraShake(1.3f, 0.35f);
@@ -345,8 +344,7 @@ namespace MotorBrawl.Modifiers
             if (victim == null) return;
 
             HotPotatoBombVisual.SpawnExplosionBurst(victim.position);
-            if (AudioManager.Instance != null)
-                AudioManager.Instance.Play_SFX("Hit_SFX", 0.72f);
+            PlayExplosionSfx();
 
             var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
             if (onlineNet != null && onlineNet.IsHost)
@@ -467,7 +465,16 @@ namespace MotorBrawl.Modifiers
         private static void PlayBeepSfx(float pitch)
         {
             if (AudioManager.Instance != null)
-                AudioManager.Instance.Play_SFX("Click_SFX", pitch);
+                AudioManager.Instance.Play_SFX("CountdownNumbers_SFX", pitch);
+        }
+
+        /// <summary>
+        /// F-110: Plays a loud unmistakable bomb explosion SFX (fixes legacy bug where Hit_SFX had a null AudioClip!).
+        /// </summary>
+        private static void PlayExplosionSfx()
+        {
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.Play_SFX("ExplodingBarrel_SFX", 0.92f);
         }
 
         private sealed class HotPotatoBombTagRunner : MonoBehaviour

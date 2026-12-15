@@ -1480,6 +1480,30 @@ namespace MotorBrawl.Tests.PlayMode
                 Sprite cardSprite = (Sprite)themeType.GetProperty("CardFillSprite", AllFlags).GetValue(null);
                 Assert.IsNotNull(cardSprite);
                 Assert.AreEqual(FilterMode.Point, cardSprite.texture.filterMode, "F-105: Cursed menu sprites must be Point-filtered.");
+                // F-111: Verify 1998 PS1 retro OST & SFX synthesizer works with non-null clips (including fixed Hit_SFX & Explosion!)
+                var synthType = GetGameType("MotorBrawl.Audio.PsxRetroAudioSynthesizer");
+                Assert.IsNotNull(synthType, "F-111: PsxRetroAudioSynthesizer must exist.");
+                var amType = GetGameType("AudioManager");
+                Component am = UnityEngine.Object.FindObjectOfType(amType, true) as Component;
+                if (am != null)
+                {
+                    amType.GetMethod("Play_OST", AllFlags).Invoke(am, new object[] { "MainMenuMusic_OST" });
+                    AudioSource ostSrc = amType.GetField("OST_AudioSource", AllFlags).GetValue(am) as AudioSource;
+                    Assert.IsNotNull(ostSrc?.clip, "F-111: Main Menu retro OST clip must be non-null.");
+                    Assert.IsTrue(ostSrc.clip.name.StartsWith("Psx98_"), "F-111: OST must use remade Psx98 retro soundtrack.");
+                    amType.GetMethod("Play_SFX", new[] { typeof(string), typeof(float) }).Invoke(am, new object[] { "ExplodingBarrel_SFX", 0.92f });
+                    AudioClip lastSfx = amType.GetProperty("LastPlayedSfxClip", AllFlags).GetValue(am) as AudioClip;
+                    Assert.IsNotNull(lastSfx, "F-110/F-111: Bomb explosion SFX must play a non-null audio clip.");
+                    Assert.AreEqual("Psx98_Explosion_SFX", lastSfx.name, "F-111: Explosion SFX must use remade Psx98_Explosion_SFX.");
+                }
+                // F-113: Verify retro cursed typography (Jersey10 + RubikGlitch) loaded cleanly!
+                var pixelFont = themeType.GetMethod("GetCartoonFont", AllFlags).Invoke(null, null) as UnityEngine.Object;
+                var glitchFont = themeType.GetMethod("GetCursedDisplayFont", AllFlags).Invoke(null, null) as UnityEngine.Object;
+                Assert.IsNotNull(pixelFont, "F-113: Retro pixel font must load.");
+                Assert.IsNotNull(glitchFont, "F-113: Retro cursed display font must load.");
+                Assert.IsTrue(pixelFont.name.Contains("Jersey10"), $"F-113: Expected Jersey10 TMP font, got {pixelFont.name}");
+                Assert.IsTrue(glitchFont.name.Contains("RubikGlitch"), $"F-113: Expected RubikGlitch TMP font, got {glitchFont.name}");
+
                 // Allow Unity Editor async shader compilation (after shader edits) to complete before frame capture
                 for (int f = 0; f < 6; f++) yield return null;
 
@@ -1538,6 +1562,37 @@ namespace MotorBrawl.Tests.PlayMode
 
                 Assert.IsNull(GameObject.Find("CursedPinkBunnyTunnel"));
                 Assert.IsNull(GameObject.Find("CursedHouse_0"));
+                // F-110: Verify HotPotatoBombVisual spawns big visible screen-space countdown badge above carrier car
+                // AND detonation triggers a non-null explosion SFX!
+                var bombModType = GetGameType("MotorBrawl.Modifiers.HotPotatoBombModifier");
+                var bombVisType = GetGameType("MotorBrawl.HotPotato.HotPotatoBombVisual");
+                var pvsType = GetGameType("PlayerVehicleScript");
+                Component firstCar = UnityEngine.Object.FindObjectOfType(pvsType, false) as Component;
+                if (firstCar != null && bombModType != null)
+                {
+                    Component bm = firstCar.GetComponent(bombModType) ?? firstCar.gameObject.AddComponent(bombModType);
+                    bombModType.GetMethod("Activate", AllFlags).Invoke(bm, new object[] { 6.5f });
+                    yield return null;
+                    yield return null;
+                    Component bv = UnityEngine.Object.FindObjectOfType(bombVisType, true) as Component;
+                    Assert.IsNotNull(bv, "F-110: HotPotatoBombVisual must attach when bomb item activates.");
+                    RectTransform badgeRt = bombVisType.GetProperty("ScreenTimerBadgeRect", AllFlags).GetValue(bv) as RectTransform;
+                    Assert.IsNotNull(badgeRt, "F-110: Big crisp screen-space bomb timer badge must exist.");
+                    Assert.GreaterOrEqual(badgeRt.sizeDelta.x, 150f, "F-110: Bomb timer badge must be large & easy to read.");
+                    if (capture)
+                        CaptureCameraWithUI(System.IO.Path.Combine(outDir, "07_bomb_timer_car.png"));
+                    // Fast-forward fuse to detonation and verify loud explosion SFX plays!
+                    bombModType.GetMethod("TickActiveBombs", AllFlags).Invoke(null, new object[] { 8.0f });
+                    Component arenaAm = UnityEngine.Object.FindObjectOfType(amType, true) as Component;
+                    if (arenaAm != null)
+                    {
+                        AudioClip boomClip = amType.GetProperty("LastPlayedSfxClip", AllFlags).GetValue(arenaAm) as AudioClip;
+                        Assert.IsNotNull(boomClip, "F-110: Bomb item detonation must play a non-null explosion SFX!");
+                        Assert.AreEqual("Psx98_Explosion_SFX", boomClip.name, "F-110: Detonation must trigger explosion SFX.");
+                    }
+                    bombModType.GetMethod("ClearAllActiveBombs", AllFlags).Invoke(null, null);
+                }
+
                 // F-109: Road Mode retains chunky 240p PSX pixelation
                 Assert.AreEqual(240f, (float)crtType.GetProperty("ActivePixelHeight", AllFlags).GetValue(null), 0.1f,
                     "F-109: Road Mode must keep full 240p retro PSX pixelation.");
