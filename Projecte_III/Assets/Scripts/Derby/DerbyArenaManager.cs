@@ -361,19 +361,24 @@ namespace MotorBrawl.Derby
                 return;
             }
 
-            // 1. Main circular solid platform (48-segment cylinder, top face at y=0, tagged "Road" for wheel physics)
+            // 1. Main circular solid platform (48-segment cylinder, top face at y=0, tagged "Road" for wheel physics).
+            //    F-120: Keep the full closed cylinder mesh on MeshCollider for rock-solid wheel physics, while rendering
+            //    a top-cap-free rim cylinder on MeshFilter so zero coplanar triangles sit under DerbyArenaSurfaceOverlay
+            //    (permanently eliminating PS1 clip-snap Z-fighting black wedges across the circular arena floor!).
             GameObject deck = new GameObject("DerbyArenaDeck");
             deck.transform.SetParent(_arenaRoot.transform, false);
             deck.tag = "Road";
 
-            Mesh deckMesh = CreateCylinderMesh(_arenaRadius, 2.8f, 48);
-            _ownedAssets.Add(deckMesh);
+            Mesh deckColliderMesh = CreateCylinderMesh(_arenaRadius, 2.8f, 48, includeTopCap: true);
+            Mesh deckVisualMesh = CreateCylinderMesh(_arenaRadius, 2.8f, 48, includeTopCap: false);
+            _ownedAssets.Add(deckColliderMesh);
+            _ownedAssets.Add(deckVisualMesh);
 
-            deck.AddComponent<MeshFilter>().sharedMesh = deckMesh;
+            deck.AddComponent<MeshFilter>().sharedMesh = deckVisualMesh;
             deck.AddComponent<MeshRenderer>().sharedMaterial = CreateDerbySurfaceMaterial();
 
             MeshCollider deckCol = deck.AddComponent<MeshCollider>();
-            deckCol.sharedMesh = deckMesh;
+            deckCol.sharedMesh = deckColliderMesh;
             deckCol.convex = true;
 
             // 2. Road-Mode Mediterranean Grand Prix Piazza surface overlay (stylized cel tarmac, cream limestone center, red/cream curbs)
@@ -427,7 +432,8 @@ namespace MotorBrawl.Derby
             for (int i = 0; i < segCount; i++)
             {
                 float rad = (i + 0.5f) * (2f * Mathf.PI / segCount);
-                Vector3 pos = new Vector3(Mathf.Cos(rad) * curbR, 0.055f, Mathf.Sin(rad) * curbR);
+                // F-120: Bottom of 0.11m tall curb sits at y=0.042m (strictly above DerbyArenaSurfaceOverlay at 0.035m)
+                Vector3 pos = new Vector3(Mathf.Cos(rad) * curbR, 0.097f, Mathf.Sin(rad) * curbR);
                 Vector3 tangent = new Vector3(-Mathf.Sin(rad), 0f, Mathf.Cos(rad));
 
                 GameObject seg = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -2501,9 +2507,9 @@ namespace MotorBrawl.Derby
             return mesh;
         }
 
-        private static Mesh CreateCylinderMesh(float radius, float height, int segments)
+        private static Mesh CreateCylinderMesh(float radius, float height, int segments, bool includeTopCap = true)
         {
-            Mesh mesh = new Mesh { name = "DerbyCylinderMesh" };
+            Mesh mesh = new Mesh { name = includeTopCap ? "DerbyCylinderMesh" : "DerbyCylinderRimVisualMesh" };
             int vCount = (segments + 1) * 2 + 2;
             Vector3[] verts = new Vector3[vCount];
             Vector2[] uvs = new Vector2[vCount];
@@ -2535,9 +2541,12 @@ namespace MotorBrawl.Derby
 
             for (int i = 0; i < segments; i++)
             {
-                tris.Add(topCenter);
-                tris.Add(topStart + i + 1);
-                tris.Add(topStart + i);
+                if (includeTopCap)
+                {
+                    tris.Add(topCenter);
+                    tris.Add(topStart + i + 1);
+                    tris.Add(topStart + i);
+                }
 
                 tris.Add(botCenter);
                 tris.Add(botStart + i);

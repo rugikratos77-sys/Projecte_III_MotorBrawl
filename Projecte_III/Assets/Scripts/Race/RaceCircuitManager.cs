@@ -519,7 +519,8 @@ namespace MotorBrawl.Race
 
             GameObject strip = new GameObject("StartFinishLineStrip");
             strip.transform.SetParent(gantry.transform, false);
-            strip.transform.localPosition = new Vector3(0f, 0.045f, 0f);
+            // F-120: Generous 0.08m clearance prevents PS1 clip-snap depth Z-fighting on wide Race cameras
+            strip.transform.localPosition = new Vector3(0f, 0.080f, 0f);
             Mesh stripMesh = BuildFlatTopQuadMesh(RaceCircuitEngine.TrackHalfWidth * 1.82f, 2.5f);
             _ownedAssets.Add(stripMesh);
             strip.AddComponent<MeshFilter>().sharedMesh = stripMesh;

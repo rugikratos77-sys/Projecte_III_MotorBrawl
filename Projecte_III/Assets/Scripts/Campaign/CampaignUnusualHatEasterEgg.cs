@@ -259,18 +259,37 @@ namespace MotorBrawl.Campaign
             rt.anchorMax = new Vector2(0.5f, 1f);
             rt.pivot = new Vector2(0.5f, 1f);
             rt.anchoredPosition = new Vector2(0f, -86f);
-            rt.sizeDelta = new Vector2(680f, 68f);
+            rt.sizeDelta = new Vector2(700f, 72f);
             Image bg = banner.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(bg, CartoonUITheme.RoyalPurple, pill: true, shadowOffsetY: -6f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
+            CartoonUITheme.StyleComicBox(bg, CartoonUITheme.RoyalPurple, pill: false, shadowOffsetY: -6f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
+
+            // F-121: Cohesive 1998 retro cursed Unusual Hat toast with icon + RubikGlitch SDF-outlined display text!
+            GameObject iconObj = new GameObject("UnusualToastIcon", typeof(RectTransform));
+            iconObj.transform.SetParent(banner.transform, false);
+            RectTransform iRt = iconObj.GetComponent<RectTransform>();
+            iRt.anchorMin = new Vector2(0f, 0.5f);
+            iRt.anchorMax = new Vector2(0f, 0.5f);
+            iRt.pivot = new Vector2(0f, 0.5f);
+            iRt.anchoredPosition = new Vector2(16f, 0f);
+            iRt.sizeDelta = new Vector2(52f, 52f);
+            Image iconImg = iconObj.AddComponent<Image>();
+            iconImg.raycastTarget = false;
+            iconImg.sprite = HatIconFactory.GetIcon(HatId.UnusualHat);
+            CartoonUITheme.EnsurePreserveAspect(iconImg);
 
             string title = LocalizationManager.TranslateText("UNUSUAL HAT FOUND!!");
             TextMeshProUGUI txt = CartoonUITheme.CreateComicText("Label", banner.transform,
-                Vector2.zero, Vector2.one, new Vector2(18f, 0f), new Vector2(-18f, 0f),
-                title, 26f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, true, true);
+                Vector2.zero, Vector2.one, new Vector2(78f, 4f), new Vector2(-18f, -4f),
+                title, 30f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, true, false);
+            TMP_FontAsset glitchFont = CartoonUITheme.GetCursedDisplayFont();
+            if (glitchFont != null) { txt.font = glitchFont; txt.fontStyle = FontStyles.Normal; }
             txt.enableWordWrapping = false;
             txt.enableAutoSizing = true;
-            txt.fontSizeMin = 17f;
-            txt.fontSizeMax = 26f;
+            txt.fontSizeMin = 18f;
+            txt.fontSizeMax = 30f;
+            CartoonUITheme.ApplyCrispTextOutline(txt, outlineWidth: 0.28f, outlineColor: CartoonUITheme.InkNavy, withUnderlayShadow: true, faceDilate: 0.06f);
+            Transform bBorder = banner.transform.Find("MB_ComicBorder");
+            if (bBorder != null) bBorder.SetAsLastSibling();
 
             Destroy(_toastCanvas, 5.5f);
         }
@@ -283,11 +302,84 @@ namespace MotorBrawl.Campaign
         private Vector3 _baseLocalPos;
         private bool _collected;
 
+        // F-121: Crisp 1998 retro cursed ScreenSpaceOverlay on-map badge tracking the rare Unusual Hat pickup!
+        private Canvas _badgeCanvas;
+        private RectTransform _badgeRt;
+        private Image _badgeBg;
+        private Image _badgeBorder;
+
+        public RectTransform OnMapBadgeRect => _badgeRt;
+
         public void Initialize(CampaignUnusualHatEasterEgg owner, Transform visual)
         {
             _owner = owner;
             _visual = visual;
             _baseLocalPos = visual != null ? visual.localPosition : Vector3.zero;
+            BuildOnMapBadge();
+        }
+
+        private void BuildOnMapBadge()
+        {
+            CartoonUITheme.RefreshFontCache();
+            GameObject canvasObj = new GameObject("UnusualHatWorldBadgeCanvas");
+            _badgeCanvas = canvasObj.AddComponent<Canvas>();
+            _badgeCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _badgeCanvas.sortingOrder = 41;
+
+            CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
+
+            GameObject pill = new GameObject("UnusualHatMapBadge", typeof(RectTransform));
+            pill.transform.SetParent(canvasObj.transform, false);
+            _badgeRt = pill.GetComponent<RectTransform>();
+            _badgeRt.anchorMin = new Vector2(0.5f, 0.5f);
+            _badgeRt.anchorMax = new Vector2(0.5f, 0.5f);
+            _badgeRt.pivot = new Vector2(0.5f, 0.0f);
+            _badgeRt.sizeDelta = new Vector2(254f, 56f);
+
+            _badgeBg = pill.AddComponent<Image>();
+            _badgeBg.raycastTarget = false;
+            CartoonUITheme.StyleComicBox(
+                _badgeBg,
+                CartoonUITheme.RoyalPurple,
+                pill: false,
+                shadowOffsetY: -6f,
+                addInkBorder: true,
+                borderColor: CartoonUITheme.SunGold);
+            Transform borderT = pill.transform.Find("MB_ComicBorder");
+            if (borderT != null) _badgeBorder = borderT.GetComponent<Image>();
+
+            GameObject iconObj = new GameObject("UnusualBadgeIcon", typeof(RectTransform));
+            iconObj.transform.SetParent(pill.transform, false);
+            RectTransform iRt = iconObj.GetComponent<RectTransform>();
+            iRt.anchorMin = new Vector2(0f, 0.5f);
+            iRt.anchorMax = new Vector2(0f, 0.5f);
+            iRt.pivot = new Vector2(0f, 0.5f);
+            iRt.anchoredPosition = new Vector2(10f, 0f);
+            iRt.sizeDelta = new Vector2(42f, 42f);
+            Image iconImg = iconObj.AddComponent<Image>();
+            iconImg.raycastTarget = false;
+            iconImg.sprite = HatIconFactory.GetIcon(HatId.UnusualHat);
+            CartoonUITheme.EnsurePreserveAspect(iconImg);
+
+            TextMeshProUGUI lbl = CartoonUITheme.CreateComicText(
+                "UnusualBadgeText", pill.transform,
+                Vector2.zero, Vector2.one, new Vector2(56f, 2f), new Vector2(-10f, -2f),
+                "UNUSUAL HAT!", 25f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, bold: true, addShadow: false);
+            TMP_FontAsset glitchFont = CartoonUITheme.GetCursedDisplayFont();
+            if (glitchFont != null) { lbl.font = glitchFont; lbl.fontStyle = FontStyles.Normal; }
+            lbl.enableWordWrapping = false;
+            lbl.enableAutoSizing = true;
+            lbl.fontSizeMin = 17f;
+            lbl.fontSizeMax = 25f;
+            lbl.raycastTarget = false;
+            CartoonUITheme.ApplyCrispTextOutline(lbl, outlineWidth: 0.28f, outlineColor: CartoonUITheme.InkNavy, withUnderlayShadow: true, faceDilate: 0.06f);
+
+            if (borderT != null) borderT.SetAsLastSibling();
+            _badgeCanvas.enabled = false;
         }
 
         private void Update()
@@ -296,6 +388,51 @@ namespace MotorBrawl.Campaign
             {
                 _visual.Rotate(Vector3.up, 110f * Time.deltaTime, Space.Self);
                 _visual.localPosition = _baseLocalPos + new Vector3(0f, Mathf.Sin(Time.time * 4.2f) * 0.25f, 0f);
+            }
+            UpdateOnMapBadge();
+        }
+
+        private void UpdateOnMapBadge()
+        {
+            if (_badgeCanvas == null || _badgeRt == null) return;
+            Camera cam = Camera.main;
+            if (cam == null || _collected)
+            {
+                _badgeCanvas.enabled = false;
+                return;
+            }
+
+            Vector3 vp = cam.WorldToViewportPoint(transform.position + Vector3.up * 1.95f);
+            if (vp.z <= 0.1f || vp.x < -0.05f || vp.x > 1.05f || vp.y < -0.05f || vp.y > 1.05f)
+            {
+                _badgeCanvas.enabled = false;
+                return;
+            }
+
+            RectTransform canvasRt = _badgeCanvas.GetComponent<RectTransform>();
+            Vector2 canvasSize = canvasRt != null && canvasRt.rect.size.x > 1f
+                ? canvasRt.rect.size
+                : new Vector2(1920f, 1080f);
+            float halfW = canvasSize.x * 0.5f;
+            float halfH = canvasSize.y * 0.5f;
+            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 7.5f);
+
+            float px = Mathf.Clamp((vp.x - 0.5f) * canvasSize.x, -halfW + 135f, halfW - 135f);
+            float py = Mathf.Clamp((vp.y - 0.5f) * canvasSize.y + 18f, -halfH + 24f, halfH - 80f);
+            _badgeRt.anchoredPosition = new Vector2(px, py);
+            _badgeRt.localScale = Vector3.one * (1.0f + 0.05f * pulse);
+            _badgeRt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(Time.unscaledTime * 4.0f) * 2.0f);
+            if (_badgeBorder != null)
+                _badgeBorder.color = Color.Lerp(CartoonUITheme.SunGold, Color.white, pulse * 0.7f);
+            _badgeCanvas.enabled = true;
+        }
+
+        private void OnDestroy()
+        {
+            if (_badgeCanvas != null)
+            {
+                Destroy(_badgeCanvas.gameObject);
+                _badgeCanvas = null;
             }
         }
 

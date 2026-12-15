@@ -149,40 +149,54 @@ public class MapWarningInstance : MonoBehaviour
         iconImg.preserveAspect = true;
         iconImg.raycastTarget = false;
 
-        // 4. Comic badge pill perched cleanly beneath the warning triangle
+        // 4. F-123: 1998 PS1 retro cursed beveled CRT label pill perched cleanly beneath the warning triangle
         GameObject pillObj = new GameObject("WarningLabelPill");
         pillObj.transform.SetParent(transform, false);
         RectTransform pillRt = pillObj.AddComponent<RectTransform>();
         pillRt.anchorMin = new Vector2(0.5f, 0f);
         pillRt.anchorMax = new Vector2(0.5f, 0f);
         pillRt.pivot = new Vector2(0.5f, 1f);
-        pillRt.anchoredPosition = new Vector2(0f, 10f);
-        pillRt.sizeDelta = new Vector2(124f, 30f);
+        pillRt.anchoredPosition = new Vector2(0f, 12f);
+        pillRt.sizeDelta = new Vector2(146f, 38f);
 
         Image pillBg = pillObj.AddComponent<Image>();
         pillBg.raycastTarget = false;
-        CartoonUITheme.StyleComicBox(pillBg, _accentColor, pill: true, shadowOffsetY: -3f, addInkBorder: true);
+        CartoonUITheme.StyleComicBox(
+            pillBg,
+            CartoonUITheme.NavyPanel,
+            pill: false,
+            shadowOffsetY: -5f,
+            addInkBorder: true,
+            borderColor: _accentColor);
 
         TextMeshProUGUI lbl = CartoonUITheme.CreateComicText(
             "WarningLabelText",
             pillObj.transform,
             Vector2.zero,
             Vector2.one,
-            new Vector2(8f, 0f),
-            new Vector2(-8f, 0f),
+            new Vector2(8f, 2f),
+            new Vector2(-8f, -2f),
             _labelText,
-            15f,
-            Color.white,
+            21f,
+            CartoonUITheme.SunGold,
             TextAlignmentOptions.Center,
             bold: true,
-            addShadow: true);
+            addShadow: false);
         if (lbl != null)
         {
+            TMP_FontAsset glitchFont = CartoonUITheme.GetCursedDisplayFont();
+            if (glitchFont != null) { lbl.font = glitchFont; lbl.fontStyle = FontStyles.Normal; }
             lbl.raycastTarget = false;
             lbl.enableWordWrapping = false;
             lbl.enableAutoSizing = true;
-            lbl.fontSizeMin = 10.5f;
-            lbl.fontSizeMax = 15f;
+            lbl.fontSizeMin = 13f;
+            lbl.fontSizeMax = 21f;
+            CartoonUITheme.ApplyCrispTextOutline(
+                lbl,
+                outlineWidth: 0.28f,
+                outlineColor: CartoonUITheme.InkNavy,
+                withUnderlayShadow: true,
+                faceDilate: 0.06f);
         }
 
         Transform pillBorder = pillObj.transform.Find("MB_ComicBorder");
@@ -195,8 +209,12 @@ public class MapWarningInstance : MonoBehaviour
         Transform pillT = transform.Find("WarningLabelPill");
         if (pillT != null)
         {
-            Image bg = pillT.GetComponent<Image>();
-            if (bg != null) bg.color = _accentColor;
+            Transform borderT = pillT.Find("MB_ComicBorder");
+            if (borderT != null)
+            {
+                Image borderImg = borderT.GetComponent<Image>();
+                if (borderImg != null) borderImg.color = _accentColor;
+            }
             TextMeshProUGUI lbl = pillT.GetComponentInChildren<TextMeshProUGUI>(true);
             if (lbl != null) lbl.text = _labelText;
         }

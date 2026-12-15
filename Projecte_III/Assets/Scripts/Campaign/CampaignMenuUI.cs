@@ -324,11 +324,29 @@ namespace MotorBrawl.Campaign
                 CartoonUITheme.CreamCard, "<  BACK", 22f, CartoonUITheme.InkNavy,
                 CloseModal, out _, out _, pill: true, shadowY: -5f);
 
-            _progressFooterText = CartoonUITheme.CreateComicText("CampaignProgressFooter", window.transform,
-                new Vector2(0.19f, 0f), new Vector2(0.70f, 0f),
-                new Vector2(0f, 22f), new Vector2(0f, 78f),
-                "CLEARED: 0/6", 17f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, true, false);
+            // F-121: Cohesive 1998 retro cursed pill framing the Campaign Map progress & Unusual Hat secret hint
+            GameObject footerPill = new GameObject("CampaignProgressFooterPill", typeof(RectTransform));
+            footerPill.transform.SetParent(window.transform, false);
+            RectTransform fpRt = footerPill.GetComponent<RectTransform>();
+            fpRt.anchorMin = new Vector2(0.185f, 0f);
+            fpRt.anchorMax = new Vector2(0.705f, 0f);
+            fpRt.offsetMin = new Vector2(0f, 18f);
+            fpRt.offsetMax = new Vector2(0f, 82f);
+            Image fpBg = footerPill.AddComponent<Image>();
+            fpBg.raycastTarget = false;
+            CartoonUITheme.StyleComicBox(fpBg, CartoonUITheme.NavyDeep, pill: false, shadowOffsetY: -4f, addInkBorder: true, borderColor: CartoonUITheme.RoyalPurple);
+
+            _progressFooterText = CartoonUITheme.CreateComicText("CampaignProgressFooter", footerPill.transform,
+                Vector2.zero, Vector2.one,
+                new Vector2(14f, 4f), new Vector2(-14f, -4f),
+                "CLEARED: 0/6", 19f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, true, false);
             _progressFooterText.enableWordWrapping = true;
+            _progressFooterText.enableAutoSizing = true;
+            _progressFooterText.fontSizeMin = 14f;
+            _progressFooterText.fontSizeMax = 19f;
+            CartoonUITheme.ApplyCrispTextOutline(_progressFooterText, outlineWidth: 0.22f, outlineColor: CartoonUITheme.InkNavy, withUnderlayShadow: false, faceDilate: 0.04f);
+            Transform fpBorder = footerPill.transform.Find("MB_ComicBorder");
+            if (fpBorder != null) fpBorder.SetAsLastSibling();
 
             _continueBtn = CartoonUITheme.CreateComicButton("CampaignContinueBtn", window.transform,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
@@ -375,7 +393,7 @@ namespace MotorBrawl.Campaign
                     ? LocalizationManager.TranslateText("UNUSUAL HAT FOUND!")
                     : LocalizationManager.TranslateText("SECRET: Rare TF2 Unusual Hat in Road Campaign!");
                 string clearedWord = LocalizationManager.TranslateText("CLEARED");
-                _progressFooterText.text = $"{clearedWord}: {cleared}/{CampaignEngine.TotalLevels}\n<size=14><color=#D2A6FF>{unusualStr}</color></size>";
+                _progressFooterText.text = $"{clearedWord}: {cleared}/{CampaignEngine.TotalLevels}\n<color=#FFEB0F>{unusualStr.ToUpperInvariant()}</color>";
             }
 
             if (_cardsGrid == null) return;

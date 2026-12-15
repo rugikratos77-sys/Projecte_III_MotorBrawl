@@ -231,13 +231,17 @@ namespace MotorBrawl.HotPotato
             float halfW = canvasSize.x * 0.5f;
             float halfH = canvasSize.y * 0.5f;
 
-            // F-114: When OverheadPlayerTagHUD (P1..P4) is visible on this car (Derby, Toilet, Race),
-            // align pixel-for-pixel on the exact same X and stack cleanly +8px strictly above the P1..P4 tag!
+            // F-114 / F-122: When OverheadPlayerTagHUD (P1..P4) is visible on this car (Derby, Toilet, Race),
+            // align pixel-for-pixel on the exact same X and stack cleanly +8px strictly above the P1..P4 tag
+            // (and +64px higher if the car also carries the Crown Rush Golden Crown badge)!
             if (OverheadPlayerTagHUD.Instance != null && _attachedCarRoot != null
                 && OverheadPlayerTagHUD.Instance.TryGetTagAnchoredPosition(_attachedCarRoot, out Vector2 tagPos, out float tagHeight))
             {
+                bool alsoHoldsCrown = MotorBrawl.CrownRush.CrownRushVisual.ActiveInstance != null
+                    && MotorBrawl.CrownRush.CrownRushVisual.ActiveInstance.IsAttachedToCar(_attachedCarRoot);
+                float extraCrownOffset = alsoHoldsCrown ? 64f : 0f;
                 float pxAligned = Mathf.Clamp(tagPos.x, -halfW + 100f, halfW - 100f);
-                float pyAligned = Mathf.Clamp(tagPos.y + tagHeight + 8f, -halfH + 24f, halfH - 86f);
+                float pyAligned = Mathf.Clamp(tagPos.y + tagHeight + 8f + extraCrownOffset, -halfH + 24f, halfH - 86f);
                 _hudBadgeRect.anchoredPosition = new Vector2(pxAligned, pyAligned);
                 _hudCanvas.enabled = true;
                 return;

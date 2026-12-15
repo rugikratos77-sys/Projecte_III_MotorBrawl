@@ -1597,6 +1597,59 @@ namespace MotorBrawl.Tests.PlayMode
                 // F-109: Road Mode retains chunky 240p PSX pixelation
                 Assert.AreEqual(240f, (float)crtType.GetProperty("ActivePixelHeight", AllFlags).GetValue(null), 0.1f,
                     "F-109: Road Mode must keep full 240p retro PSX pixelation.");
+
+                // F-119 / F-121 / F-123: Verify large bottom-docked Bomb-UI Start Turbo gauge, retro Road Warning Sign,
+                // and retro Unusual Hat on-map badge cleanly in Road Mode!
+                var sbFbType = GetGameType("MotorBrawl.Player.RoadStartBoostFeedback");
+                var sbZoneType = GetGameType("MotorBrawl.Core.StartBoostZone");
+                if (firstCar != null && sbFbType != null && sbZoneType != null)
+                {
+                    Component sbFb = firstCar.GetComponent(sbFbType) ?? firstCar.gameObject.AddComponent(sbFbType);
+                    sbFbType.GetMethod("UpdateCountdownGauge", AllFlags).Invoke(sbFb,
+                        new object[] { 0.78f, Enum.Parse(sbZoneType, "SweetSpot"), true, null });
+                    GameObject sbCanvasObj = GameObject.Find("RoadStartBoostGauge");
+                    Assert.IsNotNull(sbCanvasObj, "F-119: RoadStartBoostGauge ScreenSpaceOverlay canvas must exist.");
+                    Assert.AreEqual(RenderMode.ScreenSpaceOverlay, sbCanvasObj.GetComponent<Canvas>().renderMode,
+                        "F-119: Start Turbo gauge must use crisp ScreenSpaceOverlay above RetroPixelatePass.");
+                    RectTransform sbPanel = sbFbType.GetProperty("PanelRect", AllFlags).GetValue(sbFb) as RectTransform;
+                    Assert.IsNotNull(sbPanel);
+                    Assert.GreaterOrEqual(sbPanel.sizeDelta.x, 300f, "F-119: Start Turbo gauge must be large & readable.");
+                    Assert.AreEqual(0f, sbPanel.anchorMin.y, 0.01f, "F-119: Start Turbo gauge must dock cleanly at bottom away from cars.");
+
+                    // Spawn a retro Road Mode warning sign (F-123) and Unusual Hat on-map pickup (F-121) for live capture!
+                    GameObject hudObj = GameObject.Find("HUD");
+                    Transform warnRoot = hudObj != null ? hudObj.transform.Find("MapEventWarning") : null;
+                    var warnObsType = GetGameType("MapWarningObstacle");
+                    Component warnObs = warnRoot != null && warnObsType != null ? warnRoot.GetComponent(warnObsType) : null;
+                    if (warnObs != null)
+                    {
+                        warnObsType.GetMethod("InstantiateWarning", new[] { typeof(Vector3), typeof(float), typeof(string), typeof(Color) })
+                            .Invoke(warnObs, new object[] { new Vector3(-260f, 380f, 0f), 2.0f, "BARREL!", new Color(1f, 0.34f, 0.16f, 1f) });
+                    }
+                    var unusualType = GetGameType("MotorBrawl.Campaign.CampaignUnusualHatEasterEgg");
+                    GameObject eggHost = null;
+                    if (unusualType != null)
+                    {
+                        eggHost = new GameObject("F121_UnusualVerifyHost");
+                        Component eggComp = eggHost.AddComponent(unusualType);
+                        Vector3 aheadPos = firstCar.transform.position + Vector3.forward * 10f + Vector3.right * 2.5f + Vector3.up * 1.4f;
+                        unusualType.GetMethod("ForceSpawnAtPosition", AllFlags).Invoke(eggComp, new object[] { aheadPos });
+                    }
+                    yield return null;
+                    yield return null;
+                    Assert.IsNotNull(GameObject.Find("UnusualHatWorldBadgeCanvas"),
+                        "F-121: Unusual Hat pickup must display a crisp 1998 retro cursed on-map badge.");
+                    if (capture)
+                        CaptureCameraWithUI(System.IO.Path.Combine(outDir, "10_f119_f121_f123_road_ui.png"));
+                    sbFbType.GetMethod("HideImmediate", AllFlags).Invoke(sbFb, null);
+                    if (eggHost != null)
+                    {
+                        GameObject activeP = unusualType.GetProperty("ActivePickup", AllFlags).GetValue(eggHost.GetComponent(unusualType)) as GameObject;
+                        if (activeP != null) UnityEngine.Object.Destroy(activeP);
+                        UnityEngine.Object.Destroy(eggHost);
+                    }
+                }
+
                 if (capture)
                     CaptureCameraWithUI(System.IO.Path.Combine(outDir, "03_road_pixelated_original.png"));
 
@@ -1661,6 +1714,17 @@ namespace MotorBrawl.Tests.PlayMode
                 // F-109: Derby Arena reduces pixelation to crisp readable 460p
                 Assert.AreEqual(460f, (float)crtType.GetProperty("ActivePixelHeight", AllFlags).GetValue(null), 0.1f,
                     "F-109: Derby Arena must use reduced crisp 460p pixelation.");
+
+                // F-120: Verify DerbyArenaDeck visual mesh has NO duplicate top-cap triangles under DerbyArenaSurfaceOverlay
+                // while MeshCollider retains the full closed cylinder mesh for wheel physics!
+                GameObject derbyDeckObj = GameObject.Find("DerbyArenaDeck");
+                Assert.IsNotNull(derbyDeckObj);
+                Mesh visualDeckMesh = derbyDeckObj.GetComponent<MeshFilter>()?.sharedMesh;
+                Mesh colliderDeckMesh = derbyDeckObj.GetComponent<MeshCollider>()?.sharedMesh;
+                Assert.IsNotNull(visualDeckMesh);
+                Assert.IsNotNull(colliderDeckMesh);
+                Assert.Less(visualDeckMesh.triangles.Length, colliderDeckMesh.triangles.Length,
+                    "F-120: Visual DerbyArenaDeck must omit top-cap triangles under DerbyArenaSurfaceOverlay to prevent Z-fighting.");
 
                 // F-114 Part 3: Verify 3, 2, 1, Drive them wild! countdown labels all have real TMP SDF dark outlines
                 var tmpUguiType = GetGameType("TMPro.TextMeshProUGUI");
@@ -1786,6 +1850,30 @@ namespace MotorBrawl.Tests.PlayMode
                     if (capture)
                         CaptureCameraWithUI(System.IO.Path.Combine(outDir, "09_f114_toilet_bomb_above_p_tag.png"));
                     bombModType.GetMethod("ClearAllActiveBombs", AllFlags).Invoke(null, null);
+                }
+
+                // 7. F-121 & F-122: Toilet Arena Crown Rush — verify unmistakable retro Crown badge + icon stacked
+                //    pixel-locked above the Crown carrier's P3 overhead tag AND matching retro loose Crown badge!
+                var crownVisType = GetGameType("MotorBrawl.CrownRush.CrownRushVisual");
+                if (crownVisType != null && pm != null)
+                {
+                    Component cv = crownVisType.GetMethod("Create", AllFlags).Invoke(null, null) as Component;
+                    Assert.IsNotNull(cv, "F-121/F-122: CrownRushVisual must create cleanly.");
+                    Transform p3Car = pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 2 }) as Transform;
+                    Assert.IsNotNull(p3Car);
+                    crownVisType.GetMethod("AttachToCar", AllFlags).Invoke(cv, new object[] { p3Car });
+                    crownVisType.GetMethod("UpdateAnimation", AllFlags).Invoke(cv, new object[] { 0.02f, 0f, false });
+                    yield return null;
+                    yield return null;
+                    RectTransform crownBadgeRt = crownVisType.GetProperty("ScreenBadgeRect", AllFlags).GetValue(cv) as RectTransform;
+                    Assert.IsNotNull(crownBadgeRt, "F-121/F-122: Crown carrier must display crisp ScreenSpaceOverlay retro badge.");
+                    float p3TagTopY = tagRoots[2].anchoredPosition.y + tagRoots[2].sizeDelta.y;
+                    Assert.Greater(crownBadgeRt.anchoredPosition.y, p3TagTopY,
+                        $"F-122: Crown badge bottom ({crownBadgeRt.anchoredPosition.y:F1}) must sit STRICTLY ABOVE P3 tag top ({p3TagTopY:F1})!");
+                    if (capture)
+                        CaptureCameraWithUI(System.IO.Path.Combine(outDir, "11_f121_f122_toilet_crown_carrier.png"));
+                    UnityEngine.Object.Destroy(cv.gameObject);
+                    yield return null;
                 }
             }
             finally
