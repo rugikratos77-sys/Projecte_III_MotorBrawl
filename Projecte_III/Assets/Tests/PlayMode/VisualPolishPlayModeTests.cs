@@ -1480,6 +1480,13 @@ namespace MotorBrawl.Tests.PlayMode
                 Sprite cardSprite = (Sprite)themeType.GetProperty("CardFillSprite", AllFlags).GetValue(null);
                 Assert.IsNotNull(cardSprite);
                 Assert.AreEqual(FilterMode.Point, cardSprite.texture.filterMode, "F-105: Cursed menu sprites must be Point-filtered.");
+                // Allow Unity Editor async shader compilation (after shader edits) to complete before frame capture
+                for (int f = 0; f < 6; f++) yield return null;
+
+                // F-108: Verify ported cursed sunset skybox is active on Main Menu & Arenas!
+                Assert.IsNotNull(RenderSettings.skybox, "F-108: RetroCursedSky skybox material must be active on Menu.");
+                Assert.AreEqual("MotorBrawl/URP/RetroCursedSky", RenderSettings.skybox.shader.name,
+                    "F-108: Active skybox must use MotorBrawl/URP/RetroCursedSky.");
                 if (capture)
                     CaptureCameraWithUI(System.IO.Path.Combine(outDir, "01_menu_pixelated_original.png"));
 
@@ -1531,6 +1538,9 @@ namespace MotorBrawl.Tests.PlayMode
 
                 Assert.IsNull(GameObject.Find("CursedPinkBunnyTunnel"));
                 Assert.IsNull(GameObject.Find("CursedHouse_0"));
+                // F-109: Road Mode retains chunky 240p PSX pixelation
+                Assert.AreEqual(240f, (float)crtType.GetProperty("ActivePixelHeight", AllFlags).GetValue(null), 0.1f,
+                    "F-109: Road Mode must keep full 240p retro PSX pixelation.");
                 if (capture)
                     CaptureCameraWithUI(System.IO.Path.Combine(outDir, "03_road_pixelated_original.png"));
 
@@ -1559,8 +1569,44 @@ namespace MotorBrawl.Tests.PlayMode
                 Time.timeScale = 1f;
                 for (int f = 0; f < 10; f++) yield return null;
 
+                // F-109: Race Mode reduces pixelation to crisp readable 460p
+                Assert.AreEqual(460f, (float)crtType.GetProperty("ActivePixelHeight", AllFlags).GetValue(null), 0.1f,
+                    "F-109: Race Mode must use reduced crisp 460p pixelation.");
                 if (capture)
                     CaptureCameraWithUI(System.IO.Path.Combine(outDir, "04_race_pixelated_original.png"));
+
+                // 5. Derby Arena: verify cursed sunset skybox + golden-hour lighting + rusty PSX cars on circular arena
+                foreach (var oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+                    if (oldPm != null) UnityEngine.Object.Destroy(oldPm);
+                yield return null;
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                for (int s = 0; s < 4 && pm != null && colorUtilType != null; s++)
+                {
+                    Transform carT = pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { s }) as Transform;
+                    if (carT != null)
+                        colorUtilType.GetMethod("ApplyColorToCar", AllFlags).Invoke(null, new object[] { carT, previewCols[s], true, false, null });
+                }
+                if (pm != null) pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                MotorBrawl.Core.GameModeConfig.SelectExplicitMode(MotorBrawl.Core.MatchMode.Deathmatch);
+                MotorBrawl.Core.GameModeConfig.CurrentMapType = MotorBrawl.Core.ArenaMapType.DerbyArena;
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+                for (int f = 0; f < 10; f++) yield return null;
+
+                Assert.IsNotNull(RenderSettings.skybox);
+                Assert.AreEqual("MotorBrawl/URP/RetroCursedSky", RenderSettings.skybox.shader.name);
+                // F-109: Derby Arena reduces pixelation to crisp readable 460p
+                Assert.AreEqual(460f, (float)crtType.GetProperty("ActivePixelHeight", AllFlags).GetValue(null), 0.1f,
+                    "F-109: Derby Arena must use reduced crisp 460p pixelation.");
+                if (capture)
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "06_derby_sunset.png"));
             }
             finally
             {

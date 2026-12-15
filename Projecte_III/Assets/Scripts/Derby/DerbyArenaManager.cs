@@ -448,7 +448,8 @@ namespace MotorBrawl.Derby
             Material limestoneMat = GetCachedSolidMat("ViaductLimestone", new Color(0.91f, 0.86f, 0.75f, 1f), 0.18f);
             Material terracottaMat = GetCachedSolidMat("ViaductTerracotta", new Color(0.84f, 0.41f, 0.27f, 1f), 0.22f);
             Material stoneDarkMat = GetCachedSolidMat("ViaductStoneBase", new Color(0.68f, 0.63f, 0.54f, 1f), 0.15f);
-            Material coastalSeaMat = GetCachedSolidMat("CoastalTurquoise", new Color(0.16f, 0.66f, 0.78f, 1f), 0.35f, unlit: false);
+            // F-108: Rich twilight coastal bay harmonized with RetroCursedSky sunset skybox
+            Material coastalSeaMat = GetCachedSolidMat("CoastalTurquoise", new Color(0.15f, 0.42f, 0.62f, 1f), 0.58f, unlit: false);
 
             // Warm Mediterranean limestone retaining drum directly beneath the circular asphalt deck
             GameObject hull = GameObject.CreatePrimitive(PrimitiveType.Cylinder);

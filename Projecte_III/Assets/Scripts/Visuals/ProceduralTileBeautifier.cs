@@ -1238,9 +1238,9 @@ namespace MotorBrawl.Visuals
 
             if (!useFlatCel)
             {
-                if (mat.HasProperty("_SunTint")) mat.SetColor("_SunTint", new Color(1.07f, 1.02f, 0.92f, 1f));
-                if (mat.HasProperty("_ShadeColor")) mat.SetColor("_ShadeColor", new Color(0.56f, 0.65f, 0.88f, 1f));
-                if (mat.HasProperty("_OutlineColor")) mat.SetColor("_OutlineColor", new Color(0.07f, 0.06f, 0.12f, 1f));
+                if (mat.HasProperty("_SunTint")) mat.SetColor("_SunTint", new Color(1.12f, 0.96f, 0.78f, 1f));
+                if (mat.HasProperty("_ShadeColor")) mat.SetColor("_ShadeColor", new Color(0.44f, 0.36f, 0.66f, 1f));
+                if (mat.HasProperty("_OutlineColor")) mat.SetColor("_OutlineColor", new Color(0.07f, 0.04f, 0.12f, 1f));
                 if (mat.HasProperty("_OutlinePixels")) mat.SetFloat("_OutlinePixels", outlinePixels);
                 if (mat.HasProperty("_OutlineWidth")) mat.SetFloat("_OutlineWidth", 0.018f);
                 if (mat.HasProperty("_InnerInkStrength")) mat.SetFloat("_InnerInkStrength", 0.14f);
@@ -1259,8 +1259,8 @@ namespace MotorBrawl.Visuals
             }
             else
             {
-                if (mat.HasProperty("_SunTint")) mat.SetColor("_SunTint", new Color(1.06f, 1.02f, 0.93f, 1f));
-                if (mat.HasProperty("_ShadeColor")) mat.SetColor("_ShadeColor", new Color(0.56f, 0.65f, 0.88f, 1f));
+                if (mat.HasProperty("_SunTint")) mat.SetColor("_SunTint", new Color(1.10f, 0.96f, 0.80f, 1f));
+                if (mat.HasProperty("_ShadeColor")) mat.SetColor("_ShadeColor", new Color(0.46f, 0.38f, 0.68f, 1f));
                 if (mat.HasProperty("_BrightnessLift")) mat.SetFloat("_BrightnessLift", 1.05f);
             }
 

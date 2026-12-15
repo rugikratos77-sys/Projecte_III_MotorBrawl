@@ -4,10 +4,10 @@ Shader "MotorBrawl/URP/StylizedGrass"
     {
         _BaseMap ("Base Map", 2D) = "white" {}
         _BaseColor ("Base Color", Color) = (1, 1, 1, 1)
-        _GrassSunColor ("Sunlit Meadow Lime", Color) = (0.55, 0.84, 0.24, 1)
-        _GrassMidColor ("Lush Emerald Turf", Color) = (0.31, 0.73, 0.26, 1)
-        _GrassDeepColor ("Warm Clover Shadow Turf", Color) = (0.20, 0.57, 0.27, 1)
-        _ShadeColor ("Cast Shadow Blue Tint", Color) = (0.50, 0.62, 0.86, 1)
+        _GrassSunColor ("Sunlit Meadow Lime", Color) = (0.62, 0.80, 0.22, 1)
+        _GrassMidColor ("Lush Emerald Turf", Color) = (0.28, 0.66, 0.28, 1)
+        _GrassDeepColor ("Warm Clover Shadow Turf", Color) = (0.18, 0.44, 0.30, 1)
+        _ShadeColor ("Cast Shadow Sunset Violet", Color) = (0.44, 0.36, 0.68, 1)
         _ScrollSpeedZ ("World Z Scroll Speed", Float) = 0.0
     }
 

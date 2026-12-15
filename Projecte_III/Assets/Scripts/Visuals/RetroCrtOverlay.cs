@@ -20,11 +20,45 @@ namespace MotorBrawl.Visuals
         private static Sprite _sharedWhiteSprite;
         private static RetroPixelateRenderPass _sharedPixelPass;
 
+        private static readonly int PixelHeightId = Shader.PropertyToID("_PixelHeight");
+        private static readonly int ColorStepsId = Shader.PropertyToID("_ColorSteps");
+        private static readonly int DitherStrengthId = Shader.PropertyToID("_DitherStrength");
+
+        public const float RoadModePixelHeight = 240f;
+        public const float WideArenaPixelHeight = 460f;
+
         private Canvas _canvas;
         private Image _overlayImage;
 
         public bool IsCrtVisible => _canvas != null && _canvas.enabled && _overlayImage != null && _overlayImage.enabled;
         public bool IsPixelateActive => VisualPolishManager.EnhancedVisualsEnabled && GetSharedPixelateMaterial() != null;
+        public static float ActivePixelHeight { get; private set; } = RoadModePixelHeight;
+
+        /// <summary>
+        /// F-109: Keep full chunky 240p PSX pixelation in Road Mode, Main Menu, and Garage Lobby,
+        /// while dialing back pixelation to crisp readable 460p in zoomed-out wide modes
+        /// (Derby Arena, Toilet Arena, Coastal Race, Construction Race) so small cars & hazards stay clear.
+        /// </summary>
+        public static bool ShouldUseReducedPixelation()
+        {
+            string scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            if (scene != "ProceduralMapSceneTest") return false;
+            if (MotorBrawl.Core.GameModeConfig.IsRaceMode) return true;
+            return MotorBrawl.Core.GameModeConfig.CurrentMapType != MotorBrawl.Core.ArenaMapType.Road;
+        }
+
+        private static void ApplyModePixelationProfile(Material pixMat)
+        {
+            if (pixMat == null) return;
+            bool reduced = ShouldUseReducedPixelation();
+            float height = reduced ? WideArenaPixelHeight : RoadModePixelHeight;
+            float steps = reduced ? 26f : 18f;
+            float dither = reduced ? 0.45f : 0.84f;
+            ActivePixelHeight = height;
+            pixMat.SetFloat(PixelHeightId, height);
+            pixMat.SetFloat(ColorStepsId, steps);
+            pixMat.SetFloat(DitherStrengthId, dither);
+        }
 
         public static RetroCrtOverlay EnsureAttached(Transform parent)
         {
@@ -65,6 +99,8 @@ namespace MotorBrawl.Visuals
 
             Material pixMat = GetSharedPixelateMaterial();
             if (pixMat == null) return;
+
+            ApplyModePixelationProfile(pixMat);
 
             var camData = cam.GetUniversalAdditionalCameraData();
             if (camData == null || camData.scriptableRenderer == null) return;
@@ -109,6 +145,8 @@ namespace MotorBrawl.Visuals
                 _canvas.enabled = visible;
             if (_overlayImage != null && _overlayImage.enabled != visible)
                 _overlayImage.enabled = visible;
+            if (visible)
+                ApplyModePixelationProfile(GetSharedPixelateMaterial());
         }
 
         public static Material GetSharedCrtMaterial()

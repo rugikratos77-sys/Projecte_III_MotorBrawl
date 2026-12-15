@@ -97,15 +97,15 @@ namespace MotorBrawl.Visuals
             else if (source.HasProperty("_Color")) baseCol = source.GetColor("_Color");
             toonMat.SetColor("_BaseColor", baseCol);
 
-            // F-104: Authentic ugly 1996 PSX gritty shading, lumpy vertex crush, and crusty car grime
-            toonMat.SetColor("_SunTint", new Color(1.04f, 0.99f, 0.88f, 1f));
-            toonMat.SetColor("_ShadeColor", new Color(0.46f, 0.50f, 0.68f, 1f));
-            toonMat.SetColor("_HighlightColor", new Color(1.12f, 1.08f, 0.96f, 1f));
+            // F-104 / F-108: Golden-hour sunset key + dusk-violet shadow shading matching RetroCursedSky
+            toonMat.SetColor("_SunTint", new Color(1.10f, 0.96f, 0.78f, 1f));
+            toonMat.SetColor("_ShadeColor", new Color(0.44f, 0.36f, 0.66f, 1f));
+            toonMat.SetColor("_HighlightColor", new Color(1.16f, 1.04f, 0.86f, 1f));
             toonMat.SetFloat("_ShadowThreshold", 0.50f);
             toonMat.SetFloat("_ShadowFeather", 0.045f);
-            toonMat.SetFloat("_SaturationBoost", 1.12f);
-            toonMat.SetColor("_RimColor", new Color(0.95f, 0.90f, 0.76f, 1f));
-            toonMat.SetFloat("_RimIntensity", 0.28f);
+            toonMat.SetFloat("_SaturationBoost", 1.15f);
+            toonMat.SetColor("_RimColor", new Color(1.00f, 0.78f, 0.44f, 1f));
+            toonMat.SetFloat("_RimIntensity", 0.34f);
             toonMat.SetFloat("_InnerInkStrength", innerInk);
             toonMat.SetColor("_OutlineColor", new Color(0.06f, 0.05f, 0.09f, 1f));
             toonMat.SetFloat("_OutlineWidth", 0.020f);

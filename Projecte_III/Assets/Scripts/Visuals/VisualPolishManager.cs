@@ -62,6 +62,8 @@ namespace MotorBrawl.Visuals
         private bool _savedOriginalLighting;
         private AmbientMode _origAmbientMode;
         private Color _origAmbientSky, _origAmbientEquator, _origAmbientGround, _origAmbientLight;
+        private Material _origSkybox;
+        private CameraClearFlags _origCamClearFlags;
         private bool _origFog;
         private FogMode _origFogMode;
         private Color _origFogColor;
@@ -145,6 +147,8 @@ namespace MotorBrawl.Visuals
             _origAmbientEquator = RenderSettings.ambientEquatorColor;
             _origAmbientGround = RenderSettings.ambientGroundColor;
             _origAmbientLight = RenderSettings.ambientLight;
+            _origSkybox = RenderSettings.skybox;
+            if (Camera.main != null) _origCamClearFlags = Camera.main.clearFlags;
             _origFog = RenderSettings.fog;
             _origFogMode = RenderSettings.fogMode;
             _origFogColor = RenderSettings.fogColor;
@@ -187,36 +191,36 @@ namespace MotorBrawl.Visuals
 
             RuntimeProfile = ScriptableObject.CreateInstance<VolumeProfile>();
 
-            // Warm sunny soft bloom for bright highlights, headlights, and glowing item boxes
+            // F-108: Cohesive golden-hour sunset bloom & crisp CRT color grading harmonized with RetroCursedSky
             Bloom bloom = RuntimeProfile.Add<Bloom>(true);
-            bloom.threshold.Override(0.98f);
-            bloom.intensity.Override(0.32f);
-            bloom.scatter.Override(0.66f);
-            bloom.tint.Override(new Color(1.0f, 0.96f, 0.90f, 1f));
+            bloom.threshold.Override(0.92f);
+            bloom.intensity.Override(0.38f);
+            bloom.scatter.Override(0.68f);
+            bloom.tint.Override(new Color(1.0f, 0.86f, 0.78f, 1f));
             bloom.highQualityFiltering.Override(false);
 
-            // Neutral tonemapping preserves lush bright cartoon hues cleanly
+            // Neutral tonemapping preserves punchy sunset hues cleanly
             Tonemapping tonemap = RuntimeProfile.Add<Tonemapping>(true);
             tonemap.mode.Override(TonemappingMode.Neutral);
 
             ColorAdjustments colorAdj = RuntimeProfile.Add<ColorAdjustments>(true);
-            colorAdj.postExposure.Override(0.12f);
-            colorAdj.contrast.Override(12f);
-            colorAdj.saturation.Override(20f);
-            colorAdj.colorFilter.Override(new Color(1.02f, 1.00f, 0.97f, 1f));
+            colorAdj.postExposure.Override(0.14f);
+            colorAdj.contrast.Override(14f);
+            colorAdj.saturation.Override(24f);
+            colorAdj.colorFilter.Override(new Color(1.03f, 0.99f, 0.96f, 1f));
 
-            // Gentle sunny golden-hour warmth + subtle retro chromatic edge glint (F-103)
+            // Warm golden-sunset balance + subtle retro CRT chromatic aberration
             WhiteBalance wb = RuntimeProfile.Add<WhiteBalance>(true);
-            wb.temperature.Override(8f);
-            wb.tint.Override(2f);
+            wb.temperature.Override(11f);
+            wb.tint.Override(6f);
 
             ChromaticAberration chroma = RuntimeProfile.Add<ChromaticAberration>(true);
-            chroma.intensity.Override(0.032f);
+            chroma.intensity.Override(0.036f);
 
-            // Soft cool-navy subtle framing vignette (clean and pretty, never muddy black)
+            // Deep twilight-indigo framing vignette
             Vignette vignette = RuntimeProfile.Add<Vignette>(true);
-            vignette.color.Override(new Color(0.06f, 0.08f, 0.18f, 1f));
-            vignette.intensity.Override(0.10f);
+            vignette.color.Override(new Color(0.10f, 0.04f, 0.18f, 1f));
+            vignette.intensity.Override(0.13f);
             vignette.smoothness.Override(0.55f);
 
             GlobalVolume.profile = RuntimeProfile;
@@ -297,36 +301,54 @@ namespace MotorBrawl.Visuals
 
                 if (EnhancedVisualsEnabled)
                 {
+                    // F-108: Ported 1998 dithered golden-magenta-indigo sunset skybox + cohesive golden-hour world atmosphere!
+                    Material retroSky = PsxUglyAssetStyler.GetRetroCursedSkyboxMaterial();
+                    if (retroSky != null && !isLobby)
+                    {
+                        RenderSettings.skybox = retroSky;
+                        if (Camera.main != null)
+                            Camera.main.clearFlags = CameraClearFlags.Skybox;
+                    }
+
                     RenderSettings.ambientMode = AmbientMode.Trilight;
-                    RenderSettings.ambientSkyColor = new Color(0.68f, 0.84f, 1.0f, 1f);
-                    RenderSettings.ambientEquatorColor = new Color(0.84f, 0.86f, 0.94f, 1f);
-                    RenderSettings.ambientGroundColor = new Color(0.52f, 0.58f, 0.68f, 1f);
+                    RenderSettings.ambientSkyColor = isLobby
+                        ? new Color(0.80f, 0.72f, 0.94f, 1f)
+                        : new Color(0.68f, 0.42f, 0.84f, 1f);
+                    RenderSettings.ambientEquatorColor = isLobby
+                        ? new Color(0.94f, 0.84f, 0.86f, 1f)
+                        : new Color(0.94f, 0.58f, 0.62f, 1f);
+                    RenderSettings.ambientGroundColor = new Color(0.34f, 0.22f, 0.46f, 1f);
 
                     if (!isLobby)
                     {
                         RenderSettings.fog = true;
                         RenderSettings.fogMode = FogMode.Linear;
-                        RenderSettings.fogColor = new Color(0.72f, 0.86f, 0.98f, 1f);
+                        RenderSettings.fogColor = new Color(0.76f, 0.36f, 0.54f, 1f);
                         bool isRace = MotorBrawl.Core.GameModeConfig.IsRaceMode;
-                        RenderSettings.fogStartDistance = isRace ? 260f : 70f;
-                        RenderSettings.fogEndDistance = isRace ? 720f : 220f;
+                        RenderSettings.fogStartDistance = isRace ? 245f : 68f;
+                        RenderSettings.fogEndDistance = isRace ? 680f : 210f;
                     }
 
                     if (_mainDirLight != null)
                     {
-                        // Studio 3/4 warm front key in Lobby; golden angled afternoon sun in Arena/Menu
+                        // Bright crisp studio front key in Lobby; warm golden-hour sunset sun in Menu & Arenas!
                         _mainDirLight.transform.rotation = isLobby
-                            ? Quaternion.Euler(32f, 152f, 0f)
-                            : Quaternion.Euler(44f, -42f, 0f);
-                        _mainDirLight.color = new Color(1.0f, 0.94f, 0.80f, 1f);
-                        _mainDirLight.intensity = isLobby ? 1.22f : 1.30f;
-                        _mainDirLight.shadowStrength = isLobby ? 0.35f : 0.68f;
+                            ? Quaternion.Euler(28f, 170f, 0f)
+                            : Quaternion.Euler(34f, -38f, 0f);
+                        _mainDirLight.color = isLobby
+                            ? new Color(1.0f, 0.96f, 0.90f, 1f)
+                            : new Color(1.0f, 0.84f, 0.62f, 1f);
+                        _mainDirLight.intensity = isLobby ? 1.48f : 1.44f;
+                        _mainDirLight.shadowStrength = isLobby ? 0.28f : 0.72f;
                         _mainDirLight.shadowBias = 0.04f;
                         _mainDirLight.shadowNormalBias = 0.35f;
                     }
                 }
                 else
                 {
+                    RenderSettings.skybox = _origSkybox;
+                    if (Camera.main != null && !isLobby)
+                        Camera.main.clearFlags = _origCamClearFlags;
                     RenderSettings.ambientMode = _origAmbientMode;
                     RenderSettings.ambientSkyColor = _origAmbientSky;
                     RenderSettings.ambientEquatorColor = _origAmbientEquator;
@@ -513,14 +535,14 @@ namespace MotorBrawl.Visuals
             mat.name = source.name;
             CopyBaseTextureAndColor(source, mat);
 
-            mat.SetColor("_SunTint", new Color(1.04f, 0.99f, 0.89f, 1f));
-            mat.SetColor("_ShadeColor", new Color(0.46f, 0.50f, 0.68f, 1f));
-            mat.SetColor("_HighlightColor", new Color(1.10f, 1.07f, 0.96f, 1f));
+            mat.SetColor("_SunTint", new Color(1.12f, 0.96f, 0.78f, 1f));
+            mat.SetColor("_ShadeColor", new Color(0.44f, 0.36f, 0.66f, 1f));
+            mat.SetColor("_HighlightColor", new Color(1.16f, 1.02f, 0.84f, 1f));
             mat.SetFloat("_ShadowThreshold", 0.50f);
             mat.SetFloat("_ShadowFeather", 0.045f);
-            mat.SetFloat("_SaturationBoost", 1.12f);
-            mat.SetColor("_RimColor", new Color(0.95f, 0.90f, 0.78f, 1f));
-            mat.SetFloat("_RimIntensity", 0.24f);
+            mat.SetFloat("_SaturationBoost", 1.16f);
+            mat.SetColor("_RimColor", new Color(1.00f, 0.76f, 0.44f, 1f));
+            mat.SetFloat("_RimIntensity", 0.32f);
             mat.SetFloat("_InnerInkStrength", 0.16f);
             mat.SetColor("_OutlineColor", new Color(0.06f, 0.05f, 0.09f, 1f));
             mat.SetFloat("_OutlineWidth", 0.018f);
@@ -563,11 +585,11 @@ namespace MotorBrawl.Visuals
                     mat.SetColor("_BaseColor", Color.white);
             }
 
-            if (mat.HasProperty("_AsphaltTint")) mat.SetColor("_AsphaltTint", new Color(0.26f, 0.30f, 0.41f, 1f));
-            if (mat.HasProperty("_LightSurfaceTint")) mat.SetColor("_LightSurfaceTint", new Color(1.16f, 1.11f, 1.00f, 1f));
-            if (mat.HasProperty("_SunTint")) mat.SetColor("_SunTint", new Color(1.07f, 1.02f, 0.93f, 1f));
-            if (mat.HasProperty("_ShadeColor")) mat.SetColor("_ShadeColor", new Color(0.50f, 0.60f, 0.88f, 1f));
-            if (mat.HasProperty("_GrainStrength")) mat.SetFloat("_GrainStrength", 0.048f);
+            if (mat.HasProperty("_AsphaltTint")) mat.SetColor("_AsphaltTint", new Color(0.24f, 0.24f, 0.38f, 1f));
+            if (mat.HasProperty("_LightSurfaceTint")) mat.SetColor("_LightSurfaceTint", new Color(1.16f, 1.04f, 0.92f, 1f));
+            if (mat.HasProperty("_SunTint")) mat.SetColor("_SunTint", new Color(1.12f, 0.96f, 0.80f, 1f));
+            if (mat.HasProperty("_ShadeColor")) mat.SetColor("_ShadeColor", new Color(0.42f, 0.36f, 0.68f, 1f));
+            if (mat.HasProperty("_GrainStrength")) mat.SetFloat("_GrainStrength", 0.052f);
 
             WorldTrackCache[source] = mat;
             OriginalByStylized[mat] = source;
@@ -586,10 +608,10 @@ namespace MotorBrawl.Visuals
             mat.name = source.name;
             CopyBaseTextureAndColor(source, mat);
 
-            if (mat.HasProperty("_GrassSunColor")) mat.SetColor("_GrassSunColor", new Color(0.55f, 0.84f, 0.24f, 1f));
-            if (mat.HasProperty("_GrassMidColor")) mat.SetColor("_GrassMidColor", new Color(0.31f, 0.73f, 0.26f, 1f));
-            if (mat.HasProperty("_GrassDeepColor")) mat.SetColor("_GrassDeepColor", new Color(0.20f, 0.57f, 0.27f, 1f));
-            if (mat.HasProperty("_ShadeColor")) mat.SetColor("_ShadeColor", new Color(0.50f, 0.62f, 0.86f, 1f));
+            if (mat.HasProperty("_GrassSunColor")) mat.SetColor("_GrassSunColor", new Color(0.62f, 0.80f, 0.22f, 1f));
+            if (mat.HasProperty("_GrassMidColor")) mat.SetColor("_GrassMidColor", new Color(0.28f, 0.66f, 0.28f, 1f));
+            if (mat.HasProperty("_GrassDeepColor")) mat.SetColor("_GrassDeepColor", new Color(0.18f, 0.44f, 0.30f, 1f));
+            if (mat.HasProperty("_ShadeColor")) mat.SetColor("_ShadeColor", new Color(0.44f, 0.36f, 0.68f, 1f));
 
             WorldGrassCache[source] = mat;
             OriginalByStylized[mat] = source;

@@ -618,7 +618,8 @@ namespace MotorBrawl.Race
 
         private void BuildMediterraneanCircuitScenery(RaceTrackSample[] samples)
         {
-            Material seaMat = GetCachedSolidMat("RaceCoastalSea", new Color(0.16f, 0.66f, 0.78f, 1f), 0.35f);
+            // F-108: Deep golden-hour twilight Mediterranean coastal bay reflecting RetroCursedSky
+            Material seaMat = GetCachedSolidMat("RaceCoastalSea", new Color(0.15f, 0.42f, 0.62f, 1f), 0.58f);
             Material limestoneMat = GetCachedSolidMat("RacePierLimestone", new Color(0.89f, 0.84f, 0.73f, 1f), 0.18f);
             Material grassMat = CreateStylizedGrassMaterial();
             Material trunkMat = GetCachedSolidMat("RaceTreeTrunk", new Color(0.54f, 0.34f, 0.20f, 1f), 0.25f);

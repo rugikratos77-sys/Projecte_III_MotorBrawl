@@ -14,9 +14,8 @@ namespace MotorBrawl.Visuals
         private static Texture2D _crustyCarMetalTex;
         private static Texture2D _crustyPropGrimeTex;
         private static Texture2D _crustyWheelTex;
-        private static Texture2D _psxGrilleTex;
-        private static Texture2D _psxPlateTex;
         private static Texture2D _psxSpoilerTex;
+        private static Material _retroCursedSkyMat;
         private static readonly Dictionary<string, Material> SharedMats = new Dictionary<string, Material>();
         private static readonly Dictionary<PrimitiveType, Mesh> SharedPrims = new Dictionary<PrimitiveType, Mesh>();
 
@@ -143,37 +142,6 @@ namespace MotorBrawl.Visuals
             return tex;
         }
 
-        private static Texture2D GetPsxGrilleTexture()
-        {
-            if (_psxGrilleTex != null) return _psxGrilleTex;
-
-            const int w = 64, h = 24;
-            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
-            tex.name = "MB_PsxGrilleTex";
-            tex.filterMode = FilterMode.Point;
-            tex.wrapMode = TextureWrapMode.Clamp;
-
-            Color dark = new Color(0.10f, 0.09f, 0.12f, 1f);
-            Color chrome = new Color(0.64f, 0.66f, 0.60f, 1f);
-            Color rust = new Color(0.46f, 0.28f, 0.16f, 1f);
-            Color32[] pixels = new Color32[w * h];
-            for (int y = 0; y < h; y++)
-            {
-                for (int x = 0; x < w; x++)
-                {
-                    bool border = x < 2 || x >= w - 2 || y < 2 || y >= h - 2;
-                    bool slat = ((y / 4) & 1) == 0 || ((x / 6) & 1) == 0;
-                    Color c = border ? chrome : (slat ? chrome * 0.62f : dark);
-                    if (Hash(x / 2, y / 2, 207) > 0.84f) c = Color.Lerp(c, rust, 0.65f);
-                    pixels[y * w + x] = Quantize15Bit(c, x, y, 10f);
-                }
-            }
-            tex.SetPixels32(pixels);
-            tex.Apply(false, true);
-            _psxGrilleTex = tex;
-            return tex;
-        }
-
         /// <summary>
         /// Crusty 32x32 point-filtered 1996 PSX steelie wheel / muddy tread texture.
         /// </summary>
@@ -222,40 +190,6 @@ namespace MotorBrawl.Visuals
             return tex;
         }
 
-        private static Texture2D GetPsxPlateTexture()
-        {
-            if (_psxPlateTex != null) return _psxPlateTex;
-
-            const int w = 32, h = 12;
-            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
-            tex.name = "MB_PsxPlateTex";
-            tex.filterMode = FilterMode.Point;
-            tex.wrapMode = TextureWrapMode.Clamp;
-
-            Color bg = new Color(0.84f, 0.80f, 0.68f, 1f);
-            Color blueTag = new Color(0.16f, 0.30f, 0.72f, 1f);
-            Color ink = new Color(0.12f, 0.12f, 0.16f, 1f);
-            Color rust = new Color(0.50f, 0.32f, 0.18f, 1f);
-            Color32[] pixels = new Color32[w * h];
-            for (int y = 0; y < h; y++)
-            {
-                for (int x = 0; x < w; x++)
-                {
-                    bool border = x == 0 || x == w - 1 || y == 0 || y == h - 1;
-                    bool tag = x >= 1 && x <= 4 && y >= 1 && y < h - 1;
-                    bool digit = !tag && x >= 7 && x <= w - 3 && y >= 3 && y <= h - 4 &&
-                        (((x - 7) % 4) < 3) && (Hash(x, y, 409) > 0.36f);
-                    Color c = border ? ink : (tag ? blueTag : (digit ? ink : bg));
-                    if (Hash(x / 2, y / 2, 433) > 0.84f) c = Color.Lerp(c, rust, 0.60f);
-                    pixels[y * w + x] = Quantize15Bit(c, x, y, 10f);
-                }
-            }
-            tex.SetPixels32(pixels);
-            tex.Apply(false, true);
-            _psxPlateTex = tex;
-            return tex;
-        }
-
         /// <summary>
         /// F-106: Beat-up primer + hazard-striped "macarrilla" DIY street-tuning GT spoiler texture with rust & tape.
         /// </summary>
@@ -293,6 +227,18 @@ namespace MotorBrawl.Visuals
             tex.Apply(false, true);
             _psxSpoilerTex = tex;
             return tex;
+        }
+
+        /// <summary>
+        /// F-108: Statically cached procedural 1998 dithered golden-magenta-indigo retro sunset skybox material (zero leaks).
+        /// </summary>
+        public static Material GetRetroCursedSkyboxMaterial()
+        {
+            if (_retroCursedSkyMat != null) return _retroCursedSkyMat;
+            Shader sh = Shader.Find("MotorBrawl/URP/RetroCursedSky");
+            if (sh == null) return null;
+            _retroCursedSkyMat = new Material(sh) { name = "MB_RetroCursedSkyMat" };
+            return _retroCursedSkyMat;
         }
 
         private static Mesh GetPrimMesh(PrimitiveType type)
@@ -437,103 +383,53 @@ namespace MotorBrawl.Visuals
             Material rustMetal = GetPsxDetailMat("RustBumper", new Color(0.42f, 0.25f, 0.17f, 1f), GetCrustyPsxPropTexture(), 0.08f);
             Material darkPrimer = GetPsxDetailMat("MacarraPrimer", new Color(0.22f, 0.21f, 0.24f, 1f), GetCrustyPsxPropTexture(), 0.06f);
             Material spoilerMat = GetPsxDetailMat("MacarraSpoiler", Color.white, GetPsxSpoilerTexture(), 0.06f);
-            Material tapeMat = GetPsxDetailMat("MacarraTape", new Color(0.11f, 0.10f, 0.13f, 1f), null, 0.03f);
-            Material grilleMat = GetPsxDetailMat("FrontGrille", Color.white, GetPsxGrilleTexture(), 0.055f);
-            Material plateMat = GetPsxDetailMat("LicensePlate", Color.white, GetPsxPlateTexture(), 0.03f);
-            Material headMat = GetPsxDetailMat("HeadlightDingy", new Color(0.96f, 0.90f, 0.54f, 1f), null, 0.05f);
-            Material tailMat = GetPsxDetailMat("TaillightCrusty", new Color(0.86f, 0.14f, 0.12f, 1f), null, 0.05f);
+            Material tipMat = GetPsxDetailMat("MacarraTip", new Color(0.96f, 0.84f, 0.12f, 1f), null, 0.03f);
 
-            // Slightly crooked beat-up rusty front & rear PSX bumpers + aggressive street chin splitter lip
-            float bumpY = minP.y + span.y * 0.18f;
-            float bumpDepth = Mathf.Clamp(span.z * 0.042f, 0.06f, 0.15f);
-            AddPart(root.transform, "PsxFrontBumper", PrimitiveType.Cube, rustMetal,
-                new Vector3(mid.x, bumpY, maxP.z + bumpDepth * 0.18f), new Vector3(0f, 0f, 2.0f),
-                new Vector3(span.x * 0.98f, span.y * 0.16f, bumpDepth));
-            AddPart(root.transform, "PsxChinSplitter", PrimitiveType.Cube, darkPrimer,
-                new Vector3(mid.x, minP.y + span.y * 0.08f, maxP.z + bumpDepth * 0.55f), new Vector3(4f, 0f, -1.5f),
-                new Vector3(span.x * 1.02f, span.y * 0.055f, bumpDepth * 1.25f));
-            AddPart(root.transform, "PsxRearBumper", PrimitiveType.Cube, rustMetal,
-                new Vector3(mid.x, bumpY, minP.z - bumpDepth * 0.18f), new Vector3(0f, 0f, -2.2f),
-                new Vector3(span.x * 0.98f, span.y * 0.16f, bumpDepth));
+            // F-107: Keep the car's real modeled nose, headlights, grille, plate & hood 100% clean and unobstructed!
+            // Rust, mud & grime are integrated seamlessly onto the real car mesh in MotorBrawl_CarToonOutline.shader.
+            // Bolt ONLY flush-anchored street-punk ("macarrilla") rear mods cleanly embedded into the trunk & undercarriage:
 
-            // Crusty pixelated front radiator grille + dingy crooked square PSX headlights + angry taped "pestañas macarras" scowl!
-            float lightY = minP.y + span.y * 0.34f;
-            float lightDepth = Mathf.Clamp(span.z * 0.025f, 0.04f, 0.09f);
-            AddPart(root.transform, "PsxGrille", PrimitiveType.Cube, grilleMat,
-                new Vector3(mid.x, lightY, maxP.z + lightDepth * 0.25f), Vector3.zero,
-                new Vector3(span.x * 0.48f, span.y * 0.16f, lightDepth));
-            AddPart(root.transform, "PsxFrontPlate", PrimitiveType.Cube, plateMat,
-                new Vector3(mid.x + span.x * 0.03f, bumpY - span.y * 0.01f, maxP.z + bumpDepth * 0.72f),
-                new Vector3(0f, 0f, -4.5f),
-                new Vector3(span.x * 0.30f, span.y * 0.12f, lightDepth * 0.55f));
-            AddPart(root.transform, "PsxHeadL", PrimitiveType.Cube, headMat,
-                new Vector3(mid.x - span.x * 0.35f, lightY, maxP.z + lightDepth * 0.32f), new Vector3(0f, 0f, -4f),
-                new Vector3(span.x * 0.20f, span.y * 0.13f, lightDepth));
-            AddPart(root.transform, "PsxHeadR", PrimitiveType.Cube, headMat,
-                new Vector3(mid.x + span.x * 0.35f, lightY, maxP.z + lightDepth * 0.32f), new Vector3(0f, 0f, 3f),
-                new Vector3(span.x * 0.20f, span.y * 0.13f, lightDepth));
-            // Angry V-angled black tape headlight eyebrows (classic 90s street-punk "macarrilla" scowl!)
-            AddPart(root.transform, "PsxAngryBrowL", PrimitiveType.Cube, tapeMat,
-                new Vector3(mid.x - span.x * 0.34f, lightY + span.y * 0.055f, maxP.z + lightDepth * 0.62f),
-                new Vector3(0f, 0f, -16f),
-                new Vector3(span.x * 0.24f, span.y * 0.055f, lightDepth * 0.70f));
-            AddPart(root.transform, "PsxAngryBrowR", PrimitiveType.Cube, tapeMat,
-                new Vector3(mid.x + span.x * 0.34f, lightY + span.y * 0.055f, maxP.z + lightDepth * 0.62f),
-                new Vector3(0f, 0f, 16f),
-                new Vector3(span.x * 0.24f, span.y * 0.055f, lightDepth * 0.70f));
-
-            // F-106: Crooked DIY bolted-on rusty hood intake scoop ("toma de aire macarra") sitting forward on the hood
-            float hoodY = minP.y + span.y * 0.54f;
-            float hoodZ = mid.z + span.z * 0.30f;
-            AddPart(root.transform, "PsxHoodScoop", PrimitiveType.Cube, darkPrimer,
-                new Vector3(mid.x - span.x * 0.02f, hoodY, hoodZ), new Vector3(-4f, 2.5f, 2.0f),
-                new Vector3(span.x * 0.28f, span.y * 0.095f, span.z * 0.14f));
-            AddPart(root.transform, "PsxHoodScoopMouth", PrimitiveType.Cube, tapeMat,
-                new Vector3(mid.x - span.x * 0.02f, hoodY + span.y * 0.005f, hoodZ + span.z * 0.068f), new Vector3(-4f, 2.5f, 2.0f),
-                new Vector3(span.x * 0.21f, span.y * 0.055f, span.z * 0.026f));
-
-            // F-106: Oversized crooked DIY rusty "TUNING" rear GT spoiler bolted to trunk (well behind roof hats & P1..P4!)
-            float spoilerZ = minP.z + span.z * 0.07f;
-            float strutBaseY = minP.y + span.y * 0.54f;
-            float wingY = minP.y + span.y * 0.88f;
+            // 1. Crooked DIY rusty hazard-striped rear GT spoiler (struts anchored deep inside trunk deck -> zero floating gap!)
+            float spoilerZ = minP.z + span.z * 0.085f;
+            float strutBaseY = minP.y + span.y * 0.40f;
+            float wingY = minP.y + span.y * 0.82f;
             float strutH = wingY - strutBaseY;
             AddPart(root.transform, "PsxSpoilerStrutL", PrimitiveType.Cube, rustMetal,
-                new Vector3(mid.x - span.x * 0.28f, strutBaseY + strutH * 0.5f, spoilerZ), new Vector3(-12f, 0f, 3f),
-                new Vector3(span.x * 0.055f, strutH, span.z * 0.07f));
+                new Vector3(mid.x - span.x * 0.27f, strutBaseY + strutH * 0.5f, spoilerZ), new Vector3(-10f, 0f, 2.5f),
+                new Vector3(span.x * 0.052f, strutH, span.z * 0.068f));
             AddPart(root.transform, "PsxSpoilerStrutR", PrimitiveType.Cube, rustMetal,
-                new Vector3(mid.x + span.x * 0.28f, strutBaseY + strutH * 0.5f, spoilerZ), new Vector3(-12f, 0f, -2f),
-                new Vector3(span.x * 0.055f, strutH, span.z * 0.07f));
+                new Vector3(mid.x + span.x * 0.27f, strutBaseY + strutH * 0.5f, spoilerZ), new Vector3(-10f, 0f, -2.0f),
+                new Vector3(span.x * 0.052f, strutH, span.z * 0.068f));
             AddPart(root.transform, "PsxSpoilerWing", PrimitiveType.Cube, spoilerMat,
-                new Vector3(mid.x, wingY, spoilerZ - span.z * 0.02f), new Vector3(11f, 0f, -2.6f),
-                new Vector3(span.x * 1.10f, span.y * 0.065f, span.z * 0.15f));
+                new Vector3(mid.x, wingY, spoilerZ - span.z * 0.015f), new Vector3(10f, 0f, -2.4f),
+                new Vector3(span.x * 1.04f, span.y * 0.062f, span.z * 0.14f));
             AddPart(root.transform, "PsxSpoilerEndL", PrimitiveType.Cube, rustMetal,
-                new Vector3(mid.x - span.x * 0.54f, wingY - span.y * 0.01f, spoilerZ - span.z * 0.02f), new Vector3(11f, 0f, -2.6f),
-                new Vector3(span.x * 0.045f, span.y * 0.19f, span.z * 0.18f));
+                new Vector3(mid.x - span.x * 0.51f, wingY - span.y * 0.01f, spoilerZ - span.z * 0.015f), new Vector3(10f, 0f, -2.4f),
+                new Vector3(span.x * 0.042f, span.y * 0.17f, span.z * 0.165f));
             AddPart(root.transform, "PsxSpoilerEndR", PrimitiveType.Cube, rustMetal,
-                new Vector3(mid.x + span.x * 0.54f, wingY + span.y * 0.01f, spoilerZ - span.z * 0.02f), new Vector3(11f, 0f, -2.6f),
-                new Vector3(span.x * 0.045f, span.y * 0.19f, span.z * 0.18f));
+                new Vector3(mid.x + span.x * 0.51f, wingY + span.y * 0.01f, spoilerZ - span.z * 0.015f), new Vector3(10f, 0f, -2.4f),
+                new Vector3(span.x * 0.042f, span.y * 0.17f, span.z * 0.165f));
 
-            // Crusty red rear brake lights + crooked rear license plate + twin angled oversized rusty "tubarro" exhausts!
-            AddPart(root.transform, "PsxTailL", PrimitiveType.Cube, tailMat,
-                new Vector3(mid.x - span.x * 0.34f, lightY, minP.z - lightDepth * 0.32f), new Vector3(0f, 0f, 3f),
-                new Vector3(span.x * 0.21f, span.y * 0.12f, lightDepth));
-            AddPart(root.transform, "PsxTailR", PrimitiveType.Cube, tailMat,
-                new Vector3(mid.x + span.x * 0.34f, lightY, minP.z - lightDepth * 0.32f), new Vector3(0f, 0f, -3f),
-                new Vector3(span.x * 0.21f, span.y * 0.12f, lightDepth));
-            AddPart(root.transform, "PsxRearPlate", PrimitiveType.Cube, plateMat,
-                new Vector3(mid.x - span.x * 0.02f, lightY - span.y * 0.04f, minP.z - lightDepth * 0.45f),
-                new Vector3(0f, 180f, 3.5f),
-                new Vector3(span.x * 0.28f, span.y * 0.11f, lightDepth * 0.5f));
+            // 2. Bent 90s street-punk CB whip antenna anchored into the rear left quarter panel with a bright yellow ball topper
+            float antBaseY = minP.y + span.y * 0.45f;
+            float antH = span.y * 0.72f;
+            AddPart(root.transform, "PsxWhipAntenna", PrimitiveType.Cylinder, darkPrimer,
+                new Vector3(mid.x - span.x * 0.43f, antBaseY + antH * 0.45f, minP.z + span.z * 0.16f),
+                new Vector3(-16f, 0f, 9f), new Vector3(span.x * 0.024f, antH * 0.5f, span.x * 0.024f));
+            AddPart(root.transform, "PsxAntennaBall", PrimitiveType.Sphere, tipMat,
+                new Vector3(mid.x - span.x * 0.47f, antBaseY + antH * 0.90f, minP.z + span.z * 0.06f),
+                Vector3.zero, new Vector3(span.x * 0.08f, span.x * 0.08f, span.x * 0.08f));
 
             if (addRearExhaust)
             {
-                // Twin upturned rusty street-tuning "tubarro" mufflers sticking out the rear!
+                // 3. Twin upturned rusty "tubarro" mufflers emerging cleanly from underneath the rear bumper
+                float bumpDepth = Mathf.Clamp(span.z * 0.042f, 0.06f, 0.15f);
                 AddPart(root.transform, "PsxExhaustPipe", PrimitiveType.Cylinder, rustMetal,
-                    new Vector3(mid.x + span.x * 0.22f, minP.y + span.y * 0.13f, minP.z - bumpDepth * 1.15f),
-                    new Vector3(76f, 14f, 0f), new Vector3(span.x * 0.095f, span.z * 0.085f, span.x * 0.095f));
+                    new Vector3(mid.x + span.x * 0.22f, minP.y + span.y * 0.13f, minP.z - bumpDepth * 0.55f),
+                    new Vector3(76f, 12f, 0f), new Vector3(span.x * 0.095f, span.z * 0.095f, span.x * 0.095f));
                 AddPart(root.transform, "PsxExhaustPipe2", PrimitiveType.Cylinder, darkPrimer,
-                    new Vector3(mid.x + span.x * 0.33f, minP.y + span.y * 0.14f, minP.z - bumpDepth * 1.05f),
-                    new Vector3(78f, 10f, 0f), new Vector3(span.x * 0.085f, span.z * 0.075f, span.x * 0.085f));
+                    new Vector3(mid.x + span.x * 0.33f, minP.y + span.y * 0.14f, minP.z - bumpDepth * 0.45f),
+                    new Vector3(78f, 9f, 0f), new Vector3(span.x * 0.085f, span.z * 0.085f, span.x * 0.085f));
             }
 
             root.SetActive(VisualPolishManager.EnhancedVisualsEnabled);

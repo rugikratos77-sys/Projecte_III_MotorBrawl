@@ -193,17 +193,27 @@ Shader "MotorBrawl/URP/CarToonOutline"
                 half lift = maxC > 0.08h ? 0.02h : 0.008h;
                 baseRgb = saturate(baseRgb * 1.03h + half3(lift, lift, lift));
 
-                // F-104: Crusty object-locked low-res 1996 PSX bitmap grime, blotchy dirt & rust specks (sticks to moving cars!)
-                float3 coarsePix = floor(IN.positionObj * 5.2);
-                float3 finePix = floor(IN.positionObj * 10.5);
+                // F-104 / F-106 / F-107: Seamlessly integrated object-locked 1996 PSX rust, chipped bumper patina & mud grime!
+                float3 coarsePix = floor(IN.positionObj * 4.6);
+                float3 finePix = floor(IN.positionObj * 9.8);
                 float blotch = frac(sin(dot(coarsePix, float3(12.9898, 78.233, 37.719))) * 43758.5453);
+                float blotch2 = frac(sin(dot(floor(IN.positionObj * 2.4), float3(41.123, 19.731, 83.417))) * 19381.4123);
                 float speck = frac(sin(dot(finePix, float3(93.989, 67.345, 19.123))) * 24634.6345);
                 float grimeDark = (blotch - 0.5) * _PsxGrimeStrength + (speck - 0.5) * (_PsxGrimeStrength * 0.65);
-                // F-104 / F-106: Crusty muddy rust-oxide stain patches on ~20% of coarse PSX texels (weathered macarrilla grit!)
-                float rustPatch = step(0.80, blotch) * _PsxGrimeStrength * 0.95;
-                half3 rustTint = half3(0.48h, 0.25h, 0.13h);
+
+                // Naturally creep rust/grime up the lower rocker panels, wheel arches & front/rear bumper edges
+                // while keeping bright emissive-like headlight/glass highlights readable!
+                float lowEdgeMask = 1.0 - smoothstep(-0.15, 0.58, IN.positionObj.y);
+                float rustNoise = blotch * 0.62 + blotch2 * 0.38 + lowEdgeMask * 0.24;
+                float brightHeadlightGuard = 1.0 - smoothstep(0.84, 0.96, min(texCol.r, min(texCol.g, texCol.b)));
+                float rustPatch = smoothstep(0.74, 0.84, rustNoise) * _PsxGrimeStrength * 1.18 * (0.35 + 0.65 * brightHeadlightGuard);
+                half3 rustTint = half3(0.46h, 0.23h, 0.11h);
+                half3 grimeMud = half3(0.26h, 0.20h, 0.15h);
                 baseRgb = saturate(baseRgb * (1.0h + (half)grimeDark));
-                baseRgb = lerp(baseRgb, baseRgb * rustTint + rustTint * 0.24h, (half)rustPatch);
+                baseRgb = lerp(baseRgb, baseRgb * rustTint + rustTint * 0.26h, (half)saturate(rustPatch));
+                // Subtle lower bumper mud/exhaust soot along the very bottom sill
+                float sootBand = (1.0 - smoothstep(-0.30, 0.16, IN.positionObj.y)) * _PsxGrimeStrength * 0.62;
+                baseRgb = lerp(baseRgb, grimeMud, (half)saturate(sootBand * (0.55 + 0.45 * blotch)));
 
                 // F-104: Ugly faceted flat-polygon PSX triangle normal + per-vertex Gouraud shading!
                 float3 smoothN = normalize(IN.normalWS);

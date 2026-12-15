@@ -203,12 +203,12 @@ Shader "MotorBrawl/URP/StylizedTrack"
                 half3 celTint = lerp((half3)_ShadeColor.rgb, (half3)_SunTint.rgb, (half)lit);
                 half3 lightCol = lerp(half3(1.0h, 0.98h, 0.94h), max(mainLight.color, half3(0.92h, 0.90h, 0.86h)), 0.35h);
 
-                // Subtle sunlit grazing road sheen for arcade polish
+                // F-108: Warm golden-tangerine sunset grazing road sheen reflecting RetroCursedSky across pixelated tarmac!
                 float3 V = GetWorldSpaceNormalizeViewDir(IN.positionWS);
                 float3 H = normalize(L + V);
-                float roadSheen = pow(saturate(dot(N, H)), 18.0) * isAsphalt * lit * 0.11;
+                float roadSheen = pow(saturate(dot(N, H)), 14.0) * isAsphalt * lit * 0.20;
 
-                half3 finalCol = surfaceCol * celTint * lightCol + half3(1.0h, 0.96h, 0.86h) * (half)roadSheen;
+                half3 finalCol = surfaceCol * celTint * lightCol + half3(1.0h, 0.72h, 0.38h) * (half)roadSheen;
                 finalCol = MixFog(finalCol, IN.fogCoord);
                 finalCol = QuantizePs1(finalCol, IN.positionCS.xy);
                 return half4(finalCol, 1.0h);
