@@ -83,6 +83,7 @@ namespace MotorBrawl.Visuals
         {
             TMP_FontAsset pixelFont = CartoonUITheme.GetCartoonFont();
             TMP_FontAsset glitchFont = CartoonUITheme.GetCursedDisplayFont();
+            TMP_FontAsset countdownHdFont = CartoonUITheme.GetHighResCountdownFont();
             if (pixelFont == null) return;
 
             TextMeshProUGUI[] allTexts = Object.FindObjectsOfType<TextMeshProUGUI>(true);
@@ -90,7 +91,9 @@ namespace MotorBrawl.Visuals
             {
                 TextMeshProUGUI t = allTexts[i];
                 if (t == null) continue;
-                if (t.font == pixelFont || t.font == glitchFont) continue;
+                // F-143: Never overwrite the dedicated 2048x2048 countdown font (or wipe its OUTLINE_ON material!)
+                if (t.font == pixelFont || t.font == glitchFont || (countdownHdFont != null && t.font == countdownHdFont))
+                    continue;
                 t.font = (t.fontSize >= 28f && (t.fontStyle & FontStyles.Bold) != 0 && glitchFont != null)
                     ? glitchFont
                     : pixelFont;
@@ -1166,10 +1169,15 @@ namespace MotorBrawl.Visuals
                     tmp.color = Color.white;
                     CartoonUITheme.ApplyCrispTextOutline(
                         tmp,
-                        outlineWidth: 0.18f,
+                        outlineWidth: 0.20f,
                         outlineColor: CartoonUITheme.InkNavy,
                         withUnderlayShadow: true,
                         faceDilate: 0.04f);
+
+                    // F-143: Ensure TMP never resets fontSharedMaterial when RaceStartAnim activates 3/2/1/GO from inactive!
+                    CountdownOutlineKeeper keeper = tmp.GetComponent<CountdownOutlineKeeper>()
+                        ?? tmp.gameObject.AddComponent<CountdownOutlineKeeper>();
+                    keeper.Configure(countdownFont, 0.20f, CartoonUITheme.InkNavy, true, 0.04f);
                 }
             }
 
@@ -1787,6 +1795,48 @@ namespace MotorBrawl.Visuals
             {
                 gameObject.SetActive(false);
             }
+        }
+    }
+
+    /// <summary>
+    /// F-143: Re-applies the statically cached high-res TMP font and SDF OUTLINE_ON material whenever
+    /// RaceStartAnim activates an inactive countdown label (3, 2, 1, Drive them wild!) so neither TMP's
+    /// OnEnable LoadFontAsset() nor scene beautification order can ever drop the dark outline in Online Mode.
+    /// </summary>
+    public class CountdownOutlineKeeper : MonoBehaviour
+    {
+        private TMP_FontAsset _font;
+        private float _outlineWidth = 0.20f;
+        private Color _outlineColor = CartoonUITheme.InkNavy;
+        private bool _withUnderlay = true;
+        private float _faceDilate = 0.04f;
+        private bool _configured;
+
+        public void Configure(TMP_FontAsset font, float outlineWidth, Color outlineColor, bool withUnderlay, float faceDilate)
+        {
+            _font = font;
+            _outlineWidth = outlineWidth;
+            _outlineColor = outlineColor;
+            _withUnderlay = withUnderlay;
+            _faceDilate = faceDilate;
+            _configured = true;
+            Reapply();
+        }
+
+        private void OnEnable()
+        {
+            if (_configured)
+                Reapply();
+        }
+
+        private void Reapply()
+        {
+            TextMeshProUGUI tmp = GetComponent<TextMeshProUGUI>();
+            if (tmp == null) return;
+            TMP_FontAsset targetFont = _font != null ? _font : CartoonUITheme.GetHighResCountdownFont();
+            if (targetFont != null && tmp.font != targetFont)
+                tmp.font = targetFont;
+            CartoonUITheme.ApplyCrispTextOutline(tmp, _outlineWidth, _outlineColor, _withUnderlay, _faceDilate);
         }
     }
 }

@@ -1531,6 +1531,36 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsFalse((bool)parsecStruct.GetType().GetField("forward", AllFlags).GetValue(parsecStruct),
                     "F-141: Disconnected mid-match Client slot must clear stuck forward input.");
 
+                // F-143: Wait past Frame 2 (after VisualPolishManager.BeautifyActiveScene + ApplyRetroFontToAllSceneUiText),
+                // then activate each StartAnimation countdown label (3, 2, 1, Drive them wild!) just like RaceStartAnim does
+                // and verify ALL FOUR retain MB_Jersey10_HD_TMP + TMP OUTLINE_ON dark outline in Online Mode!
+                for (int f = 0; f < 5; f++) yield return null;
+                var tmpUguiType = GetGameType("TMPro.TextMeshProUGUI");
+                GameObject startAnimObj = GameObject.Find("StartAnimation");
+                Assert.IsNotNull(startAnimObj, "F-143: StartAnimation must exist in Online Arena.");
+                Component[] cdLabels = startAnimObj.GetComponentsInChildren(tmpUguiType, true);
+                Assert.GreaterOrEqual(cdLabels.Length, 4, "F-143: StartAnimation must contain 3, 2, 1, and Drive them wild! labels.");
+                int outlineWidthId = Shader.PropertyToID("_OutlineWidth");
+                var sharedMatProp = tmpUguiType.GetProperty("fontSharedMaterial", AllFlags);
+                var fontProp = tmpUguiType.GetProperty("font", AllFlags);
+                for (int c = 0; c < cdLabels.Length; c++)
+                {
+                    bool wasActive = cdLabels[c].gameObject.activeSelf;
+                    cdLabels[c].gameObject.SetActive(true);
+                    yield return null;
+                    var fObj = fontProp.GetValue(cdLabels[c]) as UnityEngine.Object;
+                    var matObj = sharedMatProp.GetValue(cdLabels[c]) as Material;
+                    Assert.IsNotNull(fObj);
+                    Assert.IsTrue(fObj.name.Contains("Jersey10_HD"),
+                        $"F-143: Online countdown '{cdLabels[c].name}' must keep Jersey10_HD font after BeautifyActiveScene (got {fObj.name}).");
+                    Assert.IsNotNull(matObj, $"F-143: Online countdown '{cdLabels[c].name}' must have a valid TMP fontSharedMaterial.");
+                    Assert.IsTrue(matObj.IsKeywordEnabled("OUTLINE_ON"),
+                        $"F-143: Online countdown '{cdLabels[c].name}' must keep OUTLINE_ON enabled when activated in Online Mode.");
+                    Assert.GreaterOrEqual(matObj.GetFloat(outlineWidthId), 0.18f,
+                        $"F-143: Online countdown '{cdLabels[c].name}' must keep crisp visible outline width in Online Mode.");
+                    cdLabels[c].gameObject.SetActive(wasActive);
+                }
+
                 // Verify GravityChaos HandleItemEvent places singularity at exact Host ev.Origin!
                 Vector3 exactHostOrigin = new Vector3(11.25f, 1.5f, -7.75f);
                 syncType.GetMethod("HandleItemEvent", AllFlags).Invoke(sync, new object[]
