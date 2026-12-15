@@ -21,6 +21,21 @@ Shader "MotorBrawl/URP/StylizedTrack"
             "RenderPipeline" = "UniversalPipeline"
         }
 
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+        CBUFFER_START(UnityPerMaterial)
+            float4 _BaseMap_ST;
+            float4 _BaseColor;
+            float4 _AsphaltTint;
+            float4 _LightSurfaceTint;
+            float4 _SunTint;
+            float4 _ShadeColor;
+            float _GrainStrength;
+            float _ScrollSpeedZ;
+        CBUFFER_END
+        ENDHLSL
+
         Pass
         {
             Name "StylizedTrackForward"
@@ -35,7 +50,6 @@ Shader "MotorBrawl/URP/StylizedTrack"
             #pragma multi_compile _ _SHADOWS_SOFT
             #pragma multi_compile_fog
 
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             struct Attributes
@@ -56,17 +70,6 @@ Shader "MotorBrawl/URP/StylizedTrack"
 
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
-
-            CBUFFER_START(UnityPerMaterial)
-                float4 _BaseMap_ST;
-                half4 _BaseColor;
-                half4 _AsphaltTint;
-                half4 _LightSurfaceTint;
-                half4 _SunTint;
-                half4 _ShadeColor;
-                float _GrainStrength;
-                float _ScrollSpeedZ;
-            CBUFFER_END
 
             float Hash21(float2 p)
             {
@@ -138,7 +141,7 @@ Shader "MotorBrawl/URP/StylizedTrack"
             {
                 // Preserve original UV classification while pixelating world-space tarmac & paving grain!
                 half4 rawTex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, IN.uv);
-                half3 rawCol = rawTex.rgb * _BaseColor.rgb;
+                half3 rawCol = rawTex.rgb * (half3)_BaseColor.rgb;
                 half luma = dot(rawCol, half3(0.299h, 0.587h, 0.114h));
                 half maxC = max(rawCol.r, max(rawCol.g, rawCol.b));
                 half minC = min(rawCol.r, min(rawCol.g, rawCol.b));
@@ -170,7 +173,7 @@ Shader "MotorBrawl/URP/StylizedTrack"
                 }
 
                 // Sleek deep arcade blue-charcoal tarmac with subtle painted grain
-                half3 stylizedAsphalt = _AsphaltTint.rgb * (half)(0.74 + luma * 0.90 + fineGrain * _GrainStrength * 2.2 + broadWear * 0.09);
+                half3 stylizedAsphalt = (half3)_AsphaltTint.rgb * (half)(0.74 + luma * 0.90 + fineGrain * _GrainStrength * 2.2 + broadWear * 0.09);
 
                 // Warm sunlit European limestone promenade sidewalks with crisp subtle paving stone seams
                 float2 paverCell = frac(wp * 0.58);
@@ -179,7 +182,7 @@ Shader "MotorBrawl/URP/StylizedTrack"
                 float paverMask = lerp(0.84, 1.0, seamX * seamZ);
                 float paverVar = 0.95 + Hash21(floor(wp * 0.58)) * 0.09;
                 half3 warmLimestone = half3(0.68h, 0.62h, 0.50h) * (half)(paverMask * paverVar);
-                half3 stylizedSidewalk = saturate(lerp(rawCol * _LightSurfaceTint.rgb, warmLimestone, (half)(isSidewalk * 0.85)));
+                half3 stylizedSidewalk = saturate(lerp(rawCol * (half3)_LightSurfaceTint.rgb, warmLimestone, (half)(isSidewalk * 0.85)));
 
                 half3 crispMarking = half3(0.98h, 0.96h, 0.88h);
 
@@ -197,7 +200,7 @@ Shader "MotorBrawl/URP/StylizedTrack"
                 float diffuseBand = smoothstep(0.42, 0.56, ndotl);
                 float lit = diffuseBand * shadowBand;
 
-                half3 celTint = lerp(_ShadeColor.rgb, _SunTint.rgb, (half)lit);
+                half3 celTint = lerp((half3)_ShadeColor.rgb, (half3)_SunTint.rgb, (half)lit);
                 half3 lightCol = lerp(half3(1.0h, 0.98h, 0.94h), max(mainLight.color, half3(0.92h, 0.90h, 0.86h)), 0.35h);
 
                 // Subtle sunlit grazing road sheen for arcade polish
@@ -226,7 +229,6 @@ Shader "MotorBrawl/URP/StylizedTrack"
             #pragma vertex ShadowPassVertex
             #pragma fragment ShadowPassFragment
 
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             struct Attributes
@@ -239,17 +241,6 @@ Shader "MotorBrawl/URP/StylizedTrack"
             {
                 float4 positionCS : SV_POSITION;
             };
-
-            CBUFFER_START(UnityPerMaterial)
-                float4 _BaseMap_ST;
-                half4 _BaseColor;
-                half4 _AsphaltTint;
-                half4 _LightSurfaceTint;
-                half4 _SunTint;
-                half4 _ShadeColor;
-                float _GrainStrength;
-                float _ScrollSpeedZ;
-            CBUFFER_END
 
             float3 _LightDirection;
 

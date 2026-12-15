@@ -1473,8 +1473,27 @@ namespace MotorBrawl.Tests.PlayMode
                 Texture2D carPsxTex = (Texture2D)psxType.GetMethod("GetCrustyPsxCarTexture", AllFlags).Invoke(null, null);
                 Assert.IsNotNull(carPsxTex);
                 Assert.AreEqual(FilterMode.Point, carPsxTex.filterMode, "F-104: Crusty PSX car texture must be Point-filtered.");
+                // F-105: Verify cursed 1998 PS1 menu/UI style ported from feature/newStyle!
+                Assert.IsNotNull(GameObject.Find("MB_BootlegStamp"), "F-105: Cursed bootleg disc stamp must appear on Main Menu.");
+                Assert.IsNotNull(GameObject.Find("MB_CursedSticker"), "F-105: Cursed '98 Edition sticker must appear on Main Menu.");
+                var themeType = GetGameType("MotorBrawl.Visuals.CartoonUITheme");
+                Sprite cardSprite = (Sprite)themeType.GetProperty("CardFillSprite", AllFlags).GetValue(null);
+                Assert.IsNotNull(cardSprite);
+                Assert.AreEqual(FilterMode.Point, cardSprite.texture.filterMode, "F-105: Cursed menu sprites must be Point-filtered.");
                 if (capture)
                     CaptureCameraWithUI(System.IO.Path.Combine(outDir, "01_menu_pixelated_original.png"));
+
+                // Also capture Mode Selector modal so we visually verify the cursed menu modal styling!
+                var modeUiTypeF105 = GetGameType("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
+                var modeUiF105 = UnityEngine.Object.FindObjectOfType(modeUiTypeF105, true) as Component;
+                if (modeUiF105 != null)
+                {
+                    modeUiTypeF105.GetMethod("OpenModeMenu", AllFlags).Invoke(modeUiF105, new object[] { null, null });
+                    yield return null;
+                    yield return null;
+                    if (capture)
+                        CaptureCameraWithUI(System.IO.Path.Combine(outDir, "05_mode_select_cursed_menu.png"));
+                }
 
                 // 2. Garage Lobby: original 4 cars with ugly PSX textures, chunky bumpers/grilles, and pixelated cel shaders
                 SceneManager.LoadScene("Current Building Scene");

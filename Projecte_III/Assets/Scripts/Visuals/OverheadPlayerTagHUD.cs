@@ -157,17 +157,18 @@ namespace MotorBrawl.Visuals
                 rt.sizeDelta = new Vector2(96f, 54f);
                 _tagRoots[i] = rt;
 
-                // Bold ALL-CAPS P1..P4 label with crisp dark InkNavy outline (matching reference photo!)
+                // F-088 / F-105: Bold skewed 1998 PS1 arcade P1..P4 label with heavy black ink outline!
                 TextMeshProUGUI txt = CartoonUITheme.CreateComicText(
                     "TagText", root.transform,
                     new Vector2(0f, 0.38f), new Vector2(1f, 1f),
                     Vector2.zero, Vector2.zero,
-                    $"P{i + 1}", 28f, DefaultSlotColors[i], TextAlignmentOptions.Center,
+                    $"P{i + 1}", 31f, DefaultSlotColors[i], TextAlignmentOptions.Center,
                     bold: true, addShadow: true);
+                txt.fontStyle = FontStyles.Bold | FontStyles.Italic;
                 txt.enableWordWrapping = false;
                 Outline txtOutline = txt.gameObject.AddComponent<Outline>();
                 txtOutline.effectColor = CartoonUITheme.InkNavy;
-                txtOutline.effectDistance = new Vector2(2.4f, -2.4f);
+                txtOutline.effectDistance = new Vector2(3.0f, -3.0f);
                 _tagLabels[i] = txt;
 
                 // Downward colored pointer triangle pointing straight onto the car roof!

@@ -31,6 +31,31 @@ Shader "MotorBrawl/URP/CarToonOutline"
             "RenderPipeline" = "UniversalPipeline"
         }
 
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+        CBUFFER_START(UnityPerMaterial)
+            float4 _BaseMap_ST;
+            float4 _BaseColor;
+            float4 _SunTint;
+            float4 _ShadeColor;
+            float4 _HighlightColor;
+            float _ShadowThreshold;
+            float _ShadowFeather;
+            float _SaturationBoost;
+            float4 _RimColor;
+            float _RimPower;
+            float _RimIntensity;
+            float _SpecSmoothness;
+            float _InnerInkStrength;
+            float4 _OutlineColor;
+            float _OutlineWidth;
+            float _OutlinePixels;
+            float _PsxCrushScale;
+            float _PsxGrimeStrength;
+        CBUFFER_END
+        ENDHLSL
+
         // Pass 1: Lush warm-sunlight vs cool-sky-shadow cartoon cel shading
         Pass
         {
@@ -46,7 +71,6 @@ Shader "MotorBrawl/URP/CarToonOutline"
             #pragma multi_compile _ _SHADOWS_SOFT
             #pragma multi_compile_fog
 
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             struct Attributes
@@ -69,27 +93,6 @@ Shader "MotorBrawl/URP/CarToonOutline"
 
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
-
-            CBUFFER_START(UnityPerMaterial)
-                float4 _BaseMap_ST;
-                half4 _BaseColor;
-                half4 _SunTint;
-                half4 _ShadeColor;
-                half4 _HighlightColor;
-                float _ShadowThreshold;
-                float _ShadowFeather;
-                float _SaturationBoost;
-                half4 _RimColor;
-                float _RimPower;
-                float _RimIntensity;
-                float _SpecSmoothness;
-                float _InnerInkStrength;
-                half4 _OutlineColor;
-                float _OutlineWidth;
-                float _OutlinePixels;
-                float _PsxCrushScale;
-                float _PsxGrimeStrength;
-            CBUFFER_END
 
             half3 BoostSaturation(half3 col, float sat)
             {
@@ -183,7 +186,7 @@ Shader "MotorBrawl/URP/CarToonOutline"
             half4 frag(Varyings IN) : SV_Target
             {
                 // Preserve exact palette-atlas UVs on original cars & buildings while layering crusty object-locked PSX grime!
-                half4 texCol = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, IN.uv) * _BaseColor;
+                half4 texCol = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, IN.uv) * (half4)_BaseColor;
                 half maxC = max(texCol.r, max(texCol.g, texCol.b));
                 // Slightly muted dusty 1996 PS1 color compression + harsh contrast
                 half3 baseRgb = BoostSaturation(texCol.rgb, _SaturationBoost * 0.88);
@@ -196,11 +199,11 @@ Shader "MotorBrawl/URP/CarToonOutline"
                 float blotch = frac(sin(dot(coarsePix, float3(12.9898, 78.233, 37.719))) * 43758.5453);
                 float speck = frac(sin(dot(finePix, float3(93.989, 67.345, 19.123))) * 24634.6345);
                 float grimeDark = (blotch - 0.5) * _PsxGrimeStrength + (speck - 0.5) * (_PsxGrimeStrength * 0.65);
-                // Crusty muddy rust-brown stain patches on ~14% of coarse PSX texels
-                float rustPatch = step(0.86, blotch) * _PsxGrimeStrength * 0.85;
-                half3 rustTint = half3(0.42h, 0.30h, 0.20h);
+                // F-104 / F-106: Crusty muddy rust-oxide stain patches on ~20% of coarse PSX texels (weathered macarrilla grit!)
+                float rustPatch = step(0.80, blotch) * _PsxGrimeStrength * 0.95;
+                half3 rustTint = half3(0.48h, 0.25h, 0.13h);
                 baseRgb = saturate(baseRgb * (1.0h + (half)grimeDark));
-                baseRgb = lerp(baseRgb, baseRgb * rustTint + rustTint * 0.22h, (half)rustPatch);
+                baseRgb = lerp(baseRgb, baseRgb * rustTint + rustTint * 0.24h, (half)rustPatch);
 
                 // F-104: Ugly faceted flat-polygon PSX triangle normal + per-vertex Gouraud shading!
                 float3 smoothN = normalize(IN.normalWS);
@@ -226,10 +229,10 @@ Shader "MotorBrawl/URP/CarToonOutline"
                 float midBand = smoothstep(0.24, 0.34, lit);
                 float hiBand = smoothstep(0.82, 0.88, lit) * castShadow;
 
-                half3 deepShade = _ShadeColor.rgb * 0.74h;
-                half3 celTint = lerp(deepShade, _ShadeColor.rgb * 0.92h, (half)midBand);
-                celTint = lerp(celTint, _SunTint.rgb * 0.96h, (half)mainBand);
-                celTint = lerp(celTint, _HighlightColor.rgb, (half)(hiBand * 0.18));
+                half3 deepShade = (half3)_ShadeColor.rgb * 0.74h;
+                half3 celTint = lerp(deepShade, (half3)_ShadeColor.rgb * 0.92h, (half)midBand);
+                celTint = lerp(celTint, (half3)_SunTint.rgb * 0.96h, (half)mainBand);
+                celTint = lerp(celTint, (half3)_HighlightColor.rgb, (half)(hiBand * 0.18));
 
                 half3 lightCol = lerp(half3(0.98h, 0.96h, 0.90h), max(mainLight.color, half3(0.88h, 0.86h, 0.82h)), 0.45h);
                 half3 diffuse = baseRgb * celTint * lightCol;
@@ -245,7 +248,7 @@ Shader "MotorBrawl/URP/CarToonOutline"
                 if (_InnerInkStrength > 0.001)
                 {
                     float grazing = 1.0 - smoothstep(0.08, 0.18, ndotv);
-                    finalCol = lerp(finalCol, _OutlineColor.rgb, (half)(grazing * _InnerInkStrength * 0.85));
+                    finalCol = lerp(finalCol, (half3)_OutlineColor.rgb, (half)(grazing * _InnerInkStrength * 0.85));
                 }
 
                 finalCol = MixFog(finalCol, IN.fogCoord);
@@ -268,8 +271,6 @@ Shader "MotorBrawl/URP/CarToonOutline"
             #pragma fragment fragOutline
             #pragma multi_compile_fog
 
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-
             struct Attributes
             {
                 float4 positionOS : POSITION;
@@ -281,27 +282,6 @@ Shader "MotorBrawl/URP/CarToonOutline"
                 float4 positionCS : SV_POSITION;
                 float fogCoord : TEXCOORD0;
             };
-
-            CBUFFER_START(UnityPerMaterial)
-                float4 _BaseMap_ST;
-                half4 _BaseColor;
-                half4 _SunTint;
-                half4 _ShadeColor;
-                half4 _HighlightColor;
-                float _ShadowThreshold;
-                float _ShadowFeather;
-                float _SaturationBoost;
-                half4 _RimColor;
-                float _RimPower;
-                float _RimIntensity;
-                float _SpecSmoothness;
-                float _InnerInkStrength;
-                half4 _OutlineColor;
-                float _OutlineWidth;
-                float _OutlinePixels;
-                float _PsxCrushScale;
-                float _PsxGrimeStrength;
-            CBUFFER_END
 
             float3 PsxHash3Out(float3 q)
             {
@@ -361,7 +341,7 @@ Shader "MotorBrawl/URP/CarToonOutline"
 
             half4 fragOutline(Varyings IN) : SV_Target
             {
-                half3 col = MixFog(_OutlineColor.rgb, IN.fogCoord);
+                half3 col = MixFog((half3)_OutlineColor.rgb, IN.fogCoord);
                 return half4(col, 1.0h);
             }
             ENDHLSL
@@ -381,7 +361,6 @@ Shader "MotorBrawl/URP/CarToonOutline"
             #pragma vertex ShadowPassVertex
             #pragma fragment ShadowPassFragment
 
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             struct Attributes
@@ -394,27 +373,6 @@ Shader "MotorBrawl/URP/CarToonOutline"
             {
                 float4 positionCS : SV_POSITION;
             };
-
-            CBUFFER_START(UnityPerMaterial)
-                float4 _BaseMap_ST;
-                half4 _BaseColor;
-                half4 _SunTint;
-                half4 _ShadeColor;
-                half4 _HighlightColor;
-                float _ShadowThreshold;
-                float _ShadowFeather;
-                float _SaturationBoost;
-                half4 _RimColor;
-                float _RimPower;
-                float _RimIntensity;
-                float _SpecSmoothness;
-                float _InnerInkStrength;
-                half4 _OutlineColor;
-                float _OutlineWidth;
-                float _OutlinePixels;
-                float _PsxCrushScale;
-                float _PsxGrimeStrength;
-            CBUFFER_END
 
             float3 _LightDirection;
 

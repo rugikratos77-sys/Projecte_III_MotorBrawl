@@ -61,7 +61,15 @@ namespace MotorBrawl.Visuals
                 if (tImg != null)
                 {
                     CartoonUITheme.EnsurePreserveAspect(tImg);
+                    Shadow titleSh = titleObj.GetComponent<Shadow>() ?? titleObj.AddComponent<Shadow>();
+                    titleSh.effectColor = CartoonUITheme.InkShadow;
+                    titleSh.effectDistance = new Vector2(6f, -8f);
                 }
+                CursedUiWobble titleWob = titleObj.GetComponent<CursedUiWobble>() ?? titleObj.AddComponent<CursedUiWobble>();
+                titleWob.BaseAngleZ = -1.2f;
+                titleWob.WobbleDegrees = 1.9f;
+                titleWob.WobbleSpeed = 2.1f;
+                titleWob.PulseAmount = 0.026f;
             }
 
             // 2. Main Menu buttons (PLAY, CAMPAIGN, SETTINGS, CREDITS, EXIT) — F-092 & F-087 cohesive
@@ -129,6 +137,60 @@ namespace MotorBrawl.Visuals
             }
 
             BeautifySettingsPanels();
+
+            // F-095 / F-100: Cheeky 1998 bootleg PS1 disc badges in bottom-right & top-left corners!
+            if (titleObj != null && titleObj.transform.parent != null && titleObj.transform.parent.Find("MB_BootlegStamp") == null)
+            {
+                GameObject stampObj = new GameObject("MB_BootlegStamp", typeof(RectTransform));
+                stampObj.transform.SetParent(titleObj.transform.parent, false);
+                RectTransform sRt = stampObj.GetComponent<RectTransform>();
+                sRt.anchorMin = new Vector2(1f, 0f);
+                sRt.anchorMax = new Vector2(1f, 0f);
+                sRt.pivot = new Vector2(1f, 0f);
+                sRt.anchoredPosition = new Vector2(-24f, 16f);
+                sRt.sizeDelta = new Vector2(460f, 38f);
+                Image sBg = stampObj.AddComponent<Image>();
+                CartoonUITheme.StyleComicBox(sBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -4f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
+                sBg.raycastTarget = false;
+
+                TextMeshProUGUI stampTxt = CartoonUITheme.CreateComicText(
+                    "StampTxt", stampObj.transform,
+                    Vector2.zero, Vector2.one, new Vector2(10f, 0f), new Vector2(-10f, 0f),
+                    "MOTOR BRAWL '98  //  DISC VER. 0.98", 16f, CartoonUITheme.SunGold,
+                    TextAlignmentOptions.Center, bold: true, addShadow: true);
+                stampTxt.fontStyle = FontStyles.Bold | FontStyles.Italic;
+                stampTxt.raycastTarget = false;
+                Transform sBorder = stampObj.transform.Find("MB_ComicBorder");
+                if (sBorder != null) sBorder.SetAsLastSibling();
+
+                // Goofy tilted top-left 1998 bootleg sticker badge!
+                GameObject stickerObj = new GameObject("MB_CursedSticker", typeof(RectTransform));
+                stickerObj.transform.SetParent(titleObj.transform.parent, false);
+                RectTransform stRt = stickerObj.GetComponent<RectTransform>();
+                stRt.anchorMin = new Vector2(0f, 1f);
+                stRt.anchorMax = new Vector2(0f, 1f);
+                stRt.pivot = new Vector2(0.5f, 0.5f);
+                stRt.anchoredPosition = new Vector2(196f, -64f);
+                stRt.sizeDelta = new Vector2(336f, 52f);
+                Image stBg = stickerObj.AddComponent<Image>();
+                CartoonUITheme.StyleComicBox(stBg, CartoonUITheme.SunGold, pill: false, shadowOffsetY: -5f, addInkBorder: true, borderColor: CartoonUITheme.CoralRed);
+                stBg.raycastTarget = false;
+
+                TextMeshProUGUI stTxt = CartoonUITheme.CreateComicText(
+                    "StickerTxt", stickerObj.transform,
+                    Vector2.zero, Vector2.one, new Vector2(8f, 0f), new Vector2(-8f, 0f),
+                    ">> 100% REAL '98 EDITION <<", 18f, CartoonUITheme.InkNavy,
+                    TextAlignmentOptions.Center, bold: true, addShadow: false);
+                stTxt.raycastTarget = false;
+                Transform stBorder = stickerObj.transform.Find("MB_ComicBorder");
+                if (stBorder != null) stBorder.SetAsLastSibling();
+
+                CursedUiWobble stWob = stickerObj.AddComponent<CursedUiWobble>();
+                stWob.BaseAngleZ = -5.5f;
+                stWob.WobbleDegrees = 2.6f;
+                stWob.WobbleSpeed = 3.2f;
+                stWob.PulseAmount = 0.035f;
+            }
         }
 
         /// <summary>
@@ -155,10 +217,10 @@ namespace MotorBrawl.Visuals
             }
 
             float[] rowYs = compactFive
-                ? new[] { -16f, -112f, -208f, -304f, -400f }
+                ? new[] { -10f, -106f, -202f, -298f, -394f }
                 : new[] { -26f, -134f, -242f, -350f };
-            Vector2 btnSize = compactFive ? new Vector2(368f, 78f) : new Vector2(384f, 86f);
-            float fontMax = compactFive ? 34f : 38f;
+            Vector2 btnSize = compactFive ? new Vector2(368f, 72f) : new Vector2(384f, 84f);
+            float fontMax = compactFive ? 35f : 40f;
             float rowStep = compactFive ? 96f : 108f;
 
             for (int i = 0; i < count; i++)
@@ -185,14 +247,26 @@ namespace MotorBrawl.Visuals
                 if (lowerName.Contains("play") || (i == 0 && !lowerName.Contains("campaign")))
                 {
                     fillCol = CartoonUITheme.Emerald;
-                    textCol = Color.white;
-                    darkFill = true;
+                    textCol = CartoonUITheme.InkNavy;
+                    darkFill = false;
                 }
                 else if (lowerName.Contains("campaign"))
                 {
                     fillCol = CartoonUITheme.SunGold;
                     textCol = CartoonUITheme.InkNavy;
                     darkFill = false;
+                }
+                else if (lowerName.Contains("setting") || lowerName.Contains("option"))
+                {
+                    fillCol = CartoonUITheme.ArcadeBlue;
+                    textCol = CartoonUITheme.InkNavy;
+                    darkFill = false;
+                }
+                else if (lowerName.Contains("credit"))
+                {
+                    fillCol = CartoonUITheme.RoyalPurple;
+                    textCol = CartoonUITheme.SunGold;
+                    darkFill = true;
                 }
                 else if (lowerName.Contains("exit") || lowerName.Contains("quit"))
                 {
@@ -210,7 +284,7 @@ namespace MotorBrawl.Visuals
                 Image bImg = bt.GetComponent<Image>();
                 if (bImg != null)
                 {
-                    CartoonUITheme.StyleComicBox(bImg, fillCol, pill: true, shadowOffsetY: -6f, addInkBorder: true);
+                    CartoonUITheme.StyleComicBox(bImg, fillCol, pill: false, shadowOffsetY: -7f, addInkBorder: true);
                 }
 
                 Button btn = bt.GetComponent<Button>();
@@ -219,8 +293,8 @@ namespace MotorBrawl.Visuals
                     btn.transition = Selectable.Transition.ColorTint;
                     ColorBlock cb = btn.colors;
                     cb.normalColor = Color.white;
-                    cb.highlightedColor = new Color(1.00f, 0.96f, 0.80f, 1f);
-                    cb.selectedColor = new Color(1.00f, 0.93f, 0.66f, 1f);
+                    cb.highlightedColor = new Color(1.00f, 0.96f, 0.72f, 1f);
+                    cb.selectedColor = new Color(1.00f, 0.92f, 0.56f, 1f);
                     cb.pressedColor = new Color(0.84f, 0.84f, 0.88f, 1f);
                     cb.disabledColor = new Color(0.65f, 0.65f, 0.70f, 0.7f);
                     cb.colorMultiplier = 1f;
@@ -228,7 +302,14 @@ namespace MotorBrawl.Visuals
                     btn.colors = cb;
                 }
 
-                CartoonUITheme.AttachButtonJuice(bt.gameObject, 1.07f);
+                CartoonUITheme.AttachButtonJuice(bt.gameObject, 1.09f);
+                CartoonButtonJuice juice = bt.GetComponent<CartoonButtonJuice>();
+                if (juice != null)
+                {
+                    // F-100: Jaunty alternating 1998 cursed-arcade comic button slant!
+                    juice.BaseTiltZ = (i % 2 == 0) ? -1.4f : 1.4f;
+                    bt.localRotation = Quaternion.Euler(0f, 0f, juice.BaseTiltZ);
+                }
 
                 TextMeshProUGUI lbl = bt.GetComponentInChildren<TextMeshProUGUI>(true);
                 if (lbl != null)
@@ -242,6 +323,7 @@ namespace MotorBrawl.Visuals
                         lRt.offsetMin = new Vector2(24f, 4f);
                         lRt.offsetMax = new Vector2(-24f, -4f);
                         lRt.anchoredPosition = Vector2.zero;
+                        lRt.localRotation = Quaternion.identity;
                         lRt.localScale = Vector3.one;
                     }
                     lbl.margin = Vector4.zero;
@@ -1389,7 +1471,7 @@ namespace MotorBrawl.Visuals
                 rt.sizeDelta = new Vector2(widthPx, 54f);
                 Image rImg = ribbonObj.AddComponent<Image>();
                 rImg.raycastTarget = false;
-                CartoonUITheme.StyleComicBox(rImg, CartoonUITheme.SunGold, pill: true, shadowOffsetY: -5f, addInkBorder: true);
+                CartoonUITheme.StyleComicBox(rImg, CartoonUITheme.SunGold, pill: false, shadowOffsetY: -6f, addInkBorder: true, borderColor: CartoonUITheme.CoralRed);
                 TextMeshProUGUI ribTxt = CartoonUITheme.CreateComicText("RibbonTitle", ribbonObj.transform,
                     Vector2.zero, Vector2.one, new Vector2(16f, 0f), new Vector2(-16f, 0f),
                     titleText, 27f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, bold: true, addShadow: false);
@@ -1397,6 +1479,11 @@ namespace MotorBrawl.Visuals
                 ribTxt.enableAutoSizing = true;
                 ribTxt.fontSizeMin = 18f;
                 ribTxt.fontSizeMax = 27f;
+                CursedUiWobble wob = ribbonObj.AddComponent<CursedUiWobble>();
+                wob.BaseAngleZ = -1.6f;
+                wob.WobbleDegrees = 1.3f;
+                wob.WobbleSpeed = 2.5f;
+                wob.PulseAmount = 0.018f;
             }
             else
             {

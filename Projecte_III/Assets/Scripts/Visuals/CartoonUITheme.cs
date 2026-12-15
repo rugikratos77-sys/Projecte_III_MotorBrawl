@@ -13,26 +13,26 @@ namespace MotorBrawl.Visuals
     /// </summary>
     public static class CartoonUITheme
     {
-        // Cohesive cartoon palette matching MotorBrawl's 3D cel-shaded world
-        public static readonly Color InkNavy = new Color(0.067f, 0.082f, 0.149f, 1f);         // #111526
-        public static readonly Color InkShadow = new Color(0.055f, 0.067f, 0.125f, 0.90f);    // Hard comic drop shadow
-        public static readonly Color CreamCard = new Color(1.00f, 0.973f, 0.910f, 1f);        // #FFF8E8
-        public static readonly Color CreamWarm = new Color(0.965f, 0.922f, 0.824f, 1f);       // #F6EBD2
-        public static readonly Color NavyPanel = new Color(0.106f, 0.137f, 0.247f, 0.97f);    // #1B233F
-        public static readonly Color NavyPanelMid = new Color(0.145f, 0.188f, 0.325f, 0.96f); // #253053
-        public static readonly Color NavyDeep = new Color(0.075f, 0.098f, 0.180f, 0.96f);     // #13192E
-        public static readonly Color SunGold = new Color(1.00f, 0.816f, 0.180f, 1f);          // #FFD02E
-        public static readonly Color SunGoldDark = new Color(0.92f, 0.65f, 0.10f, 1f);
-        public static readonly Color ArcadeBlue = new Color(0.141f, 0.557f, 1.00f, 1f);       // #248EFF
-        public static readonly Color ArcadeBlueDark = new Color(0.11f, 0.38f, 0.78f, 1f);
-        public static readonly Color HotOrange = new Color(1.00f, 0.34f, 0.16f, 1f);          // #FF5729
-        public static readonly Color HotCrimson = new Color(0.93f, 0.17f, 0.22f, 1f);         // #ED2B38
-        public static readonly Color Emerald = new Color(0.157f, 0.788f, 0.416f, 1f);         // #28C96A
-        public static readonly Color EmeraldDark = new Color(0.10f, 0.58f, 0.32f, 1f);
-        public static readonly Color RoyalPurple = new Color(0.51f, 0.24f, 0.94f, 1f);         // #823DF0
-        public static readonly Color RoyalPurpleDark = new Color(0.32f, 0.13f, 0.68f, 1f);
-        public static readonly Color CoralRed = new Color(0.949f, 0.239f, 0.298f, 1f);        // #F23D4C
-        public static readonly Color SoftSlate = new Color(0.76f, 0.82f, 0.94f, 1f);
+        // F-095 / F-100: Loud, goofy, cursed-funny 1998 bootleg PS1 arcade UI palette
+        public static readonly Color InkNavy = new Color(0.035f, 0.010f, 0.085f, 1f);         // #090316 Deep CRT ink
+        public static readonly Color InkShadow = new Color(0.025f, 0.005f, 0.070f, 0.96f);    // Hard diagonal pixel shadow
+        public static readonly Color CreamCard = new Color(0.985f, 0.955f, 0.720f, 1f);       // #FBF4B8 Cursed retro manual paper
+        public static readonly Color CreamWarm = new Color(0.945f, 0.870f, 0.620f, 1f);       // #F1DE9E Aged sticker yellow
+        public static readonly Color NavyPanel = new Color(0.115f, 0.032f, 0.255f, 0.98f);    // #1D0841 Haunted CRT purple-navy
+        public static readonly Color NavyPanelMid = new Color(0.205f, 0.068f, 0.400f, 0.97f); // #341166 Bootleg purple
+        public static readonly Color NavyDeep = new Color(0.065f, 0.016f, 0.155f, 0.98f);     // #110427 CRT abyss panel
+        public static readonly Color SunGold = new Color(1.00f, 0.920f, 0.060f, 1f);          // #FFEB0F Blinding hazard yellow
+        public static readonly Color SunGoldDark = new Color(0.94f, 0.62f, 0.04f, 1f);
+        public static readonly Color ArcadeBlue = new Color(0.040f, 0.860f, 1.00f, 1f);       // #0ADBFF Electric CRT cyan
+        public static readonly Color ArcadeBlueDark = new Color(0.06f, 0.48f, 0.88f, 1f);
+        public static readonly Color HotOrange = new Color(1.00f, 0.38f, 0.04f, 1f);          // #FF610A Scorching crate orange
+        public static readonly Color HotCrimson = new Color(1.00f, 0.10f, 0.32f, 1f);         // #FF1A52 Neon warning crimson
+        public static readonly Color Emerald = new Color(0.160f, 0.960f, 0.280f, 1f);         // #29F547 Radioactive slime green
+        public static readonly Color EmeraldDark = new Color(0.08f, 0.64f, 0.22f, 1f);
+        public static readonly Color RoyalPurple = new Color(0.76f, 0.16f, 1.00f, 1f);        // #C229FF Haunted magenta-violet
+        public static readonly Color RoyalPurpleDark = new Color(0.46f, 0.08f, 0.78f, 1f);
+        public static readonly Color CoralRed = new Color(1.00f, 0.140f, 0.520f, 1f);         // #FF2485 Hyper bootleg hot pink
+        public static readonly Color SoftSlate = new Color(0.86f, 0.76f, 1.00f, 1f);          // CRT lilac slate
 
         private static Sprite _cardFillSprite;
         private static Sprite _cardBorderSprite;
@@ -164,14 +164,15 @@ namespace MotorBrawl.Visuals
             targetImage.preserveAspect = false;
             targetImage.color = fillColor;
 
-            // Crisp hard comic drop shadow directly on the graphic (adds zero child GameObjects!)
+            // F-100: Chunky diagonal 1998 PS1 drop shadow directly on the graphic (adds zero child GameObjects!)
             Shadow shadow = targetImage.GetComponent<Shadow>();
             if (shadowOffsetY != 0f)
             {
                 if (shadow == null) shadow = targetImage.gameObject.AddComponent<Shadow>();
                 shadow.enabled = true;
                 shadow.effectColor = InkShadow;
-                shadow.effectDistance = new Vector2(0f, shadowOffsetY);
+                float dx = Mathf.Clamp(Mathf.Abs(shadowOffsetY) * 0.65f, 3.0f, 6.5f);
+                shadow.effectDistance = new Vector2(dx, shadowOffsetY);
                 shadow.useGraphicAlpha = true;
             }
             else if (shadow != null)
@@ -411,17 +412,18 @@ namespace MotorBrawl.Visuals
             }
             if (fontSize > 0f) tmp.fontSize = fontSize;
             tmp.color = color;
-            tmp.fontStyle = bold ? FontStyles.Bold : FontStyles.Normal;
+            // F-100: Skewed chunky 1998 arcade italic-bold typography with punchy offset CRT drop shadow
+            tmp.fontStyle = bold ? (FontStyles.Bold | FontStyles.Italic) : FontStyles.Normal;
 
             float effectiveSize = fontSize > 0f ? fontSize : tmp.fontSize;
-            bool shouldShadow = addShadow && effectiveSize >= 17f;
+            bool shouldShadow = addShadow && effectiveSize >= 15f;
             Shadow sh = tmp.GetComponent<Shadow>();
             if (shouldShadow)
             {
                 if (sh == null) sh = tmp.gameObject.AddComponent<Shadow>();
                 sh.enabled = true;
-                sh.effectColor = new Color(0.04f, 0.05f, 0.11f, 0.80f);
-                sh.effectDistance = new Vector2(1.2f, -2.0f);
+                sh.effectColor = new Color(0.03f, 0.01f, 0.08f, 0.95f);
+                sh.effectDistance = new Vector2(2.4f, -3.2f);
             }
             else if (sh != null)
             {
@@ -555,43 +557,63 @@ namespace MotorBrawl.Visuals
         }
 
         /// <summary>
-        /// Generates a crisp anti-aliased SDF rounded-rectangle 9-sliced Sprite (either glossy fill or hollow stroke).
+        /// F-100: Generates a crunchy 1998 PS1 bootleg pixelated 9-sliced arcade box with stepped chamfered corners,
+        /// 4x4 Bayer dithering, crisp Win95/PS1 3D highlight+recessed bevels, and subtle horizontal scanlines.
         /// </summary>
         private static Sprite BuildRoundedRectSprite(int w, int h, float radius, float strokeThickness, bool glossyFill)
         {
-            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            // Render at coarse 2x pixel blocks with FilterMode.Point so every menu panel & button has unmistakable 1998 pixel crunch!
+            int rw = Mathf.Max(32, w / 2);
+            int rh = Mathf.Max(16, h / 2);
+            Texture2D tex = new Texture2D(rw, rh, TextureFormat.RGBA32, false);
             tex.wrapMode = TextureWrapMode.Clamp;
-            tex.filterMode = FilterMode.Bilinear;
+            tex.filterMode = FilterMode.Point;
 
-            Color[] pixels = new Color[w * h];
-            Vector2 half = new Vector2(w * 0.5f, h * 0.5f);
-            Vector2 boxHalf = new Vector2(half.x - radius - 1.5f, half.y - radius - 1.5f);
+            int cut = Mathf.Clamp(Mathf.RoundToInt(radius * 0.16f), 2, Mathf.Min(rw, rh) / 4);
+            int stroke = Mathf.Clamp(Mathf.RoundToInt(strokeThickness * 0.55f), 2, 4);
 
-            for (int y = 0; y < h; y++)
+            int[] bayer = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+            Color[] pixels = new Color[rw * rh];
+
+            for (int y = 0; y < rh; y++)
             {
-                float vNorm = (float)y / (h - 1); // 0 = bottom, 1 = top
-                for (int x = 0; x < w; x++)
+                float vNorm = (float)y / (rh - 1); // 0 = bottom, 1 = top
+                for (int x = 0; x < rw; x++)
                 {
-                    Vector2 p = new Vector2(x + 0.5f, y + 0.5f) - half;
-                    Vector2 q = new Vector2(Mathf.Abs(p.x), Mathf.Abs(p.y)) - boxHalf;
-                    float dist = Vector2.Max(q, Vector2.zero).magnitude + Mathf.Min(Mathf.Max(q.x, q.y), 0f) - radius;
+                    int dx = Mathf.Min(x, rw - 1 - x);
+                    int dy = Mathf.Min(y, rh - 1 - y);
+                    // Stepped retro 45-degree notched chamfer corner
+                    int cornerDist = dx + dy;
+                    bool inside = cornerDist >= cut;
+
+                    if (!inside)
+                    {
+                        pixels[y * rw + x] = Color.clear;
+                        continue;
+                    }
+
+                    int edgeDist = Mathf.Min(Mathf.Min(dx, dy), cornerDist - cut);
 
                     if (glossyFill)
                     {
-                        float alpha = Mathf.Clamp01(0.5f - dist);
-                        // Subtle sunny top bevel + clean bottom shade so cards look tactile and illustrated
-                        float shade = Mathf.Lerp(0.89f, 1.0f, Mathf.SmoothStep(0f, 0.55f, vNorm));
-                        float topSpec = Mathf.SmoothStep(0.76f, 0.92f, vNorm) * 0.09f;
-                        float c = Mathf.Clamp01(shade + topSpec);
-                        pixels[y * w + x] = new Color(c, c, c, alpha);
+                        float dither = (bayer[(y & 3) * 4 + (x & 3)] / 16f - 0.5f) * 0.08f;
+                        // Retro 3D PS1/arcade highlight bevel on top/left, dark shade bevel on bottom/right
+                        bool topLeftBevel = (y >= rh - 3 || x <= 2 || (x + (rh - 1 - y) <= cut + 2));
+                        bool botRightBevel = (y <= 2 || x >= rw - 3 || ((rw - 1 - x) + y <= cut + 2));
+                        float baseShade = Mathf.Lerp(0.82f, 1.02f, vNorm);
+                        // Subtle crunchy CRT scanline & Bayer step banding
+                        float scan = ((y & 1) == 0) ? 1.0f : 0.945f;
+                        float val = baseShade * scan + dither;
+                        if (topLeftBevel) val = Mathf.Clamp01(val + 0.16f);
+                        else if (botRightBevel) val = Mathf.Clamp01(val - 0.18f);
+                        val = Mathf.Round(Mathf.Clamp01(val) * 14f) / 14f;
+                        pixels[y * rw + x] = new Color(val, val, val, 1f);
                     }
                     else
                     {
-                        // Hollow crisp outer ink border stroke
-                        float outerAlpha = Mathf.Clamp01(0.5f - dist);
-                        float innerAlpha = Mathf.Clamp01(0.5f - (dist + strokeThickness));
-                        float ringAlpha = Mathf.Clamp01(outerAlpha - innerAlpha);
-                        pixels[y * w + x] = new Color(1f, 1f, 1f, ringAlpha);
+                        // Chunky pixelated double-stepped outer border frame
+                        bool isBorder = edgeDist < stroke;
+                        pixels[y * rw + x] = isBorder ? Color.white : Color.clear;
                     }
                 }
             }
@@ -599,24 +621,27 @@ namespace MotorBrawl.Visuals
             tex.SetPixels(pixels);
             tex.Apply();
 
-            float b = Mathf.Min(radius + 4f, Mathf.Min(w, h) * 0.48f);
-            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
+            float b = Mathf.Min(cut + stroke + 3f, Mathf.Min(rw, rh) * 0.45f);
+            return Sprite.Create(tex, new Rect(0, 0, rw, rh), new Vector2(0.5f, 0.5f), 50f, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
         }
 
         private static Sprite BuildCircleSprite(int size, float strokeThickness, bool glossyFill)
         {
-            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            int rs = Mathf.Max(32, size / 2);
+            Texture2D tex = new Texture2D(rs, rs, TextureFormat.RGBA32, false);
             tex.wrapMode = TextureWrapMode.Clamp;
-            tex.filterMode = FilterMode.Bilinear;
+            tex.filterMode = FilterMode.Point;
 
-            Color[] pixels = new Color[size * size];
-            float half = size * 0.5f;
-            float r = half - 2f;
+            Color[] pixels = new Color[rs * rs];
+            float half = rs * 0.5f;
+            float r = half - 1.5f;
+            float stroke = Mathf.Max(2f, strokeThickness * 0.55f);
+            int[] bayer = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
 
-            for (int y = 0; y < size; y++)
+            for (int y = 0; y < rs; y++)
             {
-                float vNorm = (float)y / (size - 1);
-                for (int x = 0; x < size; x++)
+                float vNorm = (float)y / (rs - 1);
+                for (int x = 0; x < rs; x++)
                 {
                     float dx = (x + 0.5f) - half;
                     float dy = (y + 0.5f) - half;
@@ -624,57 +649,98 @@ namespace MotorBrawl.Visuals
 
                     if (glossyFill)
                     {
-                        float alpha = Mathf.Clamp01(0.5f - dist);
-                        float shade = Mathf.Lerp(0.86f, 1.0f, Mathf.SmoothStep(0.1f, 0.85f, vNorm));
-                        pixels[y * size + x] = new Color(shade, shade, shade, alpha);
+                        if (dist > 0f) { pixels[y * rs + x] = Color.clear; continue; }
+                        float dither = (bayer[(y & 3) * 4 + (x & 3)] / 16f - 0.5f) * 0.08f;
+                        float shade = Mathf.Lerp(0.80f, 1.06f, vNorm) + dither;
+                        if (dist > -2.2f && dy > 0f) shade += 0.14f;
+                        else if (dist > -2.2f && dy < 0f) shade -= 0.16f;
+                        shade = Mathf.Round(Mathf.Clamp01(shade) * 14f) / 14f;
+                        pixels[y * rs + x] = new Color(shade, shade, shade, 1f);
                     }
                     else
                     {
-                        float outerA = Mathf.Clamp01(0.5f - dist);
-                        float innerA = Mathf.Clamp01(0.5f - (dist + strokeThickness));
-                        pixels[y * size + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(outerA - innerA));
+                        bool inRing = dist <= 0f && dist >= -stroke;
+                        pixels[y * rs + x] = inRing ? Color.white : Color.clear;
                     }
                 }
             }
 
             tex.SetPixels(pixels);
             tex.Apply();
-            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            return Sprite.Create(tex, new Rect(0, 0, rs, rs), new Vector2(0.5f, 0.5f), 50f);
         }
 
         private static Sprite BuildHazardStripeSprite(int w, int h)
         {
-            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            int rw = Mathf.Max(32, w / 2);
+            int rh = Mathf.Max(16, h / 2);
+            Texture2D tex = new Texture2D(rw, rh, TextureFormat.RGBA32, false);
             tex.wrapMode = TextureWrapMode.Repeat;
-            tex.filterMode = FilterMode.Bilinear;
+            tex.filterMode = FilterMode.Point;
 
-            Color[] pixels = new Color[w * h];
-            for (int y = 0; y < h; y++)
+            Color[] pixels = new Color[rw * rh];
+            for (int y = 0; y < rh; y++)
             {
-                float v = (float)y / (h - 1);
-                float topGloss = Mathf.Lerp(0.86f, 1.06f, Mathf.SmoothStep(0.15f, 0.85f, v));
-                for (int x = 0; x < w; x++)
+                float v = (float)y / (rh - 1);
+                float topGloss = Mathf.Lerp(0.82f, 1.06f, v);
+                for (int x = 0; x < rw; x++)
                 {
-                    float band = ((x + y) % 24) / 24f;
-                    float stripe = band < 0.5f ? 1.0f : 0.86f;
-                    float c = Mathf.Clamp01(stripe * topGloss);
-                    pixels[y * w + x] = new Color(c, c, c, 1f);
+                    float band = ((x + y) % 12) / 12f;
+                    float stripe = band < 0.5f ? 1.0f : 0.72f;
+                    float c = Mathf.Round(Mathf.Clamp01(stripe * topGloss) * 12f) / 12f;
+                    pixels[y * rw + x] = new Color(c, c, c, 1f);
                 }
             }
             tex.SetPixels(pixels);
             tex.Apply();
-            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+            return Sprite.Create(tex, new Rect(0, 0, rw, rh), new Vector2(0.5f, 0.5f), 50f);
         }
     }
 
     /// <summary>
-    /// Adds crisp Nintendo/arcade spring hover, selection, and press punch to any button.
+    /// F-100: Goofy 1998 bootleg arcade breathing tilt wobble for title logos, badges & modal ribbons.
+    /// Runs on unscaledTime so it stays lively on pause/modals with zero layout drift.
+    /// </summary>
+    public class CursedUiWobble : MonoBehaviour
+    {
+        public float BaseAngleZ = 0f;
+        public float WobbleDegrees = 1.8f;
+        public float WobbleSpeed = 2.4f;
+        public float PulseAmount = 0.022f;
+        public float PhaseOffset = 0f;
+
+        private Vector3 _baseScale = Vector3.one;
+        private bool _captured;
+
+        private void OnEnable()
+        {
+            if (!_captured)
+            {
+                _captured = true;
+                _baseScale = transform.localScale;
+                if (_baseScale.sqrMagnitude < 0.001f) _baseScale = Vector3.one;
+            }
+        }
+
+        private void Update()
+        {
+            float t = Time.unscaledTime * WobbleSpeed + PhaseOffset;
+            float z = BaseAngleZ + Mathf.Sin(t) * WobbleDegrees;
+            float s = 1f + Mathf.Sin(t * 1.45f) * PulseAmount;
+            transform.localRotation = Quaternion.Euler(0f, 0f, z);
+            transform.localScale = _baseScale * s;
+        }
+    }
+
+    /// <summary>
+    /// Adds crisp cursed-funny 1998 arcade spring hover, goofy jiggle tilt, and press punch to any button.
     /// Runs on unscaledDeltaTime so it stays silky smooth even when the game is paused.
     /// </summary>
     public class CartoonButtonJuice : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler, ISelectHandler, IDeselectHandler
     {
-        public float HoverScale = 1.055f;
-        public float PressScale = 0.94f;
+        public float HoverScale = 1.075f;
+        public float PressScale = 0.92f;
+        public float BaseTiltZ = 0f;
 
         private Vector3 _baseScale = Vector3.one;
         private bool _capturedBase;
@@ -693,6 +759,7 @@ namespace MotorBrawl.Visuals
             _hovered = false;
             _pressed = false;
             transform.localScale = _baseScale;
+            transform.localRotation = Quaternion.Euler(0f, 0f, BaseTiltZ);
         }
 
         public void RefreshBaseScale()
@@ -710,9 +777,15 @@ namespace MotorBrawl.Visuals
 
         private void Update()
         {
-            float targetMul = _pressed ? PressScale : ((_hovered || _selected) ? HoverScale : 1f);
+            bool active = _hovered || _selected;
+            float targetMul = _pressed ? PressScale : (active ? HoverScale : 1f);
             Vector3 target = _baseScale * targetMul;
-            transform.localScale = Vector3.Lerp(transform.localScale, target, 1f - Mathf.Exp(-18f * Time.unscaledDeltaTime));
+            float k = 1f - Mathf.Exp(-18f * Time.unscaledDeltaTime);
+            transform.localScale = Vector3.Lerp(transform.localScale, target, k);
+
+            float targetZ = BaseTiltZ + (active ? Mathf.Sin(Time.unscaledTime * 16f) * 2.4f : 0f);
+            Quaternion qTarget = Quaternion.Euler(0f, 0f, targetZ);
+            transform.localRotation = Quaternion.Slerp(transform.localRotation, qTarget, k);
         }
 
         public void OnPointerEnter(PointerEventData eventData) => _hovered = true;

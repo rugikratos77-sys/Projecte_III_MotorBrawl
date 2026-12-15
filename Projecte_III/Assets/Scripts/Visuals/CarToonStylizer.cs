@@ -111,7 +111,7 @@ namespace MotorBrawl.Visuals
             toonMat.SetFloat("_OutlineWidth", 0.020f);
             toonMat.SetFloat("_OutlinePixels", Mathf.Min(outlinePixels, 2.4f));
             if (toonMat.HasProperty("_PsxCrushScale")) toonMat.SetFloat("_PsxCrushScale", 0.135f);
-            if (toonMat.HasProperty("_PsxGrimeStrength")) toonMat.SetFloat("_PsxGrimeStrength", 0.28f);
+            if (toonMat.HasProperty("_PsxGrimeStrength")) toonMat.SetFloat("_PsxGrimeStrength", 0.36f);
 
             ToonCache[source] = toonMat;
             OriginalByToon[toonMat] = source;

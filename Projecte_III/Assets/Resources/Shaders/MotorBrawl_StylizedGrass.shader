@@ -20,6 +20,20 @@ Shader "MotorBrawl/URP/StylizedGrass"
             "RenderPipeline" = "UniversalPipeline"
         }
 
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+        CBUFFER_START(UnityPerMaterial)
+            float4 _BaseMap_ST;
+            float4 _BaseColor;
+            float4 _GrassSunColor;
+            float4 _GrassMidColor;
+            float4 _GrassDeepColor;
+            float4 _ShadeColor;
+            float _ScrollSpeedZ;
+        CBUFFER_END
+        ENDHLSL
+
         // Hand-painted Circuit Superstars / Ghibli style meadow turf with sunlit wind patches, grass tufts & wildflowers
         Pass
         {
@@ -35,7 +49,6 @@ Shader "MotorBrawl/URP/StylizedGrass"
             #pragma multi_compile _ _SHADOWS_SOFT
             #pragma multi_compile_fog
 
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             struct Attributes
@@ -56,16 +69,6 @@ Shader "MotorBrawl/URP/StylizedGrass"
 
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
-
-            CBUFFER_START(UnityPerMaterial)
-                float4 _BaseMap_ST;
-                half4 _BaseColor;
-                half4 _GrassSunColor;
-                half4 _GrassMidColor;
-                half4 _GrassDeepColor;
-                half4 _ShadeColor;
-                float _ScrollSpeedZ;
-            CBUFFER_END
 
             float Hash21(float2 p)
             {
@@ -147,8 +150,8 @@ Shader "MotorBrawl/URP/StylizedGrass"
                 // Clean stepped Ghibli / Nintendo cel grass color bands (warm sunlit lime -> lush emerald -> clover)
                 float bandA = smoothstep(0.24, 0.36, meadowBlend);
                 float bandB = smoothstep(0.58, 0.70, meadowBlend);
-                half3 grassCol = lerp(_GrassDeepColor.rgb, _GrassMidColor.rgb, (half)bandA);
-                grassCol = lerp(grassCol, _GrassSunColor.rgb, (half)bandB);
+                half3 grassCol = lerp((half3)_GrassDeepColor.rgb, (half3)_GrassMidColor.rgb, (half)bandA);
+                grassCol = lerp(grassCol, (half3)_GrassSunColor.rgb, (half)bandB);
 
                 // Crisp painted cartoon grass tuft strokes (little V-tuft highlights & clover shadows)
                 float tuftHi = smoothstep(0.72, 0.84, SmoothNoise(float2(wp.x * 2.4, wp.y * 1.1)));
@@ -178,7 +181,7 @@ Shader "MotorBrawl/URP/StylizedGrass"
                 Light mainLight = GetMainLight(shadowCoord);
                 float shadowBand = smoothstep(0.22, 0.65, mainLight.shadowAttenuation);
 
-                half3 celTint = lerp(_ShadeColor.rgb, half3(1.06h, 1.02h, 0.92h), (half)shadowBand);
+                half3 celTint = lerp((half3)_ShadeColor.rgb, half3(1.06h, 1.02h, 0.92h), (half)shadowBand);
                 half3 finalCol = grassCol * celTint;
                 finalCol = MixFog(finalCol, IN.fogCoord);
                 finalCol = QuantizePs1(finalCol, IN.positionCS.xy);

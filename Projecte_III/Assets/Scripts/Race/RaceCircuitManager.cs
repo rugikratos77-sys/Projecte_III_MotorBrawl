@@ -1232,13 +1232,15 @@ namespace MotorBrawl.Race
             barBg.raycastTarget = false;
             CartoonUITheme.StyleComicBox(barBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -6f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
 
-            // Lap counter headline
+            // F-105: Bold skewed 1998 retro arcade lap counter headline
             _lapText = CreateHudText(_hudTopPanel.transform, "LapHeadline", "LAP 1 / 3",
-                new Vector2(-190f, 14f), new Vector2(230f, 44f), 32f, CartoonUITheme.SunGold, TextAlignmentOptions.MidlineLeft);
+                new Vector2(-190f, 14f), new Vector2(236f, 44f), 34f, CartoonUITheme.SunGold, TextAlignmentOptions.MidlineLeft);
+            _lapText.fontStyle = FontStyles.Bold | FontStyles.Italic;
 
             // Dual win-condition subtitle
             _subtitleText = CreateHudText(_hudTopPanel.transform, "RaceGoalHint", "3 LAPS OR KO ALL!",
-                new Vector2(115f, 16f), new Vector2(360f, 34f), 20f, new Color(0.76f, 0.96f, 0.84f, 1f), TextAlignmentOptions.MidlineRight);
+                new Vector2(115f, 16f), new Vector2(360f, 34f), 20f, new Color(0.86f, 0.98f, 0.90f, 1f), TextAlignmentOptions.MidlineRight);
+            _subtitleText.fontStyle = FontStyles.Bold | FontStyles.Italic;
 
             // 4 persistent per-player standing pills that smoothly slide to their target rank slot (F-090: ZERO flicker!)
             for (int slot = 0; slot < 4; slot++)
@@ -1259,7 +1261,8 @@ namespace MotorBrawl.Race
                 pBg.raycastTarget = false;
 
                 TMP_Text pTxt = CreateHudText(pill.transform, "Txt", $"{slot + 1}ST  P{slot + 1}",
-                    Vector2.zero, new Vector2(134f, 30f), 19f, Color.white, TextAlignmentOptions.Center);
+                    Vector2.zero, new Vector2(134f, 30f), 19.5f, Color.white, TextAlignmentOptions.Center);
+                pTxt.fontStyle = FontStyles.Bold | FontStyles.Italic;
 
                 _slotPillRects[slot] = prt;
                 _slotPillBgs[slot] = pBg;
