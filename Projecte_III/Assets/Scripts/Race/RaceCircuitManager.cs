@@ -77,7 +77,8 @@ namespace MotorBrawl.Race
         private int _nextNetBoxId;
         private readonly Dictionary<int, GameObject> _clientNetBoxes = new Dictionary<int, GameObject>();
 
-        // Race Mode Cartoon Comic HUD (F-090: per-player persistent sliding pills + F-091 fading lap banner!)
+        // Race Mode Cartoon Comic HUD (F-090 / F-135: per-player persistent slow-gliding pills + F-091 fading lap banner!)
+        public const float StandingSlideSmoothTime = 0.42f;
         private GameObject _hudCanvasObj;
         private GameObject _hudTopPanel;
         private TMP_Text _lapText;
@@ -88,6 +89,7 @@ namespace MotorBrawl.Race
         private readonly Image[] _slotPillBgs = new Image[4];
         private readonly TMP_Text[] _slotPillTexts = new TMP_Text[4];
         private readonly float[] _slotPillTargetX = new float[4];
+        private readonly float[] _slotPillVelX = new float[4];
         private readonly int[] _slotLastRank = { -1, -1, -1, -1 };
         private readonly float[] _slotOvertakePop = new float[4];
         private readonly bool[] _slotPillInitialized = new bool[4];
@@ -1418,8 +1420,8 @@ namespace MotorBrawl.Race
 
             string[] ordinals = { "1ST", "2ND", "3RD", "4TH" };
             bool[] seenSlot = new bool[4];
-            float dtUnscaled = Time.unscaledDeltaTime;
-            float slideFactor = 1f - Mathf.Exp(-12.5f * dtUnscaled);
+            float dtUnscaled = Mathf.Clamp(Time.unscaledDeltaTime, 0.0001f, 0.08f);
+            float arcSmoothY = 1f - Mathf.Exp(-5.2f * dtUnscaled);
             int totalShown = Mathf.Clamp(standings.Count, 1, 4);
             float startX = -((totalShown - 1) * 150f) * 0.5f;
 
@@ -1457,7 +1459,7 @@ namespace MotorBrawl.Race
                 float targetX = startX + rankIdx * 150f;
                 _slotPillTargetX[slotIdx] = targetX;
 
-                // Trigger cheerful upward pop & bring pill to front when overtaking a rival!
+                // Trigger graceful upward pop & bring pill to front when overtaking a rival!
                 if (_slotLastRank[slotIdx] >= 0 && rankIdx < _slotLastRank[slotIdx])
                 {
                     _slotOvertakePop[slotIdx] = 1f;
@@ -1468,22 +1470,27 @@ namespace MotorBrawl.Race
                 if (!_slotPillInitialized[slotIdx])
                 {
                     _slotPillInitialized[slotIdx] = true;
+                    _slotPillVelX[slotIdx] = 0f;
                     prt.anchoredPosition = new Vector2(targetX, -24f);
                 }
                 else
                 {
+                    // F-135: Slow, critically-damped SmoothDamp glide (~1.0s full rank swap) so overtakes read clearly!
                     Vector2 cur = prt.anchoredPosition;
-                    float nextX = Mathf.Lerp(cur.x, targetX, slideFactor);
-                    float distFrac = Mathf.Clamp01(Mathf.Abs(targetX - nextX) / 140f);
-                    // Gentle vertical arc lift while sliding past another pill so crossing pills stay visually distinct!
-                    float liftY = (rankIdx < 2 ? 1f : -1f) * distFrac * 7.5f;
-                    prt.anchoredPosition = new Vector2(nextX, -24f + liftY);
+                    float vel = _slotPillVelX[slotIdx];
+                    float nextX = Mathf.SmoothDamp(cur.x, targetX, ref vel, StandingSlideSmoothTime, 620f, dtUnscaled);
+                    _slotPillVelX[slotIdx] = vel;
+                    float distFrac = Mathf.Clamp01(Mathf.Abs(targetX - nextX) / 145f);
+                    // Smooth vertical arc lift while passing another pill so crossing pills stay visually distinct!
+                    float desiredY = -24f + (rankIdx < 2 ? 1f : -1f) * distFrac * 8.5f;
+                    float nextY = Mathf.Lerp(cur.y, desiredY, arcSmoothY);
+                    prt.anchoredPosition = new Vector2(nextX, nextY);
                 }
 
                 if (_slotOvertakePop[slotIdx] > 0f)
                 {
-                    _slotOvertakePop[slotIdx] = Mathf.Max(0f, _slotOvertakePop[slotIdx] - dtUnscaled * 3.8f);
-                    float popScale = 1f + Mathf.Sin(_slotOvertakePop[slotIdx] * Mathf.PI) * 0.14f;
+                    _slotOvertakePop[slotIdx] = Mathf.Max(0f, _slotOvertakePop[slotIdx] - dtUnscaled * 1.15f);
+                    float popScale = 1f + Mathf.Sin(_slotOvertakePop[slotIdx] * Mathf.PI) * 0.13f;
                     prt.localScale = Vector3.one * popScale;
                 }
                 else

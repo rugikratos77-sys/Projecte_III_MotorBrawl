@@ -1865,11 +1865,11 @@ namespace MotorBrawl.Derby
                 return CreateJumpPad(pos);
             if (subType == 3 && _puddlePrefab != null)
             {
-                // F-052: Puddle.prefab's WaterPuddle mesh has localPosition.y = -0.40 and FixPuddlePosition's
-                // DownCol sinks it into the 2.8m Derby deck, burying the mesh beneath DerbyArenaSurfaceOverlay (y=0.035)
-                // while leaving its SphereCollider trigger poking up invisibly! Disable FixPuddlePosition and seat
-                // the visible WaterPuddle mesh cleanly ABOVE the Derby surface so every slippery puddle is unmistakable!
-                Vector3 surfacePos = new Vector3(pos.x, _arenaCenter.y + 0.085f, pos.z);
+                // F-052 / F-137: Puddle.prefab's WaterPuddle mesh has localPosition.y = -0.40, FixPuddlePosition's
+                // DownCol sinks it underground, AND CartoonPuddleWater_Material has _Alpha=0.15 pale sky-blue which
+                // becomes invisible against Toilet Arena's white/aqua ceramic tiles! Seat cleanly at y=+0.12, apply
+                // a high-contrast cached cobalt/ink-rimmed PSX water material, and add a bathroom Wet Floor A-frame sign!
+                Vector3 surfacePos = new Vector3(pos.x, _arenaCenter.y + 0.12f, pos.z);
                 GameObject puddle = Instantiate(_puddlePrefab, surfacePos, rot, _arenaRoot != null ? _arenaRoot.transform : null);
                 FixPuddlePosition fixPos = puddle.GetComponent<FixPuddlePosition>();
                 if (fixPos != null) fixPos.enabled = false;
@@ -1882,12 +1882,51 @@ namespace MotorBrawl.Derby
                     }
                 }
                 Transform waterChild = puddle.transform.Find("WaterPuddle");
+                Material wetMat = GetCachedWetPuddleMaterial();
                 if (waterChild != null)
                 {
-                    waterChild.localPosition = Vector3.zero;
+                    waterChild.localPosition = new Vector3(0f, 0.01f, 0f);
                     SphereCollider sc = waterChild.GetComponent<SphereCollider>();
                     if (sc != null) sc.center = new Vector3(0f, 0f, 0.25f);
+
+                    MeshRenderer waterMr = waterChild.GetComponent<MeshRenderer>();
+                    if (waterMr != null)
+                    {
+                        waterMr.enabled = true;
+                        waterMr.sharedMaterial = wetMat;
+                        waterMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                        waterMr.receiveShadows = false;
+                    }
                 }
+
+                // Bold dark-navy ink rim strictly below the puddle surface (never covers bright water disc!)
+                Mesh puddleDiscMesh = GetCachedPuddleDiscMesh();
+                GameObject inkRim = new GameObject("WetPuddleInkRim");
+                inkRim.transform.SetParent(puddle.transform, false);
+                inkRim.transform.localPosition = new Vector3(0f, -0.01f, 0f);
+                inkRim.transform.localRotation = Quaternion.identity;
+                inkRim.transform.localScale = Vector3.one * 2.82f;
+                inkRim.AddComponent<MeshFilter>().sharedMesh = puddleDiscMesh;
+                MeshRenderer rimMr = inkRim.AddComponent<MeshRenderer>();
+                rimMr.sharedMaterial = GetCachedSolidMat("WetPuddleInkRim", CartoonUITheme.InkNavy, 0.2f, unlit: true);
+                rimMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                rimMr.receiveShadows = false;
+
+                // Crisp exact-UV vivid azure/cobalt water puddle disc strictly ABOVE WaterPuddle (y = +0.055)
+                GameObject waterDisc = new GameObject("WetPuddleVisualDisc");
+                waterDisc.transform.SetParent(puddle.transform, false);
+                waterDisc.transform.localPosition = new Vector3(0f, 0.055f, 0f);
+                waterDisc.transform.localRotation = Quaternion.identity;
+                waterDisc.transform.localScale = Vector3.one * 2.58f;
+                waterDisc.AddComponent<MeshFilter>().sharedMesh = puddleDiscMesh;
+                MeshRenderer discMr = waterDisc.AddComponent<MeshRenderer>();
+                discMr.sharedMaterial = wetMat;
+                discMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                discMr.receiveShadows = false;
+
+                if (_isToiletArena)
+                    AttachToiletWetFloorSign(puddle.transform);
+
                 return puddle;
             }
             if (subType == 5)
@@ -2317,6 +2356,157 @@ namespace MotorBrawl.Derby
             Material m = CreateSolidMaterial(color, smoothness, unlit);
             _cachedMats[key] = m;
             return m;
+        }
+
+        private Mesh _cachedPuddleDiscMesh;
+
+        private Mesh GetCachedPuddleDiscMesh()
+        {
+            if (_cachedPuddleDiscMesh != null) return _cachedPuddleDiscMesh;
+            const int segs = 32;
+            Vector3[] verts = new Vector3[segs + 1];
+            Vector3[] norms = new Vector3[segs + 1];
+            Vector2[] uvs = new Vector2[segs + 1];
+            int[] tris = new int[segs * 3];
+
+            verts[0] = Vector3.zero;
+            norms[0] = Vector3.up;
+            uvs[0] = new Vector2(0.5f, 0.5f);
+            for (int i = 0; i < segs; i++)
+            {
+                float ang = (i / (float)segs) * Mathf.PI * 2f;
+                float ca = Mathf.Cos(ang);
+                float sa = Mathf.Sin(ang);
+                // Organic cartoon splash silhouette (wobbly puddle contour!)
+                float rad = 0.94f + 0.08f * Mathf.Sin(ang * 3f + 0.4f) + 0.05f * Mathf.Cos(ang * 5f - 0.8f);
+                verts[i + 1] = new Vector3(ca * rad, 0f, sa * rad);
+                norms[i + 1] = Vector3.up;
+                uvs[i + 1] = new Vector2(0.5f + ca * 0.48f, 0.5f + sa * 0.48f);
+
+                int next = (i + 1) % segs + 1;
+                int ti = i * 3;
+                // CW from +Y (angle increases CCW in XZ) -> front-facing +Y upward normal!
+                tris[ti] = 0;
+                tris[ti + 1] = next;
+                tris[ti + 2] = i + 1;
+            }
+            Mesh m = new Mesh { name = "MB_WetPuddleDiscMesh" };
+            m.vertices = verts;
+            m.normals = norms;
+            m.uv = uvs;
+            m.triangles = tris;
+            m.RecalculateBounds();
+            _ownedAssets.Add(m);
+            _cachedPuddleDiscMesh = m;
+            return m;
+        }
+
+        private Material GetCachedWetPuddleMaterial()
+        {
+            const string key = "WetPuddleSurface";
+            if (_cachedMats.TryGetValue(key, out Material existing) && existing != null)
+                return existing;
+
+            const int sz = 128;
+            Texture2D tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+            tex.name = "MB_WetPuddlePsxTex";
+            tex.filterMode = FilterMode.Point;
+            tex.wrapMode = TextureWrapMode.Clamp;
+
+            Color deepCobalt = new Color(0.05f, 0.34f, 0.90f, 1f);
+            Color vividAzure = new Color(0.09f, 0.54f, 1.00f, 1f);
+            Color foamCyan = new Color(0.54f, 0.96f, 1.00f, 1f);
+            Color glintWhite = new Color(0.99f, 1.00f, 1.00f, 1f);
+            Color borderCobalt = new Color(0.03f, 0.20f, 0.65f, 1f);
+
+            Color[] px = new Color[sz * sz];
+            for (int y = 0; y < sz; y++)
+            {
+                float ny = (y / (float)(sz - 1)) * 2f - 1f;
+                for (int x = 0; x < sz; x++)
+                {
+                    float nx = (x / (float)(sz - 1)) * 2f - 1f;
+                    float r = Mathf.Sqrt(nx * nx + ny * ny);
+
+                    Color col = deepCobalt;
+                    if (r > 0.85f)
+                        col = borderCobalt;
+                    else if (r > 0.62f)
+                        col = vividAzure;
+                    else if (Mathf.Abs(r - 0.50f) < 0.085f || Mathf.Abs(r - 0.22f) < 0.065f)
+                        col = foamCyan;
+
+                    // Crisp glossy cartoon specular highlights on top-left & lower-right
+                    float dxG = nx + 0.30f;
+                    float dyG = ny - 0.28f;
+                    float dxG2 = nx - 0.32f;
+                    float dyG2 = ny + 0.24f;
+                    if ((dxG * dxG * 1.15f + dyG * dyG * 2.1f) < 0.095f || (dxG2 * dxG2 + dyG2 * dyG2) < 0.025f)
+                        col = glintWhite;
+
+                    px[y * sz + x] = col;
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply(false, false);
+            _ownedAssets.Add(tex);
+
+            Shader s = Shader.Find("Universal Render Pipeline/Unlit")
+                ?? Shader.Find("Sprites/Default")
+                ?? Shader.Find("Standard");
+            Material mat = new Material(s);
+            mat.name = "MB_WetPuddleMat";
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+            if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+            mat.color = Color.white;
+            _ownedAssets.Add(mat);
+            _cachedMats[key] = mat;
+            return mat;
+        }
+
+        private void AttachToiletWetFloorSign(Transform puddleRoot)
+        {
+            // Zero-collider iconic yellow bathroom "WET FLOOR" A-frame caution sign on the puddle's edge!
+            GameObject signRoot = new GameObject("WetFloorCautionSign");
+            signRoot.transform.SetParent(puddleRoot, false);
+            signRoot.transform.localPosition = new Vector3(2.35f, 0f, 1.35f);
+            signRoot.transform.localRotation = Quaternion.Euler(0f, -24f, 0f);
+            signRoot.transform.localScale = Vector3.one * 1.25f;
+
+            Material yellowMat = GetCachedSolidMat("WetSignYellow", CartoonUITheme.SunGold, 0.45f);
+            Material inkMat = GetCachedSolidMat("WetSignInk", CartoonUITheme.InkNavy, 0.25f);
+            Material redMat = GetCachedSolidMat("WetSignRed", CartoonUITheme.HotCrimson, 0.4f);
+
+            // Front & back tilted yellow A-frame boards
+            for (int side = -1; side <= 1; side += 2)
+            {
+                GameObject panel = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                panel.name = side < 0 ? "SignPanelA" : "SignPanelB";
+                Destroy(panel.GetComponent<Collider>());
+                panel.transform.SetParent(signRoot.transform, false);
+                panel.transform.localPosition = new Vector3(0f, 0.72f, side * 0.22f);
+                panel.transform.localRotation = Quaternion.Euler(side * -16f, 0f, 0f);
+                panel.transform.localScale = new Vector3(0.92f, 1.48f, 0.08f);
+                panel.GetComponent<MeshRenderer>().sharedMaterial = yellowMat;
+
+                // Bold crimson hazard triangle/exclamation mark on the front face
+                GameObject mark = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                mark.name = side < 0 ? "SignMarkA" : "SignMarkB";
+                Destroy(mark.GetComponent<Collider>());
+                mark.transform.SetParent(panel.transform, false);
+                mark.transform.localPosition = new Vector3(0f, 0.06f, side * 0.56f);
+                mark.transform.localScale = new Vector3(0.22f, 0.44f, 0.20f);
+                mark.GetComponent<MeshRenderer>().sharedMaterial = redMat;
+
+                GameObject dot = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                dot.name = side < 0 ? "SignDotA" : "SignDotB";
+                Destroy(dot.GetComponent<Collider>());
+                dot.transform.SetParent(panel.transform, false);
+                dot.transform.localPosition = new Vector3(0f, -0.28f, side * 0.56f);
+                dot.transform.localScale = new Vector3(0.22f, 0.16f, 0.20f);
+                dot.GetComponent<MeshRenderer>().sharedMaterial = inkMat;
+            }
         }
 
         private Material CreateStylizedGrassMaterial()

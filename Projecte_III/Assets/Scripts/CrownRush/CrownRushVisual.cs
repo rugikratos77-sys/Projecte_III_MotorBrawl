@@ -23,6 +23,7 @@ namespace MotorBrawl.CrownRush
 
         private Transform _crownRig;
         private Transform _beaconPillar;
+        private GameObject _groundAuraRoot;
         private Transform _groundRing;
         private Transform _groundOuterRing;
         private Material _ringMat;
@@ -30,6 +31,9 @@ namespace MotorBrawl.CrownRush
         private Material _beaconMat;
         private readonly System.Collections.Generic.List<Material> _ownedMaterials = new System.Collections.Generic.List<Material>();
         private static Material _sharedCrownBurstMat;
+        private static Mesh _sharedOuterRingMesh;
+        private static Mesh _sharedInnerRingMesh;
+        private static readonly RaycastHit[] GroundHitsBuffer = new RaycastHit[8];
         private TextMeshPro _worldLabel;
 
         // F-121 / F-122: Crisp ScreenSpaceOverlay 1998 retro cursed badge (above RetroPixelatePass!)
@@ -133,41 +137,53 @@ namespace MotorBrawl.CrownRush
             CreatePart(PrimitiveType.Sphere, "TopFinial", _crownRig,
                 new Vector3(0f, 0.68f, 0f), Vector3.zero, Vector3.one * 0.24f, goldMat);
 
-            // Tall translucent golden beacon pillar (bright when loose, sleek spotlight beam when carried!)
+            // Tall translucent golden beacon pillar (ONLY shown when Crown is loose on the map; hidden when carried — F-136!)
             GameObject beacon = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             beacon.name = "CrownBeaconPillar";
             DestroyImmediate(beacon.GetComponent<Collider>());
             beacon.transform.SetParent(transform, false);
             beacon.transform.localPosition = new Vector3(0f, 4.4f, 0f);
-            beacon.transform.localScale = new Vector3(1.45f, 5.6f, 1.45f);
+            beacon.transform.localScale = new Vector3(1.15f, 5.2f, 1.15f);
             _beaconPillar = beacon.transform;
             _beaconMat = new Material(unlitShader);
-            SetTransparentMaterial(_beaconMat, new Color(1.00f, 0.84f, 0.18f, 0.26f));
-            beacon.GetComponent<Renderer>().sharedMaterial = _beaconMat;
+            SetTransparentMaterial(_beaconMat, new Color(1.00f, 0.84f, 0.18f, 0.24f));
+            Renderer beaconRend = beacon.GetComponent<Renderer>();
+            beaconRend.sharedMaterial = _beaconMat;
+            beaconRend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            beaconRend.receiveShadows = false;
 
-            // F-122: High-contrast dark ink outer halo disk so the golden ring pops even on bright white Toilet tiles!
-            GameObject outerRing = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            outerRing.name = "CrownGroundDarkHalo";
-            DestroyImmediate(outerRing.GetComponent<Collider>());
-            outerRing.transform.SetParent(transform, false);
-            outerRing.transform.localPosition = new Vector3(0f, -1.28f, 0f);
-            outerRing.transform.localScale = new Vector3(4.15f, 0.03f, 4.15f);
-            _groundOuterRing = outerRing.transform;
+            // F-136: World-level hollow annular ground aura root (never tilts/clips with car chassis or casts shadows!)
+            EnsureHollowRingMeshes();
+            _groundAuraRoot = new GameObject("CrownGroundAuraRoot");
+
+            GameObject outerRing = new GameObject("CrownGroundDarkHalo");
+            outerRing.transform.SetParent(_groundAuraRoot.transform, false);
+            outerRing.transform.localPosition = Vector3.zero;
+            outerRing.transform.localRotation = Quaternion.identity;
+            outerRing.transform.localScale = Vector3.one * 2.25f;
+            outerRing.AddComponent<MeshFilter>().sharedMesh = _sharedOuterRingMesh;
+            MeshRenderer outerMr = outerRing.AddComponent<MeshRenderer>();
             _outerRingMat = new Material(unlitShader);
-            SetTransparentMaterial(_outerRingMat, new Color(0.05f, 0.015f, 0.14f, 0.72f));
-            outerRing.GetComponent<Renderer>().sharedMaterial = _outerRingMat;
+            SetTransparentMaterial(_outerRingMat, new Color(0.05f, 0.015f, 0.14f, 0.82f));
+            outerMr.sharedMaterial = _outerRingMat;
+            outerMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            outerMr.receiveShadows = false;
+            _groundOuterRing = outerRing.transform;
 
-            // Ground aura / pickup ring (vivid pulsing gold on top of dark halo)
-            GameObject ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            ring.name = "CrownGroundAura";
-            DestroyImmediate(ring.GetComponent<Collider>());
-            ring.transform.SetParent(transform, false);
-            ring.transform.localPosition = new Vector3(0f, -1.24f, 0f);
-            ring.transform.localScale = new Vector3(3.45f, 0.05f, 3.45f);
-            _groundRing = ring.transform;
+            GameObject ring = new GameObject("CrownGroundAura");
+            ring.transform.SetParent(_groundAuraRoot.transform, false);
+            ring.transform.localPosition = new Vector3(0f, 0.025f, 0f);
+            ring.transform.localRotation = Quaternion.identity;
+            ring.transform.localScale = Vector3.one * 2.25f;
+            ring.AddComponent<MeshFilter>().sharedMesh = _sharedInnerRingMesh;
+            MeshRenderer innerMr = ring.AddComponent<MeshRenderer>();
             _ringMat = new Material(unlitShader);
-            SetTransparentMaterial(_ringMat, new Color(1.00f, 0.86f, 0.12f, 0.82f));
-            ring.GetComponent<Renderer>().sharedMaterial = _ringMat;
+            SetTransparentMaterial(_ringMat, new Color(1.00f, 0.86f, 0.12f, 0.90f));
+            innerMr.sharedMaterial = _ringMat;
+            innerMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            innerMr.receiveShadows = false;
+            _groundRing = ring.transform;
+            _groundAuraRoot.SetActive(false);
 
             // World-space backup label (kept disabled so crisp ScreenSpaceOverlay retro badge renders with zero overlap!)
             GameObject txtObj = new GameObject("CrownWorldLabel");
@@ -259,9 +275,115 @@ namespace MotorBrawl.CrownRush
             _hudCanvas.enabled = false;
         }
 
+        private static void EnsureHollowRingMeshes()
+        {
+            if (_sharedOuterRingMesh == null)
+                _sharedOuterRingMesh = BuildHollowRingMesh("MB_CrownOuterRingMesh", 0.70f, 1.02f, 40);
+            if (_sharedInnerRingMesh == null)
+                _sharedInnerRingMesh = BuildHollowRingMesh("MB_CrownInnerRingMesh", 0.76f, 0.96f, 40);
+        }
+
+        private static Mesh BuildHollowRingMesh(string meshName, float innerRadius, float outerRadius, int segments)
+        {
+            Mesh mesh = new Mesh { name = meshName };
+            mesh.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            int vertCount = segments * 2;
+            Vector3[] verts = new Vector3[vertCount];
+            Vector3[] norms = new Vector3[vertCount];
+            Vector2[] uvs = new Vector2[vertCount];
+            int[] tris = new int[segments * 6];
+
+            for (int i = 0; i < segments; i++)
+            {
+                float frac = i / (float)segments;
+                float angle = frac * Mathf.PI * 2f;
+                float ca = Mathf.Cos(angle);
+                float sa = Mathf.Sin(angle);
+
+                int vi = i * 2;
+                verts[vi] = new Vector3(ca * innerRadius, 0f, sa * innerRadius);
+                verts[vi + 1] = new Vector3(ca * outerRadius, 0f, sa * outerRadius);
+                norms[vi] = Vector3.up;
+                norms[vi + 1] = Vector3.up;
+                uvs[vi] = new Vector2(frac, 0f);
+                uvs[vi + 1] = new Vector2(frac, 1f);
+
+                int nextVi = ((i + 1) % segments) * 2;
+                int ti = i * 6;
+                // Clockwise viewed from +Y (since angle grows CCW in XZ) -> front-facing +Y upward normal!
+                tris[ti] = vi;
+                tris[ti + 1] = nextVi + 1;
+                tris[ti + 2] = vi + 1;
+                tris[ti + 3] = vi;
+                tris[ti + 4] = nextVi;
+                tris[ti + 5] = nextVi + 1;
+            }
+
+            mesh.vertices = verts;
+            mesh.normals = norms;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
         private void LateUpdate()
         {
+            SyncGroundAuraTransform();
             SyncScreenCrownBadgePosition();
+        }
+
+        private void SyncGroundAuraTransform()
+        {
+            if (_groundAuraRoot == null) return;
+            if (!gameObject.activeInHierarchy)
+            {
+                if (_groundAuraRoot.activeSelf) _groundAuraRoot.SetActive(false);
+                return;
+            }
+
+            if (_isAttached)
+            {
+                if (_attachedCarRoot == null || !_attachedCarRoot.gameObject.activeInHierarchy)
+                {
+                    if (_groundAuraRoot.activeSelf) _groundAuraRoot.SetActive(false);
+                    return;
+                }
+
+                Transform centerRef = _attachedCarRoot.Find("vehicleChasis") ?? _attachedCarRoot;
+                Vector3 carPos = centerRef.position;
+                if (carPos.y < -2.0f)
+                {
+                    if (_groundAuraRoot.activeSelf) _groundAuraRoot.SetActive(false);
+                    return;
+                }
+
+                float ringY = carPos.y - 0.34f;
+                Vector3 rayOrigin = new Vector3(carPos.x, carPos.y + 0.9f, carPos.z);
+                int hitCount = Physics.RaycastNonAlloc(rayOrigin, Vector3.down, GroundHitsBuffer, 3.2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                float bestGroundY = float.NegativeInfinity;
+                for (int i = 0; i < hitCount; i++)
+                {
+                    Transform ht = GroundHitsBuffer[i].transform;
+                    if (ht == null) continue;
+                    if (ht == _attachedCarRoot || ht.IsChildOf(_attachedCarRoot)) continue;
+                    if (ht.GetComponentInParent<PlayerVehicleScript>() != null) continue;
+                    if (GroundHitsBuffer[i].point.y > bestGroundY)
+                        bestGroundY = GroundHitsBuffer[i].point.y;
+                }
+                if (bestGroundY > float.NegativeInfinity)
+                    ringY = bestGroundY + 0.14f;
+
+                if (!_groundAuraRoot.activeSelf) _groundAuraRoot.SetActive(true);
+                _groundAuraRoot.transform.position = new Vector3(carPos.x, ringY, carPos.z);
+                _groundAuraRoot.transform.rotation = Quaternion.identity;
+            }
+            else
+            {
+                if (!_groundAuraRoot.activeSelf) _groundAuraRoot.SetActive(true);
+                _groundAuraRoot.transform.position = new Vector3(_looseBasePos.x, _looseBasePos.y + 0.14f, _looseBasePos.z);
+                _groundAuraRoot.transform.rotation = Quaternion.identity;
+            }
         }
 
         private void SyncScreenCrownBadgePosition()
@@ -373,21 +495,14 @@ namespace MotorBrawl.CrownRush
             {
                 _beaconPillar.gameObject.SetActive(true);
                 _beaconPillar.localPosition = new Vector3(0f, 4.4f, 0f);
-                _beaconPillar.localScale = new Vector3(1.45f, 5.6f, 1.45f);
+                _beaconPillar.localScale = new Vector3(1.15f, 5.2f, 1.15f);
             }
-            if (_groundOuterRing != null)
-            {
-                _groundOuterRing.localPosition = new Vector3(0f, -1.28f, 0f);
-                _groundOuterRing.localScale = new Vector3(4.3f, 0.03f, 4.3f);
-            }
-            if (_groundRing != null)
-            {
-                _groundRing.localPosition = new Vector3(0f, -1.24f, 0f);
-                _groundRing.localScale = new Vector3(3.6f, 0.05f, 3.6f);
-            }
+            if (_groundOuterRing != null) _groundOuterRing.localScale = Vector3.one * 2.35f;
+            if (_groundRing != null) _groundRing.localScale = Vector3.one * 2.35f;
             if (_worldLabel != null) _worldLabel.text = "GRAB CROWN!";
             if (_hudBadgeRect != null) _hudBadgeRect.sizeDelta = new Vector2(246f, 58f);
             gameObject.SetActive(true);
+            SyncGroundAuraTransform();
             SyncScreenCrownBadgePosition();
         }
 
@@ -396,6 +511,7 @@ namespace MotorBrawl.CrownRush
             if (vehicleTransform == null)
             {
                 _attachedCarRoot = null;
+                if (_groundAuraRoot != null) _groundAuraRoot.SetActive(false);
                 if (_hudCanvas != null) _hudCanvas.enabled = false;
                 gameObject.SetActive(false);
                 return;
@@ -413,25 +529,14 @@ namespace MotorBrawl.CrownRush
             transform.localRotation = Quaternion.identity;
             transform.localScale = Vector3.one * 1.52f;
 
-            // Keep a sleek translucent golden spotlight pillar on the carrier so they stand out across the arena!
+            // F-136: Hide vertical beacon pillar when carried (in Road Mode it projected like a diagonal yellow tube over the road!)
             if (_beaconPillar != null)
-            {
-                _beaconPillar.gameObject.SetActive(true);
-                _beaconPillar.localPosition = new Vector3(0f, 2.2f, 0f);
-                _beaconPillar.localScale = new Vector3(0.95f, 3.4f, 0.95f);
-            }
-            if (_groundOuterRing != null)
-            {
-                _groundOuterRing.localPosition = new Vector3(0f, -2.18f, 0f);
-                _groundOuterRing.localScale = new Vector3(3.45f, 0.03f, 3.45f);
-            }
-            if (_groundRing != null)
-            {
-                _groundRing.localPosition = new Vector3(0f, -2.14f, 0f);
-                _groundRing.localScale = new Vector3(2.85f, 0.05f, 2.85f);
-            }
+                _beaconPillar.gameObject.SetActive(false);
+            if (_groundOuterRing != null) _groundOuterRing.localScale = Vector3.one * 2.15f;
+            if (_groundRing != null) _groundRing.localScale = Vector3.one * 2.15f;
             if (_hudBadgeRect != null) _hudBadgeRect.sizeDelta = new Vector2(198f, 56f);
             gameObject.SetActive(true);
+            SyncGroundAuraTransform();
             SyncScreenCrownBadgePosition();
         }
 
@@ -440,6 +545,7 @@ namespace MotorBrawl.CrownRush
             _isAttached = false;
             _attachedCarRoot = null;
             transform.SetParent(null);
+            if (_groundAuraRoot != null) _groundAuraRoot.SetActive(false);
             if (_hudCanvas != null) _hudCanvas.enabled = false;
             gameObject.SetActive(false);
         }
@@ -478,15 +584,14 @@ namespace MotorBrawl.CrownRush
                 _ringMat.color = ringCol;
                 if (_ringMat.HasProperty("_BaseColor")) _ringMat.SetColor("_BaseColor", ringCol);
 
-                float baseRing = _isAttached ? 2.75f : 3.55f;
-                float rScale = baseRing + pulse * 0.42f;
-                _groundRing.localScale = new Vector3(rScale, 0.05f, rScale);
+                float baseRing = _isAttached ? 2.15f : 2.35f;
+                float rScale = baseRing + pulse * 0.20f;
+                _groundRing.localScale = Vector3.one * rScale;
 
                 if (_groundOuterRing != null)
-                {
-                    float oScale = rScale * 1.24f;
-                    _groundOuterRing.localScale = new Vector3(oScale, 0.03f, oScale);
-                }
+                    _groundOuterRing.localScale = Vector3.one * rScale;
+
+                SyncGroundAuraTransform();
             }
 
             if (_beaconPillar != null && _beaconPillar.gameObject.activeSelf && _beaconMat != null)
@@ -573,6 +678,11 @@ namespace MotorBrawl.CrownRush
         private void OnDestroy()
         {
             if (ActiveInstance == this) ActiveInstance = null;
+            if (_groundAuraRoot != null)
+            {
+                Destroy(_groundAuraRoot);
+                _groundAuraRoot = null;
+            }
             if (_hudCanvas != null)
             {
                 Destroy(_hudCanvas.gameObject);

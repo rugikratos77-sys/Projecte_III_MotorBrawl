@@ -1377,13 +1377,15 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsNotNull(boxTex,
                     "F-089: Item box material must bind the '?' procedural texture.");
 
-                // F-090: RaceCircuitManager has persistent slot pills (_slotPillRects) for smooth horizontal sliding
+                // F-090 / F-135: RaceCircuitManager has persistent slot pills (_slotPillRects) with slow SmoothDamp glide
                 var raceMgrType = GetGameType("MotorBrawl.Race.RaceCircuitManager");
                 Component raceMgr = UnityEngine.Object.FindObjectOfType(raceMgrType, true) as Component;
                 Assert.IsNotNull(raceMgr);
                 var slotPills = raceMgrType.GetField("_slotPillRects", AllFlags).GetValue(raceMgr) as RectTransform[];
                 Assert.IsNotNull(slotPills, "F-090: RaceCircuitManager must maintain per-player sliding pills.");
                 Assert.AreEqual(4, slotPills.Length);
+                float smoothTime = (float)raceMgrType.GetField("StandingSlideSmoothTime", AllFlags).GetValue(null);
+                Assert.GreaterOrEqual(smoothTime, 0.35f, $"F-135: Race standings slide smoothTime must be slow & graceful (>=0.35s, got {smoothTime:F2}s).");
 
                 if (capture)
                 {
@@ -1761,6 +1763,24 @@ namespace MotorBrawl.Tests.PlayMode
                 if (capture)
                     CaptureCameraWithUI(System.IO.Path.Combine(outDir, "03_road_pixelated_original.png"));
 
+                // F-136: Verify Road Mode Crown Rush carrier has clean flat hollow ground aura & NO projecting beacon pillar!
+                var roadCrownType = GetGameType("MotorBrawl.CrownRush.CrownRushVisual");
+                if (roadCrownType != null && firstCar != null)
+                {
+                    Component roadCv = roadCrownType.GetMethod("Create", AllFlags).Invoke(null, null) as Component;
+                    Assert.IsNotNull(roadCv);
+                    roadCrownType.GetMethod("AttachToCar", AllFlags).Invoke(roadCv, new object[] { firstCar.transform });
+                    roadCrownType.GetMethod("UpdateAnimation", AllFlags).Invoke(roadCv, new object[] { 0.02f, 0f, false });
+                    yield return null;
+                    yield return null;
+                    Transform roadBeacon = roadCrownType.GetField("_beaconPillar", AllFlags).GetValue(roadCv) as Transform;
+                    Assert.IsFalse(roadBeacon.gameObject.activeSelf, "F-136: Road Mode Crown carrier must hide vertical beacon pillar.");
+                    if (capture)
+                        CaptureCameraWithUI(System.IO.Path.Combine(outDir, "13_f136_road_crown_carrier_clean.png"));
+                    UnityEngine.Object.Destroy(roadCv.gameObject);
+                    yield return null;
+                }
+
                 // 4. Coastal Race Mode: original sunny coastal circuit with pixelated retro shader style
                 foreach (var oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
                     if (oldPm != null) UnityEngine.Object.Destroy(oldPm);
@@ -1978,8 +1998,43 @@ namespace MotorBrawl.Tests.PlayMode
                     float p3TagTopY = tagRoots[2].anchoredPosition.y + tagRoots[2].sizeDelta.y;
                     Assert.Greater(crownBadgeRt.anchoredPosition.y, p3TagTopY,
                         $"F-122: Crown badge bottom ({crownBadgeRt.anchoredPosition.y:F1}) must sit STRICTLY ABOVE P3 tag top ({p3TagTopY:F1})!");
+
+                    // F-136: Verify carrier beacon pillar stays OFF and hollow ground aura stays flat/level & shadow-free!
+                    Transform beaconT = crownVisType.GetField("_beaconPillar", AllFlags).GetValue(cv) as Transform;
+                    Assert.IsNotNull(beaconT);
+                    Assert.IsFalse(beaconT.gameObject.activeSelf, "F-136: Carrier must NOT display vertical CrownBeaconPillar.");
+                    GameObject auraRootObj = crownVisType.GetField("_groundAuraRoot", AllFlags).GetValue(cv) as GameObject;
+                    Assert.IsNotNull(auraRootObj, "F-136: CrownGroundAuraRoot must exist.");
+                    Assert.IsTrue(auraRootObj.activeSelf, "F-136: CrownGroundAuraRoot must be active around carrier.");
+                    Assert.LessOrEqual(Quaternion.Angle(auraRootObj.transform.rotation, Quaternion.identity), 0.1f,
+                        "F-136: Ground aura ring must stay flat/level in world XZ.");
+                    MeshRenderer innerAuraMr = auraRootObj.transform.Find("CrownGroundAura")?.GetComponent<MeshRenderer>();
+                    Assert.IsNotNull(innerAuraMr);
+                    Assert.AreEqual(UnityEngine.Rendering.ShadowCastingMode.Off, innerAuraMr.shadowCastingMode,
+                        "F-136: Ground aura ring must never cast shadows.");
+                    // F-137: Spawn a Toilet Arena wet-floor puddle (subType == 3) and verify high-contrast opaque material + caution sign!
+                    var derbyMgrType = GetGameType("MotorBrawl.Derby.DerbyArenaManager");
+                    Component toiletDerbyMgr = derbyMgrType != null ? UnityEngine.Object.FindObjectOfType(derbyMgrType, true) as Component : null;
+                    GameObject toiletPuddle = null;
+                    if (toiletDerbyMgr != null)
+                    {
+                        toiletPuddle = derbyMgrType.GetMethod("InstantiateDerbyObstacleBySubType", AllFlags)
+                            .Invoke(toiletDerbyMgr, new object[] { (byte)3, new Vector3(-7.5f, 0f, -6.5f), Quaternion.identity }) as GameObject;
+                        Assert.IsNotNull(toiletPuddle, "F-137: Toilet Arena wet floor puddle must spawn cleanly.");
+                        Transform wpT = toiletPuddle.transform.Find("WaterPuddle");
+                        Assert.IsNotNull(wpT);
+                        MeshRenderer wpMr = wpT.GetComponent<MeshRenderer>();
+                        Assert.IsNotNull(wpMr);
+                        Assert.IsTrue(wpMr.enabled, "F-137: Toilet Arena WaterPuddle renderer must be enabled.");
+                        Assert.AreEqual("MB_WetPuddleMat", wpMr.sharedMaterial.name, "F-137: Toilet Arena puddle must use high-contrast opaque MB_WetPuddleMat (not 0.15 alpha shader).");
+                        Assert.IsNotNull(toiletPuddle.transform.Find("WetPuddleInkRim"), "F-137: Puddle must have crisp dark-ink outline rim.");
+                        Assert.IsNotNull(toiletPuddle.transform.Find("WetFloorCautionSign"), "F-137: Toilet Arena puddle must display yellow Wet Floor A-frame caution sign.");
+                        yield return null;
+                    }
                     if (capture)
                         CaptureCameraWithUI(System.IO.Path.Combine(outDir, "11_f121_f122_toilet_crown_carrier.png"));
+                    if (toiletPuddle != null)
+                        UnityEngine.Object.Destroy(toiletPuddle);
 
                     // F-124: Verify Crown badge hides immediately when Pause menu (MenuSet) opens AND all Pause button
                     // labels have upright Quaternion.identity localRotation (REPLAY & EXIT no longer upside-down)!
