@@ -4,18 +4,18 @@ using UnityEngine;
 namespace MotorBrawl.Audio
 {
     /// <summary>
-    /// F-111 / F-129 / F-132 (features/gemini-2026-12-04): Complete cohesive 1998 PlayStation 1 street-punk / sunset-racer
-    /// audio suite (zero MIDI feel, statically cached so ZERO AudioClip leaks ever occur):
-    /// - 5 authentic stereo 32 kHz PlayStation 1 CD-DA chaotic frantic OST tracks loaded from Resources/Audio/OST/Psx98/
-    ///   (sliced & stutter-chopped Amen/jungle/big-beat breakbeats, Reese & liquid TB-303 acid bass, high-gain distortion
-    ///    guitars, lush 90s Rhodes / Korg M1 rave piano stabs, Akai Orchestra Hits, vinyl turntable scratches, formant
-    ///    vocal chops, stereo SPU reverb & ping-pong delay, seamless tail-wrapped loops):
-    ///   * Psx98_MainMenu_OST ("PSX '98 Street Ignition", 148 BPM, Dm Big-Beat Punk)
-    ///   * Psx98_Lobby_OST    ("Garage Scratch '98", 138 BPM, Cm Funky Breakbeat + Scratches)
-    ///   * InGameMusic_OST    (3 distinct randomized chaotic frantic gameplay tracks, never repeating back-to-back):
-    ///       - Psx98_InGame_OST_1 ("Amen Chaos '98", 176 BPM, Em Chaotic Jungle + Rhodes)
-    ///       - Psx98_InGame_OST_2 ("Twisted Big Beat '98", 166 BPM, Am Guitar Punk Big-Beat)
-    ///       - Psx98_InGame_OST_3 ("Ridge Acid Rush '98", 182 BPM, Gm Acid-Rave + Korg M1 Piano)
+    /// F-111 / F-129 / F-132 / F-134 (features/gemini-2026-12-04): Complete cohesive 1998 PlayStation 1 street-funk /
+    /// Lethal-League-style electro-breaks audio suite (zero MIDI feel, statically cached so ZERO AudioClip leaks ever occur):
+    /// - 5 authentic stereo 32 kHz PlayStation 1 CD-DA tracks loaded from Resources/Audio/OST/Psx98/
+    ///   (swung head-nodding boom-bap / electro-breaks drums, bouncy rubbery Moog/FM funk bass with spacious groove rests,
+    ///    auto-wah clavinet, lush 90s Rhodes, Korg M1 piano, spaced funk-rock guitar stabs, Akai Orchestra Hits,
+    ///    vinyl turntable scratches, formant hype vocal chops, gliding street-synth hooks, stereo SPU reverb & ping-pong delay):
+    ///   * Psx98_MainMenu_OST ("Sunset Bounce '98", 112 BPM, Dm Laid-Back Boom-Bap Street Anthem)
+    ///   * Psx98_Lobby_OST    ("Garage Chill-Funk '98", 106 BPM, Cm Smooth Swung Hip-Hop/Breaks)
+    ///   * InGameMusic_OST    (3 distinct randomized head-nodding gameplay grooves, never repeating back-to-back):
+    ///       - Psx98_InGame_OST_1 ("Headbanger Break '98", 118 BPM, Em Electro-Breaks + Auto-Wah Clav + Glide Lead)
+    ///       - Psx98_InGame_OST_2 ("Street Funk Brawl '98", 124 BPM, Am Big-Beat Funk + Spaced Rock Guitar + Scratches)
+    ///       - Psx98_InGame_OST_3 ("Cyber Groove '98", 128 BPM, Gm Upbeat Electro-Funk + Korg M1 Piano)
     /// - Complete remade 1998 PS1 arcade SFX library covering every Play_SFX key in MotorBrawl.
     /// </summary>
     public static class PsxRetroAudioSynthesizer

@@ -1439,3 +1439,15 @@
     - `Psx98_Lobby_OST.wav` ("Garage Scratch '98", `138 BPM`, Cm — funky chaotic PS1 breakbeat + Rhodes + scratches + vocal chops)
   - Updated `PsxRetroAudioSynthesizer.cs` to load the stereo CD-DA tracks from `Resources/Audio/OST/Psx98/` with static caching and no-immediate-repeat random selection across all 3 gameplay tracks per match.
 - **Verification Results**: Ear-verified all 5 rendered tracks directly, `54/54` EditMode passed (`0` failures), `69/69` PlayMode passed (added F-132 stereo `channels == 2 && frequency >= 32000` assertions across Main Menu & all 3 randomized gameplay tracks in `VisualPolishPlayModeTests`; `0` failures, `0` critical exceptions; `MemoryBudgetPlayModeTests`: `311 -> 311` materials, `delta=0`, `530.5 -> 530.6 MB`), and macOS Universal build (`2026-12-15/MotorBrawl.app`) succeeded with `0` errors.
+
+---
+
+## Feature F-134 (`features/gemini-2026-12-04`): Relaxed Head-Nodding Mid-Tempo Electro-Breaks / Street-Funk PSX Soundtrack
+- **F-134 — Mid-Tempo Swung *Lethal League Blaze* Electro-Breaks & Street-Funk PSX CD-DA OST (`Assets/Resources/Audio/OST/Psx98/*.wav`, `PsxRetroAudioSynthesizer.cs`)**:
+  - Replaced the hyper-fast `166–182 BPM` jungle tempos with relaxed, heavy, head-nodding `106–128 BPM` swung boom-bap / electro-breaks / bass-hop grooves featuring spacious pocket drums (fat kick, cracking snare + hand-clap on beats 2 & 4, swung vinyl hi-hats), rubbery Moog/FM funk basslines with real rhythmic rests, auto-wah clavinet, lush 90s Rhodes, Korg M1 piano stabs, spaced funk-rock guitar power chords, tasteful Akai Orchestra Hit accents, DJ vinyl turntable scratches, hype vocal chops, and gliding analog street-synth B-section hooks:
+    - `Psx98_InGame_OST_1.wav` ("Headbanger Break '98", `118 BPM`, Em — electro-breaks + auto-wah clav + gliding street-synth lead)
+    - `Psx98_InGame_OST_2.wav` ("Street Funk Brawl '98", `124 BPM`, Am — big-beat funk + spaced crunch rock guitars + scratches)
+    - `Psx98_InGame_OST_3.wav` ("Cyber Groove '98", `128 BPM`, Gm — upbeat electro-funk + Korg M1 house/funk piano stabs)
+    - `Psx98_MainMenu_OST.wav` ("Sunset Bounce '98", `112 BPM`, Dm — laid-back swaggy boom-bap street anthem + Rhodes + scratches)
+    - `Psx98_Lobby_OST.wav` ("Garage Chill-Funk '98", `106 BPM`, Cm — smooth swung garage hip-hop/breaks + warm Rhodes + scratches)
+- **Verification Results**: Ear-verified all 5 rendered tracks directly, `54/54` EditMode passed (`0` failures), `69/69` PlayMode passed (`0` failures, `0` critical exceptions; `MemoryBudgetPlayModeTests`: `317 -> 317` materials, `delta=0`, `574.2 -> 574.3 MB`), and macOS Universal build (`2026-12-15/MotorBrawl.app`) succeeded with `0` errors.
