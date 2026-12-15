@@ -304,7 +304,9 @@ namespace MotorBrawl.Online
             _canvasObj = new GameObject("OnlineMultiplayerCanvas");
             Canvas canvas = _canvasObj.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 18;
+            // F-127: Render cleanly ABOVE HatPickerLobbyCanvas (26) and GameModeSelectorCanvas (22)
+            // so the Online Multiplayer modal & dark backdrop are never overlapped by Lobby Hat bars!
+            canvas.sortingOrder = 32;
 
             CanvasScaler scaler = _canvasObj.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;

@@ -428,9 +428,9 @@ namespace MotorBrawl.Cosmetics
             scaler.matchWidthOrHeight = 0.5f;
             _canvasObj.AddComponent<GraphicRaycaster>();
 
-            // Align dead-center inside the 4 VERTICAL car columns (0..25%, 25..50%, 50..75%, 75..100%)
-            // F-094: Thicker 406x72 Hat bar evenly centered between < PLAYER 1..4 > (y=-66) and PRESS START (y=-408)!
-            float[] columnCentersX = { 0.125f, 0.375f, 0.625f, 0.875f };
+            // F-126: Align dead-center inside the 4 real Lobby bay dividers (EdgeLines at -450, 0, +450 in 1920-wide space ->
+            // centers at -705, -225, +225, +705 = 0.1328, 0.3828, 0.6172, 0.8672) with uniform 384x72 width & 33px symmetric padding!
+            float[] columnCentersX = { 0.1328f, 0.3828f, 0.6172f, 0.8672f };
             const float hatRowAnchorY = 0.285f;
 
             for (int i = 0; i < 4; i++)
@@ -443,7 +443,7 @@ namespace MotorBrawl.Cosmetics
                 barRt.anchorMax = new Vector2(columnCentersX[i], hatRowAnchorY);
                 barRt.pivot = new Vector2(0.5f, 0.5f);
                 barRt.anchoredPosition = Vector2.zero;
-                barRt.sizeDelta = new Vector2(406f, 72f);
+                barRt.sizeDelta = new Vector2(384f, 72f);
                 _hatBars[i] = barRt;
 
                 Image barBg = bar.AddComponent<Image>();

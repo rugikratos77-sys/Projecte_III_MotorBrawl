@@ -396,7 +396,7 @@ namespace MotorBrawl.Campaign
         {
             if (_badgeCanvas == null || _badgeRt == null) return;
             Camera cam = Camera.main;
-            if (cam == null || _collected)
+            if (cam == null || _collected || SceneUIBeautifier.IsBlockingArenaModalOpen())
             {
                 _badgeCanvas.enabled = false;
                 return;

@@ -211,7 +211,7 @@ namespace MotorBrawl.HotPotato
         private void SyncScreenBadgePosition()
         {
             if (_hudCanvas == null || _hudBadgeRect == null) return;
-            if (!gameObject.activeInHierarchy || _bombRoot == null)
+            if (!gameObject.activeInHierarchy || _bombRoot == null || SceneUIBeautifier.IsBlockingArenaModalOpen())
             {
                 _hudCanvas.enabled = false;
                 return;

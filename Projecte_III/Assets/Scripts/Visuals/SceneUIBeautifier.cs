@@ -14,6 +14,46 @@ namespace MotorBrawl.Visuals
     /// </summary>
     public static class SceneUIBeautifier
     {
+        private static FinishRoundMenu _cachedFinishMenu;
+        private static TutorialWindow _cachedTutorialWindow;
+        private static Image _cachedTutorialImage;
+        private static InGameMenu _cachedInGameMenu;
+
+        /// <summary>
+        /// F-124: Returns true whenever an in-game blocking modal (Pause menu, in-game Settings,
+        /// Tutorial card, FinishRoundMenu victory screen, or Campaign Victory/Failure overlay) is open,
+        /// so all world-tracked ScreenSpaceOverlay badges (Crown, Bomb, Start Turbo, Unusual Hat)
+        /// hide cleanly and never overlap the Pause or Victory UI!
+        /// </summary>
+        public static bool IsBlockingArenaModalOpen()
+        {
+            if (_cachedFinishMenu == null)
+                _cachedFinishMenu = Object.FindObjectOfType<FinishRoundMenu>(true);
+            if (_cachedFinishMenu != null && _cachedFinishMenu.gameObject.activeInHierarchy)
+                return true;
+
+            if (_cachedTutorialWindow == null)
+            {
+                _cachedTutorialWindow = Object.FindObjectOfType<TutorialWindow>(false);
+                _cachedTutorialImage = _cachedTutorialWindow != null ? _cachedTutorialWindow.GetComponent<Image>() : null;
+            }
+            if (_cachedTutorialWindow != null && _cachedTutorialImage != null
+                && _cachedTutorialImage.enabled && _cachedTutorialWindow.gameObject.activeInHierarchy)
+                return true;
+
+            if (_cachedInGameMenu == null)
+                _cachedInGameMenu = Object.FindObjectOfType<InGameMenu>(true);
+            if (_cachedInGameMenu != null && _cachedInGameMenu.IsAnyPauseMenuOpen)
+                return true;
+
+            if (MotorBrawl.Campaign.CampaignRuntimeManager.Instance != null
+                && (MotorBrawl.Campaign.CampaignRuntimeManager.Instance.LastOutcomeWasVictory
+                    || MotorBrawl.Campaign.CampaignRuntimeManager.Instance.LastOutcomeWasFailure))
+                return true;
+
+            return false;
+        }
+
         public static void BeautifyActiveScene()
         {
             CartoonUITheme.RefreshFontCache();
@@ -492,8 +532,9 @@ namespace MotorBrawl.Visuals
                 }
             }
 
-            // Equal 4-bay column centers in 1920-wide canvas space (-720, -240, +240, +720)
-            float[] bayCentersX = { -720f, -240f, 240f, 720f };
+            // F-126: Exact visual centers of the 4 Garage Lobby bays delimited by EdgeLines (-450, 0, +450)
+            // Bay 1: [-960..-450] -> -705 | Bay 2: [-450..0] -> -225 | Bay 3: [0..+450] -> +225 | Bay 4: [+450..+960] -> +705
+            float[] bayCentersX = { -705f, -225f, 225f, 705f };
 
             // 3. Inactive bay "PRESS START OR CLICK" join pills -> ruler-level uniform horizontal row across all 4 bays,
             //    cleanly below both the top-left Back button and the expanded 2-row GameModePanel!
@@ -543,7 +584,7 @@ namespace MotorBrawl.Visuals
                         pRt.pivot = new Vector2(0.5f, 0.5f);
                         pRt.anchoredPosition = localPos;
                         pRt.localScale = invScale;
-                        pRt.sizeDelta = new Vector2(362f, 52f);
+                        pRt.sizeDelta = new Vector2(346f, 52f);
 
                         promptTxt.margin = Vector4.zero;
                         promptTxt.text = "PRESS START OR CLICK\n<size=12><color=#FFF8E8>TO JOIN (CPU IF EMPTY)</color></size>";
@@ -572,7 +613,7 @@ namespace MotorBrawl.Visuals
                         pillRt.pivot = new Vector2(0.5f, 0.5f);
                         pillRt.anchoredPosition = localPos;
                         pillRt.localScale = invScale;
-                        pillRt.sizeDelta = new Vector2(374f, 56f);
+                        pillRt.sizeDelta = new Vector2(362f, 56f);
 
                         CartoonUITheme.StyleComicBox(pillObj.GetComponent<Image>(), CartoonUITheme.NavyPanel, pill: true, shadowOffsetY: -6f, addInkBorder: true);
                         pillObj.transform.SetSiblingIndex(promptTxt.transform.GetSiblingIndex());
@@ -622,7 +663,7 @@ namespace MotorBrawl.Visuals
                     }
                 }
 
-                // Child 0: Bg pill -> bold chunky 342x76 comic pill dead-centered!
+                // Child 0: Bg pill -> F-126: 292x74 comic pill + arrows at ±174 (390px total span -> 30px crisp margin inside 450px inner bays!)
                 Transform bgT = cc.transform.GetChild(0);
                 RectTransform bgRt = bgT.GetComponent<RectTransform>();
                 if (bgRt != null)
@@ -632,7 +673,7 @@ namespace MotorBrawl.Visuals
                     bgRt.pivot = new Vector2(0.5f, 0.5f);
                     bgRt.localScale = Vector3.one;
                     bgRt.anchoredPosition = Vector2.zero;
-                    bgRt.sizeDelta = new Vector2(342f, 76f);
+                    bgRt.sizeDelta = new Vector2(292f, 74f);
                 }
                 Image barBg = bgT.GetComponent<Image>();
                 if (barBg != null)
@@ -648,19 +689,19 @@ namespace MotorBrawl.Visuals
                     tRt.pivot = new Vector2(0.5f, 0.5f);
                     tRt.localScale = Vector3.one;
                     tRt.anchoredPosition = Vector2.zero;
-                    tRt.sizeDelta = new Vector2(316f, 64f);
+                    tRt.sizeDelta = new Vector2(268f, 62f);
                     pTxt.margin = Vector4.zero;
                     pTxt.text = (pTxt.text ?? "").Trim().ToUpperInvariant();
                     pTxt.alignment = TextAlignmentOptions.Center;
-                    CartoonUITheme.StyleComicText(pTxt, 32f, Color.white, bold: true, addShadow: true);
-                    pTxt.characterSpacing = 1.6f;
+                    CartoonUITheme.StyleComicText(pTxt, 30f, Color.white, bold: true, addShadow: true);
+                    pTxt.characterSpacing = 1.4f;
                     pTxt.enableWordWrapping = false;
                     pTxt.enableAutoSizing = true;
-                    pTxt.fontSizeMin = 20f;
-                    pTxt.fontSizeMax = 32f;
+                    pTxt.fontSizeMin = 19f;
+                    pTxt.fontSizeMax = 30f;
                 }
 
-                // Left & Right Arrows -> chunkier 44x44 arrows tucked cleanly beside the 342px pill (±200px inside 480px bay)
+                // Left & Right Arrows -> 42x42 arrows tucked at ±174px (never crossing EdgeLines at ±450!)
                 if (cc.buttonLeft != null)
                 {
                     RectTransform lRt = cc.buttonLeft.GetComponent<RectTransform>();
@@ -670,8 +711,8 @@ namespace MotorBrawl.Visuals
                         lRt.anchorMax = new Vector2(0.5f, 0.5f);
                         lRt.pivot = new Vector2(0.5f, 0.5f);
                         lRt.localScale = new Vector3(-1f, 1f, 1f);
-                        lRt.anchoredPosition = new Vector2(-200f, 0f);
-                        lRt.sizeDelta = new Vector2(44f, 44f);
+                        lRt.anchoredPosition = new Vector2(-174f, 0f);
+                        lRt.sizeDelta = new Vector2(42f, 42f);
                     }
                     CartoonUITheme.EnsurePreserveAspect(cc.buttonLeft.GetComponent<Image>());
                     CartoonUITheme.AttachButtonJuice(cc.buttonLeft.gameObject, 1.15f);
@@ -690,8 +731,8 @@ namespace MotorBrawl.Visuals
                         rRt.anchorMax = new Vector2(0.5f, 0.5f);
                         rRt.pivot = new Vector2(0.5f, 0.5f);
                         rRt.localScale = Vector3.one;
-                        rRt.anchoredPosition = new Vector2(200f, 0f);
-                        rRt.sizeDelta = new Vector2(44f, 44f);
+                        rRt.anchoredPosition = new Vector2(174f, 0f);
+                        rRt.sizeDelta = new Vector2(42f, 42f);
                     }
                     CartoonUITheme.EnsurePreserveAspect(cc.buttonRight.GetComponent<Image>());
                     CartoonUITheme.AttachButtonJuice(cc.buttonRight.gameObject, 1.15f);
@@ -729,7 +770,7 @@ namespace MotorBrawl.Visuals
                     rt.anchorMax = new Vector2(0.5f, 0.5f);
                     rt.pivot = new Vector2(0.5f, 0.5f);
                     rt.localScale = new Vector3(1f / relX, 1f / relY, 1f);
-                    rt.sizeDelta = new Vector2(406f, 72f);
+                    rt.sizeDelta = new Vector2(384f, 72f);
                     const float targetCanvasY = -408f;
                     if (dbCanvasRt != null && parentT != null)
                     {
@@ -1121,6 +1162,7 @@ namespace MotorBrawl.Visuals
                     if (bRt != null)
                     {
                         bRt.localScale = Vector3.one;
+                        bRt.localRotation = Quaternion.identity;
                         bRt.sizeDelta = new Vector2(420f, 68f);
                         bRt.anchoredPosition = new Vector2(0f, pauseYs[i]);
                     }
@@ -1141,6 +1183,7 @@ namespace MotorBrawl.Visuals
                         lRt.offsetMax = new Vector2(-20f, -4f);
                         lRt.anchoredPosition = Vector2.zero;
                         lRt.localScale = Vector3.one;
+                        lRt.localRotation = Quaternion.identity;
                         lbl.margin = Vector4.zero;
                         lbl.text = (lbl.text ?? "").Trim().ToUpperInvariant();
                         lbl.alignment = TextAlignmentOptions.Center;
@@ -1555,6 +1598,7 @@ namespace MotorBrawl.Visuals
             if (rt != null)
             {
                 rt.localScale = Vector3.one;
+                rt.localRotation = Quaternion.identity;
                 rt.anchoredPosition = anchoredPos;
                 rt.sizeDelta = size;
             }
@@ -1574,6 +1618,7 @@ namespace MotorBrawl.Visuals
                 lRt.offsetMax = new Vector2(-20f, -4f);
                 lRt.anchoredPosition = Vector2.zero;
                 lRt.localScale = Vector3.one;
+                lRt.localRotation = Quaternion.identity;
                 lbl.margin = Vector4.zero;
                 lbl.text = (lbl.text ?? "").Trim().ToUpperInvariant();
                 lbl.alignment = TextAlignmentOptions.Center;

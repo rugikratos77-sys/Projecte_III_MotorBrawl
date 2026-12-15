@@ -595,6 +595,16 @@ namespace MotorBrawl.Player
                 return;
             }
 
+            // F-124: Hide cleanly while Pause menu, Settings, or Tutorial modal is open (restores when closed!)
+            if (_canvas != null)
+            {
+                bool blocked = SceneUIBeautifier.IsBlockingArenaModalOpen();
+                if (_canvas.enabled == blocked)
+                    _canvas.enabled = !blocked;
+                if (blocked)
+                    return;
+            }
+
             if (!_showingLaunchToast)
             {
                 if (_ownerVehicle == null)

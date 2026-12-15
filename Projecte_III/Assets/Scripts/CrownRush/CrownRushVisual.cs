@@ -40,9 +40,6 @@ namespace MotorBrawl.CrownRush
         private Image _hudCrownIcon;
         private TextMeshProUGUI _hudBadgeText;
         private Transform _attachedCarRoot;
-        private FinishRoundMenu _finishMenu;
-        private TutorialWindow _tutorialWindow;
-        private Image _tutorialImage;
 
         private bool _isAttached;
         private float _spinAngle;
@@ -270,20 +267,7 @@ namespace MotorBrawl.CrownRush
         private void SyncScreenCrownBadgePosition()
         {
             if (_hudCanvas == null || _hudBadgeRect == null) return;
-            if (!gameObject.activeInHierarchy)
-            {
-                _hudCanvas.enabled = false;
-                return;
-            }
-
-            if (_finishMenu == null) _finishMenu = FindObjectOfType<FinishRoundMenu>(true);
-            if (_tutorialWindow == null)
-            {
-                _tutorialWindow = FindObjectOfType<TutorialWindow>(false);
-                if (_tutorialWindow != null) _tutorialImage = _tutorialWindow.GetComponent<Image>();
-            }
-            if ((_finishMenu != null && _finishMenu.gameObject.activeInHierarchy)
-                || (_tutorialWindow != null && _tutorialImage != null && _tutorialImage.enabled && _tutorialWindow.gameObject.activeInHierarchy))
+            if (!gameObject.activeInHierarchy || SceneUIBeautifier.IsBlockingArenaModalOpen())
             {
                 _hudCanvas.enabled = false;
                 return;

@@ -1277,7 +1277,8 @@ namespace MotorBrawl.Tests.PlayMode
                 {
                     RectTransform bgRt = cc.transform.GetChild(0).GetComponent<RectTransform>();
                     Assert.GreaterOrEqual(bgRt.sizeDelta.y, 72f, $"F-094: {cc.name} bar must be thicker (>=72px, got {bgRt.sizeDelta.y:F1}).");
-                    Assert.GreaterOrEqual(bgRt.sizeDelta.x, 330f, $"F-094: {cc.name} bar width must be >=330px.");
+                    Assert.GreaterOrEqual(bgRt.sizeDelta.x, 280f, $"F-094/F-126: {cc.name} bar width must be >=280px (got {bgRt.sizeDelta.x:F1}).");
+                    Assert.LessOrEqual(bgRt.sizeDelta.x, 310f, $"F-126: {cc.name} bar width must be <=310px so arrows stay cleanly clear of EdgeLines dividers (got {bgRt.sizeDelta.x:F1}).");
                 }
 
                 var pickerUiType = GetGameType("MotorBrawl.Cosmetics.HatPickerLobbyUI");
@@ -1515,16 +1516,30 @@ namespace MotorBrawl.Tests.PlayMode
                 if (capture)
                     CaptureCameraWithUI(System.IO.Path.Combine(outDir, "01_menu_pixelated_original.png"));
 
-                // Also capture Mode Selector modal so we visually verify the cursed menu modal styling!
+                // F-125: Verify Mode Select is a clean single-card carousel with 2 clickable Left/Right arrows!
                 var modeUiTypeF105 = GetGameType("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
                 var modeUiF105 = UnityEngine.Object.FindObjectOfType(modeUiTypeF105, true) as Component;
                 if (modeUiF105 != null)
                 {
                     modeUiTypeF105.GetMethod("OpenModeMenu", AllFlags).Invoke(modeUiF105, new object[] { null, null });
-                    yield return null;
-                    yield return null;
+                    for (int f = 0; f < 16; f++) yield return null;
+                    Assert.AreEqual(1, (int)modeUiTypeF105.GetProperty("VisibleModeCardCount", AllFlags).GetValue(modeUiF105),
+                        "F-125: Mode Select must display strictly ONE mode card on screen at a time.");
+                    var prevBtn = modeUiTypeF105.GetProperty("PrevModeArrowButton", AllFlags).GetValue(modeUiF105) as UnityEngine.UI.Button;
+                    var nextBtn = modeUiTypeF105.GetProperty("NextModeArrowButton", AllFlags).GetValue(modeUiF105) as UnityEngine.UI.Button;
+                    Assert.IsNotNull(prevBtn, "F-125: Visible clickable Left (<) carousel arrow must exist.");
+                    Assert.IsNotNull(nextBtn, "F-125: Visible clickable Right (>) carousel arrow must exist.");
                     if (capture)
                         CaptureCameraWithUI(System.IO.Path.Combine(outDir, "05_mode_select_cursed_menu.png"));
+                    var beforeMode = MotorBrawl.Core.GameModeConfig.CurrentMode;
+                    nextBtn.onClick.Invoke();
+                    yield return null;
+                    Assert.AreNotEqual(beforeMode, MotorBrawl.Core.GameModeConfig.CurrentMode,
+                        "F-125: Clicking the Right (>) carousel arrow must switch to the next game mode.");
+                    Assert.AreEqual(1, (int)modeUiTypeF105.GetProperty("VisibleModeCardCount", AllFlags).GetValue(modeUiF105),
+                        "F-125: After switching modes, still strictly ONE mode card must be visible.");
+                    prevBtn.onClick.Invoke();
+                    yield return null;
                 }
 
                 // 2. Garage Lobby: original 4 cars with ugly PSX textures, chunky bumpers/grilles, and pixelated cel shaders
@@ -1547,6 +1562,27 @@ namespace MotorBrawl.Tests.PlayMode
                 yield return null;
                 if (capture)
                     CaptureCameraWithUI(System.IO.Path.Combine(outDir, "02_lobby_pixelated_original.png"));
+
+                // F-127: Verify OnlineMultiplayerCanvas renders strictly ABOVE HatPickerLobbyCanvas so Hat bars never bleed through!
+                GameObject onlineCanvasObj = GameObject.Find("OnlineMultiplayerCanvas");
+                GameObject hatCanvasObj = GameObject.Find("HatPickerLobbyCanvas");
+                Assert.IsNotNull(onlineCanvasObj, "F-127: OnlineMultiplayerCanvas must exist in Lobby.");
+                Assert.IsNotNull(hatCanvasObj, "F-127: HatPickerLobbyCanvas must exist in Lobby.");
+                Assert.Greater(onlineCanvasObj.GetComponent<Canvas>().sortingOrder, hatCanvasObj.GetComponent<Canvas>().sortingOrder,
+                    "F-127: OnlineMultiplayerCanvas sortingOrder must exceed HatPickerLobbyCanvas so Hat bars never overlap Online modal.");
+                if (capture)
+                {
+                    var onlineUiType = GetGameType("MotorBrawl.Online.OnlineMenuUI");
+                    Component onlineUi = onlineUiType != null ? UnityEngine.Object.FindObjectOfType(onlineUiType, true) as Component : null;
+                    if (onlineUi != null)
+                    {
+                        onlineUiType.GetMethod("OpenModal", AllFlags)?.Invoke(onlineUi, null);
+                        for (int f = 0; f < 16; f++) yield return null;
+                        CaptureCameraWithUI(System.IO.Path.Combine(outDir, "12_f127_online_modal_over_lobby.png"));
+                        onlineUiType.GetMethod("CloseModal", AllFlags)?.Invoke(onlineUi, null);
+                        yield return null;
+                    }
+                }
 
                 // 3. Road Mode: original Mediterranean road & houses with pixelated retro shader style
                 if (pm != null) pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
@@ -1872,6 +1908,35 @@ namespace MotorBrawl.Tests.PlayMode
                         $"F-122: Crown badge bottom ({crownBadgeRt.anchoredPosition.y:F1}) must sit STRICTLY ABOVE P3 tag top ({p3TagTopY:F1})!");
                     if (capture)
                         CaptureCameraWithUI(System.IO.Path.Combine(outDir, "11_f121_f122_toilet_crown_carrier.png"));
+
+                    // F-124: Verify Crown badge hides immediately when Pause menu (MenuSet) opens AND all Pause button
+                    // labels have upright Quaternion.identity localRotation (REPLAY & EXIT no longer upside-down)!
+                    var igmType = GetGameType("InGameMenu");
+                    Component igm = igmType != null ? UnityEngine.Object.FindObjectOfType(igmType, true) as Component : null;
+                    Transform pauseMenuSetT = igm != null ? igm.transform.Find("MenuSet") : null;
+                    if (pauseMenuSetT != null)
+                    {
+                        pauseMenuSetT.gameObject.SetActive(true);
+                        yield return null;
+                        Canvas crownCanvas = crownBadgeRt.GetComponentInParent<Canvas>();
+                        Assert.IsNotNull(crownCanvas);
+                        Assert.IsFalse(crownCanvas.enabled, "F-124: CrownWorldBadgeCanvas must hide cleanly while Pause menu is open!");
+                        string[] pauseBtnNames = { "Continue Button", "Replay Button", "Settings Button", "Exit Button" };
+                        for (int pb = 0; pb < pauseBtnNames.Length; pb++)
+                        {
+                            Transform pbT = pauseMenuSetT.Find(pauseBtnNames[pb]);
+                            if (pbT == null) continue;
+                            Assert.LessOrEqual(Quaternion.Angle(pbT.localRotation, Quaternion.identity), 0.1f,
+                                $"F-124: Pause button '{pauseBtnNames[pb]}' must not be flipped upside-down.");
+                            Component pbLbl = pbT.GetComponentInChildren(tmpUguiType, true);
+                            if (pbLbl != null)
+                                Assert.LessOrEqual(Quaternion.Angle(pbLbl.transform.localRotation, Quaternion.identity), 0.1f,
+                                    $"F-124: Pause button '{pauseBtnNames[pb]}' label must be upright.");
+                        }
+                        pauseMenuSetT.gameObject.SetActive(false);
+                        yield return null;
+                    }
+
                     UnityEngine.Object.Destroy(cv.gameObject);
                     yield return null;
                 }

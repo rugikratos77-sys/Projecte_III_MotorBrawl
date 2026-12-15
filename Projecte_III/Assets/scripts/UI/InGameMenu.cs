@@ -10,6 +10,10 @@ public class InGameMenu : MonoBehaviour
     [SerializeField] GameObject menuSet, menuSettings;
     [SerializeField] Color baseColor, hoverColor;
 
+    public bool IsAnyPauseMenuOpen =>
+        (menuSet != null && menuSet.activeInHierarchy)
+        || (menuSettings != null && menuSettings.activeInHierarchy);
+
     GlobalMenuInputs inputs;
     PlayersManager playersManager;
     Button[] buttons;
