@@ -46,6 +46,14 @@ public class TutorialWindow : MonoBehaviour
         if (transform.childCount > 0)
             transform.GetChild(0).gameObject.SetActive(true);
         Time.timeScale = 1;
+        // F-139: Lock-step every car's countdown launch timer to StartAnimation's exact 3-2-1-GO handoff (4.05s)
+        // so cars always launch on the exact beat that "1" finishes and "DRIVE THEM WILD!" hits the screen!
+        PlayerVehicleScript[] vehicles = FindObjectsOfType<PlayerVehicleScript>(true);
+        for (int i = 0; i < vehicles.Length; i++)
+        {
+            if (vehicles[i] != null && !vehicles[i].raceStarted)
+                vehicles[i].timerStartRace = PlayerVehicleScript.CountdownLaunchSeconds;
+        }
         if (uiSet != null)
             uiSet.SetActive(true);
         Destroy(this);

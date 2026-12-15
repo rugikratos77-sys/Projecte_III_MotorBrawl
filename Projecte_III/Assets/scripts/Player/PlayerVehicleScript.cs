@@ -62,6 +62,9 @@ public class PlayerVehicleScript : MonoBehaviour
     //public bool onWater;
 
     public Vector3 savedVelocity;
+    /// <summary>F-139: Exact countdown duration from StartAnimation activation to "DRIVE THEM WILD!" GO beat.</summary>
+    public const float CountdownLaunchSeconds = 4.05f;
+
     internal float timerStartRace;
     [HideInInspector] public bool raceStarted = false;
     private bool startAcceleration;
@@ -254,7 +257,7 @@ public class PlayerVehicleScript : MonoBehaviour
         savedVehicleTorque = vehicleTorque;
 
         lifes = 3;
-        timerStartRace = 7;
+        timerStartRace = CountdownLaunchSeconds + 0.70f;
         raceStarted = false;
         StartBoost.Reset();
         if (_startBoostFeedback != null) _startBoostFeedback.HideImmediate();

@@ -113,6 +113,24 @@ namespace MotorBrawl.Visuals
             return _cachedCursedDisplayFont != null ? _cachedCursedDisplayFont : GetCartoonFont();
         }
 
+        /// <summary>
+        /// F-139: Returns the ultra-crisp smooth vector SDF font (86pt LiberationSans SDF, full EN+CA glyphs)
+        /// for oversized fullscreen hero countdown overlays ("3 / 2 / 1 / DRIVE THEM WILD!") so huge 240pt text
+        /// renders razor-sharp at native 1080p with zero 10-pixel bitmap stair-stepping or scale blur.
+        /// </summary>
+        public static TMP_FontAsset GetHighResCountdownFont()
+        {
+            TMP_FontAsset def = TMP_Settings.defaultFontAsset;
+            if (def != null) return def;
+            TMP_FontAsset[] loaded = Resources.FindObjectsOfTypeAll<TMP_FontAsset>();
+            for (int i = 0; i < loaded.Length; i++)
+            {
+                if (loaded[i] != null && loaded[i].name.IndexOf("LiberationSans", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    return loaded[i];
+            }
+            return GetCartoonFont();
+        }
+
         private static TMP_FontAsset BuildCachedRetroFont(string resourcePath, string assetName, int samplingPointSize, int padding, float faceScale)
         {
             Font ttf = Resources.Load<Font>(resourcePath);

@@ -1110,25 +1110,65 @@ namespace MotorBrawl.Visuals
                 }
             }
 
-            // 2. Start Countdown ("3 / 2 / 1 / Drive them wild!") — F-114: chunky 1998 PS1 pixel font + crisp TMP SDF dark outline!
-            //    Note: StartAnimation child RectTransforms are scaled (6.03 x 10.66), so a tight 0.16 SDF outline without
-            //    stretched underlay renders as a razor-sharp bold comic border with zero purple blotching!
+            // 2. Start Countdown ("3 / 2 / 1 / Drive them wild!") — F-114 / F-139:
+            //    Eliminate the legacy non-uniform (6.03 x 10.66) RectTransform scale stretch & tiny 10px bitmap font
+            //    that made countdown text look low-resolution and off-center! Render at true 1:1 native HD font sizes
+            //    (240pt for 3/2/1, 124pt for DRIVE THEM WILD!) with smooth 86pt vector SDF, warm sunset gradient,
+            //    thick 360-degree InkNavy SDF outline + drop shadow, and disable legacy MoveInitText physics drift.
             GameObject startAnim = FindIncludingInactive("StartAnimation");
             if (startAnim != null)
             {
-                TMP_FontAsset countdownFont = CartoonUITheme.GetCartoonFont();
+                TMP_FontAsset countdownFont = CartoonUITheme.GetHighResCountdownFont();
+                VertexGradient arcadeGoldGrad = new VertexGradient(
+                    new Color(1.00f, 0.97f, 0.48f, 1f),
+                    new Color(1.00f, 0.97f, 0.48f, 1f),
+                    new Color(1.00f, 0.54f, 0.08f, 1f),
+                    new Color(1.00f, 0.54f, 0.08f, 1f));
+
                 foreach (TextMeshProUGUI tmp in startAnim.GetComponentsInChildren<TextMeshProUGUI>(true))
                 {
                     if (tmp == null) continue;
+                    bool isGoBanner = tmp.gameObject.name.IndexOf("BeatThemUp", System.StringComparison.OrdinalIgnoreCase) >= 0;
+
+                    RectTransform rt = tmp.rectTransform;
+                    if (rt != null)
+                    {
+                        rt.anchorMin = new Vector2(0.5f, 0.5f);
+                        rt.anchorMax = new Vector2(0.5f, 0.5f);
+                        rt.pivot = new Vector2(0.5f, 0.5f);
+                        rt.localScale = Vector3.one;
+                        rt.localRotation = Quaternion.identity;
+                        rt.anchoredPosition = Vector2.zero;
+                        rt.sizeDelta = isGoBanner ? new Vector2(1680f, 260f) : new Vector2(640f, 340f);
+                    }
+
+                    MoveInitText legacyMove = tmp.GetComponent<MoveInitText>();
+                    if (legacyMove != null) legacyMove.enabled = false;
+                    SphereCollider legacyCol = tmp.GetComponent<SphereCollider>();
+                    if (legacyCol != null) legacyCol.enabled = false;
+                    Rigidbody legacyRb = tmp.GetComponent<Rigidbody>();
+                    if (legacyRb != null)
+                    {
+                        legacyRb.isKinematic = true;
+                        legacyRb.useGravity = false;
+                    }
+
                     if (countdownFont != null) tmp.font = countdownFont;
-                    CartoonUITheme.StyleComicText(tmp, tmp.fontSize, CartoonUITheme.SunGold, bold: true, addShadow: false, forceCartoonFont: false);
-                    tmp.fontStyle = FontStyles.Normal;
+                    float nativeSize = isGoBanner ? 124f : 240f;
+                    CartoonUITheme.StyleComicText(tmp, nativeSize, Color.white, bold: true, addShadow: false, forceCartoonFont: false);
+                    tmp.fontStyle = FontStyles.Bold | FontStyles.Italic | FontStyles.UpperCase;
+                    tmp.alignment = TextAlignmentOptions.Center;
+                    tmp.enableWordWrapping = false;
+                    tmp.overflowMode = TextOverflowModes.Overflow;
+                    tmp.enableVertexGradient = true;
+                    tmp.colorGradient = arcadeGoldGrad;
+                    tmp.color = Color.white;
                     CartoonUITheme.ApplyCrispTextOutline(
                         tmp,
-                        outlineWidth: 0.16f,
+                        outlineWidth: 0.24f,
                         outlineColor: CartoonUITheme.InkNavy,
-                        withUnderlayShadow: false,
-                        faceDilate: 0.02f);
+                        withUnderlayShadow: true,
+                        faceDilate: 0.14f);
                 }
             }
 

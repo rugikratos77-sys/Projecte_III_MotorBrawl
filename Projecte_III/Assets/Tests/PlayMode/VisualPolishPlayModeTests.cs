@@ -1551,6 +1551,23 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsNotNull(RenderSettings.skybox, "F-108: RetroCursedSky skybox material must be active on Menu.");
                 Assert.AreEqual("MotorBrawl/URP/RetroCursedSky", RenderSettings.skybox.shader.name,
                     "F-108: Active skybox must use MotorBrawl/URP/RetroCursedSky.");
+                // F-138: Verify Game_Title2 logo sprite loads cleanly at full 2048+ HD width & ~5:1 aspect on Main Menu
+                GameObject menuTitleObj = GameObject.Find("gameTitle BgImage");
+                if (menuTitleObj != null)
+                {
+                    var menuTitleImg = menuTitleObj.GetComponent<UnityEngine.UI.Image>();
+                    Assert.IsNotNull(menuTitleImg?.sprite, "F-138: Main Menu gameTitle BgImage must have a valid title sprite.");
+                    Assert.GreaterOrEqual(menuTitleImg.sprite.texture.width, 2048, "F-138: Game_Title2 texture width must be >= 2048px.");
+                    float titleAspect = menuTitleImg.sprite.texture.width / (float)Mathf.Max(1, menuTitleImg.sprite.texture.height);
+                    Assert.AreEqual(4.99f, titleAspect, 0.08f, $"F-138: Game_Title2 aspect ratio must remain ~4.99:1 (got {titleAspect:F2}).");
+                }
+                // F-140: Verify Catalan Campaign Lv 5 title uses proper Catalan ("REPTE DEL VÀTER"), never Spanish "DESAFIO"
+                TextAsset caLocAsset = Resources.Load<TextAsset>("Localization/ca");
+                Assert.IsNotNull(caLocAsset, "F-140: Catalan localization JSON must load.");
+                Assert.IsFalse(caLocAsset.text.IndexOf("DESAFIO", System.StringComparison.OrdinalIgnoreCase) >= 0,
+                    "F-140: Catalan localization must not contain Spanish 'DESAFIO'.");
+                Assert.IsTrue(caLocAsset.text.Contains("REPTE DEL VÀTER"),
+                    "F-140: Catalan Campaign Lv 5 must translate FLUSH ROYALE as 'REPTE DEL VÀTER'.");
                 if (capture)
                     CaptureCameraWithUI(System.IO.Path.Combine(outDir, "01_menu_pixelated_original.png"));
 
@@ -1854,8 +1871,11 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.Less(visualDeckMesh.triangles.Length, colliderDeckMesh.triangles.Length,
                     "F-120: Visual DerbyArenaDeck must omit top-cap triangles under DerbyArenaSurfaceOverlay to prevent Z-fighting.");
 
-                // F-114 Part 3: Verify 3, 2, 1, Drive them wild! countdown labels all have real TMP SDF dark outlines
+                // F-114 / F-139: Verify 3, 2, 1, Drive them wild! countdown labels render at crisp 1:1 HD resolution
+                // (no legacy 6.03x10.66 stretch, smooth vector SDF font, crisp dark outline, MoveInitText disabled)
+                // AND RaceStartAnim.anim gives 3, 2, and 1 identical 1.05s beat durations with zero dead gap before 1 or GO!
                 var tmpUguiType = GetGameType("TMPro.TextMeshProUGUI");
+                var moveInitType = GetGameType("MoveInitText");
                 int outlineWidthPropId = Shader.PropertyToID("_OutlineWidth");
                 GameObject startAnimObj = GameObject.Find("StartAnimation");
                 if (startAnimObj != null && tmpUguiType != null)
@@ -1863,44 +1883,83 @@ namespace MotorBrawl.Tests.PlayMode
                     Component[] cdLabels = startAnimObj.GetComponentsInChildren(tmpUguiType, true);
                     Assert.GreaterOrEqual(cdLabels.Length, 4, "F-114: StartAnimation must contain 3, 2, 1, and Drive them wild! labels.");
                     var sharedMatProp = tmpUguiType.GetProperty("fontSharedMaterial", AllFlags);
+                    var fontProp = tmpUguiType.GetProperty("font", AllFlags);
                     for (int c = 0; c < cdLabels.Length; c++)
                     {
                         Material sm = sharedMatProp.GetValue(cdLabels[c]) as Material;
                         Assert.IsNotNull(sm, $"F-114: Countdown label '{cdLabels[c].name}' must have a valid TMP fontSharedMaterial.");
                         Assert.IsTrue(sm.IsKeywordEnabled("OUTLINE_ON"),
                             $"F-114: Countdown label '{cdLabels[c].name}' must enable TMP OUTLINE_ON.");
-                        Assert.GreaterOrEqual(sm.GetFloat(outlineWidthPropId), 0.12f,
-                            $"F-114: Countdown label '{cdLabels[c].name}' must have a crisp visible outline width.");
+                        Assert.GreaterOrEqual(sm.GetFloat(outlineWidthPropId), 0.18f,
+                            $"F-139: Countdown label '{cdLabels[c].name}' must have a crisp visible HD outline width.");
+
+                        Vector3 ls = cdLabels[c].transform.localScale;
+                        Assert.AreEqual(1f, ls.x, 0.02f, $"F-139: Countdown '{cdLabels[c].name}' must use 1:1 localScale.x (no stretch blur).");
+                        Assert.AreEqual(1f, ls.y, 0.02f, $"F-139: Countdown '{cdLabels[c].name}' must use 1:1 localScale.y (no 10.66x distortion).");
+                        var cdFontObj = fontProp.GetValue(cdLabels[c]) as UnityEngine.Object;
+                        Assert.IsNotNull(cdFontObj, $"F-139: Countdown '{cdLabels[c].name}' must have a valid font.");
+                        Assert.IsFalse(cdFontObj.name.Contains("Jersey10"),
+                            $"F-139: Countdown '{cdLabels[c].name}' must use high-res smooth vector SDF instead of tiny 10px bitmap font (got {cdFontObj.name}).");
+
+                        if (moveInitType != null)
+                        {
+                            var mi = cdLabels[c].GetComponent(moveInitType) as Behaviour;
+                            if (mi != null)
+                                Assert.IsFalse(mi.enabled, $"F-139: Legacy MoveInitText drift on '{cdLabels[c].name}' must be disabled.");
+                        }
                     }
+
+                    // F-139 Timing Verification: sample RaceStartAnim clip across t=0..4.5s to prove 3, 2, 1 have identical durations!
+                    AnimationClip startClip = Resources.Load<AnimationClip>("Animations/RaceStartAnim");
+                    Assert.IsNotNull(startClip, "F-139: RaceStartAnim clip must load from Resources/Animations.");
+                    Transform btuT = startAnimObj.transform.Find("Beat Them Up");
+                    Transform scT = startAnimObj.transform.Find("StartCount");
+                    Transform t3 = scT != null ? scT.Find("3") : null;
+                    Transform t2 = scT != null ? scT.Find("2") : null;
+                    Transform t1 = scT != null ? scT.Find("1") : null;
+                    Animator cdAnim = startAnimObj.GetComponent<Animator>();
+                    bool prevAnimEnabled = cdAnim != null && cdAnim.enabled;
+                    if (cdAnim != null) cdAnim.enabled = false;
+                    float dur3 = 0f, dur2 = 0f, dur1 = 0f;
+                    float firstGoTime = -1f;
+                    const float stepT = 0.05f;
+                    for (float t = 0f; t <= 4.50f; t += stepT)
+                    {
+                        startClip.SampleAnimation(startAnimObj, t);
+                        if (t3 != null && t3.gameObject.activeSelf) dur3 += stepT;
+                        if (t2 != null && t2.gameObject.activeSelf) dur2 += stepT;
+                        if (t1 != null && t1.gameObject.activeSelf) dur1 += stepT;
+                        if (firstGoTime < 0f && btuT != null && btuT.gameObject.activeSelf) firstGoTime = t;
+                    }
+                    Assert.AreEqual(dur3, dur2, 0.06f, $"F-139: Beat '3' ({dur3:F2}s) and '2' ({dur2:F2}s) must have equal duration.");
+                    Assert.AreEqual(dur3, dur1, 0.06f, $"F-139: Beat '1' ({dur1:F2}s) must match '3' ({dur3:F2}s) and never linger longer.");
+                    Assert.AreEqual(4.05f, firstGoTime, 0.08f, $"F-139: 'Drive them wild!' must fire immediately at 4.05s right after '1' (got {firstGoTime:F2}s).");
+
                     if (capture)
                     {
-                        // Temporarily show "3" and "Drive them wild!" on-screen so we visually inspect their crisp SDF outlines
-                        Animator cdAnim = startAnimObj.GetComponent<Animator>();
-                        if (cdAnim != null) cdAnim.enabled = false;
-                        Transform btuT = startAnimObj.transform.Find("Beat Them Up");
-                        Transform scT = startAnimObj.transform.Find("StartCount");
+                        // Temporarily show "3" and "Drive them wild!" on-screen at native HD sizes so we visually inspect crispness
                         if (btuT != null) btuT.gameObject.SetActive(true);
                         if (scT != null) scT.gameObject.SetActive(true);
-                        Transform t3 = scT != null ? scT.Find("3") : null;
-                        Transform t2 = scT != null ? scT.Find("2") : null;
-                        Transform t1 = scT != null ? scT.Find("1") : null;
                         if (t3 != null) t3.gameObject.SetActive(true);
                         if (t2 != null) t2.gameObject.SetActive(false);
                         if (t1 != null) t1.gameObject.SetActive(false);
+                        Component t3Txt = t3 != null ? t3.GetComponent(tmpUguiType) : null;
                         Component btuTxt = btuT != null ? btuT.GetComponentInChildren(tmpUguiType, true) : null;
                         RectTransform t3Rt = t3 != null ? t3.GetComponent<RectTransform>() : null;
                         RectTransform btuRt = btuTxt != null ? btuTxt.GetComponent<RectTransform>() : null;
                         Vector2 savedT3Pos = t3Rt != null ? t3Rt.anchoredPosition : Vector2.zero;
                         Vector2 savedBtuPos = btuRt != null ? btuRt.anchoredPosition : Vector2.zero;
-                        if (t3Rt != null) t3Rt.anchoredPosition = new Vector2(0f, 150f);
+                        if (t3Rt != null) t3Rt.anchoredPosition = new Vector2(0f, 155f);
+                        if (t3Txt != null)
+                            tmpUguiType.GetProperty("fontSize", AllFlags).SetValue(t3Txt, 240f);
                         if (btuTxt != null)
                         {
-                            if (btuRt != null) btuRt.anchoredPosition = new Vector2(0f, -150f);
+                            if (btuRt != null) btuRt.anchoredPosition = new Vector2(0f, -135f);
                             var colProp = tmpUguiType.GetProperty("color", AllFlags);
                             Color col = (Color)colProp.GetValue(btuTxt);
                             col.a = 1f;
                             colProp.SetValue(btuTxt, col);
-                            tmpUguiType.GetProperty("fontSize", AllFlags).SetValue(btuTxt, 24f);
+                            tmpUguiType.GetProperty("fontSize", AllFlags).SetValue(btuTxt, 124f);
                         }
                         yield return null;
                         CaptureCameraWithUI(System.IO.Path.Combine(outDir, "08_f114_countdown_outline.png"));
@@ -1909,6 +1968,7 @@ namespace MotorBrawl.Tests.PlayMode
                         if (btuT != null) btuT.gameObject.SetActive(false);
                         if (t3 != null) t3.gameObject.SetActive(false);
                     }
+                    if (cdAnim != null) cdAnim.enabled = prevAnimEnabled;
                 }
 
                 if (capture)
