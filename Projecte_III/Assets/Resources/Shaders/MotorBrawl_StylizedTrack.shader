@@ -87,20 +87,56 @@ Shader "MotorBrawl/URP/StylizedTrack"
                 return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
             }
 
+            // F-103: Guarded subtle PS1 clip-space vertex snap + Bayer 15-bit dithering
+            float4 SnapPs1Clip(float4 clipPos)
+            {
+                if (clipPos.w > 0.35)
+                {
+                    float2 ndc = clipPos.xy / clipPos.w;
+                    if (abs(ndc.x) < 1.65 && abs(ndc.y) < 1.65)
+                    {
+                        float2 grid = float2(270.0, 202.0);
+                        ndc = floor(ndc * grid + 0.5) / grid;
+                        clipPos.xy = ndc * clipPos.w;
+                    }
+                }
+                return clipPos;
+            }
+
+            float Bayer4x4(float2 screenPos)
+            {
+                int2 p = int2(floor(screenPos * 0.5)) & 3;
+                int x = p.x;
+                int y = p.y;
+                int b = ((x ^ y) & 1) * 8 + (y & 1) * 4 + (((x ^ y) >> 1) & 1) * 2 + ((y >> 1) & 1);
+                return (b / 16.0) - 0.5;
+            }
+
+            half3 QuantizePs1(half3 col, float2 screenPos)
+            {
+                half peak = max(col.r, max(col.g, col.b));
+                half ditherMask = smoothstep(0.03h, 0.14h, peak);
+                float d = Bayer4x4(screenPos) * (1.0 / 28.0) * (float)ditherMask;
+                half3 dithered = saturate(col + (half3)d);
+                half3 quant = floor(dithered * 28.0h + 0.5h) / 28.0h;
+                return lerp(col, quant, 0.68h);
+            }
+
             Varyings vert(Attributes IN)
             {
                 Varyings OUT;
                 VertexPositionInputs posInputs = GetVertexPositionInputs(IN.positionOS.xyz);
-                OUT.positionCS = posInputs.positionCS;
+                OUT.positionCS = SnapPs1Clip(posInputs.positionCS);
                 OUT.positionWS = posInputs.positionWS;
                 OUT.normalWS = TransformObjectToWorldNormal(IN.normalOS);
                 OUT.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
-                OUT.fogCoord = ComputeFogFactor(posInputs.positionCS.z);
+                OUT.fogCoord = ComputeFogFactor(OUT.positionCS.z);
                 return OUT;
             }
 
             half4 frag(Varyings IN) : SV_Target
             {
+                // Preserve original UV classification while pixelating world-space tarmac & paving grain!
                 half4 rawTex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, IN.uv);
                 half3 rawCol = rawTex.rgb * _BaseColor.rgb;
                 half luma = dot(rawCol, half3(0.299h, 0.587h, 0.114h));
@@ -108,9 +144,9 @@ Shader "MotorBrawl/URP/StylizedTrack"
                 half minC = min(rawCol.r, min(rawCol.g, rawCol.b));
                 half chroma = maxC - minC;
 
-                // World-space painterly tarmac micro-grain + broad sunlit surface variation
-                float2 wp = IN.positionWS.xz - float2(0.0, _Time.y * _ScrollSpeedZ);
-                float fineGrain = SmoothNoise(wp * 2.8) - 0.5;
+                // Pixelated world-space tarmac micro-grain + paving stone seams
+                float2 wp = floor((IN.positionWS.xz - float2(0.0, _Time.y * _ScrollSpeedZ)) * 5.0) / 5.0;
+                float fineGrain = Hash21(floor(wp * 5.0)) - 0.5;
                 float broadWear = SmoothNoise(wp * 0.25) - 0.5;
 
                 // Classify in LINEAR space: asphalt ~0.08-0.18, sidewalk ~0.26-0.52, white dashes ~0.65-1.0
@@ -170,6 +206,7 @@ Shader "MotorBrawl/URP/StylizedTrack"
 
                 half3 finalCol = surfaceCol * celTint * lightCol + half3(1.0h, 0.96h, 0.86h) * (half)roadSheen;
                 finalCol = MixFog(finalCol, IN.fogCoord);
+                finalCol = QuantizePs1(finalCol, IN.positionCS.xy);
                 return half4(finalCol, 1.0h);
             }
             ENDHLSL
@@ -201,6 +238,17 @@ Shader "MotorBrawl/URP/StylizedTrack"
             {
                 float4 positionCS : SV_POSITION;
             };
+
+            CBUFFER_START(UnityPerMaterial)
+                float4 _BaseMap_ST;
+                half4 _BaseColor;
+                half4 _AsphaltTint;
+                half4 _LightSurfaceTint;
+                half4 _SunTint;
+                half4 _ShadeColor;
+                float _GrainStrength;
+                float _ScrollSpeedZ;
+            CBUFFER_END
 
             float3 _LightDirection;
 

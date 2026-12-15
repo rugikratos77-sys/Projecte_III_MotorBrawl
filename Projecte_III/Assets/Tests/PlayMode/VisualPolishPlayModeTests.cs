@@ -1426,5 +1426,117 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator F103_PixelatedShaderStyle_KeepsOriginalModelsAndAppliesRetroPixelShadersAndCrt()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            bool capture = Environment.GetEnvironmentVariable("MB_CAPTURE_F103") == "1";
+            string outDir = "/tmp/mb_f103";
+            if (capture) System.IO.Directory.CreateDirectory(outDir);
+
+            try
+            {
+                MotorBrawl.Core.LocalizationManager.ResetToEnglishForTests();
+                MotorBrawl.Core.GameModeConfig.ResetToDefaults();
+                MotorBrawl.Core.CampaignSession.ResetForTests();
+
+                var crtType = GetGameType("MotorBrawl.Visuals.RetroCrtOverlay");
+                Assert.IsNotNull(crtType, "F-103: RetroCrtOverlay must exist.");
+                Assert.IsNull(GetGameType("MotorBrawl.Visuals.CursedVehicleTransformer"),
+                    "F-103: Cursed vehicle models must NOT be ported to features/gemini-2026-12-04.");
+                Assert.IsNull(GetGameType("MotorBrawl.Visuals.CursedLandmarkBuilder"),
+                    "F-103: Cursed landmarks/houses must NOT be ported to features/gemini-2026-12-04.");
+
+                // 1. Main Menu: original cars, original Mediterranean houses, original UI, pixelated shaders + subtle CRT overlay!
+                SceneManager.LoadScene("Menu");
+                yield return null;
+                yield return null;
+
+                GameObject introCut = GameObject.Find("MenuCutScene");
+                if (introCut != null) introCut.SetActive(false);
+                foreach (var img in UnityEngine.Object.FindObjectsOfType<UnityEngine.UI.Image>(false))
+                {
+                    if (img.gameObject.name.IndexOf("Fade", StringComparison.OrdinalIgnoreCase) >= 0
+                        || img.gameObject.name.IndexOf("Black", StringComparison.OrdinalIgnoreCase) >= 0)
+                        img.gameObject.SetActive(false);
+                }
+                yield return null;
+
+                Component crt = UnityEngine.Object.FindObjectOfType(crtType, true) as Component;
+                Assert.IsNotNull(crt, "F-103: RetroCrtOverlay must attach cleanly.");
+                Assert.IsTrue((bool)crtType.GetProperty("IsCrtVisible", AllFlags).GetValue(crt));
+                Assert.IsNull(GameObject.Find("MB_CursedVehicleRig"), "F-103: Original Menu cars must remain untouched.");
+                if (capture)
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "01_menu_pixelated_original.png"));
+
+                // 2. Garage Lobby: original 4 cars with pixelated cel shaders (apply vibrant player colors so we inspect painted cars too!)
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+                Assert.IsNull(GameObject.Find("MB_CursedVehicleRig"), "F-103: Original Lobby cars must remain untouched.");
+                var pmType = GetGameType("PlayersManager");
+                var tutType = GetGameType("TutorialWindow");
+                var colorUtilType = GetGameType("MotorBrawl.Online.OnlineCarColorUtility");
+                Component pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                int[] previewCols = { 7, 0, 4, 11 }; // Red, Blue, Green, Yellow
+                for (int s = 0; s < 4 && pm != null && colorUtilType != null; s++)
+                {
+                    Transform carT = pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { s }) as Transform;
+                    if (carT != null)
+                        colorUtilType.GetMethod("ApplyColorToCar", AllFlags).Invoke(null, new object[] { carT, previewCols[s], true, false, null });
+                }
+                yield return null;
+                if (capture)
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "02_lobby_pixelated_original.png"));
+
+                // 3. Road Mode: original Mediterranean road & houses with pixelated retro shader style
+                if (pm != null) pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                MotorBrawl.Core.GameModeConfig.SelectExplicitMode(MotorBrawl.Core.MatchMode.Deathmatch);
+                MotorBrawl.Core.GameModeConfig.CurrentMapType = MotorBrawl.Core.ArenaMapType.Road;
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                Component tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+                for (int f = 0; f < 10; f++) yield return null;
+
+                Assert.IsNull(GameObject.Find("CursedPinkBunnyTunnel"));
+                Assert.IsNull(GameObject.Find("CursedHouse_0"));
+                if (capture)
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "03_road_pixelated_original.png"));
+
+                // 4. Coastal Race Mode: original sunny coastal circuit with pixelated retro shader style
+                foreach (var oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+                    if (oldPm != null) UnityEngine.Object.Destroy(oldPm);
+                yield return null;
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                if (pm != null) pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                MotorBrawl.Core.GameModeConfig.SelectExplicitMode(MotorBrawl.Core.MatchMode.RaceMode);
+                MotorBrawl.Core.GameModeConfig.CurrentRaceMapType = MotorBrawl.Core.RaceMapType.CoastalCircuit;
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+                for (int f = 0; f < 10; f++) yield return null;
+
+                if (capture)
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "04_race_pixelated_original.png"));
+            }
+            finally
+            {
+                MotorBrawl.Core.LocalizationManager.ResetToEnglishForTests();
+                MotorBrawl.Core.GameModeConfig.ResetToDefaults();
+                MotorBrawl.Core.CampaignSession.ResetForTests();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }

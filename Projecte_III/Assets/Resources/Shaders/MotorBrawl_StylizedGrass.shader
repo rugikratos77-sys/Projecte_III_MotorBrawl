@@ -86,21 +86,57 @@ Shader "MotorBrawl/URP/StylizedGrass"
                 return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
             }
 
+            // F-103: Guarded subtle PS1 clip-space vertex snap + Bayer 15-bit dithering
+            float4 SnapPs1Clip(float4 clipPos)
+            {
+                if (clipPos.w > 0.35)
+                {
+                    float2 ndc = clipPos.xy / clipPos.w;
+                    if (abs(ndc.x) < 1.65 && abs(ndc.y) < 1.65)
+                    {
+                        float2 grid = float2(270.0, 202.0);
+                        ndc = floor(ndc * grid + 0.5) / grid;
+                        clipPos.xy = ndc * clipPos.w;
+                    }
+                }
+                return clipPos;
+            }
+
+            float Bayer4x4(float2 screenPos)
+            {
+                int2 p = int2(floor(screenPos * 0.5)) & 3;
+                int x = p.x;
+                int y = p.y;
+                int b = ((x ^ y) & 1) * 8 + (y & 1) * 4 + (((x ^ y) >> 1) & 1) * 2 + ((y >> 1) & 1);
+                return (b / 16.0) - 0.5;
+            }
+
+            half3 QuantizePs1(half3 col, float2 screenPos)
+            {
+                half peak = max(col.r, max(col.g, col.b));
+                half ditherMask = smoothstep(0.03h, 0.14h, peak);
+                float d = Bayer4x4(screenPos) * (1.0 / 28.0) * (float)ditherMask;
+                half3 dithered = saturate(col + (half3)d);
+                half3 quant = floor(dithered * 28.0h + 0.5h) / 28.0h;
+                return lerp(col, quant, 0.68h);
+            }
+
             Varyings vert(Attributes IN)
             {
                 Varyings OUT;
                 VertexPositionInputs posInputs = GetVertexPositionInputs(IN.positionOS.xyz);
-                OUT.positionCS = posInputs.positionCS;
+                OUT.positionCS = SnapPs1Clip(posInputs.positionCS);
                 OUT.positionWS = posInputs.positionWS;
                 OUT.normalWS = TransformObjectToWorldNormal(IN.normalOS);
                 OUT.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
-                OUT.fogCoord = ComputeFogFactor(posInputs.positionCS.z);
+                OUT.fogCoord = ComputeFogFactor(OUT.positionCS.z);
                 return OUT;
             }
 
             half4 frag(Varyings IN) : SV_Target
             {
-                float2 wp = IN.positionWS.xz - float2(0.0, _Time.y * _ScrollSpeedZ);
+                // F-103: Pixelated world-space grass/flower sampling (preserving original sunny Mediterranean grass colors!)
+                float2 wp = floor((IN.positionWS.xz - float2(0.0, _Time.y * _ScrollSpeedZ)) * 4.2) / 4.2;
 
                 // Soft wind-swept sunlit meadow patches + painterly grass tuft clusters
                 float windWave = sin(wp.x * 0.12 + wp.y * 0.08 + _Time.y * 0.45) * 0.5 + 0.5;
@@ -145,6 +181,7 @@ Shader "MotorBrawl/URP/StylizedGrass"
                 half3 celTint = lerp(_ShadeColor.rgb, half3(1.06h, 1.02h, 0.92h), (half)shadowBand);
                 half3 finalCol = grassCol * celTint;
                 finalCol = MixFog(finalCol, IN.fogCoord);
+                finalCol = QuantizePs1(finalCol, IN.positionCS.xy);
                 return half4(finalCol, 1.0h);
             }
             ENDHLSL

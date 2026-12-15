@@ -75,15 +75,50 @@ Shader "MotorBrawl/URP/WorldToonCel"
                 return saturate(lerp(half3(luma, luma, luma), col, (half)sat));
             }
 
+            // F-103: Guarded subtle PS1 clip-space vertex snap + Bayer 15-bit dithering
+            float4 SnapPs1Clip(float4 clipPos)
+            {
+                if (clipPos.w > 0.35)
+                {
+                    float2 ndc = clipPos.xy / clipPos.w;
+                    if (abs(ndc.x) < 1.65 && abs(ndc.y) < 1.65)
+                    {
+                        float2 grid = float2(270.0, 202.0);
+                        ndc = floor(ndc * grid + 0.5) / grid;
+                        clipPos.xy = ndc * clipPos.w;
+                    }
+                }
+                return clipPos;
+            }
+
+            float Bayer4x4(float2 screenPos)
+            {
+                int2 p = int2(floor(screenPos * 0.5)) & 3;
+                int x = p.x;
+                int y = p.y;
+                int b = ((x ^ y) & 1) * 8 + (y & 1) * 4 + (((x ^ y) >> 1) & 1) * 2 + ((y >> 1) & 1);
+                return (b / 16.0) - 0.5;
+            }
+
+            half3 QuantizePs1(half3 col, float2 screenPos)
+            {
+                half peak = max(col.r, max(col.g, col.b));
+                half ditherMask = smoothstep(0.03h, 0.14h, peak);
+                float d = Bayer4x4(screenPos) * (1.0 / 28.0) * (float)ditherMask;
+                half3 dithered = saturate(col + (half3)d);
+                half3 quant = floor(dithered * 28.0h + 0.5h) / 28.0h;
+                return lerp(col, quant, 0.68h);
+            }
+
             Varyings vert(Attributes IN)
             {
                 Varyings OUT;
                 VertexPositionInputs posInputs = GetVertexPositionInputs(IN.positionOS.xyz);
-                OUT.positionCS = posInputs.positionCS;
+                OUT.positionCS = SnapPs1Clip(posInputs.positionCS);
                 OUT.positionWS = posInputs.positionWS;
                 OUT.normalWS = TransformObjectToWorldNormal(IN.normalOS);
                 OUT.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
-                OUT.fogCoord = ComputeFogFactor(posInputs.positionCS.z);
+                OUT.fogCoord = ComputeFogFactor(OUT.positionCS.z);
                 return OUT;
             }
 
@@ -93,9 +128,11 @@ Shader "MotorBrawl/URP/WorldToonCel"
                 half3 baseRgb = BoostSaturation(texCol.rgb, _SaturationBoost);
                 baseRgb = saturate(baseRgb * (half)_BrightnessLift + half3(0.02h, 0.02h, 0.025h));
 
-                // Subtle painterly world-space sun variation so large grass/asphalt areas feel alive, not plastic
+                // Pixelated world-space retro grain & subtle sun variation
+                float2 wCell = floor(IN.positionWS.xz * 4.5 + IN.positionWS.y * 4.5);
+                float pixGrain = frac(sin(dot(wCell, float2(12.9898, 78.233))) * 43758.5453) - 0.5;
                 float subtleWave = sin(IN.positionWS.x * 0.16) * cos(IN.positionWS.z * 0.14) * 0.028;
-                baseRgb = saturate(baseRgb * (1.0h + (half)subtleWave));
+                baseRgb = saturate(baseRgb * (1.0h + (half)(subtleWave + pixGrain * 0.065)));
 
                 float3 N = normalize(IN.normalWS);
                 float4 shadowCoord = TransformWorldToShadowCoord(IN.positionWS);
@@ -113,6 +150,7 @@ Shader "MotorBrawl/URP/WorldToonCel"
                 half3 lightCol = lerp(half3(1.0h, 0.98h, 0.94h), max(mainLight.color, half3(0.92h, 0.90h, 0.86h)), 0.40h);
                 half3 finalCol = baseRgb * celTint * lightCol;
                 finalCol = MixFog(finalCol, IN.fogCoord);
+                finalCol = QuantizePs1(finalCol, IN.positionCS.xy);
                 return half4(finalCol, 1.0h);
             }
             ENDHLSL
@@ -145,6 +183,17 @@ Shader "MotorBrawl/URP/WorldToonCel"
             {
                 float4 positionCS : SV_POSITION;
             };
+
+            CBUFFER_START(UnityPerMaterial)
+                float4 _BaseMap_ST;
+                half4 _BaseColor;
+                half4 _SunTint;
+                half4 _ShadeColor;
+                float _ShadowThreshold;
+                float _ShadowFeather;
+                float _SaturationBoost;
+                float _BrightnessLift;
+            CBUFFER_END
 
             float3 _LightDirection;
 

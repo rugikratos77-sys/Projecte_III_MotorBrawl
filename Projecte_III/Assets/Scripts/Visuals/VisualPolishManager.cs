@@ -97,6 +97,7 @@ namespace MotorBrawl.Visuals
         {
             CaptureOriginalLighting();
             SetupUrpPostProcessing();
+            RetroCrtOverlay.EnsureAttached(transform);
             AttachStylizersToVehicles();
             StylizeHierarchy(null);
             ProceduralTileBeautifier.BeautifyAllExistingTiles();
@@ -204,10 +205,13 @@ namespace MotorBrawl.Visuals
             colorAdj.saturation.Override(20f);
             colorAdj.colorFilter.Override(new Color(1.02f, 1.00f, 0.97f, 1f));
 
-            // Gentle sunny golden-hour warmth
+            // Gentle sunny golden-hour warmth + subtle retro chromatic edge glint (F-103)
             WhiteBalance wb = RuntimeProfile.Add<WhiteBalance>(true);
             wb.temperature.Override(8f);
             wb.tint.Override(2f);
+
+            ChromaticAberration chroma = RuntimeProfile.Add<ChromaticAberration>(true);
+            chroma.intensity.Override(0.032f);
 
             // Soft cool-navy subtle framing vignette (clean and pretty, never muddy black)
             Vignette vignette = RuntimeProfile.Add<Vignette>(true);

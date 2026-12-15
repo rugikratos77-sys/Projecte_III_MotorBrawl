@@ -91,25 +91,66 @@ Shader "MotorBrawl/URP/CarToonOutline"
                 return saturate(lerp(half3(luma, luma, luma), col, (half)sat));
             }
 
+            // F-103: Subtle retro PS1 clip-space vertex snapping (guarded strictly in front of camera to prevent near-plane wrap)
+            float4 SnapPs1Clip(float4 clipPos)
+            {
+                if (clipPos.w > 0.35)
+                {
+                    float2 ndc = clipPos.xy / clipPos.w;
+                    if (abs(ndc.x) < 1.65 && abs(ndc.y) < 1.65)
+                    {
+                        float2 grid = float2(270.0, 202.0);
+                        ndc = floor(ndc * grid + 0.5) / grid;
+                        clipPos.xy = ndc * clipPos.w;
+                    }
+                }
+                return clipPos;
+            }
+
+            // F-103: Pure branchless 4x4 Bayer matrix (zero static arrays -> 100% Apple Metal & SRP Batcher safe)
+            float Bayer4x4(float2 screenPos)
+            {
+                int2 p = int2(floor(screenPos * 0.5)) & 3;
+                int x = p.x;
+                int y = p.y;
+                int b = ((x ^ y) & 1) * 8 + (y & 1) * 4 + (((x ^ y) >> 1) & 1) * 2 + ((y >> 1) & 1);
+                return (b / 16.0) - 0.5;
+            }
+
+            half3 QuantizePs1(half3 col, float2 screenPos)
+            {
+                half peak = max(col.r, max(col.g, col.b));
+                half ditherMask = smoothstep(0.03h, 0.14h, peak);
+                float d = Bayer4x4(screenPos) * (1.0 / 28.0) * (float)ditherMask;
+                half3 dithered = saturate(col + (half3)d);
+                half3 quant = floor(dithered * 28.0h + 0.5h) / 28.0h;
+                return lerp(col, quant, 0.68h);
+            }
+
             Varyings vert(Attributes IN)
             {
                 Varyings OUT;
                 VertexPositionInputs posInputs = GetVertexPositionInputs(IN.positionOS.xyz);
-                OUT.positionCS = posInputs.positionCS;
+                OUT.positionCS = SnapPs1Clip(posInputs.positionCS);
                 OUT.positionWS = posInputs.positionWS;
                 OUT.normalWS = TransformObjectToWorldNormal(IN.normalOS);
                 OUT.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
-                OUT.fogCoord = ComputeFogFactor(posInputs.positionCS.z);
+                OUT.fogCoord = ComputeFogFactor(OUT.positionCS.z);
                 return OUT;
             }
 
             half4 frag(Varyings IN) : SV_Target
             {
+                // Preserve exact palette-atlas UVs on original cars & buildings (pixelation happens cleanly in screen space!)
                 half4 texCol = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, IN.uv) * _BaseColor;
                 half maxC = max(texCol.r, max(texCol.g, texCol.b));
                 half3 baseRgb = BoostSaturation(texCol.rgb, _SaturationBoost);
                 half lift = maxC > 0.08h ? 0.025h : 0.01h;
                 baseRgb = saturate(baseRgb * 1.06h + half3(lift, lift, lift));
+
+                float2 wPix = floor(IN.positionWS.xz * 5.0 + IN.positionWS.y * 5.0);
+                float grain = frac(sin(dot(wPix, float2(12.9898, 78.233))) * 43758.5453) - 0.5;
+                baseRgb = saturate(baseRgb * (1.0h + (half)(grain * 0.05)));
 
                 float3 N = normalize(IN.normalWS);
                 float3 V = GetWorldSpaceNormalizeViewDir(IN.positionWS);
@@ -165,6 +206,7 @@ Shader "MotorBrawl/URP/CarToonOutline"
                 }
 
                 finalCol = MixFog(finalCol, IN.fogCoord);
+                finalCol = QuantizePs1(finalCol, IN.positionCS.xy);
                 return half4(finalCol, 1.0h);
             }
             ENDHLSL
@@ -235,6 +277,16 @@ Shader "MotorBrawl/URP/CarToonOutline"
 
                 OUT.positionCS = posInputs.positionCS;
                 OUT.positionCS.xy += ndcOffset * posInputs.positionCS.w;
+                if (OUT.positionCS.w > 0.35)
+                {
+                    float2 ndc = OUT.positionCS.xy / OUT.positionCS.w;
+                    if (abs(ndc.x) < 1.65 && abs(ndc.y) < 1.65)
+                    {
+                        float2 grid = float2(270.0, 202.0);
+                        ndc = floor(ndc * grid + 0.5) / grid;
+                        OUT.positionCS.xy = ndc * OUT.positionCS.w;
+                    }
+                }
                 OUT.fogCoord = ComputeFogFactor(OUT.positionCS.z);
                 return OUT;
             }
@@ -274,6 +326,25 @@ Shader "MotorBrawl/URP/CarToonOutline"
             {
                 float4 positionCS : SV_POSITION;
             };
+
+            CBUFFER_START(UnityPerMaterial)
+                float4 _BaseMap_ST;
+                half4 _BaseColor;
+                half4 _SunTint;
+                half4 _ShadeColor;
+                half4 _HighlightColor;
+                float _ShadowThreshold;
+                float _ShadowFeather;
+                float _SaturationBoost;
+                half4 _RimColor;
+                float _RimPower;
+                float _RimIntensity;
+                float _SpecSmoothness;
+                float _InnerInkStrength;
+                half4 _OutlineColor;
+                float _OutlineWidth;
+                float _OutlinePixels;
+            CBUFFER_END
 
             float3 _LightDirection;
 

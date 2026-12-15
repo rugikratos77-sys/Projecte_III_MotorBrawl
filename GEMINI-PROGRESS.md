@@ -1309,3 +1309,17 @@
 - **F-094 — Thicker, Centered Garage Lobby Player Selector Boxes (`SceneUIBeautifier.cs`, `HatPickerLobbyUI.cs`)**:
   - Upgraded `< PLAYER 1..4 >` color bars (`342×76`), Hat bars (`406×72`), and `PRESS START` buttons (`406×72`) with world-to-local canvas center projection (`-720, -240, +240, +720`), zeroed TMP margins, chunkier arrows, and bold outlined ALL-CAPS typography.
 - **Verification Results**: `51/51` EditMode passed (`0` failures; `F056` strict EN/CA parity verified), `68/68` PlayMode passed (added `F085_To_F094_PolishAudioIconsTagsBoxesRaceAndMenus_AllVerified`; `0` failures, `0` gameplay/UI exceptions, `0` leaked materials), live Metal GPU screenshots visually verified Main Menu, EN/CA Mode Select, Campaign Hat Icons, Garage Lobby Player Selector/Banner/Gallery, Race Mode, and Derby Arena, and macOS Universal build (`2026-12-15/MotorBrawl.app`) succeeded with `0` errors.
+
+
+
+
+---
+
+## Feature F-103 (`features/gemini-2026-12-04`): Retro Pixelated Shader & Visual Style Port (Shader-Only)
+- **Scope Discipline**: Ported **ONLY** the retro pixelated shader visual style onto `features/gemini-2026-12-04` while keeping all original MotorBrawl vehicles, Mediterranean houses, maps, lighting, UI, and music completely untouched.
+- **Screen-Space Retro Pixelate URP Pass & Subtle CRT Overlay (`MotorBrawl_RetroPixelatePass.shader`, `MotorBrawl_RetroCrtOverlay.shader`, `RetroCrtOverlay.cs`, `VisualPolishManager.cs`)**:
+  - Built runtime URP `RetroPixelateRenderPass` (enqueued via `RenderPipelineManager.beginCameraRendering` at `RenderPassEvent.AfterRenderingOpaques`, zero scene/renderer YAML mutations) blitting the 3D world through `MotorBrawl/Post/RetroPixelatePass` (`320p` crisp nearest-neighbor pixel blocks + branchless 4×4 Bayer 15-bit color dithering) while keeping both `ScreenSpaceCamera` and `ScreenSpaceOverlay` UI razor-sharp at native resolution.
+  - Added toggleable subtle `MotorBrawl/UI/RetroCrtOverlay` scanlines/phosphor micro-grid (`sortingOrder = 999`, `raycastTarget = false`) and delicate `0.032f` URP `ChromaticAberration`, toggling cleanly on/off with `VisualPolishManager.EnhancedVisualsEnabled` (`F8`).
+- **Core Shader Retro Pixelation & SRP Batcher Purity (`MotorBrawl_CarToonOutline.shader`, `MotorBrawl_WorldToonCel.shader`, `MotorBrawl_StylizedTrack.shader`, `MotorBrawl_StylizedGrass.shader`)**:
+  - Added near-plane-guarded PS1 clip-space vertex snapping (`cp.w > 0.35`, `|ndc| < 1.65`), pixelated world-space road/grass grain, and branchless array-free 4×4 Bayer 15-bit quantization (masked cleanly near pure black so dark cars stay crisp) while preserving exact palette-atlas UVs on original cars & buildings and matching `UnityPerMaterial` CBUFFERs across all `ShadowCaster` passes for 100% SRP-Batcher compatibility on Apple Metal.
+- **Verification Results**: `53/53` EditMode passed (`0` failures; verified `MotorBrawl/Post/RetroPixelatePass` and `MotorBrawl/UI/RetroCrtOverlay` compile cleanly), `69/69` PlayMode passed (added `F103_PixelatedShaderStyle_KeepsOriginalModelsAndAppliesRetroPixelShadersAndCrt`; `0` failures, `0` exceptions; `MemoryBudgetPlayModeTests`: `294 -> 294` materials, `delta=0`, `563.2 -> 563.2 MB`), visually verified 4 live Metal GPU renders (`Main Menu`, `Lobby`, `Road Mode`, `Coastal Race`), and macOS Universal build (`2026-12-15/MotorBrawl.app`) succeeded with `0` errors.
