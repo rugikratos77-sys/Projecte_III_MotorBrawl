@@ -318,6 +318,13 @@ namespace MotorBrawl.Visuals
             for (int i = 0; i < renderers.Length; i++)
             {
                 Renderer r = renderers[i];
+                if (r == null) continue;
+                // F-098 (feature/newStyle): Hide any Squirrel models/spawners across Menu and Road Mode!
+                if (r.gameObject.name.IndexOf("Squirrel", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    r.gameObject.SetActive(false);
+                    continue;
+                }
                 if (!ShouldStylizeRenderer(r)) continue;
 
                 int id = r.GetInstanceID();

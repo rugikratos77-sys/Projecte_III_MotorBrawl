@@ -736,11 +736,7 @@ namespace MotorBrawl.Race
                 }
             }
 
-            // 4. F-095: GIANT GRINNING PINK BUNNY TUNNEL arching right ahead of the Start/Finish line!
-            RaceCheckpoint startCp = RaceCircuitEngine.GetCheckpoints()[0];
-            Vector3 bunnyPos = startCp.Position + startCp.Forward * 15.5f;
-            Quaternion bunnyRot = Quaternion.LookRotation(-startCp.Forward, Vector3.up);
-            CursedLandmarkBuilder.SpawnGiantPinkBunnyTunnel(_circuitRoot.transform, bunnyPos, bunnyRot, 1.10f);
+            // 4. F-096: Keep the Start/Finish straight cleanly unobstructed (Bunny Tunnel removed).
 
             // 5. F-095: Pixelated Black/Yellow Chevron Curve Signs & Floating Broken Checkered Chunks over the purple sea!
             float halfW = RaceCircuitEngine.TrackHalfWidth;

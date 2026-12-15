@@ -461,5 +461,126 @@ namespace MotorBrawl.Visuals
             TexCache[key] = tex;
             return tex;
         }
+
+        /// <summary>
+        /// F-102: Pixelated Bayer-dithered 1998 cursed-house facade textures (4 surreal haunted-toybox variants
+        /// with crooked plank lines, dark ink cracks, and glowing mismatched haunted window panes).
+        /// </summary>
+        public static Texture2D GetCursedHouseWallTexture(int variant)
+        {
+            int vIdx = Mathf.Abs(variant) % 4;
+            string key = "CursedHouseWall_" + vIdx;
+            if (TexCache.TryGetValue(key, out Texture2D cached) && cached != null)
+                return cached;
+
+            const int size = 64;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.name = "MB_CursedTex_" + key;
+            tex.filterMode = FilterMode.Point;
+            tex.wrapMode = TextureWrapMode.Repeat;
+
+            Color[] wallA =
+            {
+                new Color(0.95f, 0.34f, 0.66f, 1f), // Sickly bubblegum pink
+                new Color(0.46f, 0.90f, 0.22f, 1f), // Toxic acid lime
+                new Color(0.58f, 0.28f, 0.92f, 1f), // Haunted electric lavender
+                new Color(0.98f, 0.50f, 0.16f, 1f), // Fever-dream tangerine
+            };
+            Color[] wallB =
+            {
+                new Color(0.76f, 0.18f, 0.50f, 1f),
+                new Color(0.28f, 0.66f, 0.14f, 1f),
+                new Color(0.38f, 0.14f, 0.68f, 1f),
+                new Color(0.76f, 0.30f, 0.10f, 1f),
+            };
+            Color ink = new Color(0.08f, 0.03f, 0.14f, 1f);
+            Color glowWin = (vIdx % 2 == 0)
+                ? new Color(1.00f, 0.92f, 0.18f, 1f)
+                : new Color(0.14f, 0.96f, 0.88f, 1f);
+
+            Color32[] pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    // Crooked plank stripes + grimy 90s pixel blocks
+                    int plankBand = (y + (int)(Mathf.Sin(x * 0.18f + vIdx) * 2.0f)) / 8;
+                    Color c = ((plankBand & 1) == 0) ? wallA[vIdx] : wallB[vIdx];
+                    if ((y % 8) == 0) c = Color.Lerp(c, ink, 0.52f);
+
+                    // Occasional crooked glowing haunted attic/side window pane painted right onto the wall
+                    bool winL = x >= 10 && x <= 24 && y >= 24 && y <= 44;
+                    bool winR = x >= 40 && x <= 54 && y >= 22 && y <= 42;
+                    if (winL || winR)
+                    {
+                        bool frame = (winL && (x <= 11 || x >= 23 || y <= 25 || y >= 43 || x == 17 || y == 34))
+                                  || (winR && (x <= 41 || x >= 53 || y <= 23 || y >= 41 || x == 47 || y == 32));
+                        c = frame ? ink : glowWin;
+                    }
+
+                    float grime = (Hash(x / 2, y / 2, 101 + vIdx * 17) - 0.5f) * 0.16f;
+                    c = new Color(Mathf.Clamp01(c.r + grime), Mathf.Clamp01(c.g + grime), Mathf.Clamp01(c.b + grime), 1f);
+                    pixels[y * size + x] = Quantize15Bit(c, x, y, 14f);
+                }
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            TexCache[key] = tex;
+            return tex;
+        }
+
+        /// <summary>
+        /// F-102: Pixelated checkered/striped haunted-carnival roof shingle textures clearly readable from above!
+        /// </summary>
+        public static Texture2D GetCursedRoofTexture(int variant)
+        {
+            int vIdx = Mathf.Abs(variant) % 4;
+            string key = "CursedRoof_" + vIdx;
+            if (TexCache.TryGetValue(key, out Texture2D cached) && cached != null)
+                return cached;
+
+            const int size = 64;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.name = "MB_CursedTex_" + key;
+            tex.filterMode = FilterMode.Point;
+            tex.wrapMode = TextureWrapMode.Repeat;
+
+            Color[] colA =
+            {
+                new Color(0.24f, 0.08f, 0.44f, 1f), // Deep haunted indigo
+                new Color(0.92f, 0.14f, 0.42f, 1f), // Hot carnival magenta
+                new Color(0.10f, 0.52f, 0.44f, 1f), // Creepy jade teal
+                new Color(0.42f, 0.10f, 0.58f, 1f), // Witch violet
+            };
+            Color[] colB =
+            {
+                new Color(0.98f, 0.84f, 0.12f, 1f), // Acid yellow checker
+                new Color(0.16f, 0.06f, 0.28f, 1f), // Ink purple stripe
+                new Color(0.96f, 0.42f, 0.14f, 1f), // Tangerine checker
+                new Color(0.32f, 0.94f, 0.28f, 1f), // Slime green stripe
+            };
+            Color ink = new Color(0.06f, 0.02f, 0.10f, 1f);
+
+            Color32[] pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    bool alt = (vIdx % 2 == 0)
+                        ? (((x / 16) + (y / 16)) & 1) == 0
+                        : ((x / 12) & 1) == 0;
+                    Color c = alt ? colA[vIdx] : colB[vIdx];
+                    if ((x % 16) == 0 || (y % 16) == 0)
+                        c = Color.Lerp(c, ink, 0.48f);
+                    float n = (Hash(x / 2, y / 2, 211 + vIdx * 13) - 0.5f) * 0.14f;
+                    c = new Color(Mathf.Clamp01(c.r + n), Mathf.Clamp01(c.g + n), Mathf.Clamp01(c.b + n), 1f);
+                    pixels[y * size + x] = Quantize15Bit(c, x, y, 14f);
+                }
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            TexCache[key] = tex;
+            return tex;
+        }
     }
 }

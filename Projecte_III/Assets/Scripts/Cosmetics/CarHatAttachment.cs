@@ -16,6 +16,8 @@ namespace MotorBrawl.Cosmetics
         private Transform _propellerSpinner;
         private Transform _haloFloatRoot;
         private Rigidbody _vehicleRb;
+        private MotorBrawl.Visuals.CursedVehicleTransformer _cursedTransformer;
+        private bool _lastMountUsedCursed;
         private float _animTime;
 
         private void Awake()
@@ -29,11 +31,33 @@ namespace MotorBrawl.Cosmetics
             Transform chasis = transform.Find("vehicleChasis");
             Transform parent = chasis != null ? chasis : transform;
 
-            Vector3 roofPos = ComputeRoofMountLocalPosition(parent);
+            if (_cursedTransformer == null)
+                _cursedTransformer = GetComponent<MotorBrawl.Visuals.CursedVehicleTransformer>();
+
+            Vector3 roofPos;
+            Quaternion roofRot = Quaternion.identity;
+            Vector3 roofScale = Vector3.one * 1.15f;
+            bool usedCursed = false;
+
+            // F-099: Use per-archetype cursed vehicle hat mount (Duck head, Toilet tank cap, Van roof, Toy Buggy roof)
+            if (_cursedTransformer != null && _cursedTransformer.TryGetHatMountInChassisSpace(out Vector3 cursedPos, out Quaternion cursedRot, out Vector3 cursedScale))
+            {
+                roofPos = cursedPos;
+                roofRot = cursedRot;
+                roofScale = cursedScale;
+                usedCursed = true;
+            }
+            else
+            {
+                roofPos = ComputeRoofMountLocalPosition(parent);
+            }
+            _lastMountUsedCursed = usedCursed;
 
             if (_mountPoint != null)
             {
                 _mountPoint.localPosition = roofPos;
+                _mountPoint.localRotation = roofRot;
+                _mountPoint.localScale = roofScale;
                 return;
             }
 
@@ -42,16 +66,16 @@ namespace MotorBrawl.Cosmetics
             {
                 _mountPoint = existing;
                 _mountPoint.localPosition = roofPos;
-                _mountPoint.localRotation = Quaternion.identity;
-                _mountPoint.localScale = Vector3.one * 1.15f;
+                _mountPoint.localRotation = roofRot;
+                _mountPoint.localScale = roofScale;
                 return;
             }
 
             GameObject mountObj = new GameObject("CosmeticHatMount");
             mountObj.transform.SetParent(parent, false);
             mountObj.transform.localPosition = roofPos;
-            mountObj.transform.localRotation = Quaternion.identity;
-            mountObj.transform.localScale = Vector3.one * 1.15f;
+            mountObj.transform.localRotation = roofRot;
+            mountObj.transform.localScale = roofScale;
             _mountPoint = mountObj.transform;
         }
 
@@ -142,6 +166,13 @@ namespace MotorBrawl.Cosmetics
 
         private void Update()
         {
+            // Keep hat mount synced if CursedVehicleTransformer attached after Awake or F8 toggled EnhancedVisuals
+            if (_cursedTransformer == null)
+                _cursedTransformer = GetComponent<MotorBrawl.Visuals.CursedVehicleTransformer>();
+            bool wantCursed = _cursedTransformer != null && MotorBrawl.Visuals.VisualPolishManager.EnhancedVisualsEnabled && _cursedTransformer.VisualRigRoot != null;
+            if (wantCursed != _lastMountUsedCursed)
+                EnsureMountPoint();
+
             _animTime += Time.deltaTime;
             if (_propellerSpinner != null)
             {

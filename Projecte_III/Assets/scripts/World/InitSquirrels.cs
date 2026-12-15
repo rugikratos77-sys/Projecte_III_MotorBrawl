@@ -14,13 +14,16 @@ public class InitSquirrels : MonoBehaviour
     Utils.MinMaxFloat waitBetweenSpawn = new Utils.MinMaxFloat(0.2f, 1.0f);
     Utils.MinMaxVec3 squirrelScale = new Utils.MinMaxVec3(new Vector3(0.6f, 0.6f, 0.6f), new Vector3(1.4f, 1.4f, 1.4f));
 
+    void Awake()
+    {
+        // F-098 (feature/newStyle): Remove squirrels completely across Main Menu and Road Mode.
+        gameObject.SetActive(false);
+    }
+
     // Start is called before the first frame update
     void Start()
     {
-        int actualNSquirrelsToSpawn = (int)percentageOfNSquirrelsToSpawn.GetRndValue();
-        transform.Rotate(0f, Random.Range(0f, 360f), 0f);
-        spawnPointRef.localPosition = transform.forward * distBetweenSquirrels;
-        StartCoroutine(SpawnSquirrels(actualNSquirrelsToSpawn));
+        gameObject.SetActive(false);
     }
 
 

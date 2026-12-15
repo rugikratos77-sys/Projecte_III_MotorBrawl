@@ -160,11 +160,23 @@ public class AudioManager : MonoBehaviour
     {
         ApplySavedMixerVolumes();
 
-        // Guarantee Car Selector / Game Lobby always starts MenuMusic_OST cleanly
+        // Guarantee Car Selector / Game Lobby always starts MenuMusic_OST cleanly,
+        // and F-101: upgrade any pre-assigned playOnAwake scene OST clip to the cursed-funny 1998 retro track!
         string sceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
         if (sceneName.Contains("Building Scene") && (OST_AudioSource == null || !OST_AudioSource.isPlaying || OST_AudioSource.clip == null))
         {
             Play_OST("MenuMusic_OST");
+        }
+        else if (sceneName.Contains("ProceduralMapScene") && (OST_AudioSource == null || !OST_AudioSource.isPlaying || OST_AudioSource.clip == null))
+        {
+            Play_OST("InGameMusic_OST");
+        }
+        else if (OST_AudioSource != null && OST_AudioSource.clip != null && !OST_AudioSource.clip.name.StartsWith("Cursed98_"))
+        {
+            string mapped = sceneName == "Menu"
+                ? "MainMenuMusic_OST"
+                : (sceneName.Contains("Building Scene") ? "MenuMusic_OST" : "InGameMusic_OST");
+            Play_OST(mapped);
         }
     }
 
@@ -261,6 +273,23 @@ public class AudioManager : MonoBehaviour
         if (string.IsNullOrEmpty(_audioName)) return;
         EnsureAudioSources();
         if (OST_AudioSource == null) return;
+
+        // F-101 (feature/newStyle): Use synthesized cursed-funny 1998 PS1 retro OST tracks when enhanced visuals are active!
+        if (MotorBrawl.Visuals.VisualPolishManager.EnhancedVisualsEnabled &&
+            MotorBrawl.Audio.CursedRetroMusicSynthesizer.TryGetCursedTrack(_audioName, out AudioClip cursedClip))
+        {
+            OST_AudioSource.enabled = true;
+            OST_AudioSource.mute = false;
+            OST_AudioSource.loop = true;
+            OST_AudioSource.volume = Mathf.Clamp(0.20f, NormalizedOstMinVolume, NormalizedOstMaxVolume);
+            OST_AudioSource.pitch = 1.0f;
+            if (OST_AudioSource.clip != cursedClip || !OST_AudioSource.isPlaying)
+            {
+                OST_AudioSource.clip = cursedClip;
+                OST_AudioSource.Play();
+            }
+            return;
+        }
 
         GameObject loadObject = Resources.Load<GameObject>("Audio/OST/" + _audioName);
         if (loadObject == null)

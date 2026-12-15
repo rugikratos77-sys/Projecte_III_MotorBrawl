@@ -1446,7 +1446,8 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsNotNull(crtType, "F-095: RetroCrtOverlay must exist.");
                 Assert.IsNotNull(vehicleType, "F-095: CursedVehicleTransformer must exist.");
 
-                // 1. Main Menu: retro sunset skybox, CRT overlay, cursed Menu vehicles, haunted carnival horizon, bootleg stamp
+                // 1. Main Menu: retro sunset skybox, CRT overlay, cursed Menu vehicles, cursed Menu houses, NO squirrels,
+                //    cursed-funny 1998 UI sticker + pixelated UI textures, and synthesized Cursed98_MainMenu_OST!
                 SceneManager.LoadScene("Menu");
                 yield return null;
                 yield return null;
@@ -1468,13 +1469,41 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsTrue((bool)crtType.GetProperty("IsCrtVisible", AllFlags).GetValue(crtMenu));
                 Assert.IsNotNull(GameObject.Find("HauntedCarnivalHorizon"), "F-095: Main Menu must spawn HauntedCarnivalHorizon.");
                 Assert.IsNotNull(GameObject.Find("MB_BootlegStamp"), "F-095: Main Menu must show bootleg disc stamp.");
+                Assert.IsNotNull(GameObject.Find("MB_CursedSticker"), "F-100: Main Menu must display cursed-funny 1998 sticker badge.");
+                var uiThemeType = GetGameType("MotorBrawl.Visuals.CartoonUITheme");
+                Sprite cardFill = (Sprite)uiThemeType.GetProperty("CardFillSprite", AllFlags).GetValue(null);
+                Assert.AreEqual(FilterMode.Point, cardFill.texture.filterMode,
+                    "F-100: Cursed 1998 UI sprites must use crisp Point-filtered pixelated bevel textures.");
+
+                // F-098: Zero active squirrels in Main Menu!
+                var squirrelType = GetGameType("InitSquirrels");
+                if (squirrelType != null)
+                {
+                    var activeSquirrels = UnityEngine.Object.FindObjectsOfType(squirrelType, false);
+                    Assert.AreEqual(0, activeSquirrels.Length, "F-098: All InitSquirrels must be disabled on feature/newStyle.");
+                }
+
+                // F-101: Main Menu must play synthesized Cursed98_MainMenu_OST at normalized F-086 volume!
+                var audioType = GetGameType("AudioManager");
+                Component menuAudio = UnityEngine.Object.FindObjectOfType(audioType, true) as Component;
+                Assert.IsNotNull(menuAudio, "F-101: Menu AudioManager must exist.");
+                AudioSource menuOst = (AudioSource)audioType.GetField("OST_AudioSource", AllFlags).GetValue(menuAudio);
+                Assert.IsNotNull(menuOst?.clip, "F-101: Menu OST clip must be assigned.");
+                Assert.IsTrue(menuOst.clip.name.StartsWith("Cursed98_"), $"F-101: Expected Cursed98 OST on Menu, got {menuOst.clip.name}.");
+                Assert.GreaterOrEqual(menuOst.volume, 0.15f);
+                Assert.LessOrEqual(menuOst.volume, 0.23f);
+
+                // F-102: Main Menu roadside houses must be transformed into CursedHouse_*!
+                Assert.IsNotNull(GameObject.Find("CursedHouse_0") ?? GameObject.Find("CursedHouse_1") ?? GameObject.Find("CursedHouse_2") ?? GameObject.Find("CursedHouse_3"),
+                    "F-102: Main Menu roadside must spawn CursedHouse_* models.");
 
                 if (capture)
                 {
                     CaptureCameraWithUI(System.IO.Path.Combine(outDir, "01_menu_retro_cursed.png"));
                 }
 
-                // 2. Garage Lobby: all 4 players show distinct absurd cursed vehicles (Duck, Toilet, Mystery Van, Toy Buggy) with bloodshot eyes!
+                // 2. Garage Lobby: all 4 cursed vehicles tinted by player color (F-097), hats fitted cleanly per vehicle (F-099),
+                //    and Lobby playing Cursed98_Lobby_OST (F-101)!
                 SceneManager.LoadScene("Current Building Scene");
                 yield return null;
                 yield return null;
@@ -1483,17 +1512,67 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.GreaterOrEqual(transformers.Length, 4, "F-095: All 4 lobby cars must receive CursedVehicleTransformer.");
                 Assert.IsNotNull(GameObject.Find("DuckHead"), "F-095: Slot 0 must display Giant Rubber Duck Kart.");
                 Assert.IsNotNull(GameObject.Find("ToiletBowlOuter"), "F-095: Slot 1 must display Porcelain Toilet Kart.");
-                Assert.IsNotNull(GameObject.Find("VanHull"), "F-095: Slot 2 must display Spooky Purple Mystery Van.");
+                Assert.IsNotNull(GameObject.Find("VanHull"), "F-095: Slot 2 must display Spooky Mystery Van.");
                 Assert.IsNotNull(GameObject.Find("ClownNose"), "F-095: Slot 3 must display Cursed Toy Buggy.");
+
+                // F-097: Verify switching a car's color immediately updates CursedVehicleTransformer.CurrentTintColor & DuckTorso MPB!
+                var colorUtilType = GetGameType("MotorBrawl.Online.OnlineCarColorUtility");
+                var hatAttachType = GetGameType("MotorBrawl.Cosmetics.CarHatAttachment");
+                var pmType = GetGameType("PlayersManager");
+                Component pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+
+                MotorBrawl.Core.HatId[] previewHats =
+                {
+                    MotorBrawl.Core.HatId.RoyalCrown,
+                    MotorBrawl.Core.HatId.TopHat,
+                    MotorBrawl.Core.HatId.VikingHelmet,
+                    MotorBrawl.Core.HatId.TrafficCone
+                };
+                int[] previewColors = { 7, 0, 4, 6 }; // Red Duck, Blue Toilet, Green Mystery Van, Pink Toy Buggy
+                Vector3[] hatPositions = new Vector3[4];
+
+                for (int s = 0; s < 4 && pm != null; s++)
+                {
+                    Transform carT = pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { s }) as Transform;
+                    if (carT == null) continue;
+
+                    colorUtilType.GetMethod("ApplyColorToCar", AllFlags).Invoke(null, new object[] { carT, previewColors[s], true, false, null });
+                    Component tr = carT.GetComponent(vehicleType);
+                    Assert.IsNotNull(tr, $"F-097: Slot {s} must have CursedVehicleTransformer.");
+                    vehicleType.GetMethod("ForceSyncColorNow", AllFlags).Invoke(tr, null);
+                    Color expectedSwatch = (Color)colorUtilType.GetMethod("GetSwatchColor", AllFlags).Invoke(null, new object[] { previewColors[s] });
+                    Color actualTint = (Color)vehicleType.GetProperty("CurrentTintColor", AllFlags).GetValue(tr);
+                    Assert.Less(Vector3.Distance(new Vector3(expectedSwatch.r, expectedSwatch.g, expectedSwatch.b), new Vector3(actualTint.r, actualTint.g, actualTint.b)), 0.02f,
+                        $"F-097: Slot {s} cursed vehicle tint must match selected player color.");
+
+                    // F-099: Equip hat & verify per-archetype custom mount position!
+                    Component hatComp = carT.GetComponent(hatAttachType) ?? carT.gameObject.AddComponent(hatAttachType);
+                    hatAttachType.GetMethod("EquipHat", AllFlags).Invoke(hatComp, new object[] { previewHats[s] });
+                    Transform mount = carT.Find("vehicleChasis/CosmeticHatMount");
+                    Assert.IsNotNull(mount, $"F-099: Slot {s} must have CosmeticHatMount.");
+                    hatPositions[s] = mount.localPosition;
+                }
+                yield return null;
+
+                // Distinct vehicle geometries MUST produce distinct hat Z/Y mounts (Duck forward head vs Toilet rear cistern!)
+                Assert.Greater(hatPositions[0].z, hatPositions[1].z + 0.8f,
+                    $"F-099: Duck hat Z ({hatPositions[0].z:F2}) must sit forward on Duck head while Toilet hat Z ({hatPositions[1].z:F2}) sits back on cistern tank.");
+
+                // F-099: P4 Toy Buggy pinwheel must hide automatically when wearing a hat!
+                GameObject pinwheel = GameObject.Find("RoofPinwheel");
+                Assert.IsNull(pinwheel, "F-099: Toy Buggy RoofPinwheel must hide while a cosmetic hat is equipped.");
+
+                Component lobbyAudio = UnityEngine.Object.FindObjectOfType(audioType, true) as Component;
+                AudioSource lobbyOst = (AudioSource)audioType.GetField("OST_AudioSource", AllFlags).GetValue(lobbyAudio);
+                Assert.IsTrue(lobbyOst != null && lobbyOst.clip != null && lobbyOst.clip.name == "Cursed98_Lobby_OST",
+                    $"F-101: Lobby must play Cursed98_Lobby_OST, got {lobbyOst?.clip?.name}.");
 
                 if (capture)
                 {
-                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "02_lobby_cursed_vehicles.png"));
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "02_lobby_cursed_vehicles_tinted_hats.png"));
                 }
 
-                // 3. Coastal Race Mode: Giant Pink Bunny Tunnel, checkered cracked road, cursed purple sea, floating chunks, orange '?' boxes, arcade HUD!
-                var pmType = GetGameType("PlayersManager");
-                Component pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                // 3. Coastal Race Mode: Bunny Tunnel REMOVED (F-096), checkered cracked road, cursed purple sea, floating chunks, arcade HUD, Cursed98_InGame_OST!
                 if (pm != null) pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
 
                 MotorBrawl.Core.GameModeConfig.SelectExplicitMode(MotorBrawl.Core.MatchMode.RaceMode);
@@ -1508,33 +1587,22 @@ namespace MotorBrawl.Tests.PlayMode
                 Time.timeScale = 1f;
                 for (int f = 0; f < 10; f++) yield return null;
 
-                Assert.IsNotNull(GameObject.Find("CursedPinkBunnyTunnel"), "F-095: Race Mode must spawn Giant Grinning Pink Bunny Tunnel.");
+                Assert.IsNull(GameObject.Find("CursedPinkBunnyTunnel"), "F-096: Race Mode must NOT spawn Giant Pink Bunny Tunnel.");
                 Assert.IsNotNull(GameObject.Find("FloatingCursedChunk"), "F-095: Race Mode must spawn Floating Broken Track Chunks.");
                 Assert.IsNotNull(GameObject.Find("CursedChevronSign"), "F-095: Race Mode must spawn Pixelated Chevron Signs.");
                 Assert.IsNotNull(GameObject.Find("HauntedCarnivalHorizon"), "F-095: Race Mode must spawn Haunted Carnival Horizon.");
 
+                Component raceAudio = UnityEngine.Object.FindObjectOfType(audioType, true) as Component;
+                AudioSource raceOst = (AudioSource)audioType.GetField("OST_AudioSource", AllFlags).GetValue(raceAudio);
+                Assert.IsTrue(raceOst != null && raceOst.clip != null && raceOst.clip.name == "Cursed98_InGame_OST",
+                    $"F-101: Gameplay must play Cursed98_InGame_OST, got {raceOst?.clip?.name}.");
+
                 if (capture)
                 {
-                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "03_race_cursed_overview.png"));
-
-                    // Also capture dramatic low chase-camera angle behind the Rubber Duck looking straight into the Giant Pink Bunny Tunnel!
-                    Camera cam = Camera.main;
-                    Transform p0 = pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 }) as Transform;
-                    GameObject bunny = GameObject.Find("CursedPinkBunnyTunnel");
-                    if (cam != null && p0 != null && bunny != null)
-                    {
-                        Vector3 savedPos = cam.transform.position;
-                        Quaternion savedRot = cam.transform.rotation;
-                        Vector3 dirToBunny = (bunny.transform.position - p0.position).normalized;
-                        cam.transform.position = p0.position - dirToBunny * 11.5f + Vector3.up * 4.8f;
-                        cam.transform.LookAt(bunny.transform.position + Vector3.up * 5.2f);
-                        CaptureCameraWithUI(System.IO.Path.Combine(outDir, "04_race_cursed_bunny_chase.png"));
-                        cam.transform.position = savedPos;
-                        cam.transform.rotation = savedRot;
-                    }
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "03_race_cursed_no_bunny.png"));
                 }
 
-                // 4. Road Mode: Giant Pink Bunny Tunnel + Checkered Road + Cursed Vehicles
+                // 4. Road Mode: NO Bunny Tunnel (F-096), NO Squirrels (F-098), Cursed Style City Road Houses (F-102)!
                 foreach (var oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
                     if (oldPm != null) UnityEngine.Object.Destroy(oldPm);
                 yield return null;
@@ -1553,13 +1621,21 @@ namespace MotorBrawl.Tests.PlayMode
                 Time.timeScale = 1f;
                 for (int f = 0; f < 10; f++) yield return null;
 
-                Assert.IsNotNull(GameObject.Find("CursedPinkBunnyTunnel"), "F-095: Road Mode must spawn Giant Pink Bunny Tunnel ahead.");
+                Assert.IsNull(GameObject.Find("CursedPinkBunnyTunnel"), "F-096: Road Mode must NOT spawn Bunny Tunnel.");
+                if (squirrelType != null)
+                {
+                    Assert.AreEqual(0, UnityEngine.Object.FindObjectsOfType(squirrelType, false).Length,
+                        "F-098: Road Mode must have zero active InitSquirrels.");
+                }
+                Assert.IsNotNull(
+                    GameObject.Find("CursedHouse_0") ?? GameObject.Find("CursedHouse_1") ?? GameObject.Find("CursedHouse_2") ?? GameObject.Find("CursedHouse_3"),
+                    "F-102: City Road Mode must replace clean houses with CursedHouse_* models.");
                 if (capture)
                 {
-                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "05_road_cursed_bunny.png"));
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "04_road_cursed_houses.png"));
                 }
 
-                // 5. Derby Arena: Checkered Derby Floor + Cursed Purple Moat + Giant Bunny Overlook + Floating Chunks!
+                // 5. Derby Arena: Checkered Derby Floor + Cursed Purple Moat + Floating Chunks + NO Bunny Tunnel (F-096)!
                 foreach (var oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
                     if (oldPm != null) UnityEngine.Object.Destroy(oldPm);
                 yield return null;
@@ -1578,10 +1654,10 @@ namespace MotorBrawl.Tests.PlayMode
                 Time.timeScale = 1f;
                 for (int f = 0; f < 10; f++) yield return null;
 
-                Assert.IsNotNull(GameObject.Find("CursedPinkBunnyTunnel"), "F-095: Derby Arena must feature Giant Pink Bunny overlook.");
+                Assert.IsNull(GameObject.Find("CursedPinkBunnyTunnel"), "F-096: Derby Arena must NOT spawn Bunny Tunnel.");
                 if (capture)
                 {
-                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "06_derby_cursed_arena.png"));
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "05_derby_cursed_no_bunny.png"));
                 }
             }
             finally

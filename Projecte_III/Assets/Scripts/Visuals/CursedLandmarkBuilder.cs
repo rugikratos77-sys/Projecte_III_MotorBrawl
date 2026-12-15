@@ -177,6 +177,116 @@ namespace MotorBrawl.Visuals
         }
 
         /// <summary>
+        /// F-102 (feature/newStyle): Builds a wonky, skewed 1998 PS1 cursed-style house with pixelated Bayer-dithered
+        /// surreal walls, checkered haunted roof visible cleanly from BOTH top-down Road camera and street level,
+        /// giant staring bloodshot attic/window eyes, grinning crooked tooth doorway, and tilted chimney!
+        /// 100% visual-only (ZERO colliders) and 100% statically cached materials -> ZERO GPU leaks.
+        /// </summary>
+        public static GameObject SpawnCursedHouse(
+            Transform parent,
+            Vector3 worldBaseCenter,
+            Quaternion worldRot,
+            float width,
+            float depth,
+            float height,
+            int variant)
+        {
+            int vIdx = Mathf.Abs(variant) % 4;
+            GameObject root = new GameObject($"CursedHouse_{vIdx}");
+            root.transform.SetParent(parent, true);
+            root.transform.position = worldBaseCenter;
+            root.transform.rotation = worldRot;
+            root.transform.localScale = Vector3.one;
+
+            float w = Mathf.Clamp(width, 4.0f, 14.0f);
+            float d = Mathf.Clamp(depth, 4.0f, 14.0f);
+            float h = Mathf.Clamp(height, 4.2f, 11.5f);
+
+            Texture2D wallTex = CursedAssetFactory.GetCursedHouseWallTexture(vIdx);
+            Texture2D roofTex = CursedAssetFactory.GetCursedRoofTexture((vIdx + 1) % 4);
+            Material wallMat = CursedAssetFactory.GetToonMaterial($"CursedHouseWallMat_{vIdx}", Color.white, wallTex, 3.6f, 1.34f);
+            Material roofMat = CursedAssetFactory.GetToonMaterial($"CursedHouseRoofMat_{vIdx}", Color.white, roofTex, 3.8f, 1.36f);
+            Material trimMat = CursedAssetFactory.GetToonMaterial("CursedHouseInkTrim", new Color(0.11f, 0.04f, 0.20f, 1f), null, 2.8f);
+            Material teethMat = CursedAssetFactory.GetToonMaterial("CursedHouseTeeth", new Color(0.96f, 0.94f, 0.78f, 1f), null, 2.4f);
+            Material glowMat = CursedAssetFactory.GetUnlitGlowMaterial(
+                vIdx % 2 == 0 ? "CursedHouseGlowYellow" : "CursedHouseGlowCyan",
+                vIdx % 2 == 0 ? new Color(1.00f, 0.90f, 0.14f, 1f) : new Color(0.14f, 0.96f, 0.90f, 1f));
+
+            // 1. Wonky tilted low-poly main house hull (subtle absurd cartoon lean so it looks straight off a '98 CD!)
+            float tiltZ = (vIdx % 2 == 0) ? 4.5f : -4.5f;
+            float tiltX = (vIdx < 2) ? 2.5f : -2.5f;
+            CursedAssetFactory.CreateVisualPart("CursedBody", root.transform, PrimitiveType.Cube, wallMat,
+                new Vector3(0f, h * 0.48f, 0f), new Vector3(tiltX, 0f, tiltZ), new Vector3(w * 0.92f, h * 0.96f, d * 0.92f));
+
+            // Slightly crooked overhanging upper attic floor (Dr. Seuss / haunted toybox silhouette!)
+            CursedAssetFactory.CreateVisualPart("CursedUpperFloor", root.transform, PrimitiveType.Cube, wallMat,
+                new Vector3(0f, h * 0.88f, 0f), new Vector3(-tiltX * 0.8f, 0f, -tiltZ * 1.15f), new Vector3(w * 1.02f, h * 0.34f, d * 1.02f));
+
+            // 2. Bold checkered/striped tilted roof slabs clearly readable from Road Mode's top-down camera!
+            float roofY = h * 1.14f;
+            CursedAssetFactory.CreateVisualPart("CursedRoofL", root.transform, PrimitiveType.Cube, roofMat,
+                new Vector3(-w * 0.24f, roofY, 0f), new Vector3(0f, 0f, 24f + tiltZ * 0.5f), new Vector3(w * 0.64f, 0.58f, d * 1.12f));
+            CursedAssetFactory.CreateVisualPart("CursedRoofR", root.transform, PrimitiveType.Cube, roofMat,
+                new Vector3(w * 0.24f, roofY, 0f), new Vector3(0f, 0f, -24f + tiltZ * 0.5f), new Vector3(w * 0.64f, 0.58f, d * 1.12f));
+            // Ridge spine beam + wacky leaning chimney with glowing eerie smoke puff
+            CursedAssetFactory.CreateVisualPart("RoofRidge", root.transform, PrimitiveType.Cube, trimMat,
+                new Vector3(0f, roofY + 0.58f, 0f), new Vector3(0f, 0f, tiltZ * 0.5f), new Vector3(0.55f, 0.55f, d * 1.16f));
+            CursedAssetFactory.CreateVisualPart("CursedChimney", root.transform, PrimitiveType.Cube, trimMat,
+                new Vector3(w * 0.28f, roofY + 1.25f, -d * 0.24f), new Vector3(-12f, 0f, -16f), new Vector3(0.95f, 2.25f, 0.95f));
+            CursedAssetFactory.CreateVisualPart("ChimneyGlowOrb", root.transform, PrimitiveType.Sphere, glowMat,
+                new Vector3(w * 0.36f, roofY + 2.55f, -d * 0.32f), Vector3.zero, Vector3.one * 0.92f);
+
+            // 3. HUGE STARING BLOODSHOT EYES perched on BOTH the road-facing facade AND angled upward on the roof!
+            //    This ensures they stare menacingly from BOTH street-level Main Menu AND top-down Road Mode!
+            Texture2D eyeTexA = CursedAssetFactory.GetBloodshotEyeTexture(vIdx % 2 == 0 ? "HouseBlue" : "HouseGreen",
+                vIdx % 2 == 0 ? new Color(0.14f, 0.58f, 1.00f) : new Color(0.24f, 0.92f, 0.22f));
+            Texture2D eyeTexB = CursedAssetFactory.GetBloodshotEyeTexture(vIdx % 2 == 0 ? "HouseAmber" : "HouseMagenta",
+                vIdx % 2 == 0 ? new Color(1.00f, 0.52f, 0.08f) : new Color(0.98f, 0.16f, 0.72f));
+            Material eyeMatA = CursedAssetFactory.GetToonMaterial($"CursedHouseEyeA_{vIdx % 2}", Color.white, eyeTexA, 3.0f, 1.28f);
+            Material eyeMatB = CursedAssetFactory.GetToonMaterial($"CursedHouseEyeB_{vIdx % 2}", Color.white, eyeTexB, 3.0f, 1.28f);
+
+            float eyeDiam = Mathf.Clamp(Mathf.Min(w, d) * 0.28f, 1.15f, 2.15f);
+            float eyeSpacing = w * 0.24f;
+
+            // Roof-dormer upward-tilted staring eyeballs (super clear in top-down Road Mode!)
+            CursedAssetFactory.CreateVisualPart("RoofEyeL", root.transform, PrimitiveType.Sphere, eyeMatA,
+                new Vector3(-eyeSpacing, roofY + 0.78f, d * 0.18f), new Vector3(-48f, -90f, 0f), Vector3.one * eyeDiam);
+            CursedAssetFactory.CreateVisualPart("RoofEyeR", root.transform, PrimitiveType.Sphere, eyeMatB,
+                new Vector3(eyeSpacing, roofY + 0.78f, d * 0.18f), new Vector3(-48f, -90f, 0f), Vector3.one * (eyeDiam * 1.12f));
+
+            // Front facade staring eyeballs + glowing grinning crooked-tooth door mouth (visible from street level!)
+            CursedAssetFactory.CreateVisualPart("WallEyeL", root.transform, PrimitiveType.Sphere, eyeMatA,
+                new Vector3(-eyeSpacing, h * 0.68f, d * 0.48f), new Vector3(0f, -90f, 0f), Vector3.one * (eyeDiam * 0.88f));
+            CursedAssetFactory.CreateVisualPart("WallEyeR", root.transform, PrimitiveType.Sphere, eyeMatB,
+                new Vector3(eyeSpacing, h * 0.68f, d * 0.48f), new Vector3(0f, -90f, 0f), Vector3.one * (eyeDiam * 0.96f));
+
+            // Dark grinning doorway mouth with crooked teeth!
+            float doorW = Mathf.Clamp(w * 0.34f, 1.4f, 2.8f);
+            float doorH = Mathf.Clamp(h * 0.34f, 1.6f, 3.0f);
+            CursedAssetFactory.CreateVisualPart("CursedDoorFrame", root.transform, PrimitiveType.Cube, glowMat,
+                new Vector3(0f, doorH * 0.52f, d * 0.46f), new Vector3(0f, 0f, -tiltZ * 0.7f), new Vector3(doorW + 0.38f, doorH + 0.32f, 0.22f));
+            CursedAssetFactory.CreateVisualPart("CursedDoorMouth", root.transform, PrimitiveType.Cube, trimMat,
+                new Vector3(0f, doorH * 0.50f, d * 0.49f), new Vector3(0f, 0f, -tiltZ * 0.7f), new Vector3(doorW, doorH, 0.22f));
+            for (int t = -2; t <= 2; t++)
+            {
+                CursedAssetFactory.CreateVisualPart($"DoorTooth_{t}", root.transform, PrimitiveType.Cube, teethMat,
+                    new Vector3(t * (doorW * 0.17f), doorH * 0.86f, d * 0.55f),
+                    new Vector3(0f, 0f, t * 5f),
+                    new Vector3(doorW * 0.13f, doorH * 0.18f, 0.18f));
+            }
+
+            // Silly smiling cursed toy sign / glowing roof antenna on alternate houses
+            if (vIdx % 2 == 0)
+            {
+                CursedAssetFactory.CreateVisualPart("RoofToyCube", root.transform, PrimitiveType.Cube,
+                    CursedAssetFactory.GetToonMaterial("CursedToyBlockMat", Color.white, CursedAssetFactory.GetCursedToyBlockTexture(), 3.0f, 1.35f),
+                    new Vector3(-w * 0.26f, roofY + 1.05f, -d * 0.18f), new Vector3(8f, 22f, -10f), Vector3.one * 1.45f);
+            }
+
+            return root;
+        }
+
+        /// <summary>
         /// Spawns a distant silhouetted haunted 1998 amusement park skyline (spinning Ferris Wheel,
         /// Roller Coaster arches, Circus Tent spires, and Palm Trees) ringing the horizon!
         /// </summary>

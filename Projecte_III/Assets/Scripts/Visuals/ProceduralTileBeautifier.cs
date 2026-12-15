@@ -23,6 +23,7 @@ namespace MotorBrawl.Visuals
 
         private static readonly HashSet<int> BeautifiedTileIds = new HashSet<int>();
         private static readonly Dictionary<string, Material> SharedPalette = new Dictionary<string, Material>();
+        private static readonly List<MeshRenderer> HiddenLegacyHouseRenderers = new List<MeshRenderer>();
         private static int _tileSequence;
         private static bool _hasMenuRoadMetrics;
         private static float _menuSidewalkTopY;
@@ -153,23 +154,24 @@ namespace MotorBrawl.Visuals
 
         private static readonly Color[] TreeCrownPalette =
         {
-            new Color(0.28f, 0.78f, 0.32f, 1f), // Fresh emerald
-            new Color(0.52f, 0.84f, 0.22f, 1f), // Sunlit lime
-            new Color(0.20f, 0.70f, 0.38f, 1f), // Lush spring fern
-            new Color(0.96f, 0.58f, 0.22f, 1f), // Occasional golden autumn pop
+            new Color(0.24f, 0.92f, 0.28f, 1f), // Toxic slime green
+            new Color(0.96f, 0.22f, 0.68f, 1f), // Surreal hot magenta foliage
+            new Color(0.56f, 0.20f, 0.94f, 1f), // Haunted bootleg purple tree
+            new Color(1.00f, 0.62f, 0.12f, 1f), // Fever-dream sunset orange
         };
 
         private static readonly Color[] FlowerPalette =
         {
-            new Color(1.00f, 0.42f, 0.54f, 1f), // Coral blossom
-            new Color(1.00f, 0.84f, 0.22f, 1f), // Marigold
-            new Color(0.99f, 0.97f, 0.93f, 1f), // Daisy white
-            new Color(0.70f, 0.46f, 0.96f, 1f), // Lavender
+            new Color(1.00f, 0.18f, 0.64f, 1f), // Neon pink
+            new Color(1.00f, 0.92f, 0.08f, 1f), // Acid yellow
+            new Color(0.10f, 0.96f, 0.92f, 1f), // Electric cyan
+            new Color(0.72f, 0.24f, 1.00f, 1f), // Haunted violet
         };
 
         public static void ResetSceneTracking()
         {
             BeautifiedTileIds.Clear();
+            HiddenLegacyHouseRenderers.Clear();
             _tileSequence = 0;
             _hasMenuRoadMetrics = false;
             _menuSidewalkTopY = -2.62f;
@@ -516,8 +518,8 @@ namespace MotorBrawl.Visuals
             // Gather oriented local-bounds data for ALL buildings on the tile (RoadsideDeco, LeftSide, RightSide)
             List<OrientedBuilding> buildings = CollectOrientedBuildings(tileRoot.transform);
 
-            // 1. Dress building rooftops pixel-perfectly aligned with each building's orientation & parapet
-            DressBuildingRooftops(decoRoot, buildings, rng);
+            // 1. F-102: Transform every City Road building into a wonky, staring, pixelated 1998 PS1 cursed house!
+            TransformBuildingsToCursedHouses(decoRoot, tileRoot.transform, buildings, spline, rng);
 
             // 2. Place seamless red/white racing curbs, glowing turn chevrons, streetlamps, trees & bunting
             if (spline.Count >= 2)
@@ -538,11 +540,98 @@ namespace MotorBrawl.Visuals
         public static void SetAllBeautifiersVisible(bool visible)
         {
             GameObject startRoad = GameObject.Find("StartRoad");
-            if (startRoad == null) return;
-            for (int i = 0; i < startRoad.transform.childCount; i++)
+            if (startRoad != null)
             {
-                Transform t = startRoad.transform.GetChild(i).Find("SteamTileBeautifier");
-                if (t != null) t.gameObject.SetActive(visible);
+                for (int i = 0; i < startRoad.transform.childCount; i++)
+                {
+                    Transform t = startRoad.transform.GetChild(i).Find("SteamTileBeautifier");
+                    if (t != null) t.gameObject.SetActive(visible);
+                }
+            }
+            for (int i = HiddenLegacyHouseRenderers.Count - 1; i >= 0; i--)
+            {
+                MeshRenderer mr = HiddenLegacyHouseRenderers[i];
+                if (mr == null)
+                {
+                    HiddenLegacyHouseRenderers.RemoveAt(i);
+                    continue;
+                }
+                mr.enabled = !visible;
+            }
+        }
+
+        private static void TransformBuildingsToCursedHouses(
+            Transform decoRoot,
+            Transform tileRoot,
+            List<OrientedBuilding> buildings,
+            List<Vector3> spline,
+            System.Random rng)
+        {
+            if (buildings == null || buildings.Count == 0) return;
+
+            bool enhanced = VisualPolishManager.EnhancedVisualsEnabled;
+
+            // Hide original clean Mediterranean building renderers (keeping ALL colliders 100% untouched!)
+            MeshRenderer[] allMrs = tileRoot.GetComponentsInChildren<MeshRenderer>(true);
+            for (int i = 0; i < allMrs.Length; i++)
+            {
+                MeshRenderer mr = allMrs[i];
+                if (mr == null) continue;
+                if (mr.transform.IsChildOf(decoRoot)) continue;
+                string lower = mr.gameObject.name.ToLowerInvariant();
+                bool isBuildingPart = lower.Contains("house") || lower.Contains("market") ||
+                                      lower.Contains("building") || lower.Contains("shop") ||
+                                      lower.Contains("cafe") || lower.Contains("hotel") ||
+                                      lower.Contains("store") || lower.Contains("apartment") ||
+                                      lower.Contains("awning") || lower.Contains("balcony") ||
+                                      lower.Contains("chimney") || lower.Contains("door") ||
+                                      lower.Contains("window");
+                if (!isBuildingPart && mr.transform.parent != null)
+                {
+                    string pLower = mr.transform.parent.name.ToLowerInvariant();
+                    isBuildingPart = pLower.Contains("house") || pLower.Contains("market") ||
+                                     pLower.Contains("building") || pLower.Contains("shop");
+                }
+                if (isBuildingPart)
+                {
+                    mr.enabled = !enhanced;
+                    HiddenLegacyHouseRenderers.Add(mr);
+                }
+            }
+
+            // Spawn wonky cursed 1998 PS1 houses facing directly toward the nearest City Road spline point!
+            for (int i = 0; i < buildings.Count; i++)
+            {
+                OrientedBuilding b = buildings[i];
+                Vector3 baseCenter = new Vector3(b.RoofCenter.x, b.WorldBounds.min.y, b.RoofCenter.z);
+
+                Quaternion faceRoadRot = b.Rotation;
+                if (spline != null && spline.Count > 0)
+                {
+                    Vector3 nearest = spline[0];
+                    float bestSq = float.MaxValue;
+                    for (int s = 0; s < spline.Count; s++)
+                    {
+                        Vector3 d = spline[s] - baseCenter;
+                        d.y = 0f;
+                        if (d.sqrMagnitude < bestSq)
+                        {
+                            bestSq = d.sqrMagnitude;
+                            nearest = spline[s];
+                        }
+                    }
+                    Vector3 toRoad = nearest - baseCenter;
+                    toRoad.y = 0f;
+                    if (toRoad.sqrMagnitude > 0.25f)
+                    {
+                        faceRoadRot = Quaternion.LookRotation(toRoad.normalized, Vector3.up);
+                    }
+                }
+
+                float w = Mathf.Clamp(Mathf.Min(b.WidthR, b.DepthF), 4.6f, 10.5f);
+                float dLen = Mathf.Clamp(Mathf.Max(b.WidthR, b.DepthF), 4.8f, 11.0f);
+                float h = Mathf.Clamp(b.HeightY, 4.8f, 9.2f);
+                CursedLandmarkBuilder.SpawnCursedHouse(decoRoot, baseCenter, faceRoadRot, w, dLen, h, i + rng.Next(0, 4));
             }
         }
 
@@ -909,13 +998,6 @@ namespace MotorBrawl.Visuals
 
                 accumDist += segLen;
 
-                // F-095: Giant Grinning Pink Bunny Tunnel arching straight across the Road Mode highway every 3rd straight tile!
-                if (!isTurn && !isInitialStartTile && (tileIdx % 3 == 0) && i == n / 2)
-                {
-                    CursedLandmarkBuilder.SpawnGiantPinkBunnyTunnel(
-                        decoRoot, mid, Quaternion.LookRotation(-fwd, Vector3.up), 1.05f);
-                }
-
                 // 2. Retro Glowing Arcade Street Lamps on both sidewalks every ~14.5m
                 if (accumDist >= nextLampDist)
                 {
@@ -1154,8 +1236,7 @@ namespace MotorBrawl.Visuals
                     new Vector3(0.54f, 0.54f, 0.54f), bulbGlowMat, castShadows: false);
             }
 
-            // 5. F-095: Towering Giant Pink Bunny Tunnel looming straight ahead on Road Mode Start + Haunted Carnival Horizon!
-            CursedLandmarkBuilder.SpawnGiantPinkBunnyTunnel(decoRoot, new Vector3(0f, 0f, 24f), Quaternion.Euler(0f, 180f, 0f), 1.02f);
+            // 5. F-095 / F-096: Cursed Road Mode Start props & Haunted Carnival Horizon (Bunny Tunnel removed).
             CursedLandmarkBuilder.SpawnChevronSign(decoRoot, new Vector3(-11.2f, 0f, 10f), Quaternion.Euler(0f, 20f, 0f), 1.15f);
             CursedLandmarkBuilder.SpawnChevronSign(decoRoot, new Vector3(11.2f, 0f, 10f), Quaternion.Euler(0f, -20f, 0f), 1.15f);
             CursedLandmarkBuilder.SpawnCursedToyBlock(decoRoot, new Vector3(-12.5f, 0f, -1f), Quaternion.Euler(0f, 18f, 0f), 1.25f);

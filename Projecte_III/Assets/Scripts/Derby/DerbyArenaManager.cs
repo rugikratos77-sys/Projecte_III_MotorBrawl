@@ -513,12 +513,7 @@ namespace MotorBrawl.Derby
             meadow.transform.localScale = new Vector3(_arenaRadius * 7.5f, 0.3f, _arenaRadius * 7.5f);
             meadow.GetComponent<MeshRenderer>().sharedMaterial = CreateStylizedGrassMaterial();
 
-            // F-095: Towering Giant Grinning Pink Bunny overlooking the northern rim + Floating Broken Track Chunks + Haunted Carnival Horizon!
-            CursedLandmarkBuilder.SpawnGiantPinkBunnyTunnel(
-                _arenaRoot.transform,
-                new Vector3(0f, -3.5f, _arenaRadius + 13.5f),
-                Quaternion.Euler(0f, 180f, 0f), 1.35f);
-
+            // F-095 / F-096: Floating Broken Track Chunks, Chevron Signs & Haunted Carnival Horizon (Bunny Tunnel removed).
             for (int c = 0; c < 8; c++)
             {
                 float ang = (c / 8f) * Mathf.PI * 2f + 0.39f;

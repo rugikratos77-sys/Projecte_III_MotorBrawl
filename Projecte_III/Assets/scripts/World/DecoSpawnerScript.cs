@@ -91,6 +91,25 @@ public class DecoSpawnerScript : MonoBehaviour
         if (!isButterfly)
         {
             float sideSign = transform.position.x < 0f ? -1f : 1f;
+            // F-102 (feature/newStyle): Replace clean Mediterranean Menu houses with wonky 1998 cursed style houses!
+            if (MotorBrawl.Visuals.VisualPolishManager.EnhancedVisualsEnabled)
+            {
+                MeshRenderer[] origMrs = ObjectInstantiated.GetComponentsInChildren<MeshRenderer>(true);
+                for (int r = 0; r < origMrs.Length; r++)
+                {
+                    if (origMrs[r] != null) origMrs[r].enabled = false;
+                }
+                GameObject cursedWrapper = new GameObject("MenuCursedHouseWrapper");
+                cursedWrapper.transform.SetParent(ObjectInstantiated.transform, false);
+                cursedWrapper.transform.localScale = new Vector3(1f / scale, 1f / scale, 1f / scale);
+                cursedWrapper.transform.rotation = Quaternion.identity;
+                Quaternion faceRoad = Quaternion.Euler(0f, sideSign < 0f ? 90f : -90f, 0f);
+                float houseDim = sidewalkW > 13.0f ? 11.5f : 7.8f;
+                float houseH = sidewalkW > 13.0f ? 9.8f : 6.8f;
+                MotorBrawl.Visuals.CursedLandmarkBuilder.SpawnCursedHouse(
+                    cursedWrapper.transform, spawnPos, faceRoad, houseDim, houseDim * 0.92f, houseH, _spawnCounter);
+            }
+
             MotorBrawl.Visuals.ProceduralTileBeautifier.AttachMenuRoadsideAccents(
                 ObjectInstantiated.transform, sideSign, _spawnCounter);
         }

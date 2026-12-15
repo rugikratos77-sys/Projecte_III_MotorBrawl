@@ -28,24 +28,36 @@ namespace MotorBrawl.Visuals
         public CursedVehicleArchetype Archetype { get; private set; }
         public GameObject VisualRigRoot => _rigRoot;
 
+        private struct TintPart
+        {
+            public MeshRenderer Renderer;
+            public float TintStrength;     // 0..1 blend from NeutralBase toward PlayerColor
+            public Color NeutralBase;      // Fallback/base blend color (e.g. white for porcelain)
+            public bool ComplementaryPop;  // Slight bright/hue contrast for secondary trim
+        }
+
         private Transform _chassisRoot;
         private MeshRenderer _originalBodyRenderer;
         private VehicleTriggerAndCollisionEvents _vehicleEvents;
+        private MotorBrawl.Cosmetics.CarHatAttachment _hatAttachment;
         private GameObject _rigRoot;
         private readonly List<Transform> _eyeTransforms = new List<Transform>();
         private readonly List<Quaternion> _eyeBaseRotations = new List<Quaternion>();
-        private readonly List<MeshRenderer> _accentRenderers = new List<MeshRenderer>();
+        private readonly List<TintPart> _tintParts = new List<TintPart>();
         private Transform _flameLeft;
         private Transform _flameRight;
         private Transform _waterSplashOrb;
         private Transform _roofSpinner;
-        private MaterialPropertyBlock _accentMpb;
+        private MaterialPropertyBlock _tintMpb;
+
+        public Color CurrentTintColor { get; private set; } = Color.white;
+        private string _lastAppliedMatName;
+        private bool _hasSyncedColorOnce;
 
         private bool _isMenuHeroCar;
         private float _twitchTimer;
         private float _stareAtCameraTimer;
         private Vector2 _twitchOffset;
-        private float _colorSyncTimer;
         private int _seed;
 
         public static CursedVehicleTransformer AttachToPlayerCar(GameObject carRoot, int slotIndex)
@@ -78,9 +90,10 @@ namespace MotorBrawl.Visuals
             _isMenuHeroCar = isMenuHero;
             _seed = slotIndex * 37 + 11;
             _twitchTimer = 0.6f + (slotIndex % 4) * 0.35f;
-            _accentMpb = new MaterialPropertyBlock();
+            _tintMpb = new MaterialPropertyBlock();
 
             _vehicleEvents = GetComponent<VehicleTriggerAndCollisionEvents>();
+            _hatAttachment = GetComponent<MotorBrawl.Cosmetics.CarHatAttachment>();
             _chassisRoot = transform.Find("vehicleChasis");
             if (_chassisRoot == null) _chassisRoot = transform;
 
@@ -110,7 +123,81 @@ namespace MotorBrawl.Visuals
 
             BuildCursedRig();
             ApplyActiveState();
-            SyncAccentColor();
+            SyncVehicleTintColor(force: true);
+            if (_hatAttachment != null)
+                _hatAttachment.EnsureMountPoint();
+        }
+
+        /// <summary>
+        /// F-099: Computes the exact hat mount position, rotation, and scale in vehicleChasis local space
+        /// tailored to each cursed vehicle archetype (Duck skull crown, Toilet cistern cap, Van front roof,
+        /// Toy Buggy flat cabin roof) so every cosmetic hat sits naturally with zero clipping or floating!
+        /// </summary>
+        public bool TryGetHatMountInChassisSpace(out Vector3 localPos, out Quaternion localRot, out Vector3 localScale)
+        {
+            localPos = Vector3.zero;
+            localRot = Quaternion.identity;
+            localScale = Vector3.one * 1.15f;
+
+            if (_rigRoot == null || !_rigRoot.activeInHierarchy || !VisualPolishManager.EnhancedVisualsEnabled)
+                return false;
+
+            Vector3 rigLocalPos;
+            Quaternion rigLocalRot = Quaternion.identity;
+            float hatScaleMul;
+
+            switch (Archetype)
+            {
+                case CursedVehicleArchetype.RubberDuckKart:
+                    // Perched snugly atop DuckHead (center y=1.82, z=0.72, top=2.48) with slight playful tilt
+                    rigLocalPos = new Vector3(0f, 2.38f, 0.68f);
+                    rigLocalRot = Quaternion.Euler(-5f, 0f, 0f);
+                    hatScaleMul = 1.08f;
+                    break;
+
+                case CursedVehicleArchetype.PorcelainToiletKart:
+                    // Centered squarely atop flat ToiletTankCap (y=2.26, z=-1.12) cleanly framing the staring lid eyes!
+                    rigLocalPos = new Vector3(0f, 2.24f, -1.12f);
+                    rigLocalRot = Quaternion.identity;
+                    hatScaleMul = 1.10f;
+                    break;
+
+                case CursedVehicleArchetype.SpookyMysteryVan:
+                    // Seated cleanly atop the front VanColorBand roof (y=2.03, z=0.72), clear of rear AC & right above windshield eyes!
+                    rigLocalPos = new Vector3(0f, 2.03f, 0.72f);
+                    rigLocalRot = Quaternion.identity;
+                    hatScaleMul = 1.18f;
+                    break;
+
+                default: // CursedToyBuggy
+                    // Seated dead-center atop flat ToyCabin roof (y=1.78, z=-0.32), right behind the bulging eyes!
+                    rigLocalPos = new Vector3(0f, 1.78f, -0.32f);
+                    rigLocalRot = Quaternion.identity;
+                    hatScaleMul = 1.16f;
+                    break;
+            }
+
+            Vector3 rigScale = _rigRoot.transform.localScale;
+            localPos = _rigRoot.transform.localPosition
+                + _rigRoot.transform.localRotation * Vector3.Scale(rigLocalPos, rigScale);
+            localRot = _rigRoot.transform.localRotation * rigLocalRot;
+            float uniformRig = Mathf.Max(0.45f, Mathf.Abs(rigScale.x));
+            localScale = Vector3.one * (hatScaleMul * uniformRig);
+            return true;
+        }
+
+        private void RegisterTintPart(GameObject go, float tintStrength, Color neutralBase, bool complementaryPop = false)
+        {
+            if (go == null) return;
+            MeshRenderer mr = go.GetComponent<MeshRenderer>();
+            if (mr == null) return;
+            _tintParts.Add(new TintPart
+            {
+                Renderer = mr,
+                TintStrength = tintStrength,
+                NeutralBase = neutralBase,
+                ComplementaryPop = complementaryPop
+            });
         }
 
         private void BuildCursedRig()
@@ -152,7 +239,7 @@ namespace MotorBrawl.Visuals
                         if (_isMenuHeroCar)
                             scaleMul = Mathf.Clamp(span.x / 2.75f, 0.58f, 0.88f);
                         else if (isLobbyScene)
-                            scaleMul = Mathf.Clamp(span.x / 2.48f, 0.64f, 0.86f);
+                            scaleMul = Mathf.Clamp(span.x / 2.72f, 0.58f, 0.78f);
                         else
                             scaleMul = Mathf.Clamp(span.x / 2.08f, 0.76f, 1.18f);
                     }
@@ -166,7 +253,11 @@ namespace MotorBrawl.Visuals
             // If this is a Menu Hero Car whose chassis faces -Z or rotated, keep rig aligned with chassis +Z!
             _eyeTransforms.Clear();
             _eyeBaseRotations.Clear();
-            _accentRenderers.Clear();
+            _tintParts.Clear();
+            _roofSpinner = null;
+            _flameLeft = null;
+            _flameRight = null;
+            _waterSplashOrb = null;
 
             switch (Archetype)
             {
@@ -187,8 +278,9 @@ namespace MotorBrawl.Visuals
 
         private void BuildRubberDuckKart(Transform root)
         {
-            Texture2D duckTex = CursedAssetFactory.GetPixelDitherTexture("YellowDuck", new Color(1.0f, 0.88f, 0.05f), new Color(0.95f, 0.68f, 0.02f), 0.14f, 11);
-            Material duckMat = CursedAssetFactory.GetToonMaterial("RubberDuckYellow", Color.white, duckTex, 3.6f, 1.38f);
+            // F-097: Neutral bright Bayer-dithered feather texture so player color tints the entire Rubber Duck cleanly!
+            Texture2D duckTex = CursedAssetFactory.GetPixelDitherTexture("DuckNeutralFeather", new Color(0.98f, 0.96f, 0.92f), new Color(0.84f, 0.80f, 0.74f), 0.14f, 11);
+            Material duckMat = CursedAssetFactory.GetToonMaterial("RubberDuckTintable", Color.white, duckTex, 3.6f, 1.32f);
             Material beakMat = CursedAssetFactory.GetToonMaterial("DuckOrangeBeak", new Color(1.0f, 0.36f, 0.04f, 1f), null, 3.2f);
             Material chassisMat = CursedAssetFactory.GetToonMaterial("KartChassisDark", new Color(0.14f, 0.12f, 0.20f, 1f), null, 3.0f);
             Material metalMat = CursedAssetFactory.GetToonMaterial("ExhaustMetal", new Color(0.62f, 0.66f, 0.76f, 1f), null, 2.8f);
@@ -202,7 +294,7 @@ namespace MotorBrawl.Visuals
             CursedAssetFactory.CreateVisualPart("RearBumper", root, PrimitiveType.Cube, chassisMat,
                 new Vector3(0f, 0.42f, -1.78f), Vector3.zero, new Vector3(1.76f, 0.46f, 0.38f));
 
-            // Glowing red retro tail lights + twin exhaust pipes with dancing flames (matching reference photo!)
+            // Glowing red retro tail lights + twin exhaust pipes with dancing flames
             CursedAssetFactory.CreateVisualPart("TailLightL", root, PrimitiveType.Sphere, tailGlowMat,
                 new Vector3(-0.46f, 0.50f, -1.96f), Vector3.zero, new Vector3(0.28f, 0.26f, 0.14f));
             CursedAssetFactory.CreateVisualPart("TailLightR", root, PrimitiveType.Sphere, tailGlowMat,
@@ -217,24 +309,25 @@ namespace MotorBrawl.Visuals
             _flameRight = CursedAssetFactory.CreateVisualPart("FlameR", root, PrimitiveType.Sphere, flameMat,
                 new Vector3(0.34f, 0.22f, -2.58f), Vector3.zero, new Vector3(0.22f, 0.22f, 0.56f)).transform;
 
-            // Plump low-poly Rubber Duck torso + upturned tail + side wings
-            CursedAssetFactory.CreateVisualPart("DuckTorso", root, PrimitiveType.Sphere, duckMat,
-                new Vector3(0f, 0.86f, -0.18f), Vector3.zero, new Vector3(2.05f, 1.32f, 2.95f));
-            CursedAssetFactory.CreateVisualPart("DuckTail", root, PrimitiveType.Cube, duckMat,
-                new Vector3(0f, 1.24f, -1.48f), new Vector3(-34f, 0f, 0f), new Vector3(1.12f, 0.58f, 1.15f));
-            CursedAssetFactory.CreateVisualPart("DuckWingL", root, PrimitiveType.Sphere, duckMat,
-                new Vector3(-0.98f, 0.90f, -0.20f), new Vector3(0f, 10f, -16f), new Vector3(0.46f, 0.68f, 1.68f));
-            CursedAssetFactory.CreateVisualPart("DuckWingR", root, PrimitiveType.Sphere, duckMat,
-                new Vector3(0.98f, 0.90f, -0.20f), new Vector3(0f, -10f, 16f), new Vector3(0.46f, 0.68f, 1.68f));
+            // Plump low-poly Rubber Duck torso + upturned tail + side wings (all tinted by player color!)
+            Color duckBase = new Color(1.0f, 0.90f, 0.20f, 1f);
+            RegisterTintPart(CursedAssetFactory.CreateVisualPart("DuckTorso", root, PrimitiveType.Sphere, duckMat,
+                new Vector3(0f, 0.86f, -0.18f), Vector3.zero, new Vector3(2.05f, 1.32f, 2.95f)), 0.92f, duckBase);
+            RegisterTintPart(CursedAssetFactory.CreateVisualPart("DuckTail", root, PrimitiveType.Cube, duckMat,
+                new Vector3(0f, 1.24f, -1.48f), new Vector3(-34f, 0f, 0f), new Vector3(1.12f, 0.58f, 1.15f)), 0.92f, duckBase);
+            RegisterTintPart(CursedAssetFactory.CreateVisualPart("DuckWingL", root, PrimitiveType.Sphere, duckMat,
+                new Vector3(-0.98f, 0.90f, -0.20f), new Vector3(0f, 10f, -16f), new Vector3(0.46f, 0.68f, 1.68f)), 0.85f, duckBase, complementaryPop: true);
+            RegisterTintPart(CursedAssetFactory.CreateVisualPart("DuckWingR", root, PrimitiveType.Sphere, duckMat,
+                new Vector3(0.98f, 0.90f, -0.20f), new Vector3(0f, -10f, 16f), new Vector3(0.46f, 0.68f, 1.68f)), 0.85f, duckBase, complementaryPop: true);
 
-            // Player-colored racing scarf/collar around duck neck (reflects Lobby color selection!)
+            // Contrast racing scarf/collar around duck neck
             GameObject collar = CursedAssetFactory.CreateVisualPart("DuckColorCollar", root, PrimitiveType.Cylinder, accentMat,
                 new Vector3(0f, 1.38f, 0.66f), Vector3.zero, new Vector3(1.24f, 0.16f, 1.24f));
-            _accentRenderers.Add(collar.GetComponent<MeshRenderer>());
+            RegisterTintPart(collar, 1.0f, Color.white, complementaryPop: true);
 
             // Giant round Duck Head + wide flat Orange Bill
-            CursedAssetFactory.CreateVisualPart("DuckHead", root, PrimitiveType.Sphere, duckMat,
-                new Vector3(0f, 1.82f, 0.72f), Vector3.zero, new Vector3(1.42f, 1.32f, 1.42f));
+            RegisterTintPart(CursedAssetFactory.CreateVisualPart("DuckHead", root, PrimitiveType.Sphere, duckMat,
+                new Vector3(0f, 1.82f, 0.72f), Vector3.zero, new Vector3(1.42f, 1.32f, 1.42f)), 0.92f, duckBase);
             CursedAssetFactory.CreateVisualPart("DuckBillUpper", root, PrimitiveType.Cube, beakMat,
                 new Vector3(0f, 1.68f, 1.54f), new Vector3(8f, 0f, 0f), new Vector3(0.86f, 0.26f, 0.88f));
             CursedAssetFactory.CreateVisualPart("DuckBillLower", root, PrimitiveType.Cube, beakMat,
@@ -247,9 +340,9 @@ namespace MotorBrawl.Visuals
 
         private void BuildPorcelainToiletKart(Transform root)
         {
-            Texture2D porcTex = CursedAssetFactory.GetPixelDitherTexture("Porcelain", new Color(0.92f, 0.89f, 0.82f), new Color(0.76f, 0.72f, 0.64f), 0.16f, 23);
-            Material porcMat = CursedAssetFactory.GetToonMaterial("ToiletPorcelain", Color.white, porcTex, 3.6f, 1.15f);
-            Material seatMat = CursedAssetFactory.GetToonMaterial("ToiletSeatCream", new Color(0.98f, 0.96f, 0.90f, 1f), null, 3.2f);
+            Texture2D porcTex = CursedAssetFactory.GetPixelDitherTexture("PorcelainNeutral", new Color(0.97f, 0.96f, 0.94f), new Color(0.82f, 0.80f, 0.78f), 0.14f, 23);
+            Material porcMat = CursedAssetFactory.GetToonMaterial("ToiletPorcelainTintable", Color.white, porcTex, 3.6f, 1.24f);
+            Material seatMat = CursedAssetFactory.GetToonMaterial("ToiletSeatTintable", Color.white, null, 3.2f, 1.20f);
             Material waterMat = CursedAssetFactory.GetUnlitGlowMaterial("ToiletSplashBlue", new Color(0.10f, 0.78f, 1.00f, 1f));
             Material chromeMat = CursedAssetFactory.GetToonMaterial("ToiletChrome", new Color(0.78f, 0.84f, 0.92f, 1f), null, 2.5f);
             Material chassisMat = CursedAssetFactory.GetToonMaterial("KartChassisDark", new Color(0.14f, 0.12f, 0.20f, 1f), null, 3.0f);
@@ -259,13 +352,14 @@ namespace MotorBrawl.Visuals
             CursedAssetFactory.CreateVisualPart("ToiletFrame", root, PrimitiveType.Cube, chassisMat,
                 new Vector3(0f, 0.22f, 0f), Vector3.zero, new Vector3(1.86f, 0.28f, 3.25f));
 
-            // Pedestal base + chunky Porcelain Bowl
-            CursedAssetFactory.CreateVisualPart("ToiletPedestal", root, PrimitiveType.Cylinder, porcMat,
-                new Vector3(0f, 0.58f, 0.24f), Vector3.zero, new Vector3(1.36f, 0.44f, 1.62f));
-            CursedAssetFactory.CreateVisualPart("ToiletBowlOuter", root, PrimitiveType.Sphere, porcMat,
-                new Vector3(0f, 1.02f, 0.28f), Vector3.zero, new Vector3(1.84f, 0.92f, 2.18f));
-            CursedAssetFactory.CreateVisualPart("ToiletSeatRim", root, PrimitiveType.Cylinder, seatMat,
-                new Vector3(0f, 1.38f, 0.28f), Vector3.zero, new Vector3(1.86f, 0.12f, 2.16f));
+            // Pedestal base + chunky Porcelain Bowl (tinted visibly by player color while keeping ceramic sheen!)
+            Color creamBase = new Color(0.96f, 0.94f, 0.88f, 1f);
+            RegisterTintPart(CursedAssetFactory.CreateVisualPart("ToiletPedestal", root, PrimitiveType.Cylinder, porcMat,
+                new Vector3(0f, 0.58f, 0.24f), Vector3.zero, new Vector3(1.36f, 0.44f, 1.62f)), 0.78f, creamBase);
+            RegisterTintPart(CursedAssetFactory.CreateVisualPart("ToiletBowlOuter", root, PrimitiveType.Sphere, porcMat,
+                new Vector3(0f, 1.02f, 0.28f), Vector3.zero, new Vector3(1.84f, 0.92f, 2.18f)), 0.78f, creamBase);
+            RegisterTintPart(CursedAssetFactory.CreateVisualPart("ToiletSeatRim", root, PrimitiveType.Cylinder, seatMat,
+                new Vector3(0f, 1.38f, 0.28f), Vector3.zero, new Vector3(1.86f, 0.12f, 2.16f)), 0.45f, Color.white);
 
             // Glowing swirling blue toilet water + animated splash orb!
             CursedAssetFactory.CreateVisualPart("ToiletWaterPool", root, PrimitiveType.Cylinder, waterMat,
@@ -274,19 +368,19 @@ namespace MotorBrawl.Visuals
                 new Vector3(0f, 1.62f, 0.28f), Vector3.zero, new Vector3(0.62f, 0.46f, 0.62f)).transform;
 
             // Tall rear Porcelain Cistern Tank + Open Raised Lid + Chrome Flush Handle
-            CursedAssetFactory.CreateVisualPart("ToiletTank", root, PrimitiveType.Cube, porcMat,
-                new Vector3(0f, 1.42f, -1.16f), Vector3.zero, new Vector3(1.78f, 1.48f, 0.86f));
-            CursedAssetFactory.CreateVisualPart("ToiletTankCap", root, PrimitiveType.Cube, seatMat,
-                new Vector3(0f, 2.20f, -1.16f), Vector3.zero, new Vector3(1.92f, 0.18f, 0.98f));
-            CursedAssetFactory.CreateVisualPart("ToiletRaisedLid", root, PrimitiveType.Cube, seatMat,
-                new Vector3(0f, 1.98f, -0.62f), new Vector3(-16f, 0f, 0f), new Vector3(1.56f, 1.18f, 0.14f));
+            RegisterTintPart(CursedAssetFactory.CreateVisualPart("ToiletTank", root, PrimitiveType.Cube, porcMat,
+                new Vector3(0f, 1.42f, -1.16f), Vector3.zero, new Vector3(1.78f, 1.48f, 0.86f)), 0.82f, creamBase);
+            RegisterTintPart(CursedAssetFactory.CreateVisualPart("ToiletTankCap", root, PrimitiveType.Cube, seatMat,
+                new Vector3(0f, 2.20f, -1.16f), Vector3.zero, new Vector3(1.92f, 0.18f, 0.98f)), 0.55f, Color.white);
+            RegisterTintPart(CursedAssetFactory.CreateVisualPart("ToiletRaisedLid", root, PrimitiveType.Cube, seatMat,
+                new Vector3(0f, 1.98f, -0.62f), new Vector3(-16f, 0f, 0f), new Vector3(1.56f, 1.18f, 0.14f)), 0.52f, Color.white);
             CursedAssetFactory.CreateVisualPart("FlushHandle", root, PrimitiveType.Cube, chromeMat,
                 new Vector3(1.02f, 1.88f, -1.16f), new Vector3(0f, 0f, -14f), new Vector3(0.46f, 0.12f, 0.14f));
 
             // Player-colored racing stripe wrapped around the toilet tank
             GameObject stripe = CursedAssetFactory.CreateVisualPart("ToiletColorStripe", root, PrimitiveType.Cube, accentMat,
                 new Vector3(0f, 1.04f, -1.16f), Vector3.zero, new Vector3(1.86f, 0.26f, 0.94f));
-            _accentRenderers.Add(stripe.GetComponent<MeshRenderer>());
+            RegisterTintPart(stripe, 1.0f, Color.white, complementaryPop: true);
 
             // TWO WIDE BLOODSHOT STARING EYES mounted right on the toilet lid/front so it stares straight ahead!!
             AddCursedBloodshotEye(root, "ToiletEyeL", new Vector3(-0.44f, 2.04f, -0.44f), Vector3.zero, 0.56f, "Green", new Color(0.24f, 0.88f, 0.22f));
@@ -295,25 +389,34 @@ namespace MotorBrawl.Visuals
 
         private void BuildSpookyMysteryVan(Transform root)
         {
-            Texture2D vanTex = CursedAssetFactory.GetCursedMysteryVanTexture();
-            Material vanMat = CursedAssetFactory.GetToonMaterial("SpookyVanBody", Color.white, vanTex, 3.6f, 1.38f);
-            Material curtainMat = CursedAssetFactory.GetToonMaterial("HauntedCurtainPink", new Color(0.88f, 0.28f, 0.58f, 1f), null, 2.6f);
-            Material acMat = CursedAssetFactory.GetToonMaterial("VanRoofAcWhite", new Color(0.88f, 0.90f, 0.86f, 1f), null, 2.8f);
+            // F-097: Neutral pixel-dithered panel texture with wavy trim stripe so player color tints the entire Van hull cleanly!
+            Texture2D vanTex = CursedAssetFactory.GetPixelDitherTexture("MysteryVanNeutral", new Color(0.95f, 0.94f, 0.96f), new Color(0.76f, 0.74f, 0.80f), 0.16f, 41);
+            Material vanMat = CursedAssetFactory.GetToonMaterial("SpookyVanTintable", Color.white, vanTex, 3.6f, 1.34f);
+            Material slimeMat = CursedAssetFactory.GetToonMaterial("VanSlimeNeon", new Color(0.38f, 0.96f, 0.18f, 1f), null, 2.6f);
+            Material curtainMat = CursedAssetFactory.GetToonMaterial("HauntedCurtainPink", new Color(0.94f, 0.24f, 0.62f, 1f), null, 2.6f);
+            Material acMat = CursedAssetFactory.GetToonMaterial("VanRoofAcTintable", Color.white, null, 2.8f);
             Material bumperMat = CursedAssetFactory.GetToonMaterial("VanBumperDark", new Color(0.14f, 0.12f, 0.22f, 1f), null, 3.0f);
             Material headGlow = CursedAssetFactory.GetUnlitGlowMaterial("HeadlightYellow", new Color(1.0f, 0.94f, 0.36f, 1f));
             Material accentMat = CursedAssetFactory.GetToonMaterial("VanAccentTrim", Color.white, null, 2.6f);
 
-            // Tall boxy retro 90s Mystery Camper Van shell
-            CursedAssetFactory.CreateVisualPart("VanHull", root, PrimitiveType.Cube, vanMat,
-                new Vector3(0f, 1.08f, -0.08f), Vector3.zero, new Vector3(1.98f, 1.72f, 3.74f));
+            // Tall boxy retro 90s Mystery Camper Van shell (strongly tinted by player color!)
+            Color vanBase = new Color(0.54f, 0.20f, 0.82f, 1f);
+            RegisterTintPart(CursedAssetFactory.CreateVisualPart("VanHull", root, PrimitiveType.Cube, vanMat,
+                new Vector3(0f, 1.08f, -0.08f), Vector3.zero, new Vector3(1.98f, 1.72f, 3.74f)), 0.92f, vanBase);
+            // Side retro slime racing stripes along both van flanks
+            CursedAssetFactory.CreateVisualPart("VanSlimeStripeL", root, PrimitiveType.Cube, slimeMat,
+                new Vector3(-1.01f, 0.78f, -0.10f), Vector3.zero, new Vector3(0.06f, 0.22f, 3.40f));
+            CursedAssetFactory.CreateVisualPart("VanSlimeStripeR", root, PrimitiveType.Cube, slimeMat,
+                new Vector3(1.01f, 0.78f, -0.10f), Vector3.zero, new Vector3(0.06f, 0.22f, 3.40f));
+
             CursedAssetFactory.CreateVisualPart("VanFrontBumper", root, PrimitiveType.Cube, bumperMat,
                 new Vector3(0f, 0.34f, 1.86f), Vector3.zero, new Vector3(2.06f, 0.32f, 0.26f));
             CursedAssetFactory.CreateVisualPart("VanRearBumper", root, PrimitiveType.Cube, bumperMat,
                 new Vector3(0f, 0.34f, -2.00f), Vector3.zero, new Vector3(2.06f, 0.32f, 0.26f));
 
-            // White pixelated roof AC unit + haunted pink-curtained side & rear windows
-            CursedAssetFactory.CreateVisualPart("RoofAcUnit", root, PrimitiveType.Cube, acMat,
-                new Vector3(0f, 2.10f, -0.35f), Vector3.zero, new Vector3(1.16f, 0.34f, 1.12f));
+            // Pixelated roof AC unit + haunted pink-curtained side & rear windows
+            RegisterTintPart(CursedAssetFactory.CreateVisualPart("RoofAcUnit", root, PrimitiveType.Cube, acMat,
+                new Vector3(0f, 2.10f, -0.35f), Vector3.zero, new Vector3(1.16f, 0.34f, 1.12f)), 0.35f, new Color(0.92f, 0.92f, 0.88f, 1f));
             CursedAssetFactory.CreateVisualPart("RearWindowCurtain", root, PrimitiveType.Cube, curtainMat,
                 new Vector3(0f, 1.38f, -1.97f), Vector3.zero, new Vector3(1.48f, 0.68f, 0.08f));
             CursedAssetFactory.CreateVisualPart("SideWindowL", root, PrimitiveType.Cube, curtainMat,
@@ -329,7 +432,7 @@ namespace MotorBrawl.Visuals
 
             GameObject roofBand = CursedAssetFactory.CreateVisualPart("VanColorBand", root, PrimitiveType.Cube, accentMat,
                 new Vector3(0f, 1.96f, 0.72f), Vector3.zero, new Vector3(2.02f, 0.16f, 1.04f));
-            _accentRenderers.Add(roofBand.GetComponent<MeshRenderer>());
+            RegisterTintPart(roofBand, 0.95f, vanBase, complementaryPop: true);
 
             // GIANT UNSETTLING BLOODSHOT EYES staring right through the front windshield!
             AddCursedBloodshotEye(root, "VanEyeL", new Vector3(-0.48f, 1.42f, 1.78f), Vector3.zero, 0.64f, "Amber", new Color(1.00f, 0.56f, 0.10f));
@@ -338,23 +441,25 @@ namespace MotorBrawl.Visuals
 
         private void BuildCursedToyBuggy(Transform root)
         {
-            Texture2D pinkTex = CursedAssetFactory.GetPixelDitherTexture("ToyBuggyPink", new Color(0.98f, 0.20f, 0.68f), new Color(0.82f, 0.12f, 0.54f), 0.16f, 59);
-            Material bodyMat = CursedAssetFactory.GetToonMaterial("ToyBuggyPink", Color.white, pinkTex, 3.6f, 1.40f);
-            Material hoodMat = CursedAssetFactory.GetToonMaterial("ToyBuggyYellow", new Color(1.00f, 0.90f, 0.12f, 1f), null, 3.2f);
+            Texture2D buggyTex = CursedAssetFactory.GetPixelDitherTexture("ToyBuggyNeutral", new Color(0.97f, 0.95f, 0.95f), new Color(0.82f, 0.78f, 0.80f), 0.15f, 59);
+            Material bodyMat = CursedAssetFactory.GetToonMaterial("ToyBuggyTintable", Color.white, buggyTex, 3.6f, 1.36f);
+            Material cabinMat = CursedAssetFactory.GetToonMaterial("ToyBuggyCabinTintable", Color.white, null, 3.2f, 1.30f);
             Material teethMat = CursedAssetFactory.GetToonMaterial("CursedTeeth", new Color(0.96f, 0.94f, 0.80f, 1f), null, 2.8f);
             Material noseMat = CursedAssetFactory.GetToonMaterial("ClownNoseRed", new Color(0.98f, 0.10f, 0.16f, 1f), null, 3.0f);
+            Material bladeGoldMat = CursedAssetFactory.GetToonMaterial("ToyPinwheelYellow", new Color(1.00f, 0.90f, 0.12f, 1f), null, 2.8f);
             Material accentMat = CursedAssetFactory.GetToonMaterial("ToyAccentHood", Color.white, null, 2.8f);
 
-            // Chunky low-poly toybox racer chassis & bubbly cabin
-            CursedAssetFactory.CreateVisualPart("ToyBase", root, PrimitiveType.Cube, bodyMat,
-                new Vector3(0f, 0.62f, 0f), Vector3.zero, new Vector3(1.98f, 0.86f, 3.56f));
-            CursedAssetFactory.CreateVisualPart("ToyCabin", root, PrimitiveType.Cube, hoodMat,
-                new Vector3(0f, 1.38f, -0.32f), Vector3.zero, new Vector3(1.66f, 0.82f, 1.94f));
+            // Chunky low-poly toybox racer chassis & bubbly cabin (tinted cleanly by player color!)
+            Color pinkBase = new Color(0.98f, 0.24f, 0.68f, 1f);
+            RegisterTintPart(CursedAssetFactory.CreateVisualPart("ToyBase", root, PrimitiveType.Cube, bodyMat,
+                new Vector3(0f, 0.62f, 0f), Vector3.zero, new Vector3(1.98f, 0.86f, 3.56f)), 0.94f, pinkBase);
+            RegisterTintPart(CursedAssetFactory.CreateVisualPart("ToyCabin", root, PrimitiveType.Cube, cabinMat,
+                new Vector3(0f, 1.38f, -0.32f), Vector3.zero, new Vector3(1.66f, 0.82f, 1.94f)), 0.62f, new Color(1.0f, 0.94f, 0.60f, 1f), complementaryPop: true);
 
             // Player-colored hood racing stripe
             GameObject stripe = CursedAssetFactory.CreateVisualPart("ToyColorStripe", root, PrimitiveType.Cube, accentMat,
                 new Vector3(0f, 1.07f, 0.96f), Vector3.zero, new Vector3(0.74f, 0.10f, 1.56f));
-            _accentRenderers.Add(stripe.GetComponent<MeshRenderer>());
+            RegisterTintPart(stripe, 1.0f, Color.white, complementaryPop: true);
 
             // Unsettling crooked grinning teeth bumper + oversized shiny red clown nose!
             for (int t = -2; t <= 2; t++)
@@ -365,13 +470,13 @@ namespace MotorBrawl.Visuals
             CursedAssetFactory.CreateVisualPart("ClownNose", root, PrimitiveType.Sphere, noseMat,
                 new Vector3(0f, 0.96f, 1.86f), Vector3.zero, new Vector3(0.50f, 0.50f, 0.50f));
 
-            // Spinning roof pinwheel propeller
+            // Spinning roof pinwheel propeller (automatically hides whenever a cosmetic Hat is equipped!)
             GameObject spinnerRoot = new GameObject("RoofPinwheel");
             spinnerRoot.transform.SetParent(root, false);
             spinnerRoot.transform.localPosition = new Vector3(0f, 1.94f, -0.32f);
             CursedAssetFactory.CreateVisualPart("BladeA", spinnerRoot.transform, PrimitiveType.Cube, noseMat,
                 Vector3.zero, Vector3.zero, new Vector3(1.36f, 0.08f, 0.22f));
-            CursedAssetFactory.CreateVisualPart("BladeB", spinnerRoot.transform, PrimitiveType.Cube, hoodMat,
+            CursedAssetFactory.CreateVisualPart("BladeB", spinnerRoot.transform, PrimitiveType.Cube, bladeGoldMat,
                 Vector3.zero, new Vector3(0f, 90f, 0f), new Vector3(1.36f, 0.08f, 0.22f));
             _roofSpinner = spinnerRoot.transform;
 
@@ -419,7 +524,13 @@ namespace MotorBrawl.Visuals
             }
             if (_roofSpinner != null)
             {
-                _roofSpinner.Rotate(0f, dt * 420f, 0f, Space.Self);
+                if (_hatAttachment == null)
+                    _hatAttachment = GetComponent<MotorBrawl.Cosmetics.CarHatAttachment>();
+                bool hatEquipped = _hatAttachment != null && _hatAttachment.CurrentHat != MotorBrawl.Core.HatId.None;
+                if (_roofSpinner.gameObject.activeSelf == hatEquipped)
+                    _roofSpinner.gameObject.SetActive(!hatEquipped);
+                if (!hatEquipped)
+                    _roofSpinner.Rotate(0f, dt * 420f, 0f, Space.Self);
             }
 
             // Unsettling bloodshot eye twitching + occasional eerie deadpan stare straight at the camera!
@@ -471,12 +582,8 @@ namespace MotorBrawl.Visuals
                 eye.localRotation = Quaternion.Slerp(eye.localRotation, targetLocal, Mathf.Clamp01(dt * 18f));
             }
 
-            _colorSyncTimer -= dt;
-            if (_colorSyncTimer <= 0f)
-            {
-                _colorSyncTimer = 0.4f;
-                SyncAccentColor();
-            }
+            // F-097: Instant live player-color tint check (zero allocations when unchanged)
+            SyncVehicleTintColor(force: false);
         }
 
         private void ApplyActiveState()
@@ -488,32 +595,89 @@ namespace MotorBrawl.Visuals
                 _originalBodyRenderer.enabled = !showCursed;
         }
 
-        private void SyncAccentColor()
+        public void ForceSyncColorNow()
         {
-            if (_accentRenderers.Count == 0) return;
+            SyncVehicleTintColor(force: true);
+        }
 
-            Color c = new Color(1.0f, 0.22f, 0.56f, 1f);
+        private void SyncVehicleTintColor(bool force)
+        {
+            if (_tintParts.Count == 0) return;
+
             string matName = null;
-            if (_vehicleEvents != null && _vehicleEvents.DefaultMaterial != null)
-                matName = _vehicleEvents.DefaultMaterial.name;
-            else if (_originalBodyRenderer != null && _originalBodyRenderer.sharedMaterial != null)
-                matName = _originalBodyRenderer.sharedMaterial.name;
-
-            if (!string.IsNullOrEmpty(matName) && matName.IndexOf("Cars_", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            if (!_isMenuHeroCar)
             {
-                int idx = OnlineCarColorUtility.ResolveColorIndex(matName);
-                c = OnlineCarColorUtility.GetSwatchColor(idx);
+                if (_vehicleEvents != null && _vehicleEvents.DefaultMaterial != null)
+                    matName = _vehicleEvents.DefaultMaterial.name;
+                else if (_originalBodyRenderer != null && _originalBodyRenderer.sharedMaterial != null)
+                    matName = _originalBodyRenderer.sharedMaterial.name;
             }
 
-            if (_accentMpb == null) _accentMpb = new MaterialPropertyBlock();
-            for (int i = 0; i < _accentRenderers.Count; i++)
+            if (!force && _hasSyncedColorOnce && string.Equals(matName, _lastAppliedMatName, System.StringComparison.Ordinal))
+                return;
+
+            _hasSyncedColorOnce = true;
+            _lastAppliedMatName = matName;
+
+            bool hasPlayerColor = !_isMenuHeroCar
+                && !string.IsNullOrEmpty(matName)
+                && matName.IndexOf("Cars_", System.StringComparison.OrdinalIgnoreCase) >= 0;
+
+            Color swatch;
+            if (hasPlayerColor)
             {
-                MeshRenderer mr = _accentRenderers[i];
-                if (mr == null) continue;
-                mr.GetPropertyBlock(_accentMpb);
-                _accentMpb.SetColor("_BaseColor", c);
-                _accentMpb.SetColor("_Color", c);
-                mr.SetPropertyBlock(_accentMpb);
+                int idx = OnlineCarColorUtility.ResolveColorIndex(matName);
+                swatch = OnlineCarColorUtility.GetSwatchColor(idx);
+            }
+            else
+            {
+                // Iconic Menu hero defaults (Golden Yellow Rubber Duck & Cream Porcelain Toilet)
+                switch (Archetype)
+                {
+                    case CursedVehicleArchetype.RubberDuckKart:
+                        swatch = new Color(1.00f, 0.86f, 0.08f, 1f);
+                        break;
+                    case CursedVehicleArchetype.PorcelainToiletKart:
+                        swatch = new Color(0.95f, 0.92f, 0.86f, 1f);
+                        break;
+                    case CursedVehicleArchetype.SpookyMysteryVan:
+                        swatch = new Color(0.56f, 0.22f, 0.86f, 1f);
+                        break;
+                    default:
+                        swatch = new Color(0.98f, 0.24f, 0.68f, 1f);
+                        break;
+                }
+            }
+
+            CurrentTintColor = swatch;
+            // Compute a bright complementary accent highlight for wings/collar/trim contrast
+            Color.RGBToHSV(swatch, out float h, out float s, out float v);
+            Color popColor = Color.HSVToRGB(Mathf.Repeat(h + 0.07f, 1f), Mathf.Clamp01(s * 0.85f), Mathf.Clamp01(Mathf.Max(v * 1.12f, 0.72f)));
+
+            if (_tintMpb == null) _tintMpb = new MaterialPropertyBlock();
+            for (int i = 0; i < _tintParts.Count; i++)
+            {
+                TintPart part = _tintParts[i];
+                if (part.Renderer == null) continue;
+
+                Color targetColor;
+                if (hasPlayerColor)
+                {
+                    Color src = part.ComplementaryPop ? popColor : swatch;
+                    targetColor = Color.Lerp(part.NeutralBase, src, part.TintStrength);
+                }
+                else
+                {
+                    targetColor = part.ComplementaryPop
+                        ? Color.Lerp(part.NeutralBase, popColor, 0.55f)
+                        : Color.Lerp(part.NeutralBase, swatch, part.TintStrength);
+                }
+                targetColor.a = 1f;
+
+                part.Renderer.GetPropertyBlock(_tintMpb);
+                _tintMpb.SetColor("_BaseColor", targetColor);
+                _tintMpb.SetColor("_Color", targetColor);
+                part.Renderer.SetPropertyBlock(_tintMpb);
             }
         }
     }
