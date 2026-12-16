@@ -49,9 +49,18 @@ namespace MotorBrawl.CrownRush
 
         private RectTransform[] _scoreRowRects;
         private Image[] _scoreRowBgs;
+        private Image[] _scoreRowBorders;
         private Image[] _scoreBarFills;
         private TextMeshProUGUI[] _scoreValueTexts;
         private GameObject[] _crownTags;
+        private string[] _lastScoreStrings;
+        private string _lastHeaderStr;
+        private string _lastClockStr;
+        private string _lastHolderBadgeStr;
+        private string _lastStatusHeadlineStr;
+        private int _lastResolvedHolderColorId = -99;
+        private Color _cachedHolderColor = Color.white;
+        private float _nextModalLookupTime;
 
         // Animated floating event banner ("+8 CROWN STEAL!", "FINAL 20s - 2X POINTS!")
         private GameObject _eventToastObj;
@@ -88,6 +97,8 @@ namespace MotorBrawl.CrownRush
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            if (AudioManager.Instance != null && AudioManager.Instance.OST_AudioSource != null)
+                AudioManager.Instance.OST_AudioSource.pitch = 1.0f;
             if (_crownVisual != null) Destroy(_crownVisual.gameObject);
             if (_hudCanvasObj != null) Destroy(_hudCanvasObj);
         }
@@ -98,18 +109,32 @@ namespace MotorBrawl.CrownRush
             if (pmObj == null) return;
 
             _playersManager = pmObj.GetComponent<PlayersManager>();
-            if (_playersManager == null) return;
+            if (_playersManager == null || _playersManager.players == null || _playersManager.players.Length < 2) return;
 
             GameObject camObj = GameObject.FindGameObjectWithTag("CameraObjective");
             if (camObj != null) _cameraObjective = camObj.transform;
 
-            int count = Mathf.Clamp(_playersManager.numOfPlayers, 2, 4);
-            if (_playersManager.players != null)
-                count = Mathf.Min(count, _playersManager.players.Length);
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            bool isOnline = onlineNet != null && onlineNet.IsOnlineSessionActive;
+
+            int count = Mathf.Clamp(_playersManager.numOfPlayers, 2, Mathf.Min(4, _playersManager.players.Length));
+            if (isOnline)
+            {
+                int maxSlot = 1;
+                int limit = Mathf.Min(4, _playersManager.players.Length);
+                for (int i = 0; i < limit; i++)
+                {
+                    if (_playersManager.IsSlotActiveForCurrentSession(i) && i > maxSlot)
+                        maxSlot = i;
+                }
+                count = Mathf.Clamp(maxSlot + 1, 2, limit);
+            }
 
             // Non-stop competitive respawns: falls drop the Crown & award KO bounties instead of sitting out
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < _playersManager.players.Length; i++)
             {
+                if (!isOnline && i >= count) break;
+                if (isOnline && !_playersManager.IsSlotActiveForCurrentSession(i)) continue;
                 Transform p = _playersManager.GetPlayer(i);
                 if (p == null) continue;
                 VehicleTriggerAndCollisionEvents events = p.GetComponent<VehicleTriggerAndCollisionEvents>();
@@ -235,19 +260,23 @@ namespace MotorBrawl.CrownRush
         private void LateUpdate()
         {
             if (_topDashboardObj == null) return;
-            if (_finishMenu == null) _finishMenu = FindObjectOfType<FinishRoundMenu>(true);
-            if (_tutorialImg == null)
+            if ((_finishMenu == null || _tutorialImg == null || _pauseMenuSet == null) && Time.unscaledTime >= _nextModalLookupTime)
             {
-                TutorialWindow tw = FindObjectOfType<TutorialWindow>(true);
-                if (tw != null) _tutorialImg = tw.GetComponent<Image>();
-            }
-            if (_pauseMenuSet == null)
-            {
-                InGameMenu igm = FindObjectOfType<InGameMenu>(true);
-                if (igm != null)
+                _nextModalLookupTime = Time.unscaledTime + 0.75f;
+                if (_finishMenu == null) _finishMenu = FindObjectOfType<FinishRoundMenu>(true);
+                if (_tutorialImg == null)
                 {
-                    Transform ms = igm.transform.Find("MenuSet");
-                    if (ms != null) _pauseMenuSet = ms.gameObject;
+                    TutorialWindow tw = FindObjectOfType<TutorialWindow>(true);
+                    if (tw != null) _tutorialImg = tw.GetComponent<Image>();
+                }
+                if (_pauseMenuSet == null)
+                {
+                    InGameMenu igm = FindObjectOfType<InGameMenu>(true);
+                    if (igm != null)
+                    {
+                        Transform ms = igm.transform.Find("MenuSet");
+                        if (ms != null) _pauseMenuSet = ms.gameObject;
+                    }
                 }
             }
             bool hideForModal = (_finishMenu != null && _finishMenu.gameObject.activeInHierarchy)
@@ -381,21 +410,22 @@ namespace MotorBrawl.CrownRush
                 bool isHolder = holderId == i;
 
                 if (_scoreValueTexts[i] != null)
-                    _scoreValueTexts[i].text = $"{sc}/{safeTarget}";
-                if (_scoreBarFills != null && i < _scoreBarFills.Length && _scoreBarFills[i] != null)
-                    _scoreBarFills[i].rectTransform.anchorMax = new Vector2(Mathf.Max(0.03f, norm), 1f);
-                if (_crownTags != null && i < _crownTags.Length && _crownTags[i] != null)
-                    _crownTags[i].SetActive(isHolder);
-                if (_scoreRowBgs != null && i < _scoreRowBgs.Length && _scoreRowBgs[i] != null)
                 {
-                    _scoreRowBgs[i].color = isHolder ? new Color(0.24f, 0.16f, 0.44f, 0.98f) : CartoonUITheme.NavyDeep;
-                    Transform b = _scoreRowBgs[i].transform.Find("MB_ComicBorder");
-                    if (b != null)
+                    string nextScore = $"{sc}/{safeTarget}";
+                    if (_lastScoreStrings == null || i >= _lastScoreStrings.Length || _lastScoreStrings[i] != nextScore)
                     {
-                        Image bImg = b.GetComponent<Image>();
-                        if (bImg != null) bImg.color = isHolder ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                        if (_lastScoreStrings != null && i < _lastScoreStrings.Length) _lastScoreStrings[i] = nextScore;
+                        _scoreValueTexts[i].text = nextScore;
                     }
                 }
+                if (_scoreBarFills != null && i < _scoreBarFills.Length && _scoreBarFills[i] != null)
+                    _scoreBarFills[i].rectTransform.anchorMax = new Vector2(Mathf.Max(0.03f, norm), 1f);
+                if (_crownTags != null && i < _crownTags.Length && _crownTags[i] != null && _crownTags[i].activeSelf != isHolder)
+                    _crownTags[i].SetActive(isHolder);
+                if (_scoreRowBgs != null && i < _scoreRowBgs.Length && _scoreRowBgs[i] != null)
+                    _scoreRowBgs[i].color = isHolder ? new Color(0.24f, 0.16f, 0.44f, 0.98f) : CartoonUITheme.NavyDeep;
+                if (_scoreRowBorders != null && i < _scoreRowBorders.Length && _scoreRowBorders[i] != null)
+                    _scoreRowBorders[i].color = isHolder ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
             }
         }
 
@@ -634,6 +664,8 @@ namespace MotorBrawl.CrownRush
 
         private void HandleWinnerDetermined(int winnerId, CrownRushStanding[] standings)
         {
+            if (AudioManager.Instance != null && AudioManager.Instance.OST_AudioSource != null)
+                AudioManager.Instance.OST_AudioSource.pitch = 1.0f;
             if (_crownVisual != null) _crownVisual.Hide();
             if (_topDashboardObj != null) _topDashboardObj.SetActive(false);
             if (_eventToastObj != null) _eventToastObj.SetActive(false);
@@ -744,9 +776,10 @@ namespace MotorBrawl.CrownRush
             ribRt.sizeDelta = new Vector2(430f, 34f);
             _headerRibbonBg = ribbon.AddComponent<Image>();
             CartoonUITheme.StyleComicBox(_headerRibbonBg, CartoonUITheme.RoyalPurple, pill: true, shadowOffsetY: -3f, addInkBorder: true);
+            int targetScoreVal = Engine != null ? Engine.TargetScore : Mathf.Max(1, GameModeConfig.CrownRushTargetScore);
             _headerRibbonText = CartoonUITheme.CreateComicText("RibbonLabel", ribbon.transform,
                 Vector2.zero, Vector2.one, new Vector2(12f, 0f), new Vector2(-12f, 0f),
-                $"CROWN RUSH  |  FIRST TO {Engine.TargetScore} PTS", 16f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, true, true);
+                $"CROWN RUSH  |  FIRST TO {targetScoreVal} PTS", 16f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, true, true);
 
             // Top row: Holder badge + Crown status headline + Championship Clock on right
             GameObject badgeObj = new GameObject("CrownHolderBadge");
@@ -782,12 +815,16 @@ namespace MotorBrawl.CrownRush
             CartoonUITheme.StyleComicText(_clockText, 34f, CartoonUITheme.SunGold, true, true);
 
             // Bottom row: 4 side-by-side compact live score progress meters (P1..P4)
-            int count = Engine.PlayerCount;
+            int count = Engine != null
+                ? Engine.PlayerCount
+                : (_playersManager != null && _playersManager.players != null ? Mathf.Clamp(_playersManager.players.Length, 2, 4) : 4);
             _scoreRowRects = new RectTransform[count];
             _scoreRowBgs = new Image[count];
+            _scoreRowBorders = new Image[count];
             _scoreBarFills = new Image[count];
             _scoreValueTexts = new TextMeshProUGUI[count];
             _crownTags = new GameObject[count];
+            _lastScoreStrings = new string[count];
 
             float totalW = 784f;
             float gap = 10f;
@@ -847,7 +884,7 @@ namespace MotorBrawl.CrownRush
                 _scoreValueTexts[i] = CartoonUITheme.CreateComicText("ScoreTxt", slot.transform,
                     new Vector2(0.48f, 1f), new Vector2(1f, 1f),
                     new Vector2(0f, -27f), new Vector2(-8f, -4f),
-                    $"0/{Engine.TargetScore}", 15f, Color.white, TextAlignmentOptions.MidlineRight, true, true);
+                    $"0/{targetScoreVal}", 15f, Color.white, TextAlignmentOptions.MidlineRight, true, true);
                 _scoreValueTexts[i].enableWordWrapping = false;
 
                 // Score fill bar track (compact crisp capsule sprite -> zero blobby clamping!)
@@ -873,7 +910,11 @@ namespace MotorBrawl.CrownRush
                 _scoreBarFills[i] = fImg;
 
                 Transform slotBorder = slot.transform.Find("MB_ComicBorder");
-                if (slotBorder != null) slotBorder.SetAsLastSibling();
+                if (slotBorder != null)
+                {
+                    _scoreRowBorders[i] = slotBorder.GetComponent<Image>();
+                    slotBorder.SetAsLastSibling();
+                }
             }
 
             // Floating event toast just below top dashboard
@@ -931,31 +972,38 @@ namespace MotorBrawl.CrownRush
 
             if (_headerRibbonBg != null && _headerRibbonText != null)
             {
+                string nextHeader;
                 if (Engine.IsOvertime)
                 {
                     _headerRibbonBg.color = Color.Lerp(CartoonUITheme.HotCrimson, CartoonUITheme.HotOrange, pulse);
-                    _headerRibbonText.text = "SUDDEN DEATH OVERTIME  |  2X POINTS!";
+                    nextHeader = "SUDDEN DEATH OVERTIME  |  2X POINTS!";
                     _headerRibbonText.color = Color.white;
                 }
                 else if (Engine.IsFinalSprint)
                 {
                     _headerRibbonBg.color = Color.Lerp(CartoonUITheme.HotOrange, CartoonUITheme.SunGold, pulse * 0.45f);
-                    _headerRibbonText.text = $"FINAL 30s SPRINT!  |  2X POINTS  |  TARGET {Engine.TargetScore}";
+                    nextHeader = $"FINAL 30s SPRINT!  |  2X POINTS  |  TARGET {Engine.TargetScore}";
                     _headerRibbonText.color = Color.white;
                 }
                 else
                 {
                     _headerRibbonBg.color = CartoonUITheme.RoyalPurple;
-                    _headerRibbonText.text = $"CROWN RUSH  |  FIRST TO {Engine.TargetScore} PTS";
+                    nextHeader = $"CROWN RUSH  |  FIRST TO {Engine.TargetScore} PTS";
                     _headerRibbonText.color = CartoonUITheme.SunGold;
+                }
+                if (_lastHeaderStr != nextHeader)
+                {
+                    _lastHeaderStr = nextHeader;
+                    _headerRibbonText.text = nextHeader;
                 }
             }
 
             if (_clockText != null)
             {
+                string nextClock;
                 if (Engine.IsOvertime)
                 {
-                    _clockText.text = "OT!";
+                    nextClock = "OT!";
                     _clockText.color = CartoonUITheme.HotCrimson;
                 }
                 else
@@ -963,10 +1011,15 @@ namespace MotorBrawl.CrownRush
                     int secTotal = Mathf.CeilToInt(Engine.TimeRemaining);
                     int mins = secTotal / 60;
                     int secs = secTotal % 60;
-                    _clockText.text = $"{mins}:{secs:00}";
+                    nextClock = $"{mins}:{secs:00}";
                     _clockText.color = Engine.IsFinalSprint
                         ? Color.Lerp(CartoonUITheme.SunGold, CartoonUITheme.HotOrange, pulse)
                         : CartoonUITheme.SunGold;
+                }
+                if (_lastClockStr != nextClock)
+                {
+                    _lastClockStr = nextClock;
+                    _clockText.text = nextClock;
                 }
             }
 
@@ -981,30 +1034,51 @@ namespace MotorBrawl.CrownRush
             {
                 if (holder >= 0)
                 {
-                    _holderBadgeBg.color = ResolvePlayerColor(holder);
-                    _holderBadgeText.text = $"P{holder + 1}";
+                    if (_lastResolvedHolderColorId != holder)
+                    {
+                        _lastResolvedHolderColorId = holder;
+                        _cachedHolderColor = ResolvePlayerColor(holder);
+                    }
+                    _holderBadgeBg.color = _cachedHolderColor;
+                    string nextBadge = $"P{holder + 1}";
+                    if (_lastHolderBadgeStr != nextBadge)
+                    {
+                        _lastHolderBadgeStr = nextBadge;
+                        _holderBadgeText.text = nextBadge;
+                    }
                     _holderBadgeText.color = Color.white;
                 }
                 else
                 {
+                    _lastResolvedHolderColorId = -1;
                     _holderBadgeBg.color = CartoonUITheme.SunGold;
-                    _holderBadgeText.text = "LOOSE";
+                    if (_lastHolderBadgeStr != "LOOSE")
+                    {
+                        _lastHolderBadgeStr = "LOOSE";
+                        _holderBadgeText.text = "LOOSE";
+                    }
                     _holderBadgeText.color = CartoonUITheme.InkNavy;
                 }
             }
 
             if (_statusHeadlineText != null)
             {
+                string nextHeadline;
                 if (holder >= 0)
                 {
                     string rate = doublePts ? "+8/s (2X!)" : "+4/s";
-                    _statusHeadlineText.text = $"HOLDS THE CROWN ({rate})  -  RAM TO STEAL!";
+                    nextHeadline = $"HOLDS THE CROWN ({rate})  -  RAM TO STEAL!";
                     _statusHeadlineText.color = doublePts ? CartoonUITheme.SunGold : Color.white;
                 }
                 else
                 {
-                    _statusHeadlineText.text = "GOLDEN CROWN IS LOOSE AHEAD! RACE TO CLAIM IT!";
+                    nextHeadline = "GOLDEN CROWN IS LOOSE AHEAD! RACE TO CLAIM IT!";
                     _statusHeadlineText.color = CartoonUITheme.SunGold;
+                }
+                if (_lastStatusHeadlineStr != nextHeadline)
+                {
+                    _lastStatusHeadlineStr = nextHeadline;
+                    _statusHeadlineText.text = nextHeadline;
                 }
             }
 
@@ -1016,7 +1090,14 @@ namespace MotorBrawl.CrownRush
                 bool isHolder = holder == i;
 
                 if (_scoreValueTexts != null && i < _scoreValueTexts.Length && _scoreValueTexts[i] != null)
-                    _scoreValueTexts[i].text = $"{sc}/{target}";
+                {
+                    string nextScore = $"{sc}/{target}";
+                    if (_lastScoreStrings == null || i >= _lastScoreStrings.Length || _lastScoreStrings[i] != nextScore)
+                    {
+                        if (_lastScoreStrings != null && i < _lastScoreStrings.Length) _lastScoreStrings[i] = nextScore;
+                        _scoreValueTexts[i].text = nextScore;
+                    }
+                }
 
                 if (_scoreBarFills != null && i < _scoreBarFills.Length && _scoreBarFills[i] != null)
                 {
@@ -1024,7 +1105,7 @@ namespace MotorBrawl.CrownRush
                     fRt.anchorMax = new Vector2(Mathf.Max(0.03f, norm), 1f);
                 }
 
-                if (_crownTags != null && i < _crownTags.Length && _crownTags[i] != null)
+                if (_crownTags != null && i < _crownTags.Length && _crownTags[i] != null && _crownTags[i].activeSelf != isHolder)
                     _crownTags[i].SetActive(isHolder);
 
                 if (_scoreRowBgs != null && i < _scoreRowBgs.Length && _scoreRowBgs[i] != null)
@@ -1032,14 +1113,10 @@ namespace MotorBrawl.CrownRush
                     _scoreRowBgs[i].color = isHolder
                         ? new Color(0.24f, 0.16f, 0.44f, 0.98f)
                         : CartoonUITheme.NavyDeep;
-
-                    Transform b = _scoreRowBgs[i].transform.Find("MB_ComicBorder");
-                    if (b != null)
-                    {
-                        Image bImg = b.GetComponent<Image>();
-                        if (bImg != null)
-                            bImg.color = isHolder ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
-                    }
+                }
+                if (_scoreRowBorders != null && i < _scoreRowBorders.Length && _scoreRowBorders[i] != null)
+                {
+                    _scoreRowBorders[i].color = isHolder ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
                 }
             }
         }

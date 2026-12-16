@@ -91,17 +91,19 @@ public class PlayerThrowPlunger : MonoBehaviour
 
         plungerInstance = Instantiate(plungerPrefab, spawnPos, spawnRot);
 
-        // Ignore collisions between ALL plunger colliders and ALL shooter car colliders so it never hits itself on frame 1
+        // Ignore collisions between active plunger colliders and active shooter car colliders so it never hits itself on frame 1
         Collider[] plungerCols = plungerInstance.GetComponentsInChildren<Collider>(true);
         Transform shooterRoot = transform.parent != null ? transform.parent : transform;
         Collider[] shooterCols = shooterRoot.GetComponentsInChildren<Collider>(true);
         for (int i = 0; i < plungerCols.Length; i++)
         {
-            if (plungerCols[i] == null) continue;
+            Collider pc = plungerCols[i];
+            if (pc == null || !pc.enabled || !pc.gameObject.activeInHierarchy) continue;
             for (int j = 0; j < shooterCols.Length; j++)
             {
-                if (shooterCols[j] == null) continue;
-                Physics.IgnoreCollision(plungerCols[i], shooterCols[j], true);
+                Collider sc = shooterCols[j];
+                if (sc == null || !sc.enabled || !sc.gameObject.activeInHierarchy) continue;
+                Physics.IgnoreCollision(pc, sc, true);
             }
         }
 

@@ -19,15 +19,21 @@ public class ShitterBirdScript : MonoBehaviour
     float initY;
     Vector3 initShadowScale;
     bool inSameCollision = false;
+    bool _initialized = false;
+
+    private static bool IsPlayerTransform(Transform t)
+    {
+        return t != null && (t.CompareTag("Player") || t.CompareTag("PlayerVehicle") || t.CompareTag("Player2"));
+    }
 
     // Start is called before the first frame update
     void Start()
     {
-        rb = transform.GetComponent<Rigidbody>();
-        AudioManager.Instance.Play_SFX("Bird_SFX");
-        //InitRndValues();
-        InitValues(moveDir, moveSpeed);
-
+        rb = GetComponent<Rigidbody>();
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("Bird_SFX");
+        if (!_initialized)
+            InitValues(moveDir, moveSpeed);
 
         Destroy(gameObject, 10.0f);
     }
@@ -35,28 +41,32 @@ public class ShitterBirdScript : MonoBehaviour
     // Update is called once per frame
     void FixedUpdate()
     {
-        rb.MovePosition(rb.position + moveDir * moveSpeed * Time.deltaTime);
+        if (rb == null) return;
+        rb.MovePosition(rb.position + moveDir * moveSpeed * Time.fixedDeltaTime);
         RaycastHit hit;
-        //Debug.DrawRay(rb.position, Vector3.zero, Color.red);
-        if(shitType == ShitType.AIM && Physics.Raycast(GetRaycastRay(), out hit, 100))
+        if (shitType == ShitType.AIM && Physics.Raycast(GetRaycastRay(), out hit, 100f))
         {
-            if (hit.transform.tag.Contains("Player") && !inSameCollision)
+            if (IsPlayerTransform(hit.transform))
             {
-                inSameCollision = true;
-                Instantiate(shitPrefab, transform.position, shitPrefab.transform.rotation);
+                if (!inSameCollision && shitPrefab != null)
+                {
+                    inSameCollision = true;
+                    Instantiate(shitPrefab, transform.position, shitPrefab.transform.rotation);
+                }
             }
-            else if(!hit.transform.tag.Contains("Player"))
+            else
             {
-                if(inSameCollision) inSameCollision = false;
-                shadow.position = GetCorrectedPosition(hit.point, -0.3f);
+                if (inSameCollision) inSameCollision = false;
+                if (shadow != null)
+                    shadow.position = GetCorrectedPosition(hit.point, -0.3f);
             }
         }
-        if(initY != rb.position.y)
+        if (shadow != null && initY != rb.position.y)
         {
             float scaleModifier = (initY - rb.position.y) * scaleFactor;
-            if (scaleModifier <= -initShadowScale.x) 
+            if (scaleModifier <= -initShadowScale.x)
                 shadow.localScale = Vector3.zero;
-            else 
+            else
                 shadow.localScale = new Vector3(initShadowScale.x + scaleModifier, initShadowScale.y + scaleModifier, initShadowScale.z + scaleModifier);
         }
     }
@@ -80,7 +90,6 @@ public class ShitterBirdScript : MonoBehaviour
     }
     public void InitValues(Vector3 _moveDir, float _moveSpeed, float _size = 0.8f)
     {
-        //moveDir = _moveDir;
         moveDir = _moveDir;
         moveSpeed = _moveSpeed;
         size = _size;
@@ -89,12 +98,14 @@ public class ShitterBirdScript : MonoBehaviour
     }
     void GenericInit()
     {
-        transform.rotation *= Quaternion.FromToRotation(transform.forward, moveDir);
-        //shadow.rotation *= Quaternion.FromToRotation(shadow.forward, moveDir);
-        //transform.rotation *= Quaternion.FromToRotation(-transform.up, Vector3.down);
+        _initialized = true;
+        if (moveDir.sqrMagnitude > 0.0001f)
+            transform.rotation *= Quaternion.FromToRotation(transform.forward, moveDir);
 
         Vector3 newScale = transform.localScale * size;
-        transform.localScale = shadow.localScale /*= transform.localScale*/ = newScale;
+        transform.localScale = newScale;
+        if (shadow != null)
+            shadow.localScale = newScale;
 
         initY = transform.position.y;
         initShadowScale = transform.localScale;
@@ -106,7 +117,7 @@ public class ShitterBirdScript : MonoBehaviour
 
     private IEnumerator DiarrheaCoroutine()
     {
-        yield return new WaitForSecondsRealtime(Random.Range(0.5f, 2.0f));
+        yield return new WaitForSeconds(Random.Range(0.5f, 2.0f));
 
         int diarrheaShitAmount = Random.Range(3, 8), currDiarrheaAmount = 0;
         float diarrheaDelay = Random.Range(0.1f, 0.7f);
@@ -114,7 +125,8 @@ public class ShitterBirdScript : MonoBehaviour
         {
             yield return new WaitForSeconds(diarrheaDelay);
             currDiarrheaAmount++;
-            Instantiate(shitPrefab, transform.position, shitPrefab.transform.rotation);
+            if (shitPrefab != null)
+                Instantiate(shitPrefab, transform.position, shitPrefab.transform.rotation);
         }
     }
 

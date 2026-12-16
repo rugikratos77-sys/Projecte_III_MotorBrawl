@@ -72,8 +72,8 @@ namespace MotorBrawl.Core
 
             info = new DiscoveredServerInfo
             {
-                ServerId = parts[1],
-                RoomName = parts[2],
+                ServerId = Sanitize(parts[1], "unknown"),
+                RoomName = Sanitize(parts[2], "MotorBrawl Room"),
                 HostAddress = string.IsNullOrEmpty(senderAddress) ? "127.0.0.1" : senderAddress,
                 GamePort = port,
                 Mode = (MatchMode)Mathf.Clamp(modeInt, 0, 3),
@@ -88,7 +88,7 @@ namespace MotorBrawl.Core
         private static string Sanitize(string value, string fallback)
         {
             if (string.IsNullOrWhiteSpace(value)) return fallback;
-            string cleaned = value.Replace("|", " ").Replace("\r", "").Replace("\n", "").Trim();
+            string cleaned = value.Replace("|", " ").Replace("<", "").Replace(">", "").Replace("\r", "").Replace("\n", "").Trim();
             if (cleaned.Length > 32) cleaned = cleaned.Substring(0, 32);
             return string.IsNullOrEmpty(cleaned) ? fallback : cleaned;
         }
@@ -96,14 +96,49 @@ namespace MotorBrawl.Core
 
     public sealed class ServerListRegistry
     {
+        public const int MaxEntries = 64;
         private readonly Dictionary<string, DiscoveredServerInfo> _servers = new Dictionary<string, DiscoveredServerInfo>();
 
         public int Count => _servers.Count;
 
         public void Upsert(DiscoveredServerInfo info)
         {
-            if (info == null || string.IsNullOrEmpty(info.HostAddress)) return;
-            _servers[info.EndpointKey] = info;
+            UpsertDetectChange(info);
+        }
+
+        public bool UpsertDetectChange(DiscoveredServerInfo info)
+        {
+            if (info == null || string.IsNullOrEmpty(info.HostAddress)) return false;
+            string key = info.EndpointKey;
+            if (_servers.TryGetValue(key, out DiscoveredServerInfo prev))
+            {
+                bool changed = prev.ServerId != info.ServerId
+                    || prev.RoomName != info.RoomName
+                    || prev.HostAddress != info.HostAddress
+                    || prev.GamePort != info.GamePort
+                    || prev.Mode != info.Mode
+                    || prev.CurrentPlayers != info.CurrentPlayers
+                    || prev.MaxPlayers != info.MaxPlayers
+                    || prev.InProgress != info.InProgress;
+                _servers[key] = info;
+                return changed;
+            }
+            if (_servers.Count >= MaxEntries)
+            {
+                string oldestKey = null;
+                long oldestTicks = long.MaxValue;
+                foreach (var kv in _servers)
+                {
+                    if (kv.Value.LastSeenUtcTicks < oldestTicks)
+                    {
+                        oldestTicks = kv.Value.LastSeenUtcTicks;
+                        oldestKey = kv.Key;
+                    }
+                }
+                if (oldestKey != null) _servers.Remove(oldestKey);
+            }
+            _servers[key] = info;
+            return true;
         }
 
         public int PruneExpired(long nowUtcTicks, double timeoutSeconds = 4.5)
@@ -369,44 +404,130 @@ namespace MotorBrawl.Core
             }
         }
 
+        internal static bool TryReadBoundedString(BinaryReader r, MemoryStream ms, int maxByteLen, out string value)
+        {
+            value = string.Empty;
+            int byteLen = 0;
+            int shift = 0;
+            while (true)
+            {
+                if (ms.Position >= ms.Length || shift >= 35) return false;
+                byte b = r.ReadByte();
+                byteLen |= (b & 0x7F) << shift;
+                if ((b & 0x80) == 0) break;
+                shift += 7;
+            }
+            if (byteLen < 0 || byteLen > maxByteLen || byteLen > (ms.Length - ms.Position))
+                return false;
+            if (byteLen == 0)
+            {
+                value = string.Empty;
+                return true;
+            }
+            byte[] buf = r.ReadBytes(byteLen);
+            if (buf.Length != byteLen) return false;
+            value = Encoding.UTF8.GetString(buf);
+            return true;
+        }
+
+        public static float SanitizeFinite(float v, float fallback = 0f)
+        {
+            return (float.IsNaN(v) || float.IsInfinity(v)) ? fallback : v;
+        }
+
+        public static Vector3 SanitizeVector3(float x, float y, float z)
+        {
+            return new Vector3(SanitizeFinite(x), SanitizeFinite(y), SanitizeFinite(z));
+        }
+
+        public static Quaternion SanitizeQuaternion(float x, float y, float z, float w)
+        {
+            x = SanitizeFinite(x);
+            y = SanitizeFinite(y);
+            z = SanitizeFinite(z);
+            w = SanitizeFinite(w, 1f);
+            float sqr = x * x + y * y + z * z + w * w;
+            if (sqr < 1e-6f || float.IsNaN(sqr) || float.IsInfinity(sqr))
+                return Quaternion.identity;
+            float inv = 1f / Mathf.Sqrt(sqr);
+            return new Quaternion(x * inv, y * inv, z * inv, w * inv);
+        }
+
         public static OnlineLobbyState Deserialize(byte[] data)
         {
-            var state = new OnlineLobbyState();
-            if (data == null || data.Length == 0) return state;
-
-            using (var ms = new MemoryStream(data))
-            using (var r = new BinaryReader(ms, Encoding.UTF8))
-            {
-                state.RoomName = r.ReadString();
-                state.Mode = (MatchMode)r.ReadByte();
-                state.HotPotatoRule = (HotPotatoExplosionRule)r.ReadByte();
-                state.BombDuration = r.ReadSingle();
-                int count = Math.Min(MaxSlots, (int)r.ReadByte());
-                for (int i = 0; i < count; i++)
-                {
-                    var s = state.Slots[i];
-                    s.SlotIndex = r.ReadByte();
-                    s.ClientId = r.ReadUInt64();
-                    s.Occupied = r.ReadBoolean();
-                    s.PlayerName = r.ReadString();
-                    s.ColorIndex = r.ReadByte();
-                    s.Hat = (HatId)r.ReadByte();
-                    s.Ready = r.ReadBoolean();
-                }
-                if (ms.Position + 2 <= ms.Length)
-                    state.CrownRushTargetScore = r.ReadUInt16();
-                if (ms.Position + 1 <= ms.Length)
-                    state.MapType = (ArenaMapType)Mathf.Clamp(r.ReadByte(), 0, 2);
-                if (ms.Position + 1 <= ms.Length)
-                    state.AiPlayerCount = (byte)Mathf.Clamp(r.ReadByte(), GameModeConfig.MinAiPlayers, GameModeConfig.MaxAiPlayers);
-                if (ms.Position + 1 <= ms.Length)
-                    state.ChatTtsEnabled = r.ReadBoolean();
-                if (ms.Position + 1 <= ms.Length)
-                    state.RaceMapType = (RaceMapType)Mathf.Clamp(r.ReadByte(), 0, 1);
-                if (ms.Position + 1 <= ms.Length)
-                    state.RandomMatchEnabled = r.ReadBoolean();
-            }
+            TryDeserialize(data, out OnlineLobbyState state);
             return state;
+        }
+
+        public static bool TryDeserialize(byte[] data, out OnlineLobbyState state)
+        {
+            state = new OnlineLobbyState();
+            if (data == null || data.Length < 8) return false;
+
+            try
+            {
+                using (var ms = new MemoryStream(data))
+                using (var r = new BinaryReader(ms, Encoding.UTF8))
+                {
+                    if (!TryReadBoundedString(r, ms, 256, out string roomName)) return false;
+                    if (ms.Length - ms.Position < 7) return false;
+
+                    state.RoomName = string.IsNullOrWhiteSpace(roomName) ? "MotorBrawl Room" : roomName;
+                    state.Mode = (MatchMode)Mathf.Clamp(r.ReadByte(), 0, 3);
+                    state.HotPotatoRule = (HotPotatoExplosionRule)Mathf.Clamp(r.ReadByte(), 0, 1);
+                    float rawBombDur = SanitizeFinite(r.ReadSingle(), GameModeConfig.DefaultBombDuration);
+                    state.BombDuration = Mathf.Clamp(rawBombDur, 5f, 45f);
+
+                    int rawCount = r.ReadByte();
+                    int count = Math.Min(MaxSlots, rawCount);
+                    for (int i = 0; i < count; i++)
+                    {
+                        if (ms.Length - ms.Position < 11) return false;
+                        var s = state.Slots[i];
+                        r.ReadByte(); // wire slot index (always pin to array index i)
+                        s.SlotIndex = i;
+                        s.ClientId = r.ReadUInt64();
+                        s.Occupied = r.ReadBoolean();
+                        if (!TryReadBoundedString(r, ms, 128, out string pName)) return false;
+                        if (ms.Length - ms.Position < 3) return false;
+                        s.PlayerName = pName ?? "";
+                        s.ColorIndex = r.ReadByte();
+                        s.Hat = (HatId)r.ReadByte();
+                        s.Ready = r.ReadBoolean();
+                    }
+                    // Skip any extra slots beyond MaxSlots cleanly if present from a newer version
+                    for (int i = count; i < rawCount; i++)
+                    {
+                        if (ms.Length - ms.Position < 11) return false;
+                        r.ReadByte();
+                        r.ReadUInt64();
+                        r.ReadBoolean();
+                        if (!TryReadBoundedString(r, ms, 128, out _)) return false;
+                        if (ms.Length - ms.Position < 3) return false;
+                        r.ReadByte();
+                        r.ReadByte();
+                        r.ReadBoolean();
+                    }
+                    if (ms.Position + 2 <= ms.Length)
+                        state.CrownRushTargetScore = (ushort)Mathf.Clamp(r.ReadUInt16(), 25, 1000);
+                    if (ms.Position + 1 <= ms.Length)
+                        state.MapType = (ArenaMapType)Mathf.Clamp(r.ReadByte(), 0, 2);
+                    if (ms.Position + 1 <= ms.Length)
+                        state.AiPlayerCount = (byte)Mathf.Clamp(r.ReadByte(), GameModeConfig.MinAiPlayers, GameModeConfig.MaxAiPlayers);
+                    if (ms.Position + 1 <= ms.Length)
+                        state.ChatTtsEnabled = r.ReadBoolean();
+                    if (ms.Position + 1 <= ms.Length)
+                        state.RaceMapType = (RaceMapType)Mathf.Clamp(r.ReadByte(), 0, 1);
+                    if (ms.Position + 1 <= ms.Length)
+                        state.RandomMatchEnabled = r.ReadBoolean();
+                    return true;
+                }
+            }
+            catch
+            {
+                state = new OnlineLobbyState();
+                return false;
+            }
         }
     }
 
@@ -489,17 +610,31 @@ namespace MotorBrawl.Core
 
         public static OnlineInputPacket Deserialize(byte[] data)
         {
-            var p = new OnlineInputPacket();
-            if (data == null || data.Length < 7) return p;
-            using (var ms = new MemoryStream(data))
-            using (var r = new BinaryReader(ms))
-            {
-                p.SlotIndex = r.ReadByte();
-                p.ButtonsMask = r.ReadByte();
-                p.ShootDir = r.ReadByte();
-                p.Sequence = r.ReadUInt32();
-            }
+            TryDeserialize(data, out OnlineInputPacket p);
             return p;
+        }
+
+        public static bool TryDeserialize(byte[] data, out OnlineInputPacket p)
+        {
+            p = new OnlineInputPacket();
+            if (data == null || data.Length < 7) return false;
+            try
+            {
+                using (var ms = new MemoryStream(data))
+                using (var r = new BinaryReader(ms))
+                {
+                    p.SlotIndex = r.ReadByte();
+                    p.ButtonsMask = r.ReadByte();
+                    p.ShootDir = r.ReadByte();
+                    p.Sequence = r.ReadUInt32();
+                    return true;
+                }
+            }
+            catch
+            {
+                p = new OnlineInputPacket();
+                return false;
+            }
         }
     }
 
@@ -616,52 +751,73 @@ namespace MotorBrawl.Core
 
         public static OnlineWorldSnapshot Deserialize(byte[] data)
         {
-            var snap = new OnlineWorldSnapshot();
-            if (data == null || data.Length < 10) return snap;
-
-            using (var ms = new MemoryStream(data))
-            using (var r = new BinaryReader(ms))
-            {
-                snap.Tick = r.ReadUInt32();
-                int count = Math.Min(OnlineLobbyState.MaxSlots, (int)r.ReadByte());
-                for (int i = 0; i < count; i++)
-                {
-                    var c = new OnlineCarState
-                    {
-                        Position = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()),
-                        Rotation = new Quaternion(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle()),
-                        Velocity = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()),
-                        Lives = r.ReadByte(),
-                        Active = r.ReadBoolean(),
-                        ModifierType = r.ReadByte(),
-                        HatId = r.ReadByte(),
-                        Immune = r.ReadBoolean(),
-                        ColorIndex = r.ReadByte(),
-                        StartBoostState = r.ReadByte()
-                    };
-                    snap.Cars[i] = c;
-                }
-                snap.CameraTargetPos = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
-                snap.CameraTargetRot = new Quaternion(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
-
-                snap.HotPotatoActive = r.ReadBoolean();
-                snap.BombHolderId = r.ReadSByte();
-                snap.BombTimeRemaining = r.ReadSingle();
-                snap.PassCooldownRemaining = r.ReadSingle();
-
-                snap.CrownRushActive = r.ReadBoolean();
-                snap.CrownHolderId = r.ReadSByte();
-                snap.LooseCrownPos = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
-                snap.CrownTimeRemaining = r.ReadSingle();
-                snap.CrownIsOvertime = r.ReadBoolean();
-                snap.CrownTargetScore = r.ReadUInt16();
-                for (int i = 0; i < OnlineLobbyState.MaxSlots; i++)
-                    snap.CrownScores[i] = r.ReadUInt16();
-
-                snap.RoundFinished = r.ReadBoolean();
-                snap.WinnerId = r.ReadSByte();
-            }
+            TryDeserialize(data, out OnlineWorldSnapshot snap);
             return snap;
+        }
+
+        public static bool TryDeserialize(byte[] data, out OnlineWorldSnapshot snap)
+        {
+            snap = new OnlineWorldSnapshot();
+            const int headerAndTailMinBytes = 5 + 28 + 10 + 29 + 2; // 74 bytes for 0 cars
+            const int perCarBytes = 47; // 10 floats (40) + 7 bytes
+            if (data == null || data.Length < headerAndTailMinBytes) return false;
+
+            try
+            {
+                using (var ms = new MemoryStream(data))
+                using (var r = new BinaryReader(ms))
+                {
+                    snap.Tick = r.ReadUInt32();
+                    int rawCount = r.ReadByte();
+                    if (rawCount > 16 || ms.Length - ms.Position < rawCount * perCarBytes + (headerAndTailMinBytes - 5))
+                        return false;
+
+                    int count = Math.Min(OnlineLobbyState.MaxSlots, rawCount);
+                    for (int i = 0; i < rawCount; i++)
+                    {
+                        var c = new OnlineCarState
+                        {
+                            Position = OnlineLobbyState.SanitizeVector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()),
+                            Rotation = OnlineLobbyState.SanitizeQuaternion(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle()),
+                            Velocity = OnlineLobbyState.SanitizeVector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()),
+                            Lives = r.ReadByte(),
+                            Active = r.ReadBoolean(),
+                            ModifierType = r.ReadByte(),
+                            HatId = r.ReadByte(),
+                            Immune = r.ReadBoolean(),
+                            ColorIndex = r.ReadByte(),
+                            StartBoostState = r.ReadByte()
+                        };
+                        if (i < count)
+                            snap.Cars[i] = c;
+                    }
+                    snap.CameraTargetPos = OnlineLobbyState.SanitizeVector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                    snap.CameraTargetRot = OnlineLobbyState.SanitizeQuaternion(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+
+                    snap.HotPotatoActive = r.ReadBoolean();
+                    snap.BombHolderId = r.ReadSByte();
+                    snap.BombTimeRemaining = OnlineLobbyState.SanitizeFinite(r.ReadSingle());
+                    snap.PassCooldownRemaining = OnlineLobbyState.SanitizeFinite(r.ReadSingle());
+
+                    snap.CrownRushActive = r.ReadBoolean();
+                    snap.CrownHolderId = r.ReadSByte();
+                    snap.LooseCrownPos = OnlineLobbyState.SanitizeVector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                    snap.CrownTimeRemaining = OnlineLobbyState.SanitizeFinite(r.ReadSingle());
+                    snap.CrownIsOvertime = r.ReadBoolean();
+                    snap.CrownTargetScore = r.ReadUInt16();
+                    for (int i = 0; i < OnlineLobbyState.MaxSlots; i++)
+                        snap.CrownScores[i] = r.ReadUInt16();
+
+                    snap.RoundFinished = r.ReadBoolean();
+                    snap.WinnerId = r.ReadSByte();
+                    return true;
+                }
+            }
+            catch
+            {
+                snap = new OnlineWorldSnapshot();
+                return false;
+            }
         }
     }
 
@@ -689,18 +845,34 @@ namespace MotorBrawl.Core
 
         public static OnlineTileSpawnPacket Deserialize(byte[] data)
         {
-            var pkt = new OnlineTileSpawnPacket { Rotation = Quaternion.identity };
-            if (data == null || data.Length < 12) return pkt;
-            using (var ms = new MemoryStream(data))
-            using (var r = new BinaryReader(ms, Encoding.UTF8))
-            {
-                pkt.SequenceIndex = r.ReadInt32();
-                pkt.PrefabName = r.ReadString();
-                pkt.Position = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
-                pkt.Rotation = new Quaternion(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
-                pkt.ObstacleSeed = r.ReadInt32();
-            }
+            TryDeserialize(data, out OnlineTileSpawnPacket pkt);
             return pkt;
+        }
+
+        public static bool TryDeserialize(byte[] data, out OnlineTileSpawnPacket pkt)
+        {
+            pkt = new OnlineTileSpawnPacket { Rotation = Quaternion.identity };
+            if (data == null || data.Length < 37) return false;
+            try
+            {
+                using (var ms = new MemoryStream(data))
+                using (var r = new BinaryReader(ms, Encoding.UTF8))
+                {
+                    pkt.SequenceIndex = r.ReadInt32();
+                    if (!OnlineLobbyState.TryReadBoundedString(r, ms, 128, out string prefabName)) return false;
+                    if (ms.Length - ms.Position < 32) return false;
+                    pkt.PrefabName = prefabName;
+                    pkt.Position = OnlineLobbyState.SanitizeVector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                    pkt.Rotation = OnlineLobbyState.SanitizeQuaternion(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                    pkt.ObstacleSeed = r.ReadInt32();
+                    return true;
+                }
+            }
+            catch
+            {
+                pkt = new OnlineTileSpawnPacket { Rotation = Quaternion.identity };
+                return false;
+            }
         }
     }
 
@@ -744,17 +916,31 @@ namespace MotorBrawl.Core
 
         public static OnlineItemEventPacket Deserialize(byte[] data)
         {
-            var ev = new OnlineItemEventPacket();
-            if (data == null || data.Length < 18) return ev;
-            using (var ms = new MemoryStream(data))
-            using (var r = new BinaryReader(ms))
-            {
-                ev.EventType = (OnlineItemEventType)r.ReadByte();
-                ev.CasterSlot = r.ReadByte();
-                ev.Origin = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
-                ev.Seed = r.ReadInt32();
-            }
+            TryDeserialize(data, out OnlineItemEventPacket ev);
             return ev;
+        }
+
+        public static bool TryDeserialize(byte[] data, out OnlineItemEventPacket ev)
+        {
+            ev = new OnlineItemEventPacket();
+            if (data == null || data.Length < 18) return false;
+            try
+            {
+                using (var ms = new MemoryStream(data))
+                using (var r = new BinaryReader(ms))
+                {
+                    ev.EventType = (OnlineItemEventType)r.ReadByte();
+                    ev.CasterSlot = r.ReadByte();
+                    ev.Origin = OnlineLobbyState.SanitizeVector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                    ev.Seed = r.ReadInt32();
+                    return true;
+                }
+            }
+            catch
+            {
+                ev = new OnlineItemEventPacket();
+                return false;
+            }
         }
     }
 
@@ -797,19 +983,33 @@ namespace MotorBrawl.Core
 
         public static OnlineWorldObjectPacket Deserialize(byte[] data)
         {
-            var pkt = new OnlineWorldObjectPacket { Rotation = Quaternion.identity };
-            if (data == null || data.Length < 38) return pkt;
-            using (var ms = new MemoryStream(data))
-            using (var r = new BinaryReader(ms))
-            {
-                pkt.Action = (OnlineWorldObjectAction)r.ReadByte();
-                pkt.NetId = r.ReadInt32();
-                pkt.SubType = r.ReadByte();
-                pkt.Position = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
-                pkt.Rotation = new Quaternion(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
-                pkt.ExtraFloat = r.ReadSingle();
-            }
+            TryDeserialize(data, out OnlineWorldObjectPacket pkt);
             return pkt;
+        }
+
+        public static bool TryDeserialize(byte[] data, out OnlineWorldObjectPacket pkt)
+        {
+            pkt = new OnlineWorldObjectPacket { Rotation = Quaternion.identity };
+            if (data == null || data.Length < 38) return false;
+            try
+            {
+                using (var ms = new MemoryStream(data))
+                using (var r = new BinaryReader(ms))
+                {
+                    pkt.Action = (OnlineWorldObjectAction)r.ReadByte();
+                    pkt.NetId = r.ReadInt32();
+                    pkt.SubType = r.ReadByte();
+                    pkt.Position = OnlineLobbyState.SanitizeVector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                    pkt.Rotation = OnlineLobbyState.SanitizeQuaternion(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                    pkt.ExtraFloat = OnlineLobbyState.SanitizeFinite(r.ReadSingle());
+                    return true;
+                }
+            }
+            catch
+            {
+                pkt = new OnlineWorldObjectPacket { Rotation = Quaternion.identity };
+                return false;
+            }
         }
     }
 
@@ -865,18 +1065,34 @@ namespace MotorBrawl.Core
 
         public static OnlineChatPacket Deserialize(byte[] data)
         {
-            var pkt = new OnlineChatPacket();
-            if (data == null || data.Length < 4) return pkt;
-            using (var ms = new MemoryStream(data))
-            using (var r = new BinaryReader(ms, Encoding.UTF8))
-            {
-                pkt.SenderSlot = r.ReadByte();
-                pkt.SenderName = SanitizeName(r.ReadString(), pkt.SenderSlot);
-                pkt.Message = SanitizeMessage(r.ReadString());
-                if (ms.Position + 1 <= ms.Length)
-                    pkt.VoiceStyle = r.ReadByte();
-            }
+            TryDeserialize(data, out OnlineChatPacket pkt);
             return pkt;
+        }
+
+        public static bool TryDeserialize(byte[] data, out OnlineChatPacket pkt)
+        {
+            pkt = new OnlineChatPacket();
+            if (data == null || data.Length < 3) return false;
+            try
+            {
+                using (var ms = new MemoryStream(data))
+                using (var r = new BinaryReader(ms, Encoding.UTF8))
+                {
+                    pkt.SenderSlot = r.ReadByte();
+                    if (!OnlineLobbyState.TryReadBoundedString(r, ms, 128, out string rawName)) return false;
+                    if (!OnlineLobbyState.TryReadBoundedString(r, ms, 512, out string rawMsg)) return false;
+                    pkt.SenderName = SanitizeName(rawName, pkt.SenderSlot);
+                    pkt.Message = SanitizeMessage(rawMsg);
+                    if (ms.Position + 1 <= ms.Length)
+                        pkt.VoiceStyle = r.ReadByte();
+                    return true;
+                }
+            }
+            catch
+            {
+                pkt = new OnlineChatPacket();
+                return false;
+            }
         }
     }
 }

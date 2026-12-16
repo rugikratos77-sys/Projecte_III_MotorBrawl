@@ -35,9 +35,11 @@ public class SaltoBomba : MonoBehaviour
 
     public void Activate()
     {
-        if (hasJumped && player.touchingGround)
+        if (player == null) player = GetComponent<PlayerVehicleScript>();
+        if (hasJumped && player != null && player.touchingGround && player.vehicleRB != null && !player.vehicleRB.isKinematic)
         {
-            AudioManager.Instance.Play_SFX("JumpSpring_SFX");
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.Play_SFX("JumpSpring_SFX");
 
             bool isDerby = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
             float jumpMult = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbySaltoJumpMultiplier : 1f;
@@ -59,10 +61,18 @@ public class SaltoBomba : MonoBehaviour
             if (radius == null && explosionRadiusPrefab != null)
             {
                 Vector3 groundPos = new Vector3(transform.position.x, 0.16f, transform.position.z);
-                radius = Instantiate(explosionRadiusPrefab, groundPos, explosionRadiusPrefab.transform.rotation).GetComponent<RadiusBlink>();
-                float ringScale = isDerby ? 2.0f * MotorBrawl.Core.DerbyArenaEngine.DerbySaltoRadiusMultiplier : 2.0f;
-                radius.transform.localScale = new Vector3(ringScale, ringScale, ringScale);
-                radius.SetBlink(true, _activeJumpDuration);
+                GameObject auraObj = Instantiate(explosionRadiusPrefab, groundPos, explosionRadiusPrefab.transform.rotation);
+                radius = auraObj.GetComponent<RadiusBlink>();
+                if (radius != null)
+                {
+                    float ringScale = isDerby ? 2.0f * MotorBrawl.Core.DerbyArenaEngine.DerbySaltoRadiusMultiplier : 2.0f;
+                    radius.transform.localScale = new Vector3(ringScale, ringScale, ringScale);
+                    radius.SetBlink(true, _activeJumpDuration);
+                }
+                else
+                {
+                    Destroy(auraObj);
+                }
             }
 
             // F-063: Broadcast Bomb Jump launch so all online Clients display the pulsing landing aura circle!
@@ -100,8 +110,11 @@ public class SaltoBomba : MonoBehaviour
 
     private void Start()
     {
-        collider = transform.GetChild(0).GetComponent<BoxCollider>();
-        playersManager = GameObject.Find("PlayersManager").GetComponent<PlayersManager>();
+        if (transform.childCount > 0)
+            collider = transform.GetChild(0).GetComponent<BoxCollider>();
+        GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+        if (pmObj == null) pmObj = GameObject.Find("PlayersManager");
+        if (pmObj != null) playersManager = pmObj.GetComponent<PlayersManager>();
         player = GetComponent<PlayerVehicleScript>();
         inputs = GetComponent<PlayerInputs>();
         saltoTimer = saltoDuration;
@@ -138,8 +151,8 @@ public class SaltoBomba : MonoBehaviour
 
     private void OnDisable()
     {
-        if (_networkMirrorAuraActive)
-            ClearNetworkLaunchAura();
+        saltoEnabled = false;
+        ClearNetworkLaunchAura();
     }
 
     private void OnDestroy()
@@ -190,30 +203,47 @@ public class SaltoBomba : MonoBehaviour
 
     private void SaltoUpdate()
     {
-        transform.rotation = new Quaternion(savedRot.x, transform.rotation.y, savedRot.z, transform.rotation.w);
-        saltoTimer -= Time.deltaTime;
+        if (player == null || player.vehicleRB == null)
+        {
+            saltoEnabled = false;
+            ClearNetworkLaunchAura();
+            return;
+        }
+        Quaternion uprightRot = new Quaternion(savedRot.x, transform.rotation.y, savedRot.z, transform.rotation.w);
+        float qSq = uprightRot.x * uprightRot.x + uprightRot.y * uprightRot.y + uprightRot.z * uprightRot.z + uprightRot.w * uprightRot.w;
+        transform.rotation = qSq > 0.00001f ? uprightRot.normalized : Quaternion.identity;
+        saltoTimer -= Time.fixedDeltaTime;
         float refDuration = _activeJumpDuration > 0f ? _activeJumpDuration : saltoDuration;
         float minAirElapsed = MotorBrawl.Core.GameModeConfig.IsDerbyArena ? 0.45f : 1.2f;
         if (saltoTimer <= 0)
         {
             if (radius != null)
+            {
                 Destroy(radius.gameObject);
+                radius = null;
+            }
 
             saltoTimer = saltoDuration;
             saltoEnabled = false;
+            return;
         }
         else if (!explosionDone && saltoTimer <= refDuration - minAirElapsed && player.touchingGround)
         {
-            playersManager = GameObject.Find("PlayersManager").GetComponent<PlayersManager>();
-            SaltoBombaPS.Play();
+            if (playersManager == null)
+            {
+                GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+                if (pmObj == null) pmObj = GameObject.Find("PlayersManager");
+                if (pmObj != null) playersManager = pmObj.GetComponent<PlayersManager>();
+            }
+            if (SaltoBombaPS != null) SaltoBombaPS.Play();
 
             bool isDerby = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
             float effRange = isDerby ? explosionRange * MotorBrawl.Core.DerbyArenaEngine.DerbySaltoRadiusMultiplier : explosionRange;
 
-            int activeLimit = playersManager.players != null
-                ? Mathf.Min(playersManager.numOfPlayers, playersManager.players.Length)
+            int slotLimit = playersManager != null && playersManager.players != null
+                ? playersManager.players.Length
                 : 0;
-            for (int i = 0; i < activeLimit; i++)
+            for (int i = 0; i < slotLimit; i++)
             {
                 Transform otherPlayer = playersManager.GetPlayer(i);
                 if (transform == null || otherPlayer == null || !otherPlayer.gameObject.activeInHierarchy) continue;
@@ -222,7 +252,7 @@ public class SaltoBomba : MonoBehaviour
                 {
                     PlayerVehicleScript otherPv = otherPlayer.GetComponent<PlayerVehicleScript>();
                     Rigidbody otherRb = otherPv != null ? otherPv.vehicleRB : otherPlayer.GetComponent<Rigidbody>();
-                    if (otherRb == null) continue;
+                    if (otherRb == null || otherRb.isKinematic) continue;
 
                     if (isDerby)
                     {
@@ -274,19 +304,24 @@ public class SaltoBomba : MonoBehaviour
             }
 
             if (radius != null)
+            {
                 Destroy(radius.gameObject);
+                radius = null;
+            }
 
             saltoTimer = saltoDuration;
             explosionDone = true;
+            saltoEnabled = false;
+            return;
         }
         else if (!player.touchingGround)
         {
             // F-023 / F-053: Push forward in mid-air in Road Mode AND Race Mode; circular Derby Arena jumps straight up!
             if (!MotorBrawl.Core.GameModeConfig.IsDerbyArenaMapOnly)
             {
-                transform.position += transform.TransformDirection(Vector3.forward * Time.deltaTime * 10f);
+                transform.position += transform.TransformDirection(Vector3.forward * Time.fixedDeltaTime * 10f);
             }
-            else if (player != null && player.vehicleRB != null)
+            else if (!player.vehicleRB.isKinematic)
             {
                 Vector3 v = player.vehicleRB.velocity;
                 player.vehicleRB.velocity = new Vector3(0f, v.y, 0f);
@@ -295,7 +330,8 @@ public class SaltoBomba : MonoBehaviour
 
         if (player.vehicleRB.velocity.y <= 1.2f && !fallSoundPlayed)
         {
-            AudioManager.Instance.Play_SFX("JumpFall_SFX");
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.Play_SFX("JumpFall_SFX");
             fallSoundPlayed = true;
         }
     }

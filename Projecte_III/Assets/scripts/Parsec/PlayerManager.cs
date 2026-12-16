@@ -28,6 +28,8 @@ public class PlayerManager : MonoBehaviour
     //string lastSceneName = "Current Building Scene";
 
     float initTimer = 0;
+    int _cachedSceneHandle = -1;
+    bool _cachedInBuildingScene = false;
 
     public void Setup(bool _isAdmin)
     {
@@ -41,41 +43,58 @@ public class PlayerManager : MonoBehaviour
     {
         if(player == null) 
         {
-            PlayersManager _playersManager = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>();
-            player = _playersManager.GetPlayer(playerPos).GetComponent<PlayerVehicleScript>();
-            //inactiveScreensManager = GameObject.Find("UI").transform.Find("InactiveScreens").GetComponent<InactiveScreensManager>();
+            GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+            PlayersManager _playersManager = pmObj != null ? pmObj.GetComponent<PlayersManager>() : null;
+            Transform playerObj = _playersManager != null ? _playersManager.GetPlayer(playerPos) : null;
+            player = playerObj != null ? playerObj.GetComponent<PlayerVehicleScript>() : null;
+            if (player == null) return;
+
             if (player.playerNum > 0)
             {
                 parsecInputs = player.GetComponent<PlayerInputs>();
                 _playersManager.numOfPlayers++;
-                //_playersManager.numOfIAs++;
-                //inactiveScreensManager.spawnParsecCar = _spawnParsecCar;
-                inactiveScreensManager.SetNewCar();
-                //inactiveScreensManager.spawnParsecCar = true;
-                changeColorScript = changeColorManager.GetChild(player.playerNum).GetComponent<ChangeColor>();
-                changeColorScript.enabled = true;
-                _playersManager.GetPlayer(player.playerNum).GetComponent<IA>().parsecEnabled = true;
+                if (inactiveScreensManager != null)
+                    inactiveScreensManager.SetNewCar();
+                if (changeColorManager != null && player.playerNum < changeColorManager.childCount)
+                {
+                    changeColorScript = changeColorManager.GetChild(player.playerNum).GetComponent<ChangeColor>();
+                    if (changeColorScript != null) changeColorScript.enabled = true;
+                }
+                Transform pSlot = _playersManager.GetPlayer(player.playerNum);
+                IA ia = pSlot != null ? pSlot.GetComponent<IA>() : null;
+                if (ia != null) ia.parsecEnabled = true;
             }
         }
         else
         {
-            if(GameObject.Find("UI") != null) 
+            GameObject uiObj = GameObject.Find("UI");
+            if (uiObj != null) 
             {
-                GameObject parsec = GameObject.Find("UI").transform.Find("Parsec").gameObject;
-                GameObject.Find("UI").transform.Find("Online Button").GetComponent<PressedButton>().interactable = false;
+                Transform parsecTr = uiObj.transform.Find("Parsec");
+                Transform onlineBtnTr = uiObj.transform.Find("Online Button");
+                if (onlineBtnTr != null)
+                {
+                    PressedButton pb = onlineBtnTr.GetComponent<PressedButton>();
+                    if (pb != null) pb.interactable = false;
+                }
+                if (parsecTr == null) return;
+                GameObject parsec = parsecTr.gameObject;
 
                 if (!parsec.activeSelf)
                 {
                     parsec.SetActive(true);
-                    parsec.transform.Find("Authentication").gameObject.SetActive(false);
+                    Transform authTr = parsec.transform.Find("Authentication");
+                    if (authTr != null) authTr.gameObject.SetActive(false);
                 }
                 else
                 {
-                    gameManager = GameObject.Find("UI").transform.Find("Parsec").Find("GameManager").GetComponent<GameManager>();
-
-                    gameManager.SpawnPlayer(m_PlayerNumber, new Parsec.ParsecGuest());
-
-                    Destroy(gameObject);
+                    Transform gmTr = parsecTr.Find("GameManager");
+                    gameManager = gmTr != null ? gmTr.GetComponent<GameManager>() : null;
+                    if (gameManager != null)
+                    {
+                        gameManager.SpawnPlayer(m_PlayerNumber, new Parsec.ParsecGuest());
+                        Destroy(gameObject);
+                    }
                 }
             }
         }
@@ -83,18 +102,14 @@ public class PlayerManager : MonoBehaviour
 
     private void Update()
     {
-        //string currSceneName = SceneManager.GetActiveScene().name;
-        //bool inBuildingScene = currSceneName.Contains("Building Scene");
-        
-        //bool sceneChanged = currSceneName != lastSceneName;
-        //if (sceneChanged)
-        //{
-        //    lastSceneName = SceneManager.GetActiveScene().name;
-
-        //}
-
-        bool inBuildingScene = SceneManager.GetActiveScene().name.Contains("Building Scene");
-        if ((player == null || (inBuildingScene && inactiveScreensManager == null)) /*&& PlayerPrefs.GetString("RoomCreated", "false") == "true"*/)
+        Scene activeScene = SceneManager.GetActiveScene();
+        if (activeScene.handle != _cachedSceneHandle)
+        {
+            _cachedSceneHandle = activeScene.handle;
+            _cachedInBuildingScene = !string.IsNullOrEmpty(activeScene.name) && activeScene.name.Contains("Building Scene");
+        }
+        bool inBuildingScene = _cachedInBuildingScene;
+        if ((player == null || (inBuildingScene && inactiveScreensManager == null)))
         {
             initTimer += Time.deltaTime;
         }
@@ -105,7 +120,7 @@ public class PlayerManager : MonoBehaviour
             InitParsecPlayer(true);
         }
 
-        if (player != null && player.playerNum > 0)
+        if (player != null && player.playerNum > 0 && parsecInputs != null)
         {
             parsecInputs.parsecP.forward = ParsecInput.GetKey(player.playerNum + 1, KeyCode.W);
             parsecInputs.parsecP.backward = ParsecInput.GetKey(player.playerNum + 1, KeyCode.S);
@@ -127,16 +142,19 @@ public class PlayerManager : MonoBehaviour
 
     void CheckReturn()
     {
+        if (doneManager == null) return;
         if (!returnPressed && ParsecInput.GetKey(player.playerNum + 1, KeyCode.Return))
         {
             returnPressed = true;
-            doneManager.GetButton(player.playerNum).SetReady();
+            DoneButtonScript btn = doneManager.GetButton(player.playerNum);
+            if (btn != null) btn.SetReady();
         }
         else if (returnPressed && !ParsecInput.GetKey(player.playerNum + 1, KeyCode.Return))
             returnPressed = false;
     }
     void CheckRight()
     {
+        if (changeColorScript == null) return;
         if (!rightPressed && ParsecInput.GetKey(player.playerNum + 1, KeyCode.D))
         {
             rightPressed = true;
@@ -148,6 +166,7 @@ public class PlayerManager : MonoBehaviour
     }
     void CheckLeft()
     {
+        if (changeColorScript == null) return;
         if (!leftPressed && ParsecInput.GetKey(player.playerNum + 1, KeyCode.A))
         {
             leftPressed = true;

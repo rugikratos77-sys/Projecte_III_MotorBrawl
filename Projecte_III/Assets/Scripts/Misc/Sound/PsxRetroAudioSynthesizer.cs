@@ -22,8 +22,8 @@ namespace MotorBrawl.Audio
     {
         private const int SampleRate = 22050;
         public const int GameplayTrackVariantCount = 3;
-        private static readonly Dictionary<string, AudioClip> TrackCache = new Dictionary<string, AudioClip>();
-        private static readonly Dictionary<string, AudioClip> SfxCache = new Dictionary<string, AudioClip>();
+        private static readonly Dictionary<string, AudioClip> TrackCache = new Dictionary<string, AudioClip>(System.StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, AudioClip> SfxCache = new Dictionary<string, AudioClip>(System.StringComparer.OrdinalIgnoreCase);
         private static int _lastGameplayVariant = -1;
 
         public static int LastGameplayVariantIndex => _lastGameplayVariant;
@@ -280,6 +280,7 @@ namespace MotorBrawl.Audio
                 data[i] = Mathf.Round(s * sPuBits) / sPuBits;
             }
             AudioClip clip = AudioClip.Create(name, n, 1, SampleRate, false);
+            clip.hideFlags = HideFlags.HideAndDontSave;
             clip.SetData(data, 0);
             return clip;
         }

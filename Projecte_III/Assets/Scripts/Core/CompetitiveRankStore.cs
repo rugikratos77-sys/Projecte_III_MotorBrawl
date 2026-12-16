@@ -241,6 +241,13 @@ namespace MotorBrawl.Core
                 Data = parsed ?? new CompetitiveProfileData();
                 if (Data.rating < 0) Data.rating = 0;
                 if (Data.peakRating < Data.rating) Data.peakRating = Data.rating;
+                if (Data.winStreak < 0) Data.winStreak = 0;
+                if (Data.bestWinStreak < Data.winStreak) Data.bestWinStreak = Data.winStreak;
+                if (Data.crownRushMatches < 0) Data.crownRushMatches = 0;
+                if (Data.crownRushWins < 0) Data.crownRushWins = 0;
+                if (Data.totalCrownSteals < 0) Data.totalCrownSteals = 0;
+                if (Data.totalKoBounties < 0) Data.totalKoBounties = 0;
+                if (Data.bestScore < 0) Data.bestScore = 0;
             }
             catch (Exception ex)
             {

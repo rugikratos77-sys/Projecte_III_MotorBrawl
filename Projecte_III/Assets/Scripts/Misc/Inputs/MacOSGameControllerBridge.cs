@@ -107,6 +107,13 @@ namespace MotorBrawl.Inputs
                 return;
             }
 
+            // Prune externally removed bridged devices first so list stays accurate
+            for (int i = _bridgedGamepads.Count - 1; i >= 0; i--)
+            {
+                if (_bridgedGamepads[i] == null || !_bridgedGamepads[i].added)
+                    _bridgedGamepads.RemoveAt(i);
+            }
+
             // Count how many non-bridged gamepads Unity already sees natively so we never double-register
             int nativeGamepadCount = 0;
             foreach (Gamepad gp in Gamepad.all)
@@ -121,18 +128,20 @@ namespace MotorBrawl.Inputs
             while (_bridgedGamepads.Count < desiredBridged)
             {
                 int idx = _bridgedGamepads.Count;
+                int gcIdx = nativeGamepadCount + idx;
                 StringBuilder nameBuf = new StringBuilder(128);
                 string ctrlName = "Xbox / GameController";
                 try
                 {
-                    if (MBGC_GetControllerName(idx, nameBuf, nameBuf.Capacity) != 0 && nameBuf.Length > 0)
+                    if (MBGC_GetControllerName(gcIdx, nameBuf, nameBuf.Capacity) != 0 && nameBuf.Length > 0)
                         ctrlName = nameBuf.ToString();
                 }
                 catch { }
 
                 Gamepad virtualGp = UnityEngine.InputSystem.InputSystem.AddDevice<Gamepad>($"MacOS_GC_{idx}");
+                if (virtualGp == null) break;
                 _bridgedGamepads.Add(virtualGp);
-                Debug.Log($"[MacOSGameControllerBridge] Bridged macOS GameController #{idx} ('{ctrlName}') as Unity Gamepad (deviceId={virtualGp.deviceId})");
+                Debug.Log($"[MacOSGameControllerBridge] Bridged macOS GameController #{gcIdx} ('{ctrlName}') as Unity Gamepad (deviceId={virtualGp.deviceId})");
             }
 
             while (_bridgedGamepads.Count > desiredBridged)
@@ -151,8 +160,18 @@ namespace MotorBrawl.Inputs
                 if (gp == null || !gp.added) continue;
 
                 int gcIdx = nativeGamepadCount + i;
-                if (MBGC_PollController(gcIdx, out MBGCState raw) == 0 || raw.connected == 0)
-                    continue;
+                MBGCState raw;
+                try
+                {
+                    if (MBGC_PollController(gcIdx, out raw) == 0 || raw.connected == 0)
+                        continue;
+                }
+                catch (Exception ex)
+                {
+                    _nativeAvailable = false;
+                    Debug.LogWarning($"[MacOSGameControllerBridge] PollController failed: {ex.Message}");
+                    return;
+                }
 
                 uint unityButtons = 0;
                 if ((raw.buttonsMask & (1u << 0)) != 0) unityButtons |= 1u << (int)GamepadButton.South;

@@ -42,16 +42,18 @@ public class BarrelScript : MonoBehaviour
                     MotorBrawl.Visuals.CartoonUITheme.HotCrimson);
         }
 
-        barrel = transform.GetChild(0).GetComponent<BarrelCollision>();
+        barrel = transform.childCount > 0 ? transform.GetChild(0).GetComponent<BarrelCollision>() : GetComponentInChildren<BarrelCollision>(true);
 
-        rb = gameObject.AddComponent<Rigidbody>();
+        rb = GetComponent<Rigidbody>();
+        if (rb == null) rb = gameObject.AddComponent<Rigidbody>();
         rb.constraints = RigidbodyConstraints.FreezeRotation;
 
         switch (type)
         {
             case BarrelType.EXPLOSIVE:
-                explosion = barrel.GetComponentInChildren<BarrelExplosion>();
-                explosion.gameObject.SetActive(false);
+                explosion = barrel != null ? barrel.GetComponentInChildren<BarrelExplosion>(true) : GetComponentInChildren<BarrelExplosion>(true);
+                if (explosion != null)
+                    explosion.gameObject.SetActive(false);
 
                 break;
             case BarrelType.MOBIL:
@@ -66,20 +68,35 @@ public class BarrelScript : MonoBehaviour
         }
     }
 
+    private void FixedUpdate()
+    {
+        if (type == BarrelType.MOBIL && rb != null && !rb.isKinematic)
+        {
+            //Move Barrel forward
+            rb.velocity = transform.forward * speed;
+        }
+    }
+
     private void Update()
     {
         if (type == BarrelType.MOBIL)
         {
-            //Move Barrel forward
-            rb.velocity = transform.forward * speed;
-            Quaternion currRot = Quaternion.Euler(barrel.transform.localRotation.eulerAngles + rotSpeed);
-            barrel.transform.localRotation = currRot;
+            if (barrel != null)
+            {
+                Quaternion currRot = Quaternion.Euler(barrel.transform.localRotation.eulerAngles + rotSpeed * (Time.deltaTime * 60f));
+                barrel.transform.localRotation = currRot;
+            }
         }
-        else if(type == BarrelType.EXPLOSIVE)
+        else if (type == BarrelType.EXPLOSIVE)
         {
-            if (explosion == null) return;
+            if (explosion == null)
+            {
+                if (hasExploded)
+                    Destroy(gameObject);
+                return;
+            }
 
-            if(hasExploded && !explosion.gameObject.activeSelf)
+            if (hasExploded && !explosion.gameObject.activeSelf)
             {
                 explosion.gameObject.SetActive(true);
             }

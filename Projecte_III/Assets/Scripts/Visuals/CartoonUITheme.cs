@@ -787,10 +787,13 @@ namespace MotorBrawl.Visuals
             }
 
             tex.SetPixels(pixels);
-            tex.Apply();
+            tex.Apply(false, true);
+            tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
 
             float b = Mathf.Min(cut + stroke + 3f, Mathf.Min(rw, rh) * 0.45f);
-            return Sprite.Create(tex, new Rect(0, 0, rw, rh), new Vector2(0.5f, 0.5f), 50f, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
+            Sprite sp = Sprite.Create(tex, new Rect(0, 0, rw, rh), new Vector2(0.5f, 0.5f), 50f, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
+            sp.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            return sp;
         }
 
         private static Sprite BuildCircleSprite(int size, float strokeThickness, bool glossyFill)
@@ -834,8 +837,11 @@ namespace MotorBrawl.Visuals
             }
 
             tex.SetPixels(pixels);
-            tex.Apply();
-            return Sprite.Create(tex, new Rect(0, 0, rs, rs), new Vector2(0.5f, 0.5f), 50f);
+            tex.Apply(false, true);
+            tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            Sprite sp = Sprite.Create(tex, new Rect(0, 0, rs, rs), new Vector2(0.5f, 0.5f), 50f);
+            sp.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            return sp;
         }
 
         private static Sprite BuildHazardStripeSprite(int w, int h)
@@ -860,8 +866,11 @@ namespace MotorBrawl.Visuals
                 }
             }
             tex.SetPixels(pixels);
-            tex.Apply();
-            return Sprite.Create(tex, new Rect(0, 0, rw, rh), new Vector2(0.5f, 0.5f), 50f);
+            tex.Apply(false, true);
+            tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            Sprite sp = Sprite.Create(tex, new Rect(0, 0, rw, rh), new Vector2(0.5f, 0.5f), 50f);
+            sp.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            return sp;
         }
     }
 

@@ -74,7 +74,7 @@ public class PlayerVehicleScript : MonoBehaviour
     private MotorBrawl.Player.RoadStartBoostFeedback _startBoostFeedback;
     public bool IsStartBoostCountdownActive =>
         !raceStarted && timerStartRace > 0f && !iaEnabled && !MotorBrawl.Core.GameModeConfig.IsDerbyArenaMapOnly
-        && UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.Contains("ProceduralMap");
+        && IsInArenaScene();
 
     [SerializeField] private AudioClip normalClip;
 
@@ -198,13 +198,31 @@ public class PlayerVehicleScript : MonoBehaviour
     }
 
     private IA iaComponent;
+    private AudioSource _engineAudio;
+    private bool[] _isFrontWheelCollider;
+    private bool[] _isFrontVisualWheel;
+    private Transform _cachedWheelsGroup;
+    private int _cachedArenaSceneHandle = -1;
+    private bool _cachedInArenaScene;
 
     public bool iaEnabled = false;
 
+    private bool IsInArenaScene()
+    {
+        Scene active = SceneManager.GetActiveScene();
+        if (active.handle != _cachedArenaSceneHandle)
+        {
+            _cachedArenaSceneHandle = active.handle;
+            _cachedInArenaScene = !string.IsNullOrEmpty(active.name) && active.name.Contains("ProceduralMap");
+        }
+        return _cachedInArenaScene;
+    }
+
     private void Awake()
     {
-        playerNum = GetComponentInParent<PlayerData>().id;
-        //bounceScript = transform.GetChild(0).GetComponent<BounceScript>(); //GetComponentInChildren<BounceScript>();
+        PlayerData pd = GetComponentInParent<PlayerData>();
+        if (pd != null) playerNum = pd.id;
+        _engineAudio = GetComponent<AudioSource>();
     }
 
     void Start()
@@ -220,13 +238,13 @@ public class PlayerVehicleScript : MonoBehaviour
 
         events = GetComponent<VehicleTriggerAndCollisionEvents>();
 
-        bounceScript.Deactivate();
-        smokeBoostParticlesStart.Stop();
-        smokeBoostParticlesMenu.Stop();
+        if (bounceScript != null) bounceScript.Deactivate();
+        if (smokeBoostParticlesStart != null) smokeBoostParticlesStart.Stop();
+        if (smokeBoostParticlesMenu != null) smokeBoostParticlesMenu.Stop();
         
         // F-141: Only run AI random start-turbo coroutine for actual AI bots (iaEnabled), never for
         // remote Online human players on Host whose IA component is enabled for parsecP input routing!
-        if (iaEnabled && GetComponent<IA>().enabled && SceneManager.GetActiveScene().name.Contains("ProceduralMapScene"))
+        if (iaEnabled && iaComponent != null && iaComponent.enabled && IsInArenaScene())
             StartCoroutine(ActivateIAStartTurbo());
         //Debug.Log("currScene"+SceneManager.GetActiveScene().name);
 
@@ -280,7 +298,14 @@ public class PlayerVehicleScript : MonoBehaviour
         //inputs.SetGameMode(gameMode);
 
         defaultColorMat = Color.white;
-        if (particleMat != null)
+        if (_runtimeOwnedParticleMat != null)
+        {
+            _runtimeOwnedParticleMat.color = defaultColorMat;
+            if (smokeBoostParticles != null)
+                smokeBoostParticles.sharedMaterial = _runtimeOwnedParticleMat;
+            particleMat = _runtimeOwnedParticleMat;
+        }
+        else if (particleMat != null)
         {
             Material mat = new Material(particleMat);
             mat.color = defaultColorMat;
@@ -295,29 +320,39 @@ public class PlayerVehicleScript : MonoBehaviour
         savedAcceleration = vehicleAcceleration;
 
         wheelCollider = new WheelCollider[4];
+        _isFrontWheelCollider = new bool[4];
         Transform _wheels = transform.Find("Wheels Colliders");
-        for (int i = 0; i < wheelCollider.Length; i++)
+        if (_wheels != null)
         {
-            wheelCollider[i] = _wheels.GetChild(i).GetComponent<WheelCollider>();
-            if (wheelCollider[i] != null)
+            int count = Mathf.Min(wheelCollider.Length, _wheels.childCount);
+            for (int i = 0; i < count; i++)
             {
-                wheelCollider[i].steerAngle = 0f;
-                WheelFrictionCurve side = wheelCollider[i].sidewaysFriction;
-                side.stiffness = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyWheelSidewaysStiffness : 1f;
-                wheelCollider[i].sidewaysFriction = side;
+                WheelCollider wc = _wheels.GetChild(i).GetComponent<WheelCollider>();
+                wheelCollider[i] = wc;
+                if (wc != null)
+                {
+                    _isFrontWheelCollider[i] = wc.transform.localPosition.z > 0f
+                        || wc.name.IndexOf("Front", StringComparison.OrdinalIgnoreCase) >= 0;
+                    wc.steerAngle = 0f;
+                    WheelFrictionCurve side = wc.sidewaysFriction;
+                    side.stiffness = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyWheelSidewaysStiffness : 1f;
+                    wc.sidewaysFriction = side;
 
-                WheelFrictionCurve fwd = wheelCollider[i].forwardFriction;
-                fwd.stiffness = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyWheelForwardStiffness : 1f;
-                wheelCollider[i].forwardFriction = fwd;
+                    WheelFrictionCurve fwd = wc.forwardFriction;
+                    fwd.stiffness = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyWheelForwardStiffness : 1f;
+                    wc.forwardFriction = fwd;
+                }
             }
+            wheelsPivot = _wheels.gameObject;
         }
-        wheelsPivot = _wheels.gameObject;
         _derbyVisualSteerAngle = 0f;
 
-        GetComponent<AudioSource>().enabled = false;
+        if (_engineAudio == null) _engineAudio = GetComponent<AudioSource>();
+        if (_engineAudio != null) _engineAudio.enabled = false;
         Physics.gravity = new Vector3(0, -9.8f * 2, 0);
         vehicleRB = GetComponent<Rigidbody>();
-        vehicleRB.centerOfMass = centerOfMass;
+        if (vehicleRB != null)
+            vehicleRB.centerOfMass = centerOfMass;
         // Cache the original configured speed so repeated Init calls do not stack the multiplier.
         if (!hasConfiguredMaxSpeed)
         {
@@ -327,15 +362,21 @@ public class PlayerVehicleScript : MonoBehaviour
         vehicleMaxSpeed = configuredMaxSpeed * topSpeedMultiplier * speedMult;
         baseMaxSpeed = vehicleMaxSpeed;
         savedMaxSpeed = isRace ? baseMaxSpeed : Mathf.Max(0f, baseMaxSpeed - 3f);
-        if (!hasConfiguredAngularDrag)
+        if (vehicleRB != null)
         {
-            configuredAngularDrag = vehicleRB.angularDrag;
-            hasConfiguredAngularDrag = true;
+            if (!hasConfiguredAngularDrag)
+            {
+                configuredAngularDrag = vehicleRB.angularDrag;
+                hasConfiguredAngularDrag = true;
+            }
+            vehicleRB.angularDrag = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyAngularDrag : configuredAngularDrag;
+            savedAngularDrag = vehicleRB.angularDrag;
         }
-        vehicleRB.angularDrag = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyAngularDrag : configuredAngularDrag;
-        savedAngularDrag = vehicleRB.angularDrag;
 
-        wheelsModels = transform.parent.GetChild(1).gameObject;
+        if (transform.parent != null && transform.parent.childCount > 1)
+            wheelsModels = transform.parent.GetChild(1).gameObject;
+        _cachedWheelsGroup = null;
+        _isFrontVisualWheel = null;
 
         //StartCoroutine(ReinitTorqueOverTime());
     }
@@ -366,39 +407,50 @@ public class PlayerVehicleScript : MonoBehaviour
 
             Transform wheelsGroup = wheelsModels.transform.GetChild(0);
             int wheelCount = Mathf.Min(wheelsPivot.transform.childCount, wheelCollider.Length, wheelsGroup.childCount);
+            if (_cachedWheelsGroup != wheelsGroup || _isFrontVisualWheel == null || _isFrontVisualWheel.Length != wheelCount)
+            {
+                _cachedWheelsGroup = wheelsGroup;
+                _isFrontVisualWheel = new bool[wheelCount];
+                for (int i = 0; i < wheelCount; i++)
+                    _isFrontVisualWheel[i] = wheelsGroup.GetChild(i).name.Contains("Front");
+            }
+
+            bool steeringLeft = (hasControlData && inputs.Left) || (iaComponent != null && iaComponent.parsecEnabled && inputs != null && inputs.parsecP.left);
+            bool steeringRight = (hasControlData && inputs.Right) || (iaComponent != null && iaComponent.parsecEnabled && inputs != null && inputs.parsecP.right);
+            bool isDerbyArena = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
 
             for (int i = 0; i < wheelCount; i++)
             {
+                WheelCollider wc = wheelCollider[i];
+                if (wc == null) continue;
+
                 Transform wheel = wheelsGroup.GetChild(i);
-                wheelCollider[i].GetWorldPose(out wheelPosition, out wheelRotation);
-                if (wheelCollider[i].GetGroundHit(out var touchingGroundV))
+                wc.GetWorldPose(out wheelPosition, out wheelRotation);
+                if (wc.GetGroundHit(out var touchingGroundV))
                 {
                     touchingGround = true;
                 }
 
-                //if (!wheel.name.Contains("Front"))
-                    wheel.position = wheelPosition;
+                wheel.position = wheelPosition;
 
-                bool steeringLeft = (hasControlData && inputs.Left) || (iaComponent != null && iaComponent.parsecEnabled && inputs != null && inputs.parsecP.left);
-                bool steeringRight = (hasControlData && inputs.Right) || (iaComponent != null && iaComponent.parsecEnabled && inputs != null && inputs.parsecP.right);
-
-                if (MotorBrawl.Core.GameModeConfig.IsDerbyArena && wheel.name.Contains("Front"))
+                bool isFront = _isFrontVisualWheel[i];
+                if (isDerbyArena && isFront)
                 {
                     wheel.transform.localRotation = Quaternion.Euler(0f, _derbyVisualSteerAngle, 0f);
                 }
-                else if (wheel.name.Contains("Front") && (steeringRight || steeringLeft))
+                else if (isFront && (steeringRight || steeringLeft))
                 {
                     int left = steeringLeft ? 1 : 0;
                     int right = steeringRight ? 1 : 0;
-
-                    wheel.transform.localRotation = Quaternion.Lerp(wheel.transform.localRotation, new Quaternion(0, Mathf.Clamp(right, -0.2f, 0.2f) - Mathf.Clamp(left, -0.2f, 0.2f), 0, 1), Time.deltaTime * 3);
+                    Quaternion targetQ = new Quaternion(0, Mathf.Clamp(right, -0.2f, 0.2f) - Mathf.Clamp(left, -0.2f, 0.2f), 0, 1).normalized;
+                    wheel.transform.localRotation = Quaternion.Lerp(wheel.transform.localRotation, targetQ, Time.deltaTime * 3);
                 }
                 else
                     wheel.transform.rotation = wheelRotation;
-
-                wheelsModels.transform.localPosition = transform.localPosition;
-                wheelsModels.transform.localRotation = transform.localRotation;
             }
+
+            wheelsModels.transform.localPosition = transform.localPosition;
+            wheelsModels.transform.localRotation = transform.localRotation;
 
             if (touchingGround && vehicleRB != null && vehicleRB.constraints != RigidbodyConstraints.None)
                 vehicleRB.constraints = RigidbodyConstraints.None;
@@ -425,19 +477,21 @@ public class PlayerVehicleScript : MonoBehaviour
             return;
 
         //------Movement------
-        if (raceStarted && !iaEnabled && !iaComponent.parsecEnabled)
+        bool isParsec = iaComponent != null && iaComponent.parsecEnabled;
+        if (raceStarted && !iaEnabled && !isParsec)
         {
             vehicleMovement();
             if (!startAcceleration && _derbyKnockbackStunTimer <= 0f)
             {
-                vehicleRB.velocity = Vector3.zero;
-                if (inputs.Forward || inputs.Backward)
+                if (vehicleRB != null && !vehicleRB.isKinematic)
+                    vehicleRB.velocity = Vector3.zero;
+                if (inputs != null && (inputs.Forward || inputs.Backward))
                     startAcceleration = true;
             }
         }
         else if (!raceStarted && timerStartRace <= 0)
         {
-            bool inArenaScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.Contains("ProceduralMap");
+            bool inArenaScene = IsInArenaScene();
             raceStarted = true;
             if (inArenaScene && !MotorBrawl.Core.GameModeConfig.IsDerbyArenaMapOnly && !iaEnabled)
             {
@@ -494,14 +548,17 @@ public class PlayerVehicleScript : MonoBehaviour
         else if (!raceStarted && (touchingGround || MotorBrawl.Race.RaceCircuitManager.IsRaceActive))
         {
             timerStartRace -= Time.fixedDeltaTime;
-            if (touchingGround)
-                vehicleRB.velocity = Vector3.zero;
-            else
-                vehicleRB.velocity = new Vector3(0f, vehicleRB.velocity.y, 0f);
+            if (vehicleRB != null && !vehicleRB.isKinematic)
+            {
+                if (touchingGround)
+                    vehicleRB.velocity = Vector3.zero;
+                else
+                    vehicleRB.velocity = new Vector3(0f, vehicleRB.velocity.y, 0f);
+            }
 
             // F-032 / F-035: Road Mode Mario-Kart-style 3-2-1 countdown engine-heat start turbo + live feedback gauge
             // Strictly active in ProceduralMapSceneTest only (never in Current Building Scene / Player Selector lobby!)
-            bool inArenaScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.Contains("ProceduralMap");
+            bool inArenaScene = IsInArenaScene();
             if (!inArenaScene)
             {
                 if (_startBoostFeedback != null) _startBoostFeedback.HideImmediate();
@@ -540,6 +597,7 @@ public class PlayerVehicleScript : MonoBehaviour
     // Local player input uses the same physics as CPU and remote input.
     void vehicleMovement()
     {
+        if (inputs == null) return;
         if (MotorBrawl.Core.GameModeConfig.IsDerbyArena)
         {
             // F-040: Use true analog steer strengths on gamepad (and crisp 1.0 on keyboard) instead of legacy forward+backward.
@@ -756,7 +814,9 @@ public class PlayerVehicleScript : MonoBehaviour
             {
                 WheelCollider wc = wheelCollider[i];
                 if (wc == null) continue;
-                bool isFront = wc.transform.localPosition.z > 0f || wc.name.IndexOf("Front", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool isFront = _isFrontWheelCollider != null && i < _isFrontWheelCollider.Length
+                    ? _isFrontWheelCollider[i]
+                    : (wc.transform.localPosition.z > 0f || wc.name.IndexOf("Front", StringComparison.OrdinalIgnoreCase) >= 0);
                 wc.steerAngle = isFront ? _derbyVisualSteerAngle : 0f;
             }
         }
@@ -793,15 +853,17 @@ public class PlayerVehicleScript : MonoBehaviour
 
     internal void VehicleSoundPitchFunction()
     {
-        AudioSource audio = GetComponent<AudioSource>();
+        if (_engineAudio == null) _engineAudio = GetComponent<AudioSource>();
+        if (_engineAudio == null || vehicleRB == null) return;
 
-        if ((vehicleRB.velocity.magnitude > 1 || vehicleRB.velocity.magnitude < -1) && !GetComponent<AudioSource>().enabled)
-            audio.enabled = true;
-        else if ((vehicleRB.velocity.magnitude <= 1 && vehicleRB.velocity.magnitude >= -1) && GetComponent<AudioSource>().enabled)
-            audio.enabled = false;
+        float speed = vehicleRB.velocity.magnitude;
+        if (speed > 1f && !_engineAudio.enabled)
+            _engineAudio.enabled = true;
+        else if (speed <= 1f && _engineAudio.enabled)
+            _engineAudio.enabled = false;
 
-        if (audio.enabled)
-           audio.pitch = (vehicleRB.velocity.magnitude * 1) / vehicleMaxSpeed/2;
+        if (_engineAudio.enabled)
+            _engineAudio.pitch = vehicleMaxSpeed > 0.01f ? (speed / vehicleMaxSpeed) * 0.5f : 0f;
     }
 
 
@@ -957,7 +1019,8 @@ public class PlayerVehicleScript : MonoBehaviour
     IEnumerator ActivateIAStartTurbo()
     {
         yield return new WaitForSeconds(UnityEngine.Random.Range(2f, 4f));
-        GetComponent<IA>().ActivateStartTurbo();
+        IA ia = iaComponent != null ? iaComponent : GetComponent<IA>();
+        if (ia != null) ia.ActivateStartTurbo();
     }
 
 }

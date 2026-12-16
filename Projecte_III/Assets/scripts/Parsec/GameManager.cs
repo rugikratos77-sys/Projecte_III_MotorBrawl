@@ -50,8 +50,12 @@ public class GameManager : MonoBehaviour
 
     void Awake()
     {
-        playersManager = GameObject.Find("PlayersManager").GetComponent<PlayersManager>();
-        inactiveScreens = GameObject.Find("UI").transform.Find("InactiveScreens").GetComponent<InactiveScreensManager>();
+        GameObject pmObj = GameObject.Find("PlayersManager");
+        if (pmObj != null) playersManager = pmObj.GetComponent<PlayersManager>();
+        GameObject uiObj = GameObject.Find("UI");
+        Transform inactiveTr = uiObj != null ? uiObj.transform.Find("InactiveScreens") : null;
+        if (inactiveTr != null) inactiveScreens = inactiveTr.GetComponent<InactiveScreensManager>();
+        if (inactiveScreens == null) inactiveScreens = inactiveScreensManager;
 
         parsecNativeAvailable = CheckParsecNativeAvailable();
         if (!parsecNativeAvailable)
@@ -60,7 +64,7 @@ public class GameManager : MonoBehaviour
             if (streamer != null)
                 streamer.enabled = false;
             roomCreated = false;
-            inactiveScreens.parsecInited = false;
+            if (inactiveScreens != null) inactiveScreens.parsecInited = false;
             return;
         }
 
@@ -76,8 +80,17 @@ public class GameManager : MonoBehaviour
             streamer.GuestConnected += Streamer_GuestConnected;
             streamer.GuestDisconnected += Streamer_GuestDisconnected;
         }
-        roomCreated = inactiveScreens.parsecInited = roomCreatedPref;
-        
+        roomCreated = roomCreatedPref;
+        if (inactiveScreens != null) inactiveScreens.parsecInited = roomCreatedPref;
+    }
+
+    private void OnDestroy()
+    {
+        if (streamer != null)
+        {
+            streamer.GuestConnected -= Streamer_GuestConnected;
+            streamer.GuestDisconnected -= Streamer_GuestDisconnected;
+        }
     }
 
     private void Start()
@@ -88,8 +101,8 @@ public class GameManager : MonoBehaviour
     int GetFreePlayer()
     {
         if (m_Players == null) return 0;
-        Debug.Log(inactiveScreens.PlayersInited);
-        for (int i = inactiveScreens.PlayersInited; i < m_Players.Length; i++)
+        int startIdx = inactiveScreens != null ? Mathf.Max(0, inactiveScreens.PlayersInited) : 0;
+        for (int i = startIdx; i < m_Players.Length; i++)
             if (m_Players[i] == null)
                 return i + 1;
         return 0;
@@ -103,7 +116,7 @@ public class GameManager : MonoBehaviour
             if (m_Players[i] != null && (m_Players[i].m_AssignedGuest.id == guest.id))
             {
                 m_Players[i].BreakDown();
-                Destroy(m_Players[i]);
+                Destroy(m_Players[i].gameObject);
                 m_Players[i] = null;
             }
         }
@@ -195,23 +208,21 @@ public class GameManager : MonoBehaviour
                 StatusField.text = "Parsec unavailable on Apple Silicon";
             return;
         }
+        if (streamer == null || authdata == null || m_Players == null) return;
         if (!roomCreated)
         {
             streamer.enabled = true;
             currGuest = new Parsec.ParsecGuest();
             SpawnPlayer(1, currGuest);
-            //if (streamer != null)
-            //{
-            //    streamer.GuestConnected += Streamer_GuestConnected;
-            //    streamer.GuestDisconnected += Streamer_GuestDisconnected;
-            //}
 
-            streamer.StartParsec(m_Players.Length, IsPublicGame.isOn, "Motor Brawl", "A crazy car party game!", authdata.id);
-            ShortLinkUrl.text = streamer.GetInviteUrl(authdata);
-            GUIUtility.systemCopyBuffer = ShortLinkUrl.text;
-            PlayerPrefs.SetString("LastShortUrl", ShortLinkUrl.text);
+            bool isPublic = IsPublicGame != null && IsPublicGame.isOn;
+            streamer.StartParsec(m_Players.Length, isPublic, "Motor Brawl", "A crazy car party game!", authdata.id);
+            string inviteUrl = streamer.GetInviteUrl(authdata) ?? "";
+            if (ShortLinkUrl != null) ShortLinkUrl.text = inviteUrl;
+            GUIUtility.systemCopyBuffer = inviteUrl;
+            PlayerPrefs.SetString("LastShortUrl", inviteUrl);
             roomCreated = true;
-            inactiveScreens.parsecInited = true;
+            if (inactiveScreens != null) inactiveScreens.parsecInited = true;
             PlayerPrefs.SetString("RoomCreated", "true");
         }
     }
@@ -220,12 +231,22 @@ public class GameManager : MonoBehaviour
     {
         if (roomCreated)
         {
-            streamer.enabled = false;
-            streamer.StopParsec();
+            if (streamer != null)
+            {
+                streamer.enabled = false;
+                streamer.StopParsec();
+            }
             PlayerManager[] players = GameObject.FindObjectsOfType<PlayerManager>();
             for (int i = 0; i < players.Length; i++)
-                Destroy(players[i].gameObject);
+                if (players[i] != null) Destroy(players[i].gameObject);
+            if (m_Players != null)
+            {
+                for (int i = 0; i < m_Players.Length; i++)
+                    m_Players[i] = null;
+            }
+            adminAssigned = false;
             roomCreated = false;
+            if (inactiveScreens != null) inactiveScreens.parsecInited = false;
             PlayerPrefs.SetString("RoomCreated", "false");
             PlayerPrefs.SetString("LastShortUrl", "null");
         }
@@ -233,7 +254,9 @@ public class GameManager : MonoBehaviour
 
     public void ReinitSceneWithoutParsec()
     {
-        GameObject.FindGameObjectWithTag("SceneManager").GetComponent<LoadSceneManager>().ReloadScene();
+        GameObject smObj = GameObject.FindGameObjectWithTag("SceneManager");
+        LoadSceneManager lsm = smObj != null ? smObj.GetComponent<LoadSceneManager>() : null;
+        if (lsm != null) lsm.ReloadScene();
     }
 
 }

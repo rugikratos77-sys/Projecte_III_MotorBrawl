@@ -178,7 +178,9 @@ namespace MotorBrawl.HotPotato
             // F-125: Smooth single-card carousel slide + gentle pop for the active card ONLY
             if (_modeCardRects != null)
             {
-                int selectedIdx = GameModeConfig.IsRandomMatchEnabled ? RandomCardSlotIndex : (int)GameModeConfig.CurrentMode;
+                int selectedIdx = GameModeConfig.IsRandomMatchEnabled
+                    ? RandomCardSlotIndex
+                    : (GameModeConfig.CurrentMode == MatchMode.HotPotato ? 0 : (int)GameModeConfig.CurrentMode);
                 float dtLerp = Mathf.Clamp01(Time.unscaledDeltaTime * 16f);
                 _cardSlideOffsetX = Mathf.Lerp(_cardSlideOffsetX, 0f, dtLerp);
 
@@ -278,7 +280,9 @@ namespace MotorBrawl.HotPotato
             GameModeConfig.CycleMultiplayerModeSelection(step);
             if (_modeCardRects != null)
             {
-                int selectedIdx = GameModeConfig.IsRandomMatchEnabled ? RandomCardSlotIndex : (int)GameModeConfig.CurrentMode;
+                int selectedIdx = GameModeConfig.IsRandomMatchEnabled
+                    ? RandomCardSlotIndex
+                    : (GameModeConfig.CurrentMode == MatchMode.HotPotato ? 0 : (int)GameModeConfig.CurrentMode);
                 if (selectedIdx >= 0 && selectedIdx < _modeCardRects.Length && _modeCardRects[selectedIdx] != null)
                     _modeCardRects[selectedIdx].localScale = Vector3.one * 0.94f;
             }
@@ -1165,7 +1169,9 @@ namespace MotorBrawl.HotPotato
 
             if (_isMainMenu)
             {
-                int selectedIdx = isRandom ? RandomCardSlotIndex : (int)mode;
+                int selectedIdx = isRandom
+                    ? RandomCardSlotIndex
+                    : (mode == MatchMode.HotPotato ? 0 : (int)mode);
                 if (_modeCardBgs != null)
                 {
                     for (int i = 0; i < _modeCardBgs.Length; i++)

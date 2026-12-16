@@ -132,8 +132,7 @@ namespace MotorBrawl.Modifiers
                 PlayersManager pm = pmObj.GetComponent<PlayersManager>();
                 if (pm != null && pm.players != null)
                 {
-                    int limit = Mathf.Min(pm.numOfPlayers, pm.players.Length);
-                    for (int i = 0; i < limit; i++)
+                    for (int i = 0; i < pm.players.Length; i++)
                     {
                         Transform p = pm.GetPlayer(i);
                         if (p == null || p == transform) continue;
@@ -269,7 +268,7 @@ namespace MotorBrawl.Modifiers
                     CaptureTarget(rb);
                 }
 
-                if (_caughtSet.Contains(rb))
+                if (_caughtSet.Contains(rb) && !rb.isKinematic)
                 {
                     Vector3 desiredVel = Engine.ComputePullVelocity(rb.position, _pullSpeed);
                     if (desiredVel.sqrMagnitude > 0.0001f)
@@ -342,7 +341,8 @@ namespace MotorBrawl.Modifiers
                 Rigidbody rb = _caughtTargets[i];
                 if (rb == null || !rb.gameObject.activeInHierarchy) continue;
 
-                rb.velocity = launches[i];
+                if (!rb.isKinematic)
+                    rb.velocity = launches[i];
                 PlayerVehicleScript v = rb.GetComponent<PlayerVehicleScript>();
                 if (v != null)
                 {
@@ -351,7 +351,8 @@ namespace MotorBrawl.Modifiers
                     {
                         // F-027: Grant flight stun & spin in Derby so wheel grip does NOT dampen the amplified Black Hole throw!
                         v.ApplyDerbyKnockbackStun(0.60f);
-                        rb.angularVelocity += new Vector3(0f, Random.Range(-11f, 11f), 0f);
+                        if (!rb.isKinematic)
+                            rb.angularVelocity += new Vector3(0f, Random.Range(-11f, 11f), 0f);
                     }
                 }
             }

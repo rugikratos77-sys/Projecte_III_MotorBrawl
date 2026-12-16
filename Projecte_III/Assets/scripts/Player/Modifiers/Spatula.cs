@@ -13,11 +13,23 @@ public class Spatula : MonoBehaviour
     float spatulaTimer = INIT_SPATULA_TIME;
     [SerializeField] GameObject spatulaGameObject;
     Vector3 originalPos, originalScale;
+    SpatulaIgnition _ignition;
+    Coroutine _scaleCoroutine;
+
+    private static Quaternion SanitizeZeroPitchRoll(Quaternion q)
+    {
+        Quaternion res = new Quaternion(0f, q.y, q.z, q.w);
+        float magSq = res.x * res.x + res.y * res.y + res.z * res.z + res.w * res.w;
+        if (magSq < 0.00001f) return Quaternion.identity;
+        return res.normalized;
+    }
 
     // Start is called before the first frame update
 
     private void Start()
     {
+        if (spatulaGameObject == null) return;
+        _ignition = spatulaGameObject.GetComponent<SpatulaIgnition>();
         spatulaGameObject.SetActive(false);
         originalPos = spatulaGameObject.transform.localPosition;
         originalScale = spatulaGameObject.transform.localScale;
@@ -25,56 +37,57 @@ public class Spatula : MonoBehaviour
 
     private void Update()
     {
-        if(spatulaActivated)
+        if (spatulaGameObject == null) return;
+        if (spatulaActivated)
         {
             if (!spatulaActive)
             {
                 spatulaActive = true;
-                //umbrellaGameObject.SetActive(true);
-                StartCoroutine(Appear());
+                if (_scaleCoroutine != null) StopCoroutine(_scaleCoroutine);
+                _scaleCoroutine = StartCoroutine(Appear());
             }
             spatulaTimer -= Time.deltaTime;
 
-            if(spatulaTimer <= 0)
+            if (spatulaTimer <= 0)
             {
                 spatulaTimer = INIT_SPATULA_TIME;
                 spatulaActive = spatulaActivated = false;
-                StartCoroutine(Dissappear());
-                //umbrellaActivated = false;
-                //umbrellaGameObject.SetActive(false);
-                //umbrellaGameObject.transform.localPosition = originalPos;
-                //umbrellaGameObject.transform.localScale = originalScale;
+                if (_scaleCoroutine != null) StopCoroutine(_scaleCoroutine);
+                _scaleCoroutine = StartCoroutine(Dissappear());
             }
-            else if(spatulaTimer <= 2.4f) 
+            else if (spatulaTimer <= 2.4f)
             {
-                if(!spatulaIgnited && spatulaGameObject.GetComponent<SpatulaIgnition>().CanThrowPlayer())
+                if (_ignition == null) _ignition = spatulaGameObject.GetComponent<SpatulaIgnition>();
+                if (!spatulaIgnited && _ignition != null && _ignition.CanThrowPlayer())
                 {
-                    spatulaGameObject.GetComponent<SpatulaIgnition>().ThrowPlayer();
+                    _ignition.ThrowPlayer();
                     spatulaIgnited = true;
                 }
-                if(spatulaIgnited)
+                if (spatulaIgnited)
                 {
-                    spatulaGameObject.transform.rotation = Quaternion.Lerp(spatulaGameObject.transform.rotation, new Quaternion(0, 0, 0, 90), Time.deltaTime * 0.075f);
-                    Quaternion actualRot = spatulaGameObject.transform.localRotation;
-                    spatulaGameObject.transform.localRotation = new Quaternion(0, actualRot.y, actualRot.z, 0);
+                    spatulaGameObject.transform.rotation = Quaternion.Lerp(spatulaGameObject.transform.rotation, Quaternion.identity, Time.deltaTime * 0.075f);
+                    spatulaGameObject.transform.localRotation = SanitizeZeroPitchRoll(spatulaGameObject.transform.localRotation);
                 }
             }
             else
             {
                 spatulaGameObject.transform.localRotation = Quaternion.Lerp(spatulaGameObject.transform.localRotation, initPos, Time.deltaTime * 0.75f);
-                Quaternion actualRot = spatulaGameObject.transform.localRotation;
-                spatulaGameObject.transform.localRotation = new Quaternion(0, actualRot.y, actualRot.z, 0);
+                spatulaGameObject.transform.localRotation = SanitizeZeroPitchRoll(spatulaGameObject.transform.localRotation);
             }
         }
     }
 
     public void ActivateSpatula(Quaternion direction, bool moveUmbrellaPivot)
     {
+        if (spatulaGameObject == null) return;
         spatulaTimer = INIT_SPATULA_TIME;
-        spatulaGameObject.transform.rotation = new Quaternion(0, 0, 0, 90);
-        initPos = direction;
+        spatulaGameObject.transform.rotation = Quaternion.identity;
+        initPos = (direction.x == 0f && direction.y == 0f && direction.z == 0f && direction.w == 0f)
+            ? Quaternion.identity
+            : direction.normalized;
 
-        AudioManager.Instance.Play_SFX("Umbrella_SFX");
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("Umbrella_SFX");
 
         if (moveUmbrellaPivot)
             spatulaGameObject.transform.localPosition -= new Vector3(0, 0, 1);
@@ -88,8 +101,11 @@ public class Spatula : MonoBehaviour
     {
         RandomModifierGet.ModifierTypes modType = RandomModifierGet.ModifierTypes.SPATULA;
         RandomModifierGet modGetter = GetComponent<RandomModifierGet>();
-        modGetter.ResetModifiers();
-        modGetter.SetModifier(modType);
+        if (modGetter != null)
+        {
+            modGetter.ResetModifiers();
+            modGetter.SetModifier(modType);
+        }
 
         try
         {
@@ -101,42 +117,60 @@ public class Spatula : MonoBehaviour
 
     IEnumerator Appear()
     {
+        if (spatulaGameObject == null) yield break;
         spatulaGameObject.SetActive(true);
         Vector3 targetScale = MotorBrawl.Core.GameModeConfig.IsDerbyArena
             ? originalScale * MotorBrawl.Core.DerbyArenaEngine.DerbySpatulaScaleMultiplier
             : originalScale;
         float timer = 0, maxTime = SPATULA_LERP_SPEED;
-        while(timer < maxTime)
+        while (timer < maxTime)
         {
-            yield return new WaitForEndOfFrame();
+            yield return null;
+            if (spatulaGameObject == null) yield break;
             timer += Time.deltaTime;
-            spatulaGameObject.transform.localScale = Vector3.Lerp(Vector3.zero, targetScale, timer / maxTime);
+            spatulaGameObject.transform.localScale = Vector3.Lerp(Vector3.zero, targetScale, Mathf.Clamp01(timer / maxTime));
         }
+        if (spatulaGameObject != null)
+            spatulaGameObject.transform.localScale = targetScale;
+        _scaleCoroutine = null;
     }
     IEnumerator Dissappear()
     {
+        if (spatulaGameObject == null) yield break;
         Vector3 startScale = spatulaGameObject.transform.localScale;
         float timer = 0, maxTime = SPATULA_LERP_SPEED;
-        while(timer < maxTime)
+        while (timer < maxTime)
         {
-            yield return new WaitForEndOfFrame();
+            yield return null;
+            if (spatulaGameObject == null) yield break;
             timer += Time.deltaTime;
-            spatulaGameObject.transform.localScale = Vector3.Lerp(startScale, Vector3.zero, timer / maxTime);
+            spatulaGameObject.transform.localScale = Vector3.Lerp(startScale, Vector3.zero, Mathf.Clamp01(timer / maxTime));
         }
-        //umbrellaActivated = false;
-        spatulaGameObject.transform.localPosition = originalPos;
-        spatulaGameObject.transform.localScale = originalScale;
+        if (spatulaGameObject != null)
+        {
+            spatulaGameObject.transform.localPosition = originalPos;
+            spatulaGameObject.transform.localScale = originalScale;
+            spatulaGameObject.SetActive(false);
+        }
         spatulaIgnited = false;
-        spatulaGameObject.SetActive(false);
+        _scaleCoroutine = null;
     }
 
     public void StopSpatula()
     {
-        spatulaGameObject.transform.localPosition = originalPos;
-        spatulaGameObject.transform.localScale = originalScale;
+        if (_scaleCoroutine != null)
+        {
+            StopCoroutine(_scaleCoroutine);
+            _scaleCoroutine = null;
+        }
+        if (spatulaGameObject != null)
+        {
+            spatulaGameObject.transform.localPosition = originalPos;
+            spatulaGameObject.transform.localScale = originalScale;
+            spatulaGameObject.SetActive(false);
+        }
         spatulaIgnited = false;
         spatulaActive = spatulaActivated = false;
-        spatulaGameObject.SetActive(false);
     }
 
 }

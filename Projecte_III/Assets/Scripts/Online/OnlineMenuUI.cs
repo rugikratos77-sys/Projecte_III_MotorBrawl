@@ -120,7 +120,11 @@ namespace MotorBrawl.Online
         private void HandleGameModeChanged()
         {
             if (OnlineMultiplayerManager.Instance != null && OnlineMultiplayerManager.Instance.IsHost)
+            {
+                // UpdateHostMatchSettings invokes OnLobbyStateChanged -> RefreshView(), avoiding redundant rebuilds
                 OnlineMultiplayerManager.Instance.UpdateHostMatchSettings();
+                return;
+            }
             RefreshView();
         }
 
@@ -249,10 +253,7 @@ namespace MotorBrawl.Online
         public void OnToggleOnlineMatchMode()
         {
             GameModeConfig.CycleMultiplayerModeSelection(1);
-            if (OnlineMultiplayerManager.Instance != null && OnlineMultiplayerManager.Instance.IsHost)
-                OnlineMultiplayerManager.Instance.UpdateHostMatchSettings();
             PlayClickSfx();
-            RefreshView();
         }
 
         public void OnToggleOnlineMapType()
@@ -266,19 +267,13 @@ namespace MotorBrawl.Online
                 GameModeConfig.ToggleRaceMapType();
             else
                 GameModeConfig.ToggleMapType();
-            if (OnlineMultiplayerManager.Instance != null && OnlineMultiplayerManager.Instance.IsHost)
-                OnlineMultiplayerManager.Instance.UpdateHostMatchSettings();
             PlayClickSfx();
-            RefreshView();
         }
 
         public void OnCycleOnlineAiCount()
         {
             GameModeConfig.CycleAiPlayerCount(1);
-            if (OnlineMultiplayerManager.Instance != null && OnlineMultiplayerManager.Instance.IsHost)
-                OnlineMultiplayerManager.Instance.UpdateHostMatchSettings();
             PlayClickSfx();
-            RefreshView();
         }
 
         public void OnToggleOnlineChatTts()
@@ -289,7 +284,6 @@ namespace MotorBrawl.Online
             else
                 GameModeConfig.OnlineChatTtsEnabled = next;
             PlayClickSfx();
-            RefreshView();
         }
 
         public void OnStartOnlineMatchClicked()
@@ -730,11 +724,12 @@ namespace MotorBrawl.Online
                 Image rBg = row.AddComponent<Image>();
                 CartoonUITheme.StyleComicBox(rBg, CartoonUITheme.CreamCard, pill: false, shadowOffsetY: -4f, addInkBorder: true);
 
+                string safeRoomName = (srv.RoomName ?? "MotorBrawl Room").Replace("<", "").Replace(">", "");
                 string modeLabel = GameModeConfig.GetModeDisplayName(srv.Mode);
                 string statusLabel = srv.InProgress ? "In Match" : "Open";
                 CartoonUITheme.CreateComicText("Info", row.transform,
                     new Vector2(0f, 0f), new Vector2(0.76f, 1f), new Vector2(18f, 4f), new Vector2(-8f, -4f),
-                    $"<b>{srv.RoomName}</b>   ({srv.CurrentPlayers}/{srv.MaxPlayers})\n<size=14>{srv.HostAddress}:{srv.GamePort}  |  {modeLabel}  |  {statusLabel}</size>",
+                    $"<b>{safeRoomName}</b>   ({srv.CurrentPlayers}/{srv.MaxPlayers})\n<size=14>{srv.HostAddress}:{srv.GamePort}  |  {modeLabel}  |  {statusLabel}</size>",
                     18f, CartoonUITheme.InkNavy, TextAlignmentOptions.MidlineLeft, true, false);
 
                 bool joinBlocked = srv.InProgress || srv.CurrentPlayers >= srv.MaxPlayers;
@@ -893,7 +888,8 @@ namespace MotorBrawl.Online
                             ? GameModeConfig.GetRaceMapDisplayName(net.LobbyState.RaceMapType)
                             : GameModeConfig.GetMapDisplayName(net.LobbyState.MapType));
                     string ttsTitle = net.IsChatTtsEnabled ? "TTS: ON" : "TTS: OFF";
-                    _lobbyTitleText.text = $"ROOM: {net.LobbyState.RoomName.ToUpperInvariant()} ({net.LobbyState.OccupiedCount}/4) | {modeTitle} | {mapTitle} | {GameModeConfig.GetAiCountDisplayLabel(net.LobbyState.AiPlayerCount)} | {ttsTitle}";
+                    string roomUpper = (net.LobbyState.RoomName ?? "MotorBrawl Room").ToUpperInvariant();
+                    _lobbyTitleText.text = $"ROOM: {roomUpper} ({net.LobbyState.OccupiedCount}/4) | {modeTitle} | {mapTitle} | {GameModeConfig.GetAiCountDisplayLabel(net.LobbyState.AiPlayerCount)} | {ttsTitle}";
                 }
 
                 if (_hostControlsGroup != null)
@@ -993,7 +989,7 @@ namespace MotorBrawl.Online
                     string hatName = CosmeticProgressStore.GetDefinition(s.Hat).DisplayName.ToUpperInvariant();
                     CartoonUITheme.CreateComicText("PlayerLabel", card.transform,
                         new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(14f, -110f), new Vector2(-14f, -74f),
-                        s.PlayerName.ToUpperInvariant(), 18f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
+                        (s.PlayerName ?? $"Player {i + 1}").ToUpperInvariant(), 18f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
 
                     // Synced Car Color pill inside vertical bay column
                     GameObject colorBox = new GameObject("SlotColorBox");

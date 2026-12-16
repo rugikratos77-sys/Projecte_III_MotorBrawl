@@ -220,6 +220,15 @@ public class SettingsOptionLanguage : SettingsOptionClass
     private void OnDisable()
     {
         LocalizationManager.OnLanguageChanged -= HandleLanguageChanged;
+        StopAllCoroutines();
+        ResetArrowColor(_leftImg);
+        ResetArrowColor(_rightImg);
+    }
+
+    private static void ResetArrowColor(Image img)
+    {
+        if (img == null) return;
+        img.color = img.sprite != null && img.transform.Find("Glyph") == null ? Color.white : CartoonUITheme.SunGold;
     }
 
     private void HandleLanguageChanged(GameLanguage _)

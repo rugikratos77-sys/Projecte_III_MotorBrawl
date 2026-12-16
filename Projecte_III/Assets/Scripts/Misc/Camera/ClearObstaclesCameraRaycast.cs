@@ -31,11 +31,30 @@ public class ClearObstaclesCameraRaycast : MonoBehaviour
     readonly Dictionary<Transform, ObstacleData[]> obstaclesDataDict = new Dictionary<Transform, ObstacleData[]>();
     readonly List<Transform> deadKeysBuffer = new List<Transform>();
     readonly List<Transform> reappearKeysBuffer = new List<Transform>();
+    readonly RaycastHit[] _sphereHitsBuffer = new RaycastHit[32];
+
+    private static Color GetMatColorSafe(Material mat)
+    {
+        if (mat == null) return Color.white;
+        if (mat.HasProperty("_BaseColor")) return mat.GetColor("_BaseColor");
+        if (mat.HasProperty("_Color")) return mat.GetColor("_Color");
+        return Color.white;
+    }
+
+    private static void SetMatColorSafe(Material mat, Color col)
+    {
+        if (mat == null) return;
+        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", col);
+        if (mat.HasProperty("_Color")) mat.SetColor("_Color", col);
+    }
 
     void Start()
     {
-        int playerId = GetComponent<CameraScript>().playerId;
-        player = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>().GetPlayer(playerId);
+        CameraScript cs = GetComponent<CameraScript>();
+        GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+        PlayersManager pm = pmObj != null ? pmObj.GetComponent<PlayersManager>() : null;
+        if (cs != null && pm != null)
+            player = pm.GetPlayer(cs.playerId);
         camera = GetComponentInChildren<Camera>();
     }
 
@@ -70,11 +89,15 @@ public class ClearObstaclesCameraRaycast : MonoBehaviour
         Vector3 cameraPos = camera.transform.position + currMargin;
         Vector3 playerPos = player.position + currMargin;
 
-        RaycastHit[] hits = Physics.SphereCastAll(new Ray(playerPos, cameraPos - playerPos), clearingRadius, Vector3.Distance(cameraPos, playerPos));
-        UpdateHitsDictionary(hits);
+        Vector3 dir = cameraPos - playerPos;
+        float dist = dir.magnitude;
+        if (dist <= 0.001f) return;
+
+        int hitCount = Physics.SphereCastNonAlloc(new Ray(playerPos, dir / dist), clearingRadius, _sphereHitsBuffer, dist);
+        UpdateHitsDictionary(_sphereHitsBuffer, hitCount);
     }
 
-    void UpdateHitsDictionary(RaycastHit[] _hits)
+    void UpdateHitsDictionary(RaycastHit[] _hits, int hitCount)
     {
         if (obstaclesDataDict.Count > 0)
         {
@@ -92,9 +115,10 @@ public class ClearObstaclesCameraRaycast : MonoBehaviour
                 }
 
                 bool found = false;
-                for (int i = 0; i < _hits.Length && !found; i++)
+                for (int i = 0; i < hitCount && !found; i++)
                 {
-                    if (_hits[i].transform != null && IsObstacle(_hits[i].transform.tag) && key == _hits[i].transform)
+                    Transform ht = _hits[i].transform;
+                    if (ht != null && IsObstacle(ht) && key == ht)
                         found = true;
                 }
 
@@ -123,10 +147,10 @@ public class ClearObstaclesCameraRaycast : MonoBehaviour
             }
         }
 
-        for (int i = 0; i < _hits.Length; i++)
+        for (int i = 0; i < hitCount; i++)
         {
             Transform currHit = _hits[i].transform;
-            if (currHit == null || !IsObstacle(currHit.tag)) continue;
+            if (currHit == null || !IsObstacle(currHit)) continue;
 
             if (!obstaclesDataDict.ContainsKey(currHit))
             {
@@ -145,9 +169,9 @@ public class ClearObstaclesCameraRaycast : MonoBehaviour
         }
     }
 
-    bool IsObstacle(string _objectTag)
+    bool IsObstacle(Transform t)
     {
-        return _objectTag == "Tree" || _objectTag == "Raft";
+        return t != null && (t.CompareTag("Tree") || t.CompareTag("Raft"));
     }
 
     ObstacleData[] GetObstaclesdata(Transform _obstacle)
@@ -196,9 +220,9 @@ public class ClearObstaclesCameraRaycast : MonoBehaviour
         }
 
         Material[] targetMaterials = _obsData[0].savedMaterials;
-        Color[] targetColors = new Color[targetMaterials.Length];
+        Color[] targetColors = new Color[targetMaterials != null ? targetMaterials.Length : 0];
         for (int i = 0; i < targetColors.Length; i++)
-            targetColors[i] = targetMaterials[i] != null ? targetMaterials[i].color : Color.white;
+            targetColors[i] = GetMatColorSafe(targetMaterials[i]);
 
         float timer = 0.0f;
         while (timer < lerpTime)
@@ -216,7 +240,7 @@ public class ClearObstaclesCameraRaycast : MonoBehaviour
                 for (int i = 0; i < fadeMats.Length && i < targetColors.Length; i++)
                 {
                     if (fadeMats[i] != null)
-                        fadeMats[i].color = Color.Lerp(fadeMats[i].color, targetColors[i], t);
+                        SetMatColorSafe(fadeMats[i], Color.Lerp(GetMatColorSafe(fadeMats[i]), targetColors[i], t));
                 }
             }
         }
@@ -275,9 +299,10 @@ public class ClearObstaclesCameraRaycast : MonoBehaviour
                 for (int i = 0; i < fadeMats.Length; i++)
                 {
                     if (fadeMats[i] == null) continue;
-                    Color targetCol = fadeMats[i].color;
+                    Color currentCol = GetMatColorSafe(fadeMats[i]);
+                    Color targetCol = currentCol;
                     targetCol.a = 0.3f;
-                    fadeMats[i].color = Color.Lerp(fadeMats[i].color, targetCol, t);
+                    SetMatColorSafe(fadeMats[i], Color.Lerp(currentCol, targetCol, t));
                 }
             }
         }

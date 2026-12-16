@@ -29,8 +29,14 @@ public class FinishRoundMenu : MonoBehaviour
         inputs = GetComponent<GlobalMenuInputs>();
 
         buttons = new Button[(int)FinishMenuButtons.COUNT];
-        buttons[(int)FinishMenuButtons.NEXT_ROUND] = transform.GetChild(0).Find("NextRoundButton").GetComponent<Button>();
-        buttons[(int)FinishMenuButtons.EXIT] = transform.GetChild(0).Find("ExitButton").GetComponent<Button>();
+        Transform panel = transform.childCount > 0 ? transform.GetChild(0) : null;
+        if (panel != null)
+        {
+            Transform nextBtn = panel.Find("NextRoundButton");
+            if (nextBtn != null) buttons[(int)FinishMenuButtons.NEXT_ROUND] = nextBtn.GetComponent<Button>();
+            Transform exitBtn = panel.Find("ExitButton");
+            if (exitBtn != null) buttons[(int)FinishMenuButtons.EXIT] = exitBtn.GetComponent<Button>();
+        }
 
         ResetButtonColors();
         SetButtonColor(0, idx);
@@ -72,20 +78,35 @@ public class FinishRoundMenu : MonoBehaviour
         }
         else if (inputs.AcceptPressed && (Time.unscaledTime - _enabledUnscaledTime >= 0.45f))
         {
-            buttons[idx].onClick.Invoke();
+            if (idx >= 0 && idx < buttons.Length && buttons[idx] != null)
+                buttons[idx].onClick.Invoke();
         }
     }
 
     void SetButtonColor(int lastIdx, int currIdx)
     {
-        buttons[lastIdx].GetComponent<Image>().color = baseColor;
-        buttons[currIdx].GetComponent<Image>().color = hoverColor;
+        if (buttons == null) return;
+        if (lastIdx >= 0 && lastIdx < buttons.Length && buttons[lastIdx] != null)
+        {
+            Image lastImg = buttons[lastIdx].GetComponent<Image>();
+            if (lastImg != null) lastImg.color = baseColor;
+        }
+        if (currIdx >= 0 && currIdx < buttons.Length && buttons[currIdx] != null)
+        {
+            Image currImg = buttons[currIdx].GetComponent<Image>();
+            if (currImg != null) currImg.color = hoverColor;
+        }
     }
 
     void ResetButtonColors()
     {
+        if (buttons == null) return;
         for (int i = 0; i < buttons.Length; i++)
-            buttons[i].GetComponent<Image>().color = baseColor;
+        {
+            if (buttons[i] == null) continue;
+            Image img = buttons[i].GetComponent<Image>();
+            if (img != null) img.color = baseColor;
+        }
     }
 
     public void HoverSound()

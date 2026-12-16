@@ -18,6 +18,10 @@ namespace MotorBrawl.Visuals
         private static TutorialWindow _cachedTutorialWindow;
         private static Image _cachedTutorialImage;
         private static InGameMenu _cachedInGameMenu;
+        private static int _cachedModalSceneHandle = -1;
+        private static bool _lookedUpFinishMenu;
+        private static bool _lookedUpTutorialWindow;
+        private static bool _lookedUpInGameMenu;
         public static int LastLobbyBeautifySceneHandle { get; private set; } = -1;
         public static bool IsActiveLobbyBeautified => SceneManager.GetActiveScene().handle == LastLobbyBeautifySceneHandle;
 
@@ -29,13 +33,30 @@ namespace MotorBrawl.Visuals
         /// </summary>
         public static bool IsBlockingArenaModalOpen()
         {
-            if (_cachedFinishMenu == null)
+            int sceneHandle = SceneManager.GetActiveScene().handle;
+            if (sceneHandle != _cachedModalSceneHandle)
+            {
+                _cachedModalSceneHandle = sceneHandle;
+                _cachedFinishMenu = null;
+                _cachedTutorialWindow = null;
+                _cachedTutorialImage = null;
+                _cachedInGameMenu = null;
+                _lookedUpFinishMenu = false;
+                _lookedUpTutorialWindow = false;
+                _lookedUpInGameMenu = false;
+            }
+
+            if (!_lookedUpFinishMenu)
+            {
+                _lookedUpFinishMenu = true;
                 _cachedFinishMenu = Object.FindObjectOfType<FinishRoundMenu>(true);
+            }
             if (_cachedFinishMenu != null && _cachedFinishMenu.gameObject.activeInHierarchy)
                 return true;
 
-            if (_cachedTutorialWindow == null)
+            if (!_lookedUpTutorialWindow)
             {
+                _lookedUpTutorialWindow = true;
                 _cachedTutorialWindow = Object.FindObjectOfType<TutorialWindow>(false);
                 _cachedTutorialImage = _cachedTutorialWindow != null ? _cachedTutorialWindow.GetComponent<Image>() : null;
             }
@@ -43,8 +64,11 @@ namespace MotorBrawl.Visuals
                 && _cachedTutorialImage.enabled && _cachedTutorialWindow.gameObject.activeInHierarchy)
                 return true;
 
-            if (_cachedInGameMenu == null)
+            if (!_lookedUpInGameMenu)
+            {
+                _lookedUpInGameMenu = true;
                 _cachedInGameMenu = Object.FindObjectOfType<InGameMenu>(true);
+            }
             if (_cachedInGameMenu != null && _cachedInGameMenu.IsAnyPauseMenuOpen)
                 return true;
 
@@ -923,6 +947,7 @@ namespace MotorBrawl.Visuals
 
         private static int ResolveDoneButtonSlot(DoneButtonScript db, DoneButtonManager mgr, int fallback)
         {
+            if (db == null) return Mathf.Clamp(fallback, 0, 3);
             if (mgr != null)
             {
                 for (int s = 0; s < 4; s++)
@@ -1407,7 +1432,7 @@ namespace MotorBrawl.Visuals
 
         private static Color ResolvePlayerCarColor(PlayersManager pm, PlayersHUD hud)
         {
-            if (pm != null && hud != null)
+            if (pm != null && pm.players != null && hud != null && hud.id >= 0 && hud.id < pm.players.Length)
             {
                 Transform p = pm.GetPlayer(hud.id);
                 if (p != null && p.childCount > 0 && p.GetChild(0).childCount > 0)

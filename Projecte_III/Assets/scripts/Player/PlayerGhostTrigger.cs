@@ -10,29 +10,79 @@ public class PlayerGhostTrigger : MonoBehaviour
 
     Vector3 currDir = Vector3.zero;
 
-    int playersColliding = 0;
+    readonly HashSet<Collider> activePlayerColliders = new HashSet<Collider>();
+    readonly List<Collider> pruneBuffer = new List<Collider>(4);
 
     private void Start()
     {
-        playerEvents = transform.parent.parent.GetComponent<VehicleTriggerAndCollisionEvents>();
-        playerRB = playerEvents.GetComponent<Rigidbody>();
-        playerScript = playerEvents.GetComponent<PlayerVehicleScript>();
+        if (transform.parent != null && transform.parent.parent != null)
+        {
+            playerEvents = transform.parent.parent.GetComponent<VehicleTriggerAndCollisionEvents>();
+            if (playerEvents != null)
+            {
+                playerRB = playerEvents.GetComponent<Rigidbody>();
+                playerScript = playerEvents.GetComponent<PlayerVehicleScript>();
+            }
+        }
+    }
+
+    private void OnDisable()
+    {
+        ClearOverlapState();
+    }
+
+    private void Update()
+    {
+        if (activePlayerColliders.Count == 0) return;
+
+        pruneBuffer.Clear();
+        foreach (Collider col in activePlayerColliders)
+        {
+            if (col == null || !col.enabled || !col.gameObject.activeInHierarchy)
+                pruneBuffer.Add(col);
+        }
+        for (int i = 0; i < pruneBuffer.Count; i++)
+            activePlayerColliders.Remove(pruneBuffer[i]);
+
+        if (activePlayerColliders.Count == 0 || (playerEvents != null && !playerEvents.inmunity))
+        {
+            ClearOverlapState();
+        }
+    }
+
+    private void ClearOverlapState()
+    {
+        bool hadOverlap = activePlayerColliders.Count > 0;
+        activePlayerColliders.Clear();
+        if (hadOverlap)
+        {
+            if (playerScript != null) playerScript.dash = false;
+            if (playerEvents != null) playerEvents.StopGhost = true;
+        }
+    }
+
+    private static bool IsPlayerTag(Collider other)
+    {
+        return other.CompareTag("Player") || other.CompareTag("PlayerVehicle") || other.CompareTag("Player2");
     }
 
     private void OnTriggerEnter(Collider other)
     {
-        if (playerEvents.inmunity && other.gameObject.tag.Contains("Player"))
+        if (playerEvents == null || other == null) return;
+        if (playerEvents.inmunity && IsPlayerTag(other))
         {
-            playersColliding++;
+            activePlayerColliders.Add(other);
             playerEvents.StopGhost = false;
         }
     }
 
     private void OnTriggerStay(Collider other)
     {
-        if (playerEvents.inmunity && other.gameObject.tag.Contains("Player"))
+        if (playerEvents == null || playerScript == null || playerRB == null || other == null) return;
+        if (playerEvents.inmunity && IsPlayerTag(other))
         {
-            if (playerEvents.TimerRespawn < 0.5f)
+            activePlayerColliders.Add(other);
+            if (playerEvents.TimerRespawn < 0.5f && !playerRB.isKinematic)
             {
                 playerScript.dash = true;
                 float _speed = 10;
@@ -44,18 +94,13 @@ public class PlayerGhostTrigger : MonoBehaviour
         }
     }
 
-
     private void OnTriggerExit(Collider other)
     {
-        if (playerEvents.inmunity && other.gameObject.tag.Contains("Player"))
+        if (playerEvents == null || other == null) return;
+        if (activePlayerColliders.Remove(other) && activePlayerColliders.Count == 0)
         {
-            playersColliding--;
-            if(playersColliding == 0 || playersColliding < 0)
-            {
-                playersColliding = 0;
-                playerScript.dash = false;
-                playerEvents.StopGhost = true;
-            }
+            if (playerScript != null) playerScript.dash = false;
+            playerEvents.StopGhost = true;
         }
     }
 }

@@ -15,44 +15,56 @@ public class SettingsOptionSlider : SettingsOptionClass
     bool sliderSelected;
     bool validValueChange = true;
 
-    Quaternion initialRot;
+    Quaternion initialRot = Quaternion.identity;
+    bool _hasInitialRot;
+
+    void Awake()
+    {
+        if (handle != null)
+        {
+            initialRot = handle.rotation;
+            _hasInitialRot = true;
+        }
+    }
 
     // Start is called before the first frame update
     void Start()
     {
         sliderSelected = false;
-        initialRot = handle.rotation;
-        savedValue = slider.value;
+        if (!_hasInitialRot && handle != null)
+        {
+            initialRot = handle.rotation;
+            _hasInitialRot = true;
+        }
+        if (slider != null)
+            savedValue = slider.value;
     }
 
     // Update is called once per frame
     void Update()
     {
-        if(sliderSelected)
+        if (sliderSelected && handle != null)
         {
-            Quaternion rot = handle.rotation * Quaternion.Euler(new Vector3(0.0f, 0.0f, sliderRotEffectSpeed * Time.unscaledTime));
+            Quaternion rot = handle.rotation * Quaternion.Euler(0.0f, 0.0f, sliderRotEffectSpeed * 60.0f * Time.unscaledDeltaTime);
             handle.rotation = rot;
         }
     }
 
     public override void Interact_Accept(bool _calledFromScript = false)
     {
-        Debug.Log("Accept");
     }
     public override void Interact_Right(bool _calledFromScript = false)
     {
-        if (MouseFilterCheck(_calledFromScript))
+        if (MouseFilterCheck(_calledFromScript) || slider == null)
             return;
 
-        Debug.Log("Right");
         slider.value += sliderSpeed;
     }
     public override void Interact_Left(bool _calledFromScript = false)
     {
-        if (MouseFilterCheck(_calledFromScript))
+        if (MouseFilterCheck(_calledFromScript) || slider == null)
             return;
 
-        Debug.Log("Left");
         slider.value -= sliderSpeed;
     }
 
@@ -64,13 +76,16 @@ public class SettingsOptionSlider : SettingsOptionClass
     {
         sliderSelected = false;
 
-        handle.rotation = initialRot;
+        if (handle != null)
+            handle.rotation = _hasInitialRot ? initialRot : Quaternion.identity;
     }
 
     public override void SetPlayerManaging(InputSystem.KeyData _playerManaging)
     {
         base.SetPlayerManaging(_playerManaging);
-        if (_playerManaging == null) {
+        if (slider == null) return;
+        if (_playerManaging == null)
+        {
             slider.interactable = true;
             return;
         }
@@ -79,7 +94,6 @@ public class SettingsOptionSlider : SettingsOptionClass
             slider.interactable = true;
         else if (_playerManaging.deviceType == InputSystem.DeviceTypes.CONTROLLER)
             slider.interactable = false;
-
     }
 
 

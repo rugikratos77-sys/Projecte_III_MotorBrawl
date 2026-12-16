@@ -47,6 +47,11 @@ namespace MotorBrawl.Campaign
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            if (ActivePickup != null)
+            {
+                Destroy(ActivePickup);
+                ActivePickup = null;
+            }
             if (_toastCanvas != null) Destroy(_toastCanvas);
             for (int i = 0; i < _ownedAssets.Count; i++)
                 if (_ownedAssets[i] != null) Destroy(_ownedAssets[i]);
@@ -304,6 +309,7 @@ namespace MotorBrawl.Campaign
 
         // F-121: Crisp 1998 retro cursed ScreenSpaceOverlay on-map badge tracking the rare Unusual Hat pickup!
         private Canvas _badgeCanvas;
+        private RectTransform _badgeCanvasRect;
         private RectTransform _badgeRt;
         private Image _badgeBg;
         private Image _badgeBorder;
@@ -323,6 +329,7 @@ namespace MotorBrawl.Campaign
             CartoonUITheme.RefreshFontCache();
             GameObject canvasObj = new GameObject("UnusualHatWorldBadgeCanvas");
             _badgeCanvas = canvasObj.AddComponent<Canvas>();
+            _badgeCanvasRect = canvasObj.GetComponent<RectTransform>();
             _badgeCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
             _badgeCanvas.sortingOrder = 41;
 
@@ -409,7 +416,7 @@ namespace MotorBrawl.Campaign
                 return;
             }
 
-            RectTransform canvasRt = _badgeCanvas.GetComponent<RectTransform>();
+            RectTransform canvasRt = _badgeCanvasRect != null ? _badgeCanvasRect : _badgeCanvas.GetComponent<RectTransform>();
             Vector2 canvasSize = canvasRt != null && canvasRt.rect.size.x > 1f
                 ? canvasRt.rect.size
                 : new Vector2(1920f, 1080f);

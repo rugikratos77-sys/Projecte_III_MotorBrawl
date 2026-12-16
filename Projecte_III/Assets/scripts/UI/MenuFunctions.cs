@@ -53,14 +53,16 @@ public class MenuFunctions : MonoBehaviour
 
         if (AudioManager.Instance != null)
             AudioManager.Instance.Play_SFX("Click_SFX");
-        settingsMenu.gameObject.SetActive(true);
+        if (settingsMenu != null)
+            settingsMenu.gameObject.SetActive(true);
         MainMenuManageInputs mainMenuInputs = GetComponent<MainMenuManageInputs>();
         if (mainMenuInputs != null)
         {
             mainMenuInputs.menuState = MainMenuManageInputs.MenuState.SETTINGS;
             mainMenuInputs.SelectMainButtonByNameContains("Settings");
         }
-        settingsMenu.Init(GetComponent<GlobalMenuInputs>(), null);
+        if (settingsMenu != null)
+            settingsMenu.Init(GetComponent<GlobalMenuInputs>(), null);
     }
 
     public void CloseSettings()
@@ -68,7 +70,8 @@ public class MenuFunctions : MonoBehaviour
         if (!ConsumeSingleFrameAction()) return;
         if (AudioManager.Instance != null)
             AudioManager.Instance.Play_SFX("Click_SFX", 0.6f);
-        settingsMenu.gameObject.SetActive(false);
+        if (settingsMenu != null)
+            settingsMenu.gameObject.SetActive(false);
         MainMenuManageInputs mainMenuInputs = GetComponent<MainMenuManageInputs>();
         if (mainMenuInputs != null)
         {
@@ -84,7 +87,8 @@ public class MenuFunctions : MonoBehaviour
 
         if (AudioManager.Instance != null)
             AudioManager.Instance.Play_SFX("Click_SFX", active ? -1f : 0.6f);
-        creditsMenu.SetActive(active);
+        if (creditsMenu != null)
+            creditsMenu.SetActive(active);
         MainMenuManageInputs mainMenuInputs = GetComponent<MainMenuManageInputs>();
         if (mainMenuInputs != null)
         {
@@ -151,7 +155,8 @@ public class MenuFunctions : MonoBehaviour
     {
         if (!enableButtons) return;
 
-        AudioManager.Instance.Play_SFX("Click_SFX");
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("Click_SFX");
         Application.Quit();
     }
 
@@ -182,16 +187,23 @@ public class MenuFunctions : MonoBehaviour
         float fadeDuration = Mathf.Max(0.1f, moveCarsTime - ANIMS_MARGIN);
         while (timer < changeSceneTime)
         {
-            yield return new WaitForEndOfFrame();
+            yield return null;
             timer += Time.deltaTime;
             if (timer > moveCarsTime)
             {
-                for (int i = 0; i < vehicles.Length; i++)
+                if (vehicles != null)
                 {
-                    AudioSource audio = vehicles[i].GetChild(0).GetComponent<AudioSource>();
-                    if (audio != null && !audio.enabled)
-                        audio.enabled = true;
-                    vehicles[i].position += vehicles[i].TransformDirection(0, 0, Time.deltaTime * 50);
+                    for (int i = 0; i < vehicles.Length; i++)
+                    {
+                        if (vehicles[i] == null) continue;
+                        if (vehicles[i].childCount > 0)
+                        {
+                            AudioSource audio = vehicles[i].GetChild(0).GetComponent<AudioSource>();
+                            if (audio != null && !audio.enabled)
+                                audio.enabled = true;
+                        }
+                        vehicles[i].position += vehicles[i].TransformDirection(0, 0, Time.deltaTime * 50);
+                    }
                 }
             }
             else
@@ -202,8 +214,11 @@ public class MenuFunctions : MonoBehaviour
             }
         }
 
-        Destroy(menuCutScene);
-        GameObject.FindGameObjectWithTag("SceneManager").GetComponent<LoadSceneManager>().ChangeScene("Current Building Scene");
+        if (menuCutScene != null) Destroy(menuCutScene);
+        GameObject smObj = GameObject.FindGameObjectWithTag("SceneManager");
+        LoadSceneManager lsm = smObj != null ? smObj.GetComponent<LoadSceneManager>() : null;
+        if (lsm != null) lsm.ChangeScene("Current Building Scene");
+        else SceneManager.LoadScene("Current Building Scene");
     }
 
 }

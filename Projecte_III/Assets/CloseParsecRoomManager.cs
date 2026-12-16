@@ -10,7 +10,16 @@ public class CloseParsecRoomManager : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
-        if (PlayerPrefs.GetString("LastShortUrl", "null") != "null") shortLinkUrl.text = PlayerPrefs.GetString("LastShortUrl");
+        if (!GameManager.CheckParsecNativeAvailable())
+        {
+            gameObject.SetActive(false);
+            return;
+        }
+        string lastUrl = PlayerPrefs.GetString("LastShortUrl", "null");
+        if (lastUrl != "null")
+        {
+            if (shortLinkUrl != null) shortLinkUrl.text = lastUrl;
+        }
         else gameObject.SetActive(false);
     }
 

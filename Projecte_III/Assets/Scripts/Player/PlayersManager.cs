@@ -34,7 +34,7 @@ public class PlayersManager : MonoBehaviour
         {
             // Do nothing
         }
-        if (scene.name.Contains("Building Scene"))
+        else if (scene.name.Contains("Building Scene"))
         {
             //for (int i = 0; i < transform.childCount; i++)
             //{
@@ -46,7 +46,8 @@ public class PlayersManager : MonoBehaviour
             if (gameMode == GameModes.MONO)
             {
                 numOfPlayers = 1;
-                transform.GetChild(0).gameObject.SetActive(true);
+                if (transform.childCount > 0)
+                    transform.GetChild(0).gameObject.SetActive(true);
             }
             else
             {
@@ -84,27 +85,56 @@ public class PlayersManager : MonoBehaviour
 
     public Transform GetPlayer(int _idx = 0)
     {
+        if (players == null || players.Length == 0) return null;
         if (gameMode == GameModes.MONO) return players[0];
+        if (_idx < 0 || _idx >= players.Length) return null;
 
         return players[_idx];
     }
-    //public Transform GetPlayerModifier(int _idx = 0)
-    //{
-    //    if (gameMode == GameModes.MONO) return modifiers[0];
 
-    //    return modifiers[_idx];
-    //}
+    public bool IsSlotActiveForCurrentSession(int slotIdx)
+    {
+        if (players == null || slotIdx < 0 || slotIdx >= players.Length || players[slotIdx] == null)
+            return false;
 
+        var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+        if (onlineNet != null && onlineNet.IsOnlineSessionActive)
+        {
+            var lobby = onlineNet.LobbyState;
+            if (lobby != null && lobby.Slots != null && slotIdx < lobby.Slots.Length)
+                return lobby.Slots[slotIdx].Occupied;
+            return players[slotIdx].gameObject.activeSelf;
+        }
+
+        if (gameMode == GameModes.MONO)
+            return slotIdx == 0;
+
+        return slotIdx < numOfPlayers;
+    }
 
     public void InitPlayers()
     {
         Time.timeScale = 1.0f;
-        for(int i = 0; i < numOfPlayers; i++)
+        if (players == null) return;
+
+        var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+        bool isOnline = onlineNet != null && onlineNet.IsOnlineSessionActive;
+
+        for (int i = 0; i < players.Length; i++)
         {
-            players[i].gameObject.SetActive(true);
-            players[i].GetComponent<VehicleTriggerAndCollisionEvents>().Init();
-            players[i].GetComponent<PlayerVehicleScript>().Init();
-            players[i].GetComponent<RandomModifierGet>().ResetModifiers();
+            Transform p = players[i];
+            if (p == null) continue;
+
+            bool shouldActivate = isOnline ? IsSlotActiveForCurrentSession(i) : (i < numOfPlayers);
+            if (!shouldActivate) continue;
+
+            p.gameObject.SetActive(true);
+            VehicleTriggerAndCollisionEvents ev = p.GetComponent<VehicleTriggerAndCollisionEvents>();
+            if (ev != null) ev.Init();
+            PlayerVehicleScript vehicle = p.GetComponent<PlayerVehicleScript>();
+            if (vehicle != null) vehicle.Init();
+            RandomModifierGet mod = p.GetComponent<RandomModifierGet>();
+            if (mod != null) mod.ResetModifiers();
         }
     }
 

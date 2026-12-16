@@ -26,68 +26,71 @@ public class ButterflyBehaviour : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
-        rb = butterflyModel.GetComponent<Rigidbody>();
-        camera = Camera.main.transform;
+        if (butterflyModel != null)
+            rb = butterflyModel.GetComponent<Rigidbody>();
+        if (Camera.main != null)
+            camera = Camera.main.transform;
         float speedMult = butterflySpeedMult.GetRndValue();
         actualSpeed = butterflyBaseSpeed * speedMult;
         actualAngularSpeed = butterflyBaseAngularSpeed * speedMult;
 
-        StartCoroutine(ChangeButterflyTargetLocation());
+        if (butterflyModel != null && target != null)
+            StartCoroutine(ChangeButterflyTargetLocation());
+        else
+            disableMove = true;
     }
 
     // Update is called once per frame
     void FixedUpdate()
     {
-        if (disableMove) 
+        if (disableMove || butterflyModel == null || target == null || rb == null)
             return;
 
-        butterflyModel.rotation = Quaternion.Lerp(butterflyModel.rotation, target.rotation, actualAngularSpeed * Time.deltaTime);
-        rb.MovePosition(butterflyModel.position + butterflyModel.forward * actualSpeed * Time.deltaTime);
+        butterflyModel.rotation = Quaternion.Lerp(butterflyModel.rotation, target.rotation, actualAngularSpeed * Time.fixedDeltaTime);
+        rb.MovePosition(butterflyModel.position + butterflyModel.forward * actualSpeed * Time.fixedDeltaTime);
 
         RefreshTargetLocation();
     }
 
     void RefreshTargetLocation()
     {
+        if (butterflyModel == null || target == null) return;
         float modelToTarget_Dist = Vector3.Distance(butterflyModel.position, target.position);
-        if (modelToTarget_Dist < MARGIN || Physics.Raycast(butterflyModel.position, butterflyModel.forward, MARGIN)
-            || Vector3.Distance(butterflyModel.position, camera.position) < CAMERA_MARGIN)
+        bool tooCloseToCamera = camera != null && Vector3.Distance(butterflyModel.position, camera.position) < CAMERA_MARGIN;
+        if (modelToTarget_Dist < MARGIN || Physics.Raycast(butterflyModel.position, butterflyModel.forward, MARGIN) || tooCloseToCamera)
         {
             int itCounter = 20;
+            bool blocked;
             do
             {
                 SetNewTargetLocation();
                 itCounter--;
-                //if (counter <= 0) Debug.LogError("Yeeeeh...");
-            } while (Physics.Raycast(butterflyModel.position, target.position - butterflyModel.position, modelToTarget_Dist) && itCounter > 0);
+                Vector3 toTarget = target.position - butterflyModel.position;
+                float dist = toTarget.magnitude;
+                blocked = dist > 0.001f && Physics.Raycast(butterflyModel.position, toTarget / dist, dist);
+            } while (blocked && itCounter > 0);
 
             if (itCounter <= 0)
-            {
-                Debug.LogWarning("Too many iterations, move disabled");
                 disableMove = true;
-            }
         }
     }
+
     void SetNewTargetLocation()
     {
+        if (butterflyModel == null || target == null) return;
         target.position = butterflyModel.position + minMaxTargetLocMargin.GetRndValue();
-        Vector3 targetMoveDir = (target.position - butterflyModel.position).normalized;
-        target.rotation = Quaternion.LookRotation(targetMoveDir, target.up);
+        Vector3 toTarget = target.position - butterflyModel.position;
+        if (toTarget.sqrMagnitude > 0.0001f)
+            target.rotation = Quaternion.LookRotation(toTarget.normalized, target.up);
     }
-
 
     IEnumerator ChangeButterflyTargetLocation()
     {
-        while (gameObject.activeSelf)
+        while (gameObject.activeSelf && !disableMove)
         {
-            //target.position = SetNewTargetLocation();
-            //Vector3 targetMoveDir = (target.position - butterflyModel.position).normalized;
-            //target.rotation *= Quaternion.FromToRotation(target.forward, targetMoveDir);
-            //initModelRot = butterflyModel.rotation;
             SetNewTargetLocation();
-            yield return new WaitForSeconds(changeTargetLocRate.GetRndValue());
+            yield return new WaitForSeconds(Mathf.Max(0.1f, changeTargetLocRate.GetRndValue()));
         }
-        yield return new WaitForEndOfFrame();
     }
 
 }

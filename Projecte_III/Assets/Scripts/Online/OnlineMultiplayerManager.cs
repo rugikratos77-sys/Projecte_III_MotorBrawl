@@ -109,7 +109,12 @@ namespace MotorBrawl.Online
         private bool _hasExplicitLocalColor;
         private bool _clientInitialSyncSent;
         private bool _returningToLobby;
+        private bool _transitioningToArena;
+        private Coroutine _activeTransitionCoroutine;
         private bool _autoOpenRoomOnLobbyLoad;
+
+        private const int MaxPendingClientTiles = 128;
+        private const int MaxPendingClientWorldObjects = 256;
 
         public bool ConsumeAutoOpenRoomOnLobbyLoad()
         {
@@ -150,6 +155,9 @@ namespace MotorBrawl.Online
         {
             if (scene.name.Contains("Building Scene"))
             {
+                // F-146: When TransitionToOnlineArenaCoroutine temporarily loads Current Building Scene to acquire
+                // PlayersManager before loading ProceduralMapSceneTest, never wipe MatchInProgress or tile/world buffers!
+                if (_transitioningToArena) return;
                 MatchInProgress = false;
                 _returningToLobby = false;
                 ClearWorldReplicationBuffers();
@@ -280,6 +288,13 @@ namespace MotorBrawl.Online
 
         public void Disconnect()
         {
+            if (_activeTransitionCoroutine != null)
+            {
+                StopCoroutine(_activeTransitionCoroutine);
+                _activeTransitionCoroutine = null;
+            }
+            _transitioningToArena = false;
+
             if (Discovery != null)
             {
                 Discovery.StopAdvertising();
@@ -526,7 +541,7 @@ namespace MotorBrawl.Online
 
             BroadcastLobbySnapshot();
             SendNamedMessageToAllClients(MsgStartMatch, LobbyState.Serialize(), NetworkDelivery.ReliableSequenced);
-            StartCoroutine(TransitionToOnlineArenaCoroutine());
+            StartTransitionCoroutine(TransitionToOnlineArenaCoroutine());
         }
 
         /// <summary>
@@ -538,12 +553,20 @@ namespace MotorBrawl.Online
             if (!IsHost || _returningToLobby) return;
 
             _returningToLobby = true;
+            _transitioningToArena = false;
             MatchInProgress = false;
             _autoOpenRoomOnLobbyLoad = true;
             ClearWorldReplicationBuffers();
 
             SendNamedMessageToAllClients(MsgReturnToLobby, LobbyState.Serialize(), NetworkDelivery.ReliableSequenced);
-            StartCoroutine(ReturnToOnlineLobbyCoroutine());
+            StartTransitionCoroutine(ReturnToOnlineLobbyCoroutine());
+        }
+
+        private void StartTransitionCoroutine(IEnumerator routine)
+        {
+            if (_activeTransitionCoroutine != null)
+                StopCoroutine(_activeTransitionCoroutine);
+            _activeTransitionCoroutine = StartCoroutine(routine);
         }
 
         public void RecordAndBroadcastTileSpawn(string prefabName, Vector3 pos, Quaternion rot, int obstacleSeed)
@@ -732,12 +755,23 @@ namespace MotorBrawl.Online
             }
             else if (IsClientOnly && clientId == _networkManager.LocalClientId)
             {
+                if (_activeTransitionCoroutine != null)
+                {
+                    StopCoroutine(_activeTransitionCoroutine);
+                    _activeTransitionCoroutine = null;
+                }
+                _transitioningToArena = false;
+                UnregisterNamedMessages();
+                UnhookNetworkCallbacks();
                 SetStatus("Disconnected from server.");
                 Role = OnlineRole.OfflineLocal;
                 MatchInProgress = false;
                 _returningToLobby = false;
                 _autoOpenRoomOnLobbyLoad = false;
+                LocalSlotIndex = 0;
                 ClearWorldReplicationBuffers();
+                ChatHistory.Clear();
+                LobbyState = new OnlineLobbyState();
                 OnLobbyStateChanged?.Invoke();
 
                 // F-043: Never leave a disconnected Client stranded with frozen kinematic cars in the Arena!
@@ -800,10 +834,11 @@ namespace MotorBrawl.Online
 
         private static byte[] ReadBytes(FastBufferReader reader)
         {
-            reader.ReadValueSafe(out int len);
-            if (len <= 0 || len > 65536) return Array.Empty<byte>();
+            if (!reader.TryBeginRead(sizeof(int))) return Array.Empty<byte>();
+            reader.ReadValue(out int len);
+            if (len <= 0 || len > 65536 || !reader.TryBeginRead(len)) return Array.Empty<byte>();
             byte[] buf = new byte[len];
-            reader.ReadBytesSafe(ref buf, len);
+            reader.ReadBytes(ref buf, len);
             return buf;
         }
 
@@ -831,7 +866,8 @@ namespace MotorBrawl.Online
         {
             if (IsHost) return;
             byte[] data = ReadBytes(reader);
-            LobbyState = OnlineLobbyState.Deserialize(data);
+            if (!OnlineLobbyState.TryDeserialize(data, out OnlineLobbyState parsedLobby)) return;
+            LobbyState = parsedLobby;
             LocalSlotIndex = LobbyState.FindSlotByClientId(_networkManager.LocalClientId);
 
             if (IsClientOnly && LocalSlotIndex >= 0 && LocalSlotIndex < OnlineLobbyState.MaxSlots)
@@ -875,10 +911,11 @@ namespace MotorBrawl.Online
 
         private void OnReceiveStartMatch(ulong senderClientId, FastBufferReader reader)
         {
-            if (IsHost) return;
-            CampaignSession.ExitCampaign(openCampaignModalNext: false);
+            if (IsHost || MatchInProgress || _transitioningToArena) return;
             byte[] data = ReadBytes(reader);
-            LobbyState = OnlineLobbyState.Deserialize(data);
+            if (!OnlineLobbyState.TryDeserialize(data, out OnlineLobbyState parsedLobby)) return;
+            CampaignSession.ExitCampaign(openCampaignModalNext: false);
+            LobbyState = parsedLobby;
             LocalSlotIndex = LobbyState.FindSlotByClientId(_networkManager.LocalClientId);
 
             GameModeConfig.CurrentMode = LobbyState.Mode;
@@ -896,14 +933,13 @@ namespace MotorBrawl.Online
             _autoOpenRoomOnLobbyLoad = false;
             ClearWorldReplicationBuffers();
 
-            StartCoroutine(TransitionToOnlineArenaCoroutine());
+            StartTransitionCoroutine(TransitionToOnlineArenaCoroutine());
         }
 
         private void OnReceiveChat(ulong senderClientId, FastBufferReader reader)
         {
             byte[] data = ReadBytes(reader);
-            if (data.Length < 4) return;
-            OnlineChatPacket pkt = OnlineChatPacket.Deserialize(data);
+            if (!OnlineChatPacket.TryDeserialize(data, out OnlineChatPacket pkt)) return;
             if (string.IsNullOrEmpty(pkt.Message)) return;
 
             if (IsHost)
@@ -913,12 +949,12 @@ namespace MotorBrawl.Online
                     return;
 
                 int verifiedSlot = LobbyState.FindSlotByClientId(senderClientId);
-                if (verifiedSlot >= 0 && verifiedSlot < OnlineLobbyState.MaxSlots)
-                {
-                    pkt.SenderSlot = (byte)verifiedSlot;
-                    pkt.SenderName = OnlineChatPacket.SanitizeName(LobbyState.Slots[verifiedSlot].PlayerName, verifiedSlot);
-                    pkt.VoiceStyle = (byte)verifiedSlot;
-                }
+                if (verifiedSlot < 0 || verifiedSlot >= OnlineLobbyState.MaxSlots)
+                    return;
+
+                pkt.SenderSlot = (byte)verifiedSlot;
+                pkt.SenderName = OnlineChatPacket.SanitizeName(LobbyState.Slots[verifiedSlot].PlayerName, verifiedSlot);
+                pkt.VoiceStyle = (byte)verifiedSlot;
 
                 RecordAndDeliverChatLocally(pkt);
                 SendNamedMessageToAllClients(MsgChat, pkt.Serialize(), NetworkDelivery.ReliableSequenced);
@@ -933,9 +969,9 @@ namespace MotorBrawl.Online
         {
             if (IsHost) return;
             byte[] data = ReadBytes(reader);
-            if (data != null && data.Length > 0)
+            if (OnlineLobbyState.TryDeserialize(data, out OnlineLobbyState parsedLobby))
             {
-                LobbyState = OnlineLobbyState.Deserialize(data);
+                LobbyState = parsedLobby;
                 LocalSlotIndex = LobbyState.FindSlotByClientId(_networkManager.LocalClientId);
                 GameModeConfig.CurrentMode = LobbyState.Mode;
                 GameModeConfig.CurrentMapType = LobbyState.MapType;
@@ -951,20 +987,21 @@ namespace MotorBrawl.Online
 
             if (_returningToLobby) return;
             _returningToLobby = true;
+            _transitioningToArena = false;
             MatchInProgress = false;
             _autoOpenRoomOnLobbyLoad = true;
             ClearWorldReplicationBuffers();
             SetStatus($"Returning to '{LobbyState.RoomName}' lobby...");
             OnLobbyStateChanged?.Invoke();
 
-            StartCoroutine(ReturnToOnlineLobbyCoroutine());
+            StartTransitionCoroutine(ReturnToOnlineLobbyCoroutine());
         }
 
         private void OnReceiveClientInput(ulong senderClientId, FastBufferReader reader)
         {
             if (!IsHost) return;
             byte[] data = ReadBytes(reader);
-            OnlineInputPacket packet = OnlineInputPacket.Deserialize(data);
+            if (!OnlineInputPacket.TryDeserialize(data, out OnlineInputPacket packet)) return;
             int slot = LobbyState.FindSlotByClientId(senderClientId);
             if (slot >= 0)
             {
@@ -977,7 +1014,7 @@ namespace MotorBrawl.Online
         {
             if (IsHost || !MatchInProgress) return;
             byte[] data = ReadBytes(reader);
-            OnlineWorldSnapshot snap = OnlineWorldSnapshot.Deserialize(data);
+            if (!OnlineWorldSnapshot.TryDeserialize(data, out OnlineWorldSnapshot snap)) return;
             OnWorldSnapshotReceived?.Invoke(snap);
         }
 
@@ -985,7 +1022,7 @@ namespace MotorBrawl.Online
         {
             if (IsHost) return;
             byte[] data = ReadBytes(reader);
-            OnlineItemEventPacket ev = OnlineItemEventPacket.Deserialize(data);
+            if (!OnlineItemEventPacket.TryDeserialize(data, out OnlineItemEventPacket ev)) return;
             OnItemEventReceived?.Invoke(ev);
         }
 
@@ -993,22 +1030,30 @@ namespace MotorBrawl.Online
         {
             if (IsHost) return;
             byte[] data = ReadBytes(reader);
-            OnlineTileSpawnPacket pkt = OnlineTileSpawnPacket.Deserialize(data);
+            if (!OnlineTileSpawnPacket.TryDeserialize(data, out OnlineTileSpawnPacket pkt)) return;
             if (OnTileSpawnedReceived != null)
                 OnTileSpawnedReceived.Invoke(pkt);
             else
+            {
+                if (_pendingClientTiles.Count >= MaxPendingClientTiles)
+                    _pendingClientTiles.RemoveAt(0);
                 _pendingClientTiles.Add(pkt);
+            }
         }
 
         private void OnReceiveWorldObject(ulong senderClientId, FastBufferReader reader)
         {
             if (IsHost) return;
             byte[] data = ReadBytes(reader);
-            OnlineWorldObjectPacket pkt = OnlineWorldObjectPacket.Deserialize(data);
+            if (!OnlineWorldObjectPacket.TryDeserialize(data, out OnlineWorldObjectPacket pkt)) return;
             if (OnWorldObjectReceived != null)
                 OnWorldObjectReceived.Invoke(pkt);
             else
+            {
+                if (_pendingClientWorldObjects.Count >= MaxPendingClientWorldObjects)
+                    _pendingClientWorldObjects.RemoveAt(0);
                 _pendingClientWorldObjects.Add(pkt);
+            }
         }
 
         private void OnReceiveClientArenaReady(ulong senderClientId, FastBufferReader reader)
@@ -1033,122 +1078,152 @@ namespace MotorBrawl.Online
 
         private IEnumerator TransitionToOnlineArenaCoroutine()
         {
-            Time.timeScale = 1f;
-            // On Host, allow a brief transport flush so MsgStartMatch reaches Clients cleanly before synchronous scene load
-            if (IsHost)
-                yield return new WaitForSecondsRealtime(0.12f);
-
-            // Reuse the active Lobby's PlayersManager directly when already in Current Building Scene
-            // (preserving chosen car colors & hats with zero stale DontDestroyOnLoad duplicates!)
-            GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
-            if (pmObj == null || !pmObj.activeInHierarchy)
+            _transitioningToArena = true;
+            try
             {
-                SceneManager.LoadScene("Current Building Scene");
-                yield return null;
-                yield return null;
-                pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
-            }
-
-            if (pmObj != null)
-            {
-                PlayersManager pm = pmObj.GetComponent<PlayersManager>();
-                if (pm != null)
+                Time.timeScale = 1f;
+                // On Host, allow a brief transport flush so MsgStartMatch reaches Clients cleanly before synchronous scene load
+                if (IsHost)
                 {
-                    int humans = Mathf.Max(1, LobbyState.OccupiedCount);
-                    int botsAllowed = Mathf.Clamp(LobbyState.AiPlayerCount, GameModeConfig.MinAiPlayers, Mathf.Min(GameModeConfig.MaxAiPlayers, OnlineLobbyState.MaxSlots - humans));
-                    int botsAssigned = 0;
-                    int activeSlots = 0;
-
-                    for (int i = 0; i < OnlineLobbyState.MaxSlots; i++)
-                    {
-                        Transform p = pm.GetPlayer(i);
-                        if (p == null) continue;
-                        var slot = LobbyState.Slots[i];
-                        PlayerVehicleScript v = p.GetComponent<PlayerVehicleScript>();
-                        IA ia = p.GetComponent<IA>();
-                        PlayerInputs pInputs = p.GetComponent<PlayerInputs>();
-                        GameObject slotRoot = p.parent != null ? p.parent.gameObject : p.gameObject;
-
-                        bool isHuman = slot.Occupied || i == 0;
-                        bool isBot = !isHuman && botsAssigned < botsAllowed;
-                        if (isBot) botsAssigned++;
-
-                        bool slotEnabled = isHuman || isBot;
-                        slotRoot.SetActive(slotEnabled);
-                        if (!slotEnabled)
-                        {
-                            if (v != null) v.iaEnabled = false;
-                            if (ia != null) ia.parsecEnabled = false;
-                            continue;
-                        }
-
-                        activeSlots++;
-                        if (IsHost)
-                        {
-                            bool isRemoteHuman = i > 0 && slot.Occupied;
-                            if (v != null) v.iaEnabled = isBot;
-                            bool hostNeedsFallbackDrive = (i == 0) && (pInputs == null || !pInputs.Inited());
-                            if (ia != null) ia.parsecEnabled = isRemoteHuman || hostNeedsFallbackDrive;
-                            // F-078: Prevent local Host controllers from ever hijacking remote Client or AI cars!
-                            if ((isRemoteHuman || isBot) && pInputs != null)
-                            {
-                                pInputs.EnableGeneralInputs(false);
-                                pInputs.EnableMenuInputs(false);
-                            }
-                        }
-                        else
-                        {
-                            if (v != null) v.iaEnabled = false;
-                            if (ia != null) ia.parsecEnabled = false;
-                            if (pInputs != null)
-                            {
-                                pInputs.EnableGeneralInputs(false);
-                                pInputs.EnableMenuInputs(false);
-                            }
-                        }
-
-                        // F-078 / F-144: Keep car roof labels crisp, single-line, and accurate (P1..P4 for humans, CPU for bots)
-                        Transform chasis = p.Find("vehicleChasis");
-                        Transform numTxt = chasis != null ? chasis.Find("PlayerNumText") : null;
-                        TMPro.TextMeshPro tmPro = numTxt != null ? numTxt.GetComponent<TMPro.TextMeshPro>() : null;
-                        if (tmPro != null)
-                        {
-                            tmPro.text = isBot ? "CPU" : $"P{i + 1}";
-                            tmPro.enableWordWrapping = false;
-                            tmPro.overflowMode = TMPro.TextOverflowModes.Overflow;
-                            if (isBot)
-                                tmPro.fontSize = 22f;
-                        }
-
-                        OnlineCarColorUtility.ApplyColorToCar(p, slot.ColorIndex, applyToonIfEnabled: true);
-
-                        var hat = p.GetComponent<MotorBrawl.Cosmetics.CarHatAttachment>()
-                            ?? p.gameObject.AddComponent<MotorBrawl.Cosmetics.CarHatAttachment>();
-                        hat.EquipHat(slot.Hat);
-                    }
-
-                    pm.numOfPlayers = Mathf.Clamp(activeSlots, 1, OnlineLobbyState.MaxSlots);
+                    yield return new WaitForSecondsRealtime(0.12f);
+                    if (!IsOnlineSessionActive || !MatchInProgress) yield break;
                 }
-            }
 
-            SceneManager.LoadScene("ProceduralMapSceneTest");
+                // Reuse the active Lobby's PlayersManager directly when already in Current Building Scene
+                // (preserving chosen car colors & hats with zero stale DontDestroyOnLoad duplicates!)
+                GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+                if (pmObj == null || !pmObj.activeInHierarchy)
+                {
+                    SceneManager.LoadScene("Current Building Scene");
+                    yield return null;
+                    yield return null;
+                    if (!IsOnlineSessionActive || !MatchInProgress) yield break;
+                    pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+                }
+
+                if (pmObj != null)
+                {
+                    PlayersManager pm = pmObj.GetComponent<PlayersManager>();
+                    if (pm != null && pm.players != null)
+                    {
+                        int maxSlots = Mathf.Min(OnlineLobbyState.MaxSlots, pm.players.Length);
+                        int humans = Mathf.Max(1, LobbyState.OccupiedCount);
+                        int botsAllowed = Mathf.Clamp(LobbyState.AiPlayerCount, GameModeConfig.MinAiPlayers, Mathf.Min(GameModeConfig.MaxAiPlayers, OnlineLobbyState.MaxSlots - humans));
+                        int botsAssigned = 0;
+                        int activeSlots = 0;
+
+                        for (int i = 0; i < maxSlots; i++)
+                        {
+                            Transform p = pm.GetPlayer(i);
+                            if (p == null) continue;
+                            var slot = LobbyState.Slots[i];
+                            PlayerVehicleScript v = p.GetComponent<PlayerVehicleScript>();
+                            IA ia = p.GetComponent<IA>();
+                            PlayerInputs pInputs = p.GetComponent<PlayerInputs>();
+                            GameObject slotRoot = p.parent != null ? p.parent.gameObject : p.gameObject;
+
+                            bool isHuman = slot.Occupied || i == 0;
+                            bool isBot = !isHuman && botsAssigned < botsAllowed;
+                            if (isBot) botsAssigned++;
+
+                            bool slotEnabled = isHuman || isBot;
+                            slotRoot.SetActive(slotEnabled);
+                            if (!slotEnabled)
+                            {
+                                if (v != null) v.iaEnabled = false;
+                                if (ia != null) ia.parsecEnabled = false;
+                                continue;
+                            }
+
+                            activeSlots++;
+                            if (IsHost)
+                            {
+                                bool isRemoteHuman = i > 0 && slot.Occupied;
+                                if (v != null) v.iaEnabled = isBot;
+                                bool hostNeedsFallbackDrive = (i == 0) && (pInputs == null || !pInputs.Inited());
+                                if (ia != null) ia.parsecEnabled = isRemoteHuman || hostNeedsFallbackDrive;
+                                // F-078: Prevent local Host controllers from ever hijacking remote Client or AI cars!
+                                if ((isRemoteHuman || isBot) && pInputs != null)
+                                {
+                                    pInputs.EnableGeneralInputs(false);
+                                    pInputs.EnableMenuInputs(false);
+                                }
+                            }
+                            else
+                            {
+                                if (v != null) v.iaEnabled = false;
+                                if (ia != null) ia.parsecEnabled = false;
+                                if (pInputs != null)
+                                {
+                                    pInputs.EnableGeneralInputs(false);
+                                    pInputs.EnableMenuInputs(false);
+                                }
+                            }
+
+                            // F-078 / F-144: Keep car roof labels crisp, single-line, and accurate (P1..P4 for humans, CPU for bots)
+                            Transform chasis = p.Find("vehicleChasis");
+                            Transform numTxt = chasis != null ? chasis.Find("PlayerNumText") : null;
+                            TMPro.TextMeshPro tmPro = numTxt != null ? numTxt.GetComponent<TMPro.TextMeshPro>() : null;
+                            if (tmPro != null)
+                            {
+                                tmPro.text = isBot ? "CPU" : $"P{i + 1}";
+                                tmPro.enableWordWrapping = false;
+                                tmPro.overflowMode = TMPro.TextOverflowModes.Overflow;
+                                if (isBot)
+                                    tmPro.fontSize = 22f;
+                            }
+
+                            OnlineCarColorUtility.ApplyColorToCar(p, slot.ColorIndex, applyToonIfEnabled: true);
+
+                            var hat = p.GetComponent<MotorBrawl.Cosmetics.CarHatAttachment>();
+                            if (hat == null) hat = p.gameObject.AddComponent<MotorBrawl.Cosmetics.CarHatAttachment>();
+                            hat.EquipHat(slot.Hat);
+                        }
+
+                        pm.numOfPlayers = Mathf.Clamp(activeSlots, 1, OnlineLobbyState.MaxSlots);
+                    }
+                }
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+            }
+            finally
+            {
+                _transitioningToArena = false;
+                _activeTransitionCoroutine = null;
+            }
         }
 
         private IEnumerator ReturnToOnlineLobbyCoroutine()
         {
-            Time.timeScale = 1f;
-            // Allow reliable MsgReturnToLobby packet to flush over transport before Host loads scene
-            if (IsHost)
-                yield return new WaitForSecondsRealtime(0.14f);
-
-            // Destroy stale DontDestroyOnLoad PlayersManagers from the finished match so Lobby spawns fresh cars cleanly
-            foreach (GameObject oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+            try
             {
-                if (oldPm != null) Destroy(oldPm);
-            }
-            yield return null;
+                Time.timeScale = 1f;
+                // Allow reliable MsgReturnToLobby packet to flush over transport before Host loads scene
+                if (IsHost)
+                {
+                    yield return new WaitForSecondsRealtime(0.14f);
+                    if (!IsOnlineSessionActive) yield break;
+                }
 
-            SceneManager.LoadScene("Current Building Scene");
+                // Destroy stale DontDestroyOnLoad PlayersManagers from the finished match so Lobby spawns fresh cars cleanly
+                foreach (GameObject oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+                {
+                    if (oldPm != null)
+                    {
+                        oldPm.tag = "Untagged";
+                        oldPm.SetActive(false);
+                        Destroy(oldPm);
+                    }
+                }
+                yield return null;
+                if (!IsOnlineSessionActive) yield break;
+
+                SceneManager.LoadScene("Current Building Scene");
+            }
+            finally
+            {
+                _activeTransitionCoroutine = null;
+            }
         }
 
         /// <summary>

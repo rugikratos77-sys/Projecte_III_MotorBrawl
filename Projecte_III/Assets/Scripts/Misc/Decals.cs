@@ -44,7 +44,10 @@ public static class Decals
     public static bool CollidingWithPlayer(Collider _other, Transform _originTransform)
     {
         if (_other == null) return false;
-        if (!_other.tag.Contains("Player") && !_other.tag.Equals("vehicleElement"))
+        if (!_other.CompareTag("Player")
+            && !_other.CompareTag("PlayerVehicle")
+            && !_other.CompareTag("Player2")
+            && !_other.CompareTag("vehicleElement"))
             return false;
 
         if (_originTransform == null)
@@ -63,9 +66,14 @@ public static class Decals
         return true;
     }
 
+    private static float SafeScaleDivisor(float value)
+    {
+        return Mathf.Abs(value) > 0.0001f ? value : 1f;
+    }
 
     public static GameObject SpawnDecal(GameObject _decalPrefab, RaycastHit _raycastHit)
     {
+        if (_decalPrefab == null || _raycastHit.transform == null) return null;
         Decals.SetUpDecalData decalData = Decals.SetUpDecal(_decalPrefab, _raycastHit.point, _raycastHit.normal, _raycastHit.transform.localScale);
         GameObject decalGO = GameObject.Instantiate(_decalPrefab, decalData.pos, decalData.rot, _raycastHit.transform);
         decalGO.transform.localScale = decalData.scale;
@@ -74,6 +82,7 @@ public static class Decals
     }
     public static GameObject SpawnDecal(GameObject _decalPrefab, Collision _col)
     {
+        if (_decalPrefab == null || _col == null || _col.transform == null || _col.contactCount == 0) return null;
         Decals.SetUpDecalData decalData = Decals.SetUpDecal(_decalPrefab, _col);
         GameObject decalGO = GameObject.Instantiate(_decalPrefab, decalData.pos, decalData.rot, _col.transform);
         decalGO.transform.localScale = decalData.scale;
@@ -83,22 +92,25 @@ public static class Decals
 
     public static SetUpDecalData SetUpDecal(GameObject _decalPrefab, Collision _col)
     {
-        ContactPoint contactPoint = _col.GetContact(0);
-        Quaternion decalRot =
-            _decalPrefab.transform.rotation * Quaternion.FromToRotation(_decalPrefab.transform.forward, contactPoint.normal);
-        Vector3 decalScale = _decalPrefab.transform.localScale;
-        Vector3 colScale = _col.transform.localScale;
-        Vector3 finalDecalScale = new Vector3(decalScale.x / colScale.x, decalScale.y / colScale.y, decalScale.z / colScale.z);
+        if (_decalPrefab == null || _col == null || _col.transform == null || _col.contactCount == 0)
+            return new SetUpDecalData(Vector3.zero, Vector3.one, Quaternion.identity);
 
-        return new SetUpDecalData(contactPoint.point, finalDecalScale, decalRot);
+        ContactPoint contactPoint = _col.GetContact(0);
+        return SetUpDecal(_decalPrefab, contactPoint.point, contactPoint.normal, _col.transform.localScale);
     }
     public static SetUpDecalData SetUpDecal(GameObject _decalPrefab, Vector3 _hitPos, Vector3 _hitNormal, Vector3 _hitScale)
     {
+        if (_decalPrefab == null)
+            return new SetUpDecalData(_hitPos, Vector3.one, Quaternion.identity);
+
+        Vector3 safeNormal = _hitNormal.sqrMagnitude > 0.0001f ? _hitNormal.normalized : Vector3.up;
         Quaternion decalRot =
-            _decalPrefab.transform.rotation * Quaternion.FromToRotation(_decalPrefab.transform.forward, _hitNormal);
+            _decalPrefab.transform.rotation * Quaternion.FromToRotation(_decalPrefab.transform.forward, safeNormal);
         Vector3 decalScale = _decalPrefab.transform.localScale;
-        Vector3 colScale = _hitScale;
-        Vector3 finalDecalScale = new Vector3(decalScale.x / colScale.x, decalScale.y / colScale.y, decalScale.z / colScale.z);
+        Vector3 finalDecalScale = new Vector3(
+            decalScale.x / SafeScaleDivisor(_hitScale.x),
+            decalScale.y / SafeScaleDivisor(_hitScale.y),
+            decalScale.z / SafeScaleDivisor(_hitScale.z));
 
         return new SetUpDecalData(_hitPos, finalDecalScale, decalRot);
     }

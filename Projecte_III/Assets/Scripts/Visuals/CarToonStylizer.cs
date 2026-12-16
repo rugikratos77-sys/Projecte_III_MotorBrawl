@@ -12,9 +12,12 @@ namespace MotorBrawl.Visuals
     {
         private static readonly Dictionary<Material, Material> ToonCache = new Dictionary<Material, Material>();
         private static readonly Dictionary<Material, Material> OriginalByToon = new Dictionary<Material, Material>();
+        private static Shader _cachedToonShader;
 
         private VehicleTriggerAndCollisionEvents _vehicleEvents;
         private Material _lastKnownMaterial;
+        private bool _hasLastWantToon;
+        private bool _lastWantToon;
 
         private void Awake()
         {
@@ -28,6 +31,12 @@ namespace MotorBrawl.Visuals
             if (currentDefault == null) return;
 
             bool wantToon = VisualPolishManager.EnhancedVisualsEnabled;
+            if (_hasLastWantToon && currentDefault == _lastKnownMaterial && wantToon == _lastWantToon)
+                return;
+
+            _hasLastWantToon = true;
+            _lastWantToon = wantToon;
+
             if (wantToon)
             {
                 if (currentDefault.shader == null || currentDefault.shader.name != "MotorBrawl/URP/CarToonOutline")
@@ -37,13 +46,19 @@ namespace MotorBrawl.Visuals
                     {
                         _vehicleEvents.DefaultMaterial = toonMat;
                         _lastKnownMaterial = toonMat;
+                        return;
                     }
                 }
+                _lastKnownMaterial = currentDefault;
             }
             else if (OriginalByToon.TryGetValue(currentDefault, out Material original) && original != null)
             {
                 _vehicleEvents.DefaultMaterial = original;
                 _lastKnownMaterial = original;
+            }
+            else
+            {
+                _lastKnownMaterial = currentDefault;
             }
         }
 
@@ -56,12 +71,14 @@ namespace MotorBrawl.Visuals
             if (ToonCache.TryGetValue(source, out Material cached) && cached != null)
                 return cached;
 
-            Shader toonShader = Shader.Find("MotorBrawl/URP/CarToonOutline");
-            if (toonShader == null) return source;
+            if (_cachedToonShader == null)
+                _cachedToonShader = Shader.Find("MotorBrawl/URP/CarToonOutline");
+            if (_cachedToonShader == null) return source;
 
-            Material toonMat = new Material(toonShader);
+            Material toonMat = new Material(_cachedToonShader);
             // Preserve exact original material name so UseGradientMaterials.GetColor(mat.name) continues working!
             toonMat.name = source.name;
+            toonMat.hideFlags = HideFlags.DontUnloadUnusedAsset;
 
             Texture existingTex = null;
             if (source.HasProperty("_BaseMap"))
@@ -120,6 +137,11 @@ namespace MotorBrawl.Visuals
 
         public static bool TryGetOriginalMaterial(Material toonMat, out Material original)
         {
+            if (toonMat == null)
+            {
+                original = null;
+                return false;
+            }
             return OriginalByToon.TryGetValue(toonMat, out original);
         }
     }

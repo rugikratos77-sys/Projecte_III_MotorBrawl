@@ -41,8 +41,8 @@ namespace MotorBrawl.Core
             float pullRadius = DefaultPullRadius)
         {
             SingularityCenter = singularityCenter;
-            PullDuration = pullDuration > 0f ? pullDuration : DefaultPullDuration;
-            PullRadius = pullRadius > 0f ? pullRadius : DefaultPullRadius;
+            PullDuration = (!float.IsNaN(pullDuration) && !float.IsInfinity(pullDuration) && pullDuration > 0f) ? pullDuration : DefaultPullDuration;
+            PullRadius = (!float.IsNaN(pullRadius) && !float.IsInfinity(pullRadius) && pullRadius > 0f) ? pullRadius : DefaultPullRadius;
             ElapsedPullTime = 0f;
             Phase = GravityChaosPhase.Pulling;
             _rng = seed.HasValue ? new System.Random(seed.Value) : new System.Random();
@@ -63,7 +63,7 @@ namespace MotorBrawl.Core
         /// </summary>
         public bool Step(float deltaTime)
         {
-            if (Phase != GravityChaosPhase.Pulling || deltaTime <= 0f)
+            if (Phase != GravityChaosPhase.Pulling || float.IsNaN(deltaTime) || float.IsInfinity(deltaTime) || deltaTime <= 0f)
                 return false;
 
             ElapsedPullTime += deltaTime;

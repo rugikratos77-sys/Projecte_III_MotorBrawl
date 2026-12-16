@@ -39,6 +39,8 @@ namespace MotorBrawl.Visuals
         private readonly Dictionary<int, string> _lastAppliedTexts = new Dictionary<int, string>();
         private readonly Dictionary<int, OriginalTextProps> _originalProps = new Dictionary<int, OriginalTextProps>();
         private readonly HashSet<int> _skipTextIds = new HashSet<int>();
+        private readonly HashSet<int> _liveIdsBuffer = new HashSet<int>();
+        private readonly List<int> _deadIdsBuffer = new List<int>();
 
         private float _rescanTimer;
         private Sprite _cachedTutorialEn;
@@ -142,8 +144,7 @@ namespace MotorBrawl.Visuals
             if (_dirtyRescan || _rescanTimer <= 0f)
             {
                 _dirtyRescan = false;
-                _rescanTimer = 0.35f;
-                EnsureSettingsLanguageRows();
+                _rescanTimer = 1.5f;
                 RescanUITexts();
             }
 
@@ -193,6 +194,26 @@ namespace MotorBrawl.Visuals
                 if (inputs[i] != null && inputs[i].textComponent != null)
                     _skipTextIds.Add(inputs[i].textComponent.GetInstanceID());
             }
+
+            if (_originalTexts.Count > 256)
+            {
+                _liveIdsBuffer.Clear();
+                for (int i = 0; i < _cachedTmps.Length; i++)
+                    if (_cachedTmps[i] != null) _liveIdsBuffer.Add(_cachedTmps[i].GetInstanceID());
+                for (int i = 0; i < _cachedLegacyTexts.Length; i++)
+                    if (_cachedLegacyTexts[i] != null) _liveIdsBuffer.Add(_cachedLegacyTexts[i].GetInstanceID());
+
+                _deadIdsBuffer.Clear();
+                foreach (int id in _originalTexts.Keys)
+                    if (!_liveIdsBuffer.Contains(id)) _deadIdsBuffer.Add(id);
+                for (int i = 0; i < _deadIdsBuffer.Count; i++)
+                {
+                    int deadId = _deadIdsBuffer[i];
+                    _originalTexts.Remove(deadId);
+                    _lastAppliedTexts.Remove(deadId);
+                    _originalProps.Remove(deadId);
+                }
+            }
         }
 
         private void TranslateCachedUI(bool forceAll)
@@ -204,6 +225,7 @@ namespace MotorBrawl.Visuals
             {
                 TMP_Text t = _cachedTmps[i];
                 if (t == null) continue;
+                if (!forceAll && !t.gameObject.activeInHierarchy) continue;
 
                 int id = t.GetInstanceID();
                 if (_skipTextIds.Contains(id)) continue;
@@ -255,6 +277,7 @@ namespace MotorBrawl.Visuals
             {
                 Text t = _cachedLegacyTexts[i];
                 if (t == null) continue;
+                if (!forceAll && !t.gameObject.activeInHierarchy) continue;
 
                 int id = t.GetInstanceID();
                 string cur = t.text;

@@ -24,6 +24,11 @@ public class plungerInstance : MonoBehaviour
     private LineRenderer line;
     private Vector3 launchDir;
     private float effectiveSpeed;
+    private Rigidbody _shooterRb;
+    private PlayerVehicleScript _otherPv;
+    private Rigidbody _otherRb;
+    private bool _restoredOtherSpeed;
+    private static readonly RaycastHit[] _sphereHits = new RaycastHit[24];
 
     private void Start()
     {
@@ -47,12 +52,31 @@ public class plungerInstance : MonoBehaviour
         float baseVel = Mathf.Clamp(plungerVelocity > 1f ? plungerVelocity : 36f, 28f, 38f);
         effectiveSpeed = baseVel * speedMult;
 
-        if (body != null)
+        if (body != null && !body.isKinematic)
         {
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             body.useGravity = false; // level flight initially so plunger never slams into asphalt 3m away
             body.angularVelocity = Vector3.zero;
             body.velocity = launchDir * effectiveSpeed + Vector3.up * 0.65f;
+        }
+        if (playerShotPlunger != null)
+            _shooterRb = playerShotPlunger.GetComponent<Rigidbody>();
+    }
+
+    private void OnDestroy()
+    {
+        RestoreOtherVehicleMaxSpeedOnce();
+    }
+
+    private void RestoreOtherVehicleMaxSpeedOnce()
+    {
+        if (_restoredOtherSpeed) return;
+        if (_otherPv == null && otherQuad != null)
+            _otherPv = otherQuad.GetComponent<PlayerVehicleScript>();
+        if (_otherPv != null)
+        {
+            _otherPv.vehicleMaxSpeed = _otherPv.savedMaxSpeed;
+            _restoredOtherSpeed = true;
         }
     }
 
@@ -69,21 +93,21 @@ public class plungerInstance : MonoBehaviour
         // Generous forward spherecast during high-speed flight so plungers latch reliably onto rival cars
         float castDist = Mathf.Max(2.0f, body.velocity.magnitude * Time.fixedDeltaTime * 1.45f);
         Vector3 castDir = body.velocity.sqrMagnitude > 0.1f ? body.velocity.normalized : launchDir;
-        RaycastHit[] hits = Physics.SphereCastAll(transform.position, 1.15f, castDir, castDist, ~0, QueryTriggerInteraction.Ignore);
+        int hitCount = Physics.SphereCastNonAlloc(transform.position, 1.15f, castDir, _sphereHits, castDist, ~0, QueryTriggerInteraction.Ignore);
         float closestDist = float.MaxValue;
         Transform bestRival = null;
 
-        for (int i = 0; i < hits.Length; i++)
+        for (int i = 0; i < hitCount; i++)
         {
-            Collider col = hits[i].collider;
+            Collider col = _sphereHits[i].collider;
             if (col == null || IsIgnoredCollider(col)) continue;
 
             PlayerVehicleScript rival = Decals.ResolvePlayer(col);
             if (rival != null && !IsShooterCar(rival.gameObject))
             {
-                if (hits[i].distance < closestDist)
+                if (_sphereHits[i].distance < closestDist)
                 {
-                    closestDist = hits[i].distance;
+                    closestDist = _sphereHits[i].distance;
                     bestRival = rival.transform;
                 }
             }
@@ -131,30 +155,42 @@ public class plungerInstance : MonoBehaviour
 
             if (otherQuad != null)
             {
-                transform.position = otherQuad.transform.position + Vector3.up * 0.45f;
-                PlayerVehicleScript otherPv = otherQuad.GetComponent<PlayerVehicleScript>();
-                Rigidbody otherQuadRB = otherPv != null ? otherPv.vehicleRB : otherQuad.GetComponent<Rigidbody>();
-
-                if (otherQuadRB != null && !otherQuadRB.isKinematic)
+                if (!otherQuad.activeInHierarchy)
                 {
-                    Vector3 toShooter = playerShotPlunger.transform.position - otherQuad.transform.position;
-                    toShooter.y = 0f;
-                    if (toShooter.sqrMagnitude > 0.01f)
-                    {
-                        toShooter.Normalize();
-                        if (otherPv != null && isDerby)
-                            otherPv.ApplyDerbyKnockbackStun(0.16f);
-                        otherQuadRB.velocity = new Vector3(toShooter.x * yankSpeed, otherQuadRB.velocity.y, toShooter.z * yankSpeed);
-                    }
-                }
-
-                if (distToShooter <= 2.6f || distToShooter >= maxTetherRange + 8f)
+                    RestoreOtherVehicleMaxSpeedOnce();
+                    otherQuad = null;
+                    _otherPv = null;
+                    _otherRb = null;
                     destroyPlunger = true;
+                }
+                else
+                {
+                    transform.position = otherQuad.transform.position + Vector3.up * 0.45f;
+                    if (_otherPv == null) _otherPv = otherQuad.GetComponent<PlayerVehicleScript>();
+                    if (_otherRb == null) _otherRb = _otherPv != null ? _otherPv.vehicleRB : otherQuad.GetComponent<Rigidbody>();
+
+                    if (_otherRb != null && !_otherRb.isKinematic)
+                    {
+                        Vector3 toShooter = playerShotPlunger.transform.position - otherQuad.transform.position;
+                        toShooter.y = 0f;
+                        if (toShooter.sqrMagnitude > 0.01f)
+                        {
+                            toShooter.Normalize();
+                            if (_otherPv != null && isDerby)
+                                _otherPv.ApplyDerbyKnockbackStun(0.16f);
+                            _otherRb.velocity = new Vector3(toShooter.x * yankSpeed, _otherRb.velocity.y, toShooter.z * yankSpeed);
+                        }
+                    }
+
+                    if (distToShooter <= 2.6f || distToShooter >= maxTetherRange + 8f)
+                        destroyPlunger = true;
+                }
             }
             else if (distToShooter > 4.0f && !collisionTag.Equals("ground") && !collisionTag.Equals("Road"))
             {
-                Rigidbody playerRB = playerShotPlunger.GetComponent<Rigidbody>();
-                if (playerRB != null && !playerRB.isKinematic)
+                if (_shooterRb == null && playerShotPlunger != null)
+                    _shooterRb = playerShotPlunger.GetComponent<Rigidbody>();
+                if (_shooterRb != null && !_shooterRb.isKinematic)
                 {
                     Vector3 toAnchor = transform.position - playerShotPlunger.transform.position;
                     toAnchor.y = 0f;
@@ -162,10 +198,10 @@ public class plungerInstance : MonoBehaviour
                     {
                         toAnchor.Normalize();
                         float pullBoost = isDerby ? 14f : 10f;
-                        playerRB.velocity = new Vector3(
-                            Mathf.Lerp(playerRB.velocity.x, toAnchor.x * pullBoost, Time.deltaTime * 6f),
-                            playerRB.velocity.y,
-                            Mathf.Lerp(playerRB.velocity.z, toAnchor.z * pullBoost, Time.deltaTime * 6f));
+                        _shooterRb.velocity = new Vector3(
+                            Mathf.Lerp(_shooterRb.velocity.x, toAnchor.x * pullBoost, Time.deltaTime * 6f),
+                            _shooterRb.velocity.y,
+                            Mathf.Lerp(_shooterRb.velocity.z, toAnchor.z * pullBoost, Time.deltaTime * 6f));
                     }
                 }
             }
@@ -176,7 +212,7 @@ public class plungerInstance : MonoBehaviour
                     destroyPlunger = true;
             }
 
-            if (body != null)
+            if (body != null && !body.isKinematic)
             {
                 body.velocity = Vector3.zero;
                 body.angularVelocity = Vector3.zero;
@@ -191,12 +227,7 @@ public class plungerInstance : MonoBehaviour
         }
         else
         {
-            if (otherQuad != null)
-            {
-                PlayerVehicleScript otherPv = otherQuad.GetComponent<PlayerVehicleScript>();
-                if (otherPv != null)
-                    otherPv.vehicleMaxSpeed = otherPv.savedMaxSpeed;
-            }
+            RestoreOtherVehicleMaxSpeedOnce();
 
             float shrink = Time.deltaTime * 3.5f;
             transform.localScale -= new Vector3(shrink, shrink, shrink);
@@ -218,11 +249,12 @@ public class plungerInstance : MonoBehaviour
         if (col == null || col.isTrigger) return true;
         if (IsShooterCar(col.gameObject)) return true;
 
-        string t = col.tag;
-        if (t == "Decal" || t == "Oil" || t == "Painting" || t == "CamLimit" || t == "TopCollider" || t == "Plunger")
-            return true;
-
-        return false;
+        return col.CompareTag("Decal")
+            || col.CompareTag("Oil")
+            || col.CompareTag("Painting")
+            || col.CompareTag("CamLimit")
+            || col.CompareTag("TopCollider")
+            || col.CompareTag("Plunger");
     }
 
     private void OnCollisionEnter(Collision collision)
@@ -256,10 +288,13 @@ public class plungerInstance : MonoBehaviour
         {
             quadTarget = null;
             otherQuad = rival.gameObject;
+            _otherPv = rival;
+            _otherRb = rival.vehicleRB != null ? rival.vehicleRB : rival.GetComponent<Rigidbody>();
+            _restoredOtherSpeed = false;
             collisionTag = "PlayerVehicle";
         }
 
-        if (body != null)
+        if (body != null && !body.isKinematic)
         {
             body.useGravity = false;
             body.velocity = Vector3.zero;

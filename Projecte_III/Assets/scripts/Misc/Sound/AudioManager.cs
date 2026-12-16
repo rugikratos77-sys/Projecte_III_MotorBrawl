@@ -48,8 +48,8 @@ public class AudioManager : MonoBehaviour
         instance = this;
         EnsureAudioSources();
 
-        SFX_Volume = Mathf.Clamp01(PlayerPrefs.GetFloat("sfxVolume", SFX_Volume));
-        OST_Volume = Mathf.Clamp01(PlayerPrefs.GetFloat("ostVolume", OST_Volume));
+        SFX_Volume = ReadSavedVolume("SFXVolume", "sfxVolume", SFX_Volume);
+        OST_Volume = ReadSavedVolume("OSTVolume", "ostVolume", OST_Volume);
 
         AudioListener.pause = false;
         if (AudioListener.volume <= 0.001f)
@@ -120,6 +120,16 @@ public class AudioManager : MonoBehaviour
         }
     }
 
+    private static float ReadSavedVolume(string primaryKey, string legacyKey, float fallback)
+    {
+        float raw = PlayerPrefs.HasKey(primaryKey)
+            ? PlayerPrefs.GetFloat(primaryKey, fallback)
+            : (PlayerPrefs.HasKey(legacyKey) ? PlayerPrefs.GetFloat(legacyKey, fallback) : fallback);
+        if (float.IsNaN(raw) || float.IsInfinity(raw))
+            return Mathf.Clamp01(fallback);
+        return Mathf.Clamp01(raw);
+    }
+
     private void ApplySavedMixerVolumes()
     {
         AudioMixer mixer = null;
@@ -129,13 +139,16 @@ public class AudioManager : MonoBehaviour
             mixer = SFX_AudioSource.outputAudioMixerGroup.audioMixer;
         if (mixer == null) return;
 
-        ApplyMixerParam(mixer, "_mainVolume", PlayerPrefs.GetFloat("GlobalVolume", 1.0f));
-        ApplyMixerParam(mixer, "_ostVolume", PlayerPrefs.GetFloat("OSTVolume", 1.0f));
-        ApplyMixerParam(mixer, "_sfxVolume", PlayerPrefs.GetFloat("SFXVolume", 1.0f));
+        // Scene SetVolume sliders persist Master under "MainVolume"; keep "GlobalVolume" fallback for backwards compatibility.
+        ApplyMixerParam(mixer, "_mainVolume", ReadSavedVolume("MainVolume", "GlobalVolume", 1.0f));
+        ApplyMixerParam(mixer, "_ostVolume", ReadSavedVolume("OSTVolume", "ostVolume", 1.0f));
+        ApplyMixerParam(mixer, "_sfxVolume", ReadSavedVolume("SFXVolume", "sfxVolume", 1.0f));
     }
 
     private static void ApplyMixerParam(AudioMixer mixer, string paramName, float linearValue)
     {
+        if (float.IsNaN(linearValue) || float.IsInfinity(linearValue))
+            linearValue = 1.0f;
         float safe = Mathf.Clamp(linearValue, 0.0001f, 1.0f);
         mixer.SetFloat(paramName, Mathf.Log10(safe) * 30f);
     }
@@ -218,7 +231,9 @@ public class AudioManager : MonoBehaviour
 
         // F-086: Normalize per-clip volume scale and pass volumeScale to PlayOneShot
         float normalizedScale = Mathf.Clamp(clipVol, NormalizedSfxMinVolume, NormalizedSfxMaxVolume);
-        float desiredPitch = (_customPitch <= 0f) ? clipPitch : _customPitch;
+        float safeCustomPitch = (float.IsNaN(_customPitch) || float.IsInfinity(_customPitch)) ? -1f : _customPitch;
+        float desiredPitch = (safeCustomPitch <= 0f) ? clipPitch : safeCustomPitch;
+        if (float.IsNaN(desiredPitch) || float.IsInfinity(desiredPitch)) desiredPitch = 1.0f;
         desiredPitch = Mathf.Clamp(desiredPitch, 0.5f, 2.0f);
 
         if (Mathf.Approximately(desiredPitch, 1.0f))
@@ -252,6 +267,7 @@ public class AudioManager : MonoBehaviour
     public void Play_SFX(string _audioName, AudioSource _audioSource, bool _usePrefabData = true)
     {
         if (string.IsNullOrEmpty(_audioName) || _audioSource == null) return;
+        EnsureAudioSources();
 
         AudioClip clip = null;
         float clipVol = 0.16f;
@@ -284,14 +300,21 @@ public class AudioManager : MonoBehaviour
         if (_audioSource.outputAudioMixerGroup == null && SFX_AudioSource != null && SFX_AudioSource.outputAudioMixerGroup != null)
             _audioSource.outputAudioMixerGroup = SFX_AudioSource.outputAudioMixerGroup;
 
-        float normalizedScale = _usePrefabData
-            ? Mathf.Clamp(clipVol, NormalizedSfxMinVolume, NormalizedSfxMaxVolume)
-            : Mathf.Clamp(_audioSource.volume, NormalizedSfxMinVolume, NormalizedSfxMaxVolume);
-        _audioSource.volume = 1.0f;
         if (_usePrefabData)
+        {
+            float normalizedScale = Mathf.Clamp(clipVol, NormalizedSfxMinVolume, NormalizedSfxMaxVolume);
+            _audioSource.volume = 1.0f;
             _audioSource.pitch = Mathf.Clamp(clipPitch, 0.5f, 2.0f);
-
-        _audioSource.PlayOneShot(clip, normalizedScale);
+            _audioSource.PlayOneShot(clip, normalizedScale);
+        }
+        else
+        {
+            // Preserve caller's custom AudioSource volume & pitch when _usePrefabData is false.
+            float clampedScale = _audioSource.volume > 0.0001f
+                ? Mathf.Clamp(_audioSource.volume, NormalizedSfxMinVolume, NormalizedSfxMaxVolume) / _audioSource.volume
+                : 0f;
+            _audioSource.PlayOneShot(clip, Mathf.Clamp01(clampedScale));
+        }
     }
 
     public void Stop_OST()

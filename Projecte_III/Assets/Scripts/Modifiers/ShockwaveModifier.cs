@@ -21,6 +21,29 @@ namespace MotorBrawl.Modifiers
         [Header("Shockwave Visuals")]
         [SerializeField] public float visualDuration = 0.42f;
 
+        private readonly System.Collections.Generic.List<PlayerVehicleScript> _lockedVehicles =
+            new System.Collections.Generic.List<PlayerVehicleScript>();
+
+        private void OnDisable()
+        {
+            ReleaseAllLockedVehicles();
+        }
+
+        private void OnDestroy()
+        {
+            ReleaseAllLockedVehicles();
+        }
+
+        private void ReleaseAllLockedVehicles()
+        {
+            for (int i = 0; i < _lockedVehicles.Count; i++)
+            {
+                if (_lockedVehicles[i] != null)
+                    _lockedVehicles[i].dashCollided = false;
+            }
+            _lockedVehicles.Clear();
+        }
+
         [ContextMenu("SetShockwaveModifier")]
         public void SetShockwaveModifier()
         {
@@ -81,8 +104,7 @@ namespace MotorBrawl.Modifiers
                 PlayersManager pm = pmObj.GetComponent<PlayersManager>();
                 if (pm != null && pm.players != null)
                 {
-                    int limit = Mathf.Min(pm.numOfPlayers, pm.players.Length);
-                    for (int i = 0; i < limit; i++)
+                    for (int i = 0; i < pm.players.Length; i++)
                     {
                         Transform rival = pm.GetPlayer(i);
                         if (rival == null || rival == transform) continue;
@@ -140,11 +162,14 @@ namespace MotorBrawl.Modifiers
             {
                 rivalVehicle.dashCollided = true;
                 rivalVehicle.savedVelocity = pushVelocity;
+                if (!_lockedVehicles.Contains(rivalVehicle))
+                    _lockedVehicles.Add(rivalVehicle);
                 if (GameModeConfig.IsDerbyArena)
                 {
                     // F-027: Grant flight stun in Derby so wheel grip & speed clamp do NOT brake the amplified Force Field throw!
                     rivalVehicle.ApplyDerbyKnockbackStun(Mathf.Max(0.55f, effectiveLock));
-                    rb.angularVelocity += new Vector3(0f, Random.Range(-9f, 9f), 0f);
+                    if (!rb.isKinematic)
+                        rb.angularVelocity += new Vector3(0f, Random.Range(-9f, 9f), 0f);
                 }
                 StartCoroutine(ReleaseKnockbackLock(rivalVehicle, effectiveLock));
 
@@ -156,15 +181,17 @@ namespace MotorBrawl.Modifiers
                 }
             }
 
-            rb.velocity = pushVelocity;
+            if (!rb.isKinematic)
+                rb.velocity = pushVelocity;
             return true;
         }
 
-        private static IEnumerator ReleaseKnockbackLock(PlayerVehicleScript vehicle, float duration)
+        private IEnumerator ReleaseKnockbackLock(PlayerVehicleScript vehicle, float duration)
         {
             yield return new WaitForSeconds(duration);
             if (vehicle != null)
                 vehicle.dashCollided = false;
+            _lockedVehicles.Remove(vehicle);
         }
 
         private static Material _sharedShockwaveParticleMat;

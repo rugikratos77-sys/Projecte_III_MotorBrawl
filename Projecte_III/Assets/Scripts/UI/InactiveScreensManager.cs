@@ -24,39 +24,49 @@ public class InactiveScreensManager : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
-        playersManager = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>();
-        currPlayerInputs = playersManager.GetPlayer(playersInited).GetComponent<PlayerInputs>();
-        doneBttnManager = GameObject.FindGameObjectWithTag("DoneBttnManager").GetComponent<DoneButtonManager>();
+        GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+        if (pmObj != null) playersManager = pmObj.GetComponent<PlayersManager>();
+        Transform pInit = playersManager != null ? playersManager.GetPlayer(playersInited) : null;
+        if (pInit != null) currPlayerInputs = pInit.GetComponent<PlayerInputs>();
+        GameObject dbObj = GameObject.FindGameObjectWithTag("DoneBttnManager");
+        if (dbObj != null) doneBttnManager = dbObj.GetComponent<DoneButtonManager>();
         parsecPlayersToInit = GameObject.FindObjectsOfType<PlayerManager>();
 
-        if (playersManager.gameMode == PlayersManager.GameModes.MONO)
+        if (playersManager != null && playersManager.gameMode == PlayersManager.GameModes.MONO && doneBttnManager != null)
             doneBttnManager.buttonsActive = playersInited = 1;
     }
 
     // Update is called once per frame
     void Update()
     {
-        if (playersInited < playersManager.numOfPlayers && ((currPlayerInputs.Inited() && canReceiveLocalPlayers) /*|| spawnParsecCar*/))
+        if (playersManager != null && currPlayerInputs != null && playersInited < playersManager.numOfPlayers && ((currPlayerInputs.Inited() && canReceiveLocalPlayers) /*|| spawnParsecCar*/))
         {
             SetNewCar();
-            if (playersInited == 1) parsecButton.interactable = true;
+            if (playersInited == 1 && parsecButton != null) parsecButton.interactable = true;
             //spawnParsecCar = false;
         }
-        else if(canReceiveLocalPlayers && parsecInited)
+        else if (canReceiveLocalPlayers && parsecInited)
         {
             canReceiveLocalPlayers = false;
         }
-
     }
 
     public void SetNewCar()
     {
         //Activate Change Color Script
-        changeColorManager.GetChild(playersInited).GetComponent<ChangeColor>().enabled = true;
+        if (changeColorManager != null && playersInited >= 0 && playersInited < changeColorManager.childCount)
+        {
+            ChangeColor cc = changeColorManager.GetChild(playersInited).GetComponent<ChangeColor>();
+            if (cc != null) cc.enabled = true;
+        }
         if (currPlayerInputs != null)
         {
-            currPlayerInputs.GetComponent<PlayerVehicleScript>().bounceScript.Activate(new Vector3Int(0, 1, 0));
-            currPlayerInputs.GetComponent<PlayerVehicleScript>().smokeBoostParticlesMenu.Play();
+            PlayerVehicleScript pv = currPlayerInputs.GetComponent<PlayerVehicleScript>();
+            if (pv != null)
+            {
+                if (pv.bounceScript != null) pv.bounceScript.Activate(new Vector3Int(0, 1, 0));
+                if (pv.smokeBoostParticlesMenu != null) pv.smokeBoostParticlesMenu.Play();
+            }
         }
         //
         StartCoroutine(DisappearBlackScreen(playersInited));
@@ -69,44 +79,60 @@ public class InactiveScreensManager : MonoBehaviour
         Transform playerTrans = playersManager.GetPlayer(playersInited);
         if (playerTrans == null)
         {
-            playersManager = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>();
+            GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+            playersManager = pmObj != null ? pmObj.GetComponent<PlayersManager>() : null;
+            if (playersManager == null || playersManager.players == null)
+            {
+                currPlayerInputs = null;
+                return;
+            }
             for (int i = 0; i < playersInited && i < playersManager.players.Length; i++)
             {
-                playersManager.GetPlayer(i).GetComponent<PlayerVehicleScript>().bounceScript.Activate(new Vector3(0, 1, 0));
-                playersManager.GetPlayer(i).GetComponent<PlayerVehicleScript>().smokeBoostParticlesMenu.Play();
+                Transform pt = playersManager.GetPlayer(i);
+                PlayerVehicleScript pv = pt != null ? pt.GetComponent<PlayerVehicleScript>() : null;
+                if (pv != null)
+                {
+                    if (pv.bounceScript != null) pv.bounceScript.Activate(new Vector3(0, 1, 0));
+                    if (pv.smokeBoostParticlesMenu != null) pv.smokeBoostParticlesMenu.Play();
+                }
             }
 
-            currPlayerInputs = playersInited < playersManager.players.Length
-                ? playersManager.GetPlayer(playersInited).GetComponent<PlayerInputs>()
-                : null;
+            Transform nextP = playersInited < playersManager.players.Length ? playersManager.GetPlayer(playersInited) : null;
+            currPlayerInputs = nextP != null ? nextP.GetComponent<PlayerInputs>() : null;
         }
         else
         {
             currPlayerInputs = playerTrans.GetComponent<PlayerInputs>();
         }
-
-        //spawnParsecCar = false;
     }
-
 
     IEnumerator DisappearBlackScreen(int _idx)
     {
+        if (_idx < 0 || _idx >= transform.childCount) yield break;
         Image blackScreen = transform.GetChild(_idx).GetComponent<Image>();
+        if (blackScreen == null) yield break;
         TextMeshProUGUI text = blackScreen.GetComponentInChildren<TextMeshProUGUI>();
-        Color initScreenColor = blackScreen.color, initTextColor = text.color;
+        Color initScreenColor = blackScreen.color;
+        Color initTextColor = text != null ? text.color : Color.white;
 
-        float timer = 0, lerpTime = 0.1f;
+        float timer = 0f, lerpTime = 0.1f;
         while (timer < lerpTime)
         {
-            yield return new WaitForEndOfFrame();
+            yield return null;
             timer += Time.deltaTime;
-            blackScreen.color = Color.Lerp(initScreenColor, Color.clear, timer / lerpTime);
-            text.color = Color.Lerp(initTextColor, Color.clear, timer / lerpTime);
+            if (blackScreen == null) yield break;
+            float t = Mathf.Clamp01(timer / lerpTime);
+            blackScreen.color = Color.Lerp(initScreenColor, Color.clear, t);
+            if (text != null) text.color = Color.Lerp(initTextColor, Color.clear, t);
         }
-        blackScreen.gameObject.SetActive(false);
+        if (blackScreen != null) blackScreen.gameObject.SetActive(false);
 
         yield return new WaitForSeconds(0.8f);
-        doneBttnManager.buttonsActive = playersInited;
-        doneBttnManager.GetButton(_idx).isActive = true;
+        if (doneBttnManager != null)
+        {
+            doneBttnManager.buttonsActive = playersInited;
+            DoneButtonScript btn = doneBttnManager.GetButton(_idx);
+            if (btn != null) btn.isActive = true;
+        }
     }
 }

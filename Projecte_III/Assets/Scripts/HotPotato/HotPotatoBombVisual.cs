@@ -22,10 +22,12 @@ namespace MotorBrawl.HotPotato
         private Renderer _auraRenderer;
         private TextMeshPro _timerLabel;
         private Canvas _hudCanvas;
+        private RectTransform _hudCanvasRect;
         private RectTransform _hudBadgeRect;
         private Image _hudBadgeBg;
         private Image _hudBadgeBorder;
         private TextMeshProUGUI _hudTimerText;
+        private string _lastFormattedTimer;
         private Material _bodyMat;
         private Material _collarMat;
         private Material _fuseMat;
@@ -159,6 +161,7 @@ namespace MotorBrawl.HotPotato
             // so its CanvasScaler (1920x1080) matches OverheadPlayerTagHUD pixel-for-pixel! Destroyed in OnDestroy().
             GameObject canvasObj = new GameObject("BombTimerOverlayCanvas");
             _hudCanvas = canvasObj.AddComponent<Canvas>();
+            _hudCanvasRect = canvasObj.GetComponent<RectTransform>();
             _hudCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
             // F-114: Render cleanly above OverheadPlayerTagHUD (sortingOrder 40) and float strictly above P1..P4
             _hudCanvas.sortingOrder = 42;
@@ -224,7 +227,7 @@ namespace MotorBrawl.HotPotato
                 return;
             }
 
-            RectTransform canvasRt = _hudCanvas.GetComponent<RectTransform>();
+            RectTransform canvasRt = _hudCanvasRect != null ? _hudCanvasRect : _hudCanvas.GetComponent<RectTransform>();
             Vector2 canvasSize = canvasRt != null && canvasRt.rect.size.x > 1f
                 ? canvasRt.rect.size
                 : new Vector2(1920f, 1080f);
@@ -289,6 +292,7 @@ namespace MotorBrawl.HotPotato
             if (vehicleTransform == null)
             {
                 _attachedCarRoot = null;
+                if (_hudCanvas != null) _hudCanvas.enabled = false;
                 gameObject.SetActive(false);
                 return;
             }
@@ -360,24 +364,27 @@ namespace MotorBrawl.HotPotato
             _lastTimeRemaining = timeRemaining;
             bool urgent = timeRemaining <= 3.5f;
             string formatted = urgent ? (timeRemaining.ToString("0.0") + "!") : (timeRemaining.ToString("0.0") + "s");
+            bool textChanged = _lastFormattedTimer != formatted;
+            if (textChanged) _lastFormattedTimer = formatted;
 
             if (_timerLabel != null)
             {
-                _timerLabel.text = formatted;
+                if (textChanged) _timerLabel.text = formatted;
                 _timerLabel.color = urgent
                     ? Color.Lerp(Color.yellow, Color.red, pulse)
                     : new Color(1f, 0.92f, 0.25f, 1f);
 
-                Camera cam = Camera.main;
-                if (cam != null)
+                if (_timerLabel.enabled)
                 {
-                    _timerLabel.transform.rotation = Quaternion.LookRotation(_timerLabel.transform.position - cam.transform.position);
+                    Camera cam = Camera.main;
+                    if (cam != null)
+                        _timerLabel.transform.rotation = Quaternion.LookRotation(_timerLabel.transform.position - cam.transform.position);
                 }
             }
 
             if (_hudTimerText != null && _hudBadgeRect != null)
             {
-                _hudTimerText.text = formatted;
+                if (textChanged) _hudTimerText.text = formatted;
                 _hudTimerText.fontSize = urgent ? 48f : 42f;
                 _hudTimerText.color = urgent
                     ? Color.Lerp(CartoonUITheme.SunGold, Color.white, pulse)
@@ -399,7 +406,6 @@ namespace MotorBrawl.HotPotato
                 float badgeScale = urgent ? (1.08f + 0.16f * pulse) : (1.0f + 0.04f * pulse);
                 _hudBadgeRect.localScale = Vector3.one * badgeScale;
                 _hudBadgeRect.localRotation = Quaternion.Euler(0f, 0f, urgent ? Mathf.Sin(_pulsePhase * 1.4f) * 4.5f : -1.5f);
-                SyncScreenBadgePosition();
             }
         }
 

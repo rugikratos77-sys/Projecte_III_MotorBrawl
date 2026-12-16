@@ -10,6 +10,7 @@ public class GlobalMenuInputs : MonoBehaviour
     [SerializeField] bool refreshControlData = false;
 
     bool updateInputs = false;
+    Coroutine _refreshCoroutine;
 
     [HideInInspector]
     public InputSystem.KeyData
@@ -102,7 +103,8 @@ public class GlobalMenuInputs : MonoBehaviour
         if (!Inited())
         {
             controlData = inputSystem.GetAllControllersData();
-            if (Inited() && refreshControlData) StartCoroutine(RefreshAllControllersData());
+            if (Inited() && refreshControlData && _refreshCoroutine == null)
+                _refreshCoroutine = StartCoroutine(RefreshAllControllersData());
         }
         else
         {
@@ -221,14 +223,19 @@ public class GlobalMenuInputs : MonoBehaviour
     {
         while (true)
         {
-            yield return new WaitForSeconds(1f);
+            yield return new WaitForSecondsRealtime(1f);
+            if (inputSystem == null) continue;
             InputSystem.ControlData[] tmpControlData = inputSystem.GetAllControllersData();
-            if (controlData.Length != tmpControlData.Length)
+            int prevLen = controlData != null ? controlData.Length : 0;
+            int nextLen = tmpControlData != null ? tmpControlData.Length : 0;
+            if (prevLen != nextLen)
             {
                 controlData = tmpControlData;
-                AudioManager.Instance.Play_SFX("Click_SFX", 0.8f);
-                yield return new WaitForSeconds(0.1f);
-                AudioManager.Instance.Play_SFX("Click_SFX", 0.7f);
+                if (AudioManager.Instance != null)
+                    AudioManager.Instance.Play_SFX("Click_SFX", 0.8f);
+                yield return new WaitForSecondsRealtime(0.1f);
+                if (AudioManager.Instance != null)
+                    AudioManager.Instance.Play_SFX("Click_SFX", 0.7f);
             }
         }
     }

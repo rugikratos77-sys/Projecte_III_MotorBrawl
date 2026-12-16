@@ -22,12 +22,26 @@ public class RandomModifierGet : MonoBehaviour
 
     internal bool IAItemTrigger = false;
     internal bool IALeft, IARight, IAUp, IADown;
+    private int _cachedSceneHandle = -1;
+    private bool _isBuildingScene;
+
+    private bool IsBuildingScene()
+    {
+        var active = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+        if (active.handle != _cachedSceneHandle)
+        {
+            _cachedSceneHandle = active.handle;
+            _isBuildingScene = !string.IsNullOrEmpty(active.name) && active.name.Contains("Building");
+        }
+        return _isBuildingScene;
+    }
 
     private void Start()
     {
         player = GetComponent<PlayerVehicleScript>();
         inputs = GetComponent<PlayerInputs>();
-        GetComponent<PlayerThrowPlunger>().SetPlungerModifier();
+        PlayerThrowPlunger plunger = GetComponent<PlayerThrowPlunger>();
+        if (plunger != null) plunger.SetPlungerModifier();
         if (GetComponent<MotorBrawl.Modifiers.ShockwaveModifier>() == null)
             gameObject.AddComponent<MotorBrawl.Modifiers.ShockwaveModifier>();
         if (GetComponent<MotorBrawl.Modifiers.GravityChaosModifier>() == null)
@@ -39,7 +53,7 @@ public class RandomModifierGet : MonoBehaviour
 
     private void FixedUpdate()
     {
-        if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.Contains("Building")) return;
+        if (IsBuildingScene()) return;
 
         if(showModifierInstance != null)
         {
@@ -122,7 +136,8 @@ public class RandomModifierGet : MonoBehaviour
 
                 case ModifierTypes.SPATULA:
                     Spatula spatula = GetComponent<Spatula>();
-                    spatula.ActivateSpatula(Quaternion.Euler(90, 180, 0), true);
+                    if (spatula != null)
+                        spatula.ActivateSpatula(Quaternion.Euler(90, 180, 0), true);
                     if (broadcastHostItem)
                     {
                         onlineNet.BroadcastItemEvent(new MotorBrawl.Core.OnlineItemEventPacket
@@ -214,25 +229,30 @@ public class RandomModifierGet : MonoBehaviour
 
                 case ModifierTypes.SALTO_BOMBA:
                     SaltoBomba salto = GetComponent<SaltoBomba>();
-                    salto.hasJumped = true;
-                    salto.Activate();
+                    if (salto != null)
+                    {
+                        salto.hasJumped = true;
+                        salto.Activate();
+                    }
                     
                     timerModifier = INIT_TIMER_MODIFIER;
                     break;
 
                 case ModifierTypes.BOOST:
                     BoostModifierScript boost = GetComponent<BoostModifierScript>();
-
-                    if (useCameraRelative)
-                        boost.Active(cameraAimDir, 0.85f, 1.0f);
-                    else if (shootUp)
-                        boost.Active(transform.forward, 1.0f, 1.0f);
-                    else if (shootDown)
-                        boost.Active(-transform.forward, 0.25f, 0.3f);
-                    else if (shootLeft)
-                        boost.Active(-transform.right, 0.5f, 1.0f);
-                    else if (shootRight)
-                        boost.Active(transform.right, 0.5f, 1.0f);
+                    if (boost != null)
+                    {
+                        if (useCameraRelative)
+                            boost.Active(cameraAimDir, 0.85f, 1.0f);
+                        else if (shootUp)
+                            boost.Active(transform.forward, 1.0f, 1.0f);
+                        else if (shootDown)
+                            boost.Active(-transform.forward, 0.25f, 0.3f);
+                        else if (shootLeft)
+                            boost.Active(-transform.right, 0.5f, 1.0f);
+                        else if (shootRight)
+                            boost.Active(transform.right, 0.5f, 1.0f);
+                    }
 
                     if (broadcastHostItem)
                     {
@@ -273,8 +293,8 @@ public class RandomModifierGet : MonoBehaviour
             }
             currentModifier = ModifierTypes.NONE;
         }
-        if (timerModifier > 0)
-            timerModifier -= Time.deltaTime;
+        if (timerModifier > 0f)
+            timerModifier -= Time.fixedDeltaTime;
     }
 
     public void SetModifier(ModifierTypes _type)
@@ -283,42 +303,32 @@ public class RandomModifierGet : MonoBehaviour
         switch (currentModifier)
         {
             case ModifierTypes.PLUNGER:
-                GetComponent<PlayerThrowPlunger>().hasPlunger = true;
+                PlayerThrowPlunger plunger = GetComponent<PlayerThrowPlunger>();
+                if (plunger != null) plunger.hasPlunger = true;
                 break;
             case ModifierTypes.SPATULA:
                 break;
             case ModifierTypes.OIL:
-                GetComponent<PlayerOilGun>().hasOilGun = true;
+                PlayerOilGun oil = GetComponent<PlayerOilGun>();
+                if (oil != null) oil.hasOilGun = true;
                 break;
             case ModifierTypes.PAINT_GUN:
-                GetComponent<PlayerPaintGun>().hasPaintGun = true;
+                PlayerPaintGun paint = GetComponent<PlayerPaintGun>();
+                if (paint != null) paint.hasPaintGun = true;
                 break;
         }
     }
 
     public void ResetModifiers()
     {
-        switch (currentModifier)
-        {
-            case ModifierTypes.PLUNGER:
-                GetComponent<PlayerThrowPlunger>().hasPlunger = false;
-                break;
-            case ModifierTypes.SPATULA:
-                GetComponent<Spatula>().StopSpatula();
-                break;
-            case ModifierTypes.OIL:
-                GetComponent<PlayerOilGun>().hasOilGun = false;
-                break;
-            case ModifierTypes.PAINT_GUN:
-                GetComponent<PlayerPaintGun>().hasPaintGun = false;
-                break;
-            case ModifierTypes.COUNT:
-            case ModifierTypes.NONE:
-                GetComponent<Spatula>().StopSpatula();
-                break;
-            default:
-                break;
-        }
+        PlayerThrowPlunger plunger = GetComponent<PlayerThrowPlunger>();
+        if (plunger != null) plunger.hasPlunger = false;
+        PlayerOilGun oil = GetComponent<PlayerOilGun>();
+        if (oil != null) oil.hasOilGun = false;
+        PlayerPaintGun paint = GetComponent<PlayerPaintGun>();
+        if (paint != null) paint.hasPaintGun = false;
+        Spatula spatula = GetComponent<Spatula>();
+        if (spatula != null) spatula.StopSpatula();
         currentModifier = ModifierTypes.NONE;
     }
 

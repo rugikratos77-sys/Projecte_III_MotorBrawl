@@ -16,9 +16,9 @@ namespace MotorBrawl.HotPotato
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void RegisterSceneHook()
         {
-            if (_registered) return;
-            _registered = true;
+            SceneManager.sceneLoaded -= OnSceneLoaded;
             SceneManager.sceneLoaded += OnSceneLoaded;
+            _registered = true;
         }
 
         private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)

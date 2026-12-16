@@ -17,31 +17,54 @@ public class RoundManager : MonoBehaviour
     internal bool roundFinished;
     internal int playerWinner;
     private InitPlayerManager initPos;
-    IEnumerator coroutine;
+    private Coroutine _stopTimeCoroutine;
+    private PlayerVehicleScript[] _cachedVehicles;
+    private int _lastAliveSlot = 0;
+    private bool _sawAnyAliveCar = false;
 
     void Start()
     {
-        coroutine = StopTime();
-        initPos = GameObject.FindGameObjectWithTag("InitPos").GetComponent<InitPlayerManager>();
-        playersManager = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>();
+        GameObject initObj = GameObject.FindGameObjectWithTag("InitPos");
+        if (initObj != null) initPos = initObj.GetComponent<InitPlayerManager>();
+        GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+        if (pmObj != null) playersManager = pmObj.GetComponent<PlayersManager>();
+        CacheVehicles();
+    }
+
+    private void CacheVehicles()
+    {
+        if (playersManager == null || playersManager.players == null) return;
+        int len = Mathf.Min(4, playersManager.players.Length);
+        if (_cachedVehicles == null || _cachedVehicles.Length != len)
+            _cachedVehicles = new PlayerVehicleScript[len];
+        for (int i = 0; i < len; i++)
+        {
+            Transform p = playersManager.GetPlayer(i);
+            _cachedVehicles[i] = p != null ? p.GetComponent<PlayerVehicleScript>() : null;
+        }
     }
 
     void Update()
     {
+        if (playersManager == null) return;
+
+        var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+        if (onlineNet != null && onlineNet.IsClientOnly)
+            return;
+
         _carsAlive = CheckPlayersAlive();
-        if(playersManager.numOfPlayers > 1 && _carsAlive == 1 && !roundFinished)
+        if (_carsAlive > 0)
+            _sawAnyAliveCar = true;
+
+        if (playersManager.numOfPlayers > 1 && !roundFinished && (_carsAlive == 1 || (_carsAlive == 0 && _sawAnyAliveCar)))
         {
-            playerWinner = GetPlayerWinner();
-            WinnerUI.SetActive(true);
-            WinnerText.text = "Player "+ (playerWinner + 1) + " Wins!";
-            inGameMenu.SetActive(false);
-            StartCoroutine(coroutine);
-            roundFinished = true;
-            OnRoundFinished?.Invoke(playerWinner);
+            int winner = _carsAlive == 1 ? GetPlayerWinner() : _lastAliveSlot;
+            FinishRoundWithWinner(winner);
         }
-        else if(_carsAlive == 2 && playersManager.numOfPlayers > 2)
+        else if (_carsAlive == 2 && playersManager.numOfPlayers > 2)
         {
-            AudioManager.Instance.OST_AudioSource.pitch = 1.2f;
+            if (AudioManager.Instance != null && AudioManager.Instance.OST_AudioSource != null)
+                AudioManager.Instance.OST_AudioSource.pitch = 1.2f;
         }
     }
 
@@ -55,63 +78,79 @@ public class RoundManager : MonoBehaviour
                 ? "Player " + (playerWinner + 1) + " Wins!"
                 : customHeadline;
         if (inGameMenu != null) inGameMenu.SetActive(false);
-        if (coroutine != null) StartCoroutine(coroutine);
+        if (_stopTimeCoroutine != null)
+            StopCoroutine(_stopTimeCoroutine);
+        _stopTimeCoroutine = StartCoroutine(StopTime());
         roundFinished = true;
         OnRoundFinished?.Invoke(playerWinner);
     }
 
     public void StopTimescale()
     {
-        if (coroutine != null)
-            StopCoroutine(coroutine);
-        Time.timeScale = 1;
+        if (_stopTimeCoroutine != null)
+        {
+            StopCoroutine(_stopTimeCoroutine);
+            _stopTimeCoroutine = null;
+        }
+        Time.timeScale = 1f;
     }
 
     int CheckPlayersAlive()
     {
         if (playersManager == null || playersManager.players == null) return 0;
+        int limit = Mathf.Min(4, playersManager.players.Length);
+        if (_cachedVehicles == null || _cachedVehicles.Length != limit)
+            CacheVehicles();
+
         int carsAlive = 0;
         // F-141: Scan all slots (not truncated at numOfPlayers) so non-contiguous Online slots (e.g. P1 + P3) count!
-        int limit = Mathf.Min(4, playersManager.players.Length);
         for (int i = 0; i < limit; i++)
         {
             Transform p = playersManager.GetPlayer(i);
             if (p == null || p.parent == null) continue;
-            PlayerVehicleScript pv = p.GetComponent<PlayerVehicleScript>();
+            PlayerVehicleScript pv = _cachedVehicles != null ? _cachedVehicles[i] : p.GetComponent<PlayerVehicleScript>();
+            if (pv == null)
+            {
+                pv = p.GetComponent<PlayerVehicleScript>();
+                if (_cachedVehicles != null) _cachedVehicles[i] = pv;
+            }
             if (pv != null && p.parent.gameObject.activeSelf && pv.lifes > 0)
+            {
                 carsAlive++;
+                _lastAliveSlot = i;
+            }
         }
         return carsAlive;
     }
 
     int GetPlayerWinner()
     {
-        if (playersManager == null || playersManager.players == null) return 0;
+        if (playersManager == null || playersManager.players == null) return _lastAliveSlot;
         int limit = Mathf.Min(4, playersManager.players.Length);
         for (int i = 0; i < limit; i++)
         {
             Transform p = playersManager.GetPlayer(i);
             if (p == null || p.parent == null) continue;
-            PlayerVehicleScript pv = p.GetComponent<PlayerVehicleScript>();
+            PlayerVehicleScript pv = (_cachedVehicles != null && i < _cachedVehicles.Length && _cachedVehicles[i] != null)
+                ? _cachedVehicles[i]
+                : p.GetComponent<PlayerVehicleScript>();
             if (pv != null && p.parent.gameObject.activeSelf && pv.lifes > 0)
                 return i;
         }
-        return 0;
+        return _lastAliveSlot;
     }
-
 
     IEnumerator StopTime()
     {
         float timer = 0.0f, maxTime = 1.0f;
-        //float stopSpeed = 0.5f;
-        while(Time.timeScale > 0.1f)
+        while (timer < maxTime && Time.timeScale > 0.05f)
         {
-            yield return new WaitForEndOfFrame();
-            //Time.timeScale -= stopSpeed * Time.deltaTime;
-            timer += Time.deltaTime;
-            Time.timeScale = Mathf.Lerp(1, 0, timer / maxTime);
+            yield return null;
+            timer += Time.unscaledDeltaTime;
+            Time.timeScale = Mathf.Lerp(1f, 0f, Mathf.Clamp01(timer / maxTime));
         }
         Time.timeScale = 0.0f;
+        _stopTimeCoroutine = null;
     }
 
 }

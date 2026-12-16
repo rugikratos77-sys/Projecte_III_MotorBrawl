@@ -16,7 +16,15 @@ public class PlayerMenuInputsPressed : MonoBehaviour
         up, down, right, left,
         accept, decline;
 
-    Dictionary<InputSystem.KeyCodes, bool> keysPressed = new Dictionary<InputSystem.KeyCodes, bool>();
+    Dictionary<InputSystem.KeyCodes, bool> keysPressed = new Dictionary<InputSystem.KeyCodes, bool>
+    {
+        { InputSystem.KeyCodes.MENU_UP, false },
+        { InputSystem.KeyCodes.MENU_DOWN, false },
+        { InputSystem.KeyCodes.MENU_RIGHT, false },
+        { InputSystem.KeyCodes.MENU_LEFT, false },
+        { InputSystem.KeyCodes.MENU_ACCEPT, false },
+        { InputSystem.KeyCodes.MENU_DECLINE, false }
+    };
 
     public bool MenuUp { get { return up; } }
     public bool MenuDown { get { return down; } }
@@ -41,15 +49,14 @@ public class PlayerMenuInputsPressed : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
-        PlayersManager playersManager = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>();
-        playerInputs = playersManager.GetPlayer(playerId).GetComponent<PlayerInputs>();
-
-        keysPressed.Add(InputSystem.KeyCodes.MENU_UP, false);
-        keysPressed.Add(InputSystem.KeyCodes.MENU_DOWN, false);
-        keysPressed.Add(InputSystem.KeyCodes.MENU_RIGHT, false);
-        keysPressed.Add(InputSystem.KeyCodes.MENU_LEFT, false);
-        keysPressed.Add(InputSystem.KeyCodes.MENU_ACCEPT, false);
-        keysPressed.Add(InputSystem.KeyCodes.MENU_DECLINE, false);
+        GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+        if (pmObj != null)
+        {
+            PlayersManager playersManager = pmObj.GetComponent<PlayersManager>();
+            Transform p = playersManager != null ? playersManager.GetPlayer(playerId) : null;
+            if (p != null)
+                playerInputs = p.GetComponent<PlayerInputs>();
+        }
     }
 
     private void Update()

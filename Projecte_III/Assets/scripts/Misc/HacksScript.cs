@@ -10,26 +10,45 @@ public class HacksScript : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
-        PlayersManager _players = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>();
-        roundManager = GameObject.Find("RoundManager").GetComponent<RoundManager>();
+#if !UNITY_EDITOR && !DEVELOPMENT_BUILD
+        enabled = false;
+        return;
+#endif
+        GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+        PlayersManager _players = pmObj != null ? pmObj.GetComponent<PlayersManager>() : null;
+        GameObject rmObj = GameObject.Find("RoundManager");
+        if (rmObj != null) roundManager = rmObj.GetComponent<RoundManager>();
 
-        players = new VehicleTriggerAndCollisionEvents[_players.numOfPlayers];
+        if (_players == null || _players.players == null)
+        {
+            players = new VehicleTriggerAndCollisionEvents[0];
+            return;
+        }
 
-        for (int i = 0; i < _players.numOfPlayers; i++)
-            players[i] = _players.GetPlayer(i).GetComponent<VehicleTriggerAndCollisionEvents>();
+        int count = Mathf.Clamp(_players.numOfPlayers, 0, _players.players.Length);
+        players = new VehicleTriggerAndCollisionEvents[count];
+
+        for (int i = 0; i < count; i++)
+        {
+            Transform p = _players.GetPlayer(i);
+            players[i] = p != null ? p.GetComponent<VehicleTriggerAndCollisionEvents>() : null;
+        }
     }
 
     // Update is called once per frame
     void Update()
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (players == null) return;
         Hacks();
+#endif
     }
 
     private void InfiniteLifes()
     {
         for (int i = 0; i < players.Length; i++)
         {
-            Debug.Log(!players[i].infiniteLifes);
+            if (players[i] == null) continue;
             players[i].infiniteLifes = !players[i].infiniteLifes;
         }
     }
@@ -44,49 +63,61 @@ public class HacksScript : MonoBehaviour
         {
             for (int i = 0; i < players.Length; i++)
             {
-                players[i].GetComponent<PlayerThrowPlunger>().SetPlungerModifier();
+                if (players[i] == null) continue;
+                var m = players[i].GetComponent<PlayerThrowPlunger>();
+                if (m != null) m.SetPlungerModifier();
             }
         }
         else if (Input.GetKeyDown(KeyCode.F3))
         {
             for (int i = 0; i < players.Length; i++)
             {
-                players[i].GetComponent<Spatula>().SetSpatulaModifier();
+                if (players[i] == null) continue;
+                var m = players[i].GetComponent<Spatula>();
+                if (m != null) m.SetSpatulaModifier();
             }
         }
         else if (Input.GetKeyDown(KeyCode.F4))
         {
             for (int i = 0; i < players.Length; i++)
             {
-                players[i].GetComponent<PlayerOilGun>().SetOilGunModifier();
+                if (players[i] == null) continue;
+                var m = players[i].GetComponent<PlayerOilGun>();
+                if (m != null) m.SetOilGunModifier();
             }
         }
         else if (Input.GetKeyDown(KeyCode.F5))
         {
             for (int i = 0; i < players.Length; i++)
             {
-                players[i].GetComponent<PlayerPaintGun>().SetPaintGunModifier();
+                if (players[i] == null) continue;
+                var m = players[i].GetComponent<PlayerPaintGun>();
+                if (m != null) m.SetPaintGunModifier();
             }
         }
         else if (Input.GetKeyDown(KeyCode.F6))
         {
             for (int i = 0; i < players.Length; i++)
             {
-                players[i].GetComponent<SaltoBomba>().SetSaltoBombaModifier();
+                if (players[i] == null) continue;
+                var m = players[i].GetComponent<SaltoBomba>();
+                if (m != null) m.SetSaltoBombaModifier();
             }
         }
         else if (Input.GetKeyDown(KeyCode.F7))
         {
             for (int i = 0; i < players.Length; i++)
             {
-                players[i].GetComponent<BoostModifierScript>().SetBoostModifier();
+                if (players[i] == null) continue;
+                var m = players[i].GetComponent<BoostModifierScript>();
+                if (m != null) m.SetBoostModifier();
             }
         }
-        else if (Input.GetKeyDown(KeyCode.F8))
+        else if (Input.GetKeyDown(KeyCode.F8) && roundManager != null)
         {
-            if(roundManager.roundFinished)
+            if (roundManager.roundFinished)
             {
-                roundManager.WinnerUI.SetActive(false);
+                if (roundManager.WinnerUI != null) roundManager.WinnerUI.SetActive(false);
                 roundManager.StopTimescale();
             }
 

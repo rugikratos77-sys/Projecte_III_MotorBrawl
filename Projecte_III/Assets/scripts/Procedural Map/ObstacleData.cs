@@ -108,39 +108,51 @@ public class ObstacleData : MonoBehaviour
         }
     }
 
-    void Update()
-    {
-        //Debug.Log("Random Percent: " + GetComponentInParent<ObstacleSelectionScript>().randomPercent);
-    }
-
     public void SpawnObstacle()
     {
-        List<int> pickedPositions = new List<int>();
-        
-        for(int i = 0; i < obstacleToSpawn.Length; i++)
+        if (obstacleToSpawn == null || possiblePositions == null || possiblePositions.Length == 0) return;
+
+        List<int> pickedPositions = new List<int>(obstacleToSpawn.Length);
+        int maxAttempts = Mathf.Max(16, possiblePositions.Length * 4);
+        int attempts = 0;
+
+        for (int i = 0; i < obstacleToSpawn.Length; i++)
         {
+            if (obstacleToSpawn[i] == null) continue;
             int _random = Random.Range(0, possiblePositions.Length);
 
             if (!pickedPositions.Contains(_random))
             {
                 Transform _spawnedPosition = possiblePositions[_random];
+                if (_spawnedPosition == null)
+                {
+                    pickedPositions.Add(_random);
+                    continue;
+                }
 
                 obstacleToSpawn[i].transform.position = _spawnedPosition.position;
-                if(this.name.Contains("Bird"))
-                    obstacleToSpawn[i].GetComponent<ShitterBirdScript>().InitValues(_spawnedPosition.forward, 5.0f);
+                if (this.name.Contains("Bird"))
+                {
+                    ShitterBirdScript bird = obstacleToSpawn[i].GetComponent<ShitterBirdScript>();
+                    if (bird != null) bird.InitValues(_spawnedPosition.forward, 5.0f);
+                }
                 else
+                {
                     obstacleToSpawn[i].transform.rotation = _spawnedPosition.rotation;
+                }
 
                 if (this.name.Contains("Car"))
                 {
-                    Rigidbody spawnRB = obstacleToSpawn[i].AddComponent<Rigidbody>();
+                    Rigidbody spawnRB = obstacleToSpawn[i].GetComponent<Rigidbody>();
+                    if (spawnRB == null) spawnRB = obstacleToSpawn[i].AddComponent<Rigidbody>();
                     spawnRB.mass = carWeight;
                 }
                 pickedPositions.Add(_random);
             }
-            else
+            else if (++attempts < maxAttempts)
+            {
                 i--;
-
+            }
         }
     }
 }

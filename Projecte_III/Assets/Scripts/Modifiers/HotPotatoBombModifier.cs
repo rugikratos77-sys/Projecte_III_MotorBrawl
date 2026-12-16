@@ -35,6 +35,21 @@ namespace MotorBrawl.Modifiers
         private static HotPotatoBombVisual _clientMirrorVisual;
         private static int _clientMirrorHolderId = -1;
         private static int _clientMirrorLastBeepSec = -1;
+        private static PlayersManager _cachedPm;
+        private static bool _sceneHookRegistered;
+
+        private static void EnsureSceneCleanupHook()
+        {
+            if (_sceneHookRegistered) return;
+            _sceneHookRegistered = true;
+            UnityEngine.SceneManagement.SceneManager.sceneUnloaded += OnSceneUnloaded;
+        }
+
+        private static void OnSceneUnloaded(UnityEngine.SceneManagement.Scene scene)
+        {
+            ClearAllActiveBombs();
+            _cachedPm = null;
+        }
 
         private PlayerVehicleScript _ownerVehicle;
 
@@ -73,6 +88,7 @@ namespace MotorBrawl.Modifiers
                 return;
             }
 
+            EnsureSceneCleanupHook();
             PlayersManager pm = FindPlayersManager();
             Transform holderCar = pm != null ? GetActiveCarTransform(pm, holderId) : null;
             if (holderCar == null)
@@ -176,7 +192,9 @@ namespace MotorBrawl.Modifiers
                     ActiveBombs[i].TimeRemaining = ActiveBombs[i].TotalDuration;
                     ActiveBombs[i].PassCooldown = 0f;
                     ActiveBombs[i].LastBeepSecond = -1;
-                    ActiveBombs[i].Visual?.AttachToCar(_ownerVehicle.transform);
+                    if (ActiveBombs[i].Visual == null)
+                        ActiveBombs[i].Visual = HotPotatoBombVisual.Create();
+                    ActiveBombs[i].Visual.AttachToCar(_ownerVehicle.transform);
                     PlayBeepSfx(1.1f);
                     return;
                 }
@@ -280,7 +298,7 @@ namespace MotorBrawl.Modifiers
                 return;
             }
 
-            int activeLimit = pm.players != null ? Mathf.Min(pm.numOfPlayers, pm.players.Length) : 0;
+            int activeLimit = pm.players != null ? pm.players.Length : 0;
 
             for (int i = ActiveBombs.Count - 1; i >= 0; i--)
             {
@@ -442,6 +460,7 @@ namespace MotorBrawl.Modifiers
 
         private static void EnsureRunner()
         {
+            EnsureSceneCleanupHook();
             if (_runner != null) return;
             GameObject go = new GameObject("HotPotatoBombItemRunner");
             _runner = go.AddComponent<HotPotatoBombTagRunner>();
@@ -449,8 +468,11 @@ namespace MotorBrawl.Modifiers
 
         private static PlayersManager FindPlayersManager()
         {
+            if (_cachedPm != null && _cachedPm.gameObject.activeInHierarchy)
+                return _cachedPm;
             GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
-            return pmObj != null ? pmObj.GetComponent<PlayersManager>() : null;
+            _cachedPm = pmObj != null ? pmObj.GetComponent<PlayersManager>() : null;
+            return _cachedPm;
         }
 
         private static Transform GetActiveCarTransform(PlayersManager pm, int slotId)

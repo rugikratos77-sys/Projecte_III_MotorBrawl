@@ -18,6 +18,8 @@ public class PlayerInputs : MonoBehaviour
 
     bool generalInputsEnabled = true, menuInputsEnabled = true;
     int itCount = 0;
+    int _cachedSceneHandle = -1;
+    bool _inLobbyScene = false;
 
     // Keys
     float
@@ -81,22 +83,15 @@ public class PlayerInputs : MonoBehaviour
     // Start is called before the first frame update
     void Awake()
     {
-        ParsecPlayer parsecP = new ParsecPlayer();
-        try
-        {
-            playerId = GetComponentInParent<PlayerData>().id;
-        }
-        catch (Exception)
-        {
-            playerId = 1;
-        }
-        playersManagers = transform.parent.GetComponentInParent<PlayersManager>();
-        //if(GameObject.FindGameObjectWithTag("InputSystem") != null)
-        inputSystem = GameObject.FindGameObjectWithTag("InputSystem").GetComponent<InputSystem>();
+        PlayerData pd = GetComponentInParent<PlayerData>();
+        playerId = pd != null ? pd.id : 1;
+        if (transform.parent != null)
+            playersManagers = transform.parent.GetComponentInParent<PlayersManager>();
+        GameObject inputObj = GameObject.FindGameObjectWithTag("InputSystem");
+        if (inputObj != null)
+            inputSystem = inputObj.GetComponent<InputSystem>();
         controlData[0] = null;
         playerInputPath = playerInputPath + playerId.ToString();
-
-        //StartCoroutine(DelayToBeInited());
     }
 
 
@@ -111,11 +106,15 @@ public class PlayerInputs : MonoBehaviour
             if (inputSystem == null)
                 return;
         }
+        if (playersManagers == null && transform.parent != null)
+            playersManagers = transform.parent.GetComponentInParent<PlayersManager>();
+        if (playersManagers == null)
+            return;
 
         switch (playersManagers.gameMode)
         {
             case PlayersManager.GameModes.MONO:
-                if (controlData == null || controlData[0] == null)
+                if (controlData == null || controlData.Length == 0 || controlData[0] == null)
                     controlData = inputSystem.GetAllControllersData();
                 else
                 {
@@ -125,14 +124,24 @@ public class PlayerInputs : MonoBehaviour
                 break;
 
             case PlayersManager.GameModes.MULTI_LOCAL:
+                if (controlData == null || controlData.Length == 0)
+                    controlData = new InputSystem.ControlData[1];
                 if (controlData[0] == null)
                 {
                     // Only bind/join new local players while in the car-selection lobby (Current Building Scene).
                     // Unjoined CPU slots must NEVER steal an active controller mid-race or write duplicate PlayerPrefs.
                     if (player == null)
                         player = GetComponent<PlayerVehicleScript>();
-                    bool inLobby = SceneManager.GetActiveScene().name.Contains("Building Scene");
-                    if (!inLobby || (player != null && player.iaEnabled))
+                    if (player != null && player.iaEnabled)
+                        break;
+
+                    Scene activeScene = SceneManager.GetActiveScene();
+                    if (activeScene.handle != _cachedSceneHandle)
+                    {
+                        _cachedSceneHandle = activeScene.handle;
+                        _inLobbyScene = !string.IsNullOrEmpty(activeScene.name) && activeScene.name.Contains("Building Scene");
+                    }
+                    if (!_inLobbyScene)
                         break;
 
                     for (int i = 0; i <= playerId; i++)
@@ -161,8 +170,13 @@ public class PlayerInputs : MonoBehaviour
                                     PlayerPrefs.SetInt(playerInputPath, controlData[0].mainDeviceId);
                             }
                         }
-                        else if (!playersManagers.GetPlayer(i).GetComponent<PlayerInputs>().Inited())
-                            break;
+                        else
+                        {
+                            Transform prevPlayer = playersManagers.GetPlayer(i);
+                            PlayerInputs prevInputs = prevPlayer != null ? prevPlayer.GetComponent<PlayerInputs>() : null;
+                            if (prevInputs == null || !prevInputs.Inited())
+                                break;
+                        }
                     }
 
                     if (itCount >= playerId)
@@ -170,16 +184,13 @@ public class PlayerInputs : MonoBehaviour
                         GameObject gameManagerGO = GameObject.FindGameObjectWithTag("GameManager");
                         if (gameManagerGO != null)
                         {
-                            if (gameManagerGO.GetComponent<GameManager>().RoomCreated)
+                            GameManager gm = gameManagerGO.GetComponent<GameManager>();
+                            if (gm != null && gm.RoomCreated)
                             {
                                 itCount = 0;
                                 this.enabled = false;
                             }
                         }
-                        //else
-                        //{
-                        //    this.enabled = false;
-                        //}
                     }
                     else itCount++;
                 }
@@ -240,17 +251,7 @@ public class PlayerInputs : MonoBehaviour
 
     public bool Inited()
     {
-        bool cd1 = controlData != null, cd2 = false;
-        if (cd1 && playerId == 1)
-        {
-            int debug1 = 0;
-            cd2 = controlData[0] != null;
-            if(cd2)
-            {
-                int debug2 = 0;
-            }
-        }
-        return controlData != null && controlData[0] != null;
+        return controlData != null && controlData.Length > 0 && controlData[0] != null;
     }
 
     /// <summary>
@@ -275,9 +276,10 @@ public class PlayerInputs : MonoBehaviour
     }
     public bool UsesKeyboard()
     {
+        if (controlData == null) return false;
         for (int i = 0; i < controlData.Length; i++)
         {
-            if (controlData[i].deviceType == InputSystem.DeviceTypes.KEYBOARD) return true;
+            if (controlData[i] != null && controlData[i].deviceType == InputSystem.DeviceTypes.KEYBOARD) return true;
         }
         return false;
     }

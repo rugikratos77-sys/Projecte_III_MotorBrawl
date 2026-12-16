@@ -455,7 +455,16 @@ namespace MotorBrawl.Core
         public static bool LoadFromJsonText(GameLanguage language, string jsonText)
         {
             if (string.IsNullOrWhiteSpace(jsonText)) return false;
-            LocalizationTableJson parsed = JsonUtility.FromJson<LocalizationTableJson>(jsonText);
+            LocalizationTableJson parsed;
+            try
+            {
+                parsed = JsonUtility.FromJson<LocalizationTableJson>(jsonText);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[Localization] Failed to parse table for {language}: {ex.Message}");
+                return false;
+            }
             if (parsed == null || parsed.entries == null) return false;
 
             var dict = new Dictionary<string, string>(parsed.entries.Length, StringComparer.OrdinalIgnoreCase);

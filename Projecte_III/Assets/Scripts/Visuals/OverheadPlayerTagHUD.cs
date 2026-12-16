@@ -32,10 +32,8 @@ namespace MotorBrawl.Visuals
         private Canvas _canvas;
         private RectTransform _canvasRect;
         private PlayersManager _playersManager;
-        private FinishRoundMenu _finishMenu;
-        private TutorialWindow _tutorialWindow;
-        private Image _tutorialImage;
-        private GameObject _pauseMenuSet;
+        private Camera _cachedCamera;
+        private readonly PlayerVehicleScript[] _cachedVehicles = new PlayerVehicleScript[4];
 
         private readonly RectTransform[] _tagRoots = new RectTransform[4];
         private readonly TMP_Text[] _tagLabels = new TMP_Text[4];
@@ -65,8 +63,8 @@ namespace MotorBrawl.Visuals
             if (carTransform == null || _playersManager == null || _playersManager.players == null)
                 return false;
 
-            int activeLimit = Mathf.Clamp(_playersManager.numOfPlayers, 1, Mathf.Min(4, _playersManager.players.Length));
-            for (int i = 0; i < activeLimit; i++)
+            int limit = Mathf.Min(4, _playersManager.players.Length);
+            for (int i = 0; i < limit; i++)
             {
                 Transform car = _playersManager.GetPlayer(i);
                 if (car == null) continue;
@@ -163,7 +161,9 @@ namespace MotorBrawl.Visuals
 
             tex.SetPixels32(pixels);
             tex.Apply(false, true);
+            tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
             _pointerTriangleSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            _pointerTriangleSprite.hideFlags = HideFlags.DontUnloadUnusedAsset;
             return _pointerTriangleSprite;
         }
 
@@ -240,11 +240,12 @@ namespace MotorBrawl.Visuals
             for (int i = 0; i < 4; i++)
             {
                 Color resolved = DefaultSlotColors[i];
-                if (_playersManager != null)
+                if (_playersManager != null && _playersManager.players != null && i < _playersManager.players.Length)
                 {
                     Transform car = _playersManager.GetPlayer(i);
                     if (car != null)
                     {
+                        _cachedVehicles[i] = car.GetComponent<PlayerVehicleScript>();
                         string matName = null;
                         VehicleTriggerAndCollisionEvents ev = car.GetComponent<VehicleTriggerAndCollisionEvents>();
                         if (ev != null && ev.DefaultMaterial != null && !string.IsNullOrEmpty(ev.DefaultMaterial.name))
@@ -292,37 +293,17 @@ namespace MotorBrawl.Visuals
                 RefreshSlotColors();
             }
 
-            if (_finishMenu == null) _finishMenu = FindObjectOfType<FinishRoundMenu>(true);
-            if (_tutorialWindow == null)
-            {
-                _tutorialWindow = FindObjectOfType<TutorialWindow>(false);
-                if (_tutorialWindow != null) _tutorialImage = _tutorialWindow.GetComponent<Image>();
-            }
-            if (_pauseMenuSet == null)
-            {
-                InGameMenu igm = FindObjectOfType<InGameMenu>(true);
-                if (igm != null)
-                {
-                    Transform ms = igm.transform.Find("MenuSet");
-                    if (ms != null) _pauseMenuSet = ms.gameObject;
-                }
-            }
+            bool hideUi = SceneUIBeautifier.IsBlockingArenaModalOpen();
+            if (_cachedCamera == null || !_cachedCamera.isActiveAndEnabled)
+                _cachedCamera = Camera.main;
 
-            bool hideUi = (_finishMenu != null && _finishMenu.gameObject.activeInHierarchy)
-                || (_tutorialWindow != null && _tutorialImage != null && _tutorialImage.enabled && _tutorialWindow.gameObject.activeInHierarchy)
-                || (_pauseMenuSet != null && _pauseMenuSet.activeInHierarchy)
-                || (MotorBrawl.Campaign.CampaignRuntimeManager.Instance != null
-                    && (MotorBrawl.Campaign.CampaignRuntimeManager.Instance.LastOutcomeWasVictory
-                        || MotorBrawl.Campaign.CampaignRuntimeManager.Instance.LastOutcomeWasFailure));
-
-            Camera cam = Camera.main;
-            if (hideUi || cam == null || _playersManager == null || _playersManager.players == null || _canvasRect == null)
+            if (hideUi || _cachedCamera == null || _playersManager == null || _playersManager.players == null || _canvasRect == null)
             {
                 HideAll();
                 return;
             }
 
-            int activeLimit = Mathf.Clamp(_playersManager.numOfPlayers, 1, Mathf.Min(4, _playersManager.players.Length));
+            int slotLimit = Mathf.Min(4, _playersManager.players.Length);
             Vector2 canvasSize = _canvasRect.rect.size;
             if (canvasSize.x < 1f || canvasSize.y < 1f) canvasSize = _canvasRect.sizeDelta;
             float bob = Mathf.Sin(Time.unscaledTime * 5.2f) * 3.0f;
@@ -330,7 +311,7 @@ namespace MotorBrawl.Visuals
             for (int i = 0; i < 4; i++)
             {
                 if (_tagRoots[i] == null) continue;
-                if (i >= activeLimit)
+                if (i >= slotLimit)
                 {
                     if (_tagRoots[i].gameObject.activeSelf) _tagRoots[i].gameObject.SetActive(false);
                     continue;
@@ -343,7 +324,7 @@ namespace MotorBrawl.Visuals
 
                 if (alive)
                 {
-                    PlayerVehicleScript pv = car.GetComponent<PlayerVehicleScript>();
+                    PlayerVehicleScript pv = _cachedVehicles[i] != null ? _cachedVehicles[i] : (_cachedVehicles[i] = car.GetComponent<PlayerVehicleScript>());
                     if (pv != null && pv.lifes <= 0)
                         alive = false;
                 }
@@ -355,7 +336,7 @@ namespace MotorBrawl.Visuals
                 }
 
                 Vector3 worldAnchor = car.position + Vector3.up * TagAnchorWorldHeight;
-                Vector3 vp = cam.WorldToViewportPoint(worldAnchor);
+                Vector3 vp = _cachedCamera.WorldToViewportPoint(worldAnchor);
                 if (vp.z <= 0.2f || vp.x < -0.05f || vp.x > 1.05f || vp.y < -0.05f || vp.y > 1.05f)
                 {
                     if (_tagRoots[i].gameObject.activeSelf) _tagRoots[i].gameObject.SetActive(false);

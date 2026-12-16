@@ -6,7 +6,8 @@ public class CheckIfRoomCreated : MonoBehaviour
 {
     void Awake()
     {
-        bool roomCreated = PlayerPrefs.GetString("RoomCreated", "false") == "true";
+        bool roomCreated = GameManager.CheckParsecNativeAvailable()
+            && PlayerPrefs.GetString("RoomCreated", "false") == "true";
         ParsecStreamFull streamer = GetComponent<ParsecStreamFull>();
         if (streamer != null)
         {

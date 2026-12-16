@@ -88,10 +88,12 @@ namespace MotorBrawl.Cosmetics
 
             int humanCount = 0;
             bool eliminatedIsAi = false;
-            for (int i = 0; i < activeCount; i++)
+            for (int i = 0; i < pm.players.Length; i++)
             {
                 Transform p = pm.GetPlayer(i);
                 if (p == null) continue;
+                bool isSlotActive = pm.IsSlotActiveForCurrentSession(i);
+                if (!isSlotActive && i != eliminatedPlayerId) continue;
                 PlayerVehicleScript v = p.GetComponent<PlayerVehicleScript>();
                 bool isAi = v != null && v.iaEnabled;
                 if (!isAi) humanCount++;
@@ -112,7 +114,7 @@ namespace MotorBrawl.Cosmetics
             if (pmObj != null)
             {
                 PlayersManager pm = pmObj.GetComponent<PlayersManager>();
-                if (pm != null && winnerPlayerId >= 0 && winnerPlayerId < pm.players.Length)
+                if (pm != null && pm.players != null && winnerPlayerId >= 0 && winnerPlayerId < pm.players.Length)
                 {
                     Transform winner = pm.GetPlayer(winnerPlayerId);
                     if (winner != null)

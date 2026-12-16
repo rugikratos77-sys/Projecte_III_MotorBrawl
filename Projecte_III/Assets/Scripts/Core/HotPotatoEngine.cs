@@ -43,8 +43,8 @@ namespace MotorBrawl.Core
 
             PlayerCount = playerCount;
             ExplosionRule = rule;
-            BombDuration = bombDuration > 0f ? bombDuration : GameModeConfig.DefaultBombDuration;
-            PassCooldownDuration = passCooldown >= 0f ? passCooldown : GameModeConfig.DefaultPassCooldown;
+            BombDuration = (!float.IsNaN(bombDuration) && !float.IsInfinity(bombDuration) && bombDuration > 0f) ? bombDuration : GameModeConfig.DefaultBombDuration;
+            PassCooldownDuration = (!float.IsNaN(passCooldown) && !float.IsInfinity(passCooldown) && passCooldown >= 0f) ? passCooldown : GameModeConfig.DefaultPassCooldown;
 
             _alive = new bool[playerCount];
             _lives = new int[playerCount];
@@ -163,7 +163,7 @@ namespace MotorBrawl.Core
         /// </summary>
         public void Tick(float deltaTime)
         {
-            if (RoundFinished || BombHolderId < 0 || deltaTime <= 0f) return;
+            if (RoundFinished || BombHolderId < 0 || float.IsNaN(deltaTime) || float.IsInfinity(deltaTime) || deltaTime <= 0f) return;
 
             if (PassCooldownRemaining > 0f)
             {

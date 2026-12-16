@@ -24,7 +24,8 @@ public class PlayOnAwake : MonoBehaviour
         switch (soundType)
         {
             case SoundType.OST:
-                mgr.Play_OST(audioName);
+                if (!mgr.OST_IsPlaying())
+                    mgr.Play_OST(audioName);
                 break;
 
             case SoundType.SFX:

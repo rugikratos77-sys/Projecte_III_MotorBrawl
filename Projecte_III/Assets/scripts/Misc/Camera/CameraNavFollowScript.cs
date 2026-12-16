@@ -25,6 +25,9 @@ public class CameraNavFollowScript : MonoBehaviour
     private float baseHeightY;
 
     bool gameStarted = false;
+    bool _stopping = false;
+    bool _roadManagerLookedUp = false;
+    private PlayerVehicleScript[] _cachedVehicles;
 
     public int RemainingCheckpoints => cameraCheckpoints.Count;
     public float RemainingPathLength => GetRemainingPathLength();
@@ -88,14 +91,26 @@ public class CameraNavFollowScript : MonoBehaviour
         currentMoveSpeed = 0f;
 
         if (roadManager == null)
+        {
             roadManager = FindObjectOfType<GenerateNewTile>();
+            _roadManagerLookedUp = true;
+        }
 
         GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
         if (pmObj != null)
         {
             players = pmObj.GetComponent<PlayersManager>();
-            if (players != null && players.GetPlayer(0) != null)
-                firstPlayer = players.GetPlayer(0).GetComponent<PlayerVehicleScript>();
+            if (players != null && players.players != null)
+            {
+                _cachedVehicles = new PlayerVehicleScript[players.players.Length];
+                for (int i = 0; i < players.players.Length; i++)
+                {
+                    Transform p = players.GetPlayer(i);
+                    _cachedVehicles[i] = p != null ? p.GetComponent<PlayerVehicleScript>() : null;
+                }
+                if (_cachedVehicles.Length > 0)
+                    firstPlayer = _cachedVehicles[0];
+            }
         }
 
         StartCoroutine(StartDelayCoroutine());
@@ -111,7 +126,7 @@ public class CameraNavFollowScript : MonoBehaviour
             EnsureRoadAhead();
         }
 
-        if (!gameStarted)
+        if (!gameStarted || _stopping)
             return;
 
         // Proactively spawn upcoming procedural road tiles whenever remaining road distance drops below look-ahead margin
@@ -122,16 +137,22 @@ public class CameraNavFollowScript : MonoBehaviour
         if (savedSpeed < 10f)
             savedSpeed += Time.deltaTime * 0.04f;
 
-        if (nearestPlayer != -1 && limit != null)
+        if (nearestPlayer != -1 && limit != null && players != null)
         {
             Transform _player = players.GetPlayer(nearestPlayer);
-            Vector3 velocity = _player.GetComponent<PlayerVehicleScript>().vehicleRB.velocity;
-            velocity = new Vector3(velocity.x, 0, velocity.z);
+            PlayerVehicleScript pv = (_cachedVehicles != null && nearestPlayer < _cachedVehicles.Length && _cachedVehicles[nearestPlayer] != null)
+                ? _cachedVehicles[nearestPlayer]
+                : (_player != null ? _player.GetComponent<PlayerVehicleScript>() : null);
+            if (_player != null && pv != null && pv.vehicleRB != null)
+            {
+                Vector3 velocity = pv.vehicleRB.velocity;
+                velocity = new Vector3(velocity.x, 0, velocity.z);
 
-            if (_player.InverseTransformDirection(limit.position - _player.transform.position).z > 10)
-                currentMoveSpeed = Mathf.Max(5f, velocity.magnitude - 0.2f);
-            else
-                currentMoveSpeed = Mathf.Max(7f, velocity.magnitude + 2.5f);
+                if (_player.InverseTransformDirection(limit.position - _player.transform.position).z > 10)
+                    currentMoveSpeed = Mathf.Max(5f, velocity.magnitude - 0.2f);
+                else
+                    currentMoveSpeed = Mathf.Max(7f, velocity.magnitude + 2.5f);
+            }
         }
         else if (currentMoveSpeed < savedSpeed)
             currentMoveSpeed += Time.deltaTime * 1.5f;
@@ -195,8 +216,11 @@ public class CameraNavFollowScript : MonoBehaviour
 
     private void EnsureRoadAhead()
     {
-        if (roadManager == null)
+        if (roadManager == null && !_roadManagerLookedUp)
+        {
             roadManager = FindObjectOfType<GenerateNewTile>();
+            _roadManagerLookedUp = true;
+        }
         if (roadManager == null) return;
 
         // Keep at least ~110m (~3 tiles) of procedural road spawned ahead regardless of straight (2 CPs) vs turn (24-29 CPs)
@@ -213,13 +237,15 @@ public class CameraNavFollowScript : MonoBehaviour
     {
         int nearestPlayer = -1;
         float distance = 100;
-        if (players == null || limit == null) return -1;
-        for (int i = 0; i < players.numOfPlayers; i++)
+        if (players == null || players.players == null || limit == null) return -1;
+        for (int i = 0; i < players.players.Length; i++)
         {
             Transform pTrans = players.GetPlayer(i);
             if (pTrans == null || (pTrans.parent != null && !pTrans.parent.gameObject.activeSelf))
                 continue;
-            PlayerVehicleScript _player = pTrans.GetComponent<PlayerVehicleScript>();
+            PlayerVehicleScript _player = (_cachedVehicles != null && i < _cachedVehicles.Length && _cachedVehicles[i] != null)
+                ? _cachedVehicles[i]
+                : pTrans.GetComponent<PlayerVehicleScript>();
             if (_player == null || _player.lifes <= 0 || _player.vehicleRB == null)
                 continue;
             float calculatedDistance = Vector3.Distance(_player.transform.position, limit.position);
@@ -252,14 +278,15 @@ public class CameraNavFollowScript : MonoBehaviour
 
     public void ReachedGoal()
     {
-        Debug.Log("Goal Reached");
+        if (_stopping) return;
+        _stopping = true;
         StartCoroutine(StopCarCoroutine());
     }
 
     IEnumerator StartDelayCoroutine()
     {
         yield return new WaitForSeconds(startDelay);
-        if (!gameStarted && firstPlayer == null)
+        if (!gameStarted && !_stopping && firstPlayer == null)
         {
             currentMoveSpeed = 7f;
             gameStarted = true;
@@ -270,13 +297,14 @@ public class CameraNavFollowScript : MonoBehaviour
 
     IEnumerator StopCarCoroutine()
     {
+        float safeStopSpeed = Mathf.Max(0.1f, stopSpeed);
         while (currentMoveSpeed > 0.0f)
         {
-            yield return new WaitForEndOfFrame();
-            currentMoveSpeed -= stopSpeed * Time.deltaTime;
+            yield return null;
+            currentMoveSpeed -= safeStopSpeed * Time.deltaTime;
         }
 
-        if (currentMoveSpeed < 0.0f) currentMoveSpeed = 0.0f;
+        currentMoveSpeed = 0.0f;
         gameStarted = false;
     }
 }

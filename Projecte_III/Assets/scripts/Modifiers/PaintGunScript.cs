@@ -34,6 +34,20 @@ public class PaintGunScript : MonoBehaviour
         }
     }
 
+    private void OnDisable()
+    {
+        if (_shootRoutine != null)
+        {
+            StopCoroutine(_shootRoutine);
+            _shootRoutine = null;
+        }
+        if (model != null)
+        {
+            model.transform.localScale = Vector3.zero;
+            model.SetActive(false);
+        }
+    }
+
     public void Activate()
     {
         _overrideWorldAimDir = null;
@@ -56,6 +70,12 @@ public class PaintGunScript : MonoBehaviour
 
     IEnumerator ShootGun()
     {
+        if (prefab == null)
+        {
+            _shootRoutine = null;
+            yield break;
+        }
+
         if (model != null)
         {
             model.SetActive(true);
@@ -82,6 +102,12 @@ public class PaintGunScript : MonoBehaviour
             ? (originTransform.GetComponentInParent<PlayerVehicleScript>() ?? originTransform.GetComponent<PlayerVehicleScript>())
             : GetComponentInParent<PlayerVehicleScript>();
         int colorIdx = ownerCar != null ? ownerCar.playerNum : 0;
+        Collider[] shooterCols = null;
+        if (ownerCar != null)
+        {
+            Transform shooterRoot = ownerCar.transform.parent != null ? ownerCar.transform.parent : ownerCar.transform;
+            shooterCols = shooterRoot.GetComponentsInChildren<Collider>(true);
+        }
 
         float effectiveDuration = Mathf.Max(0.45f, timeActive);
         float currTime = 0.0f;
@@ -121,18 +147,18 @@ public class PaintGunScript : MonoBehaviour
             }
 
             GameObject currBullet = GameObject.Instantiate(prefab, spawnPos, Quaternion.identity);
-            if (ownerCar != null)
+            if (shooterCols != null)
             {
                 Collider[] bulletCols = currBullet.GetComponentsInChildren<Collider>(true);
-                Transform shooterRoot = ownerCar.transform.parent != null ? ownerCar.transform.parent : ownerCar.transform;
-                Collider[] shooterCols = shooterRoot.GetComponentsInChildren<Collider>(true);
                 for (int bi = 0; bi < bulletCols.Length; bi++)
                 {
-                    if (bulletCols[bi] == null) continue;
+                    Collider bc = bulletCols[bi];
+                    if (bc == null || !bc.enabled) continue;
                     for (int si = 0; si < shooterCols.Length; si++)
                     {
-                        if (shooterCols[si] == null) continue;
-                        Physics.IgnoreCollision(bulletCols[bi], shooterCols[si], true);
+                        Collider sc = shooterCols[si];
+                        if (sc == null || !sc.enabled) continue;
+                        Physics.IgnoreCollision(bc, sc, true);
                     }
                 }
             }
@@ -161,7 +187,7 @@ public class PaintGunScript : MonoBehaviour
             float launchSpeed = Random.Range(10.5f, 16.5f) * clampedForceMult;
 
             Rigidbody rb = currBullet.GetComponent<Rigidbody>();
-            if (rb != null)
+            if (rb != null && !rb.isKinematic)
             {
                 rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
                 rb.velocity = launchDir * launchSpeed;

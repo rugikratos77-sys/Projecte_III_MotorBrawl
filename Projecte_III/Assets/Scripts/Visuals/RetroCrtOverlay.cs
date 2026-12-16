@@ -34,6 +34,12 @@ namespace MotorBrawl.Visuals
         public bool IsPixelateActive => VisualPolishManager.EnhancedVisualsEnabled && GetSharedPixelateMaterial() != null;
         public static float ActivePixelHeight { get; private set; } = RoadModePixelHeight;
 
+        private static int _cachedSceneHandle = -1;
+        private static bool _cachedIsArenaScene;
+        private static Material _lastProfileMat;
+        private static bool _hasLastProfileReduced;
+        private static bool _lastProfileReduced;
+
         /// <summary>
         /// F-109: Keep full chunky 240p PSX pixelation in Road Mode, Main Menu, and Garage Lobby,
         /// while dialing back pixelation to crisp readable 460p in zoomed-out wide modes
@@ -41,8 +47,13 @@ namespace MotorBrawl.Visuals
         /// </summary>
         public static bool ShouldUseReducedPixelation()
         {
-            string scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
-            if (scene != "ProceduralMapSceneTest") return false;
+            var active = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            if (active.handle != _cachedSceneHandle)
+            {
+                _cachedSceneHandle = active.handle;
+                _cachedIsArenaScene = active.name == "ProceduralMapSceneTest";
+            }
+            if (!_cachedIsArenaScene) return false;
             if (MotorBrawl.Core.GameModeConfig.IsRaceMode) return true;
             return MotorBrawl.Core.GameModeConfig.CurrentMapType != MotorBrawl.Core.ArenaMapType.Road;
         }
@@ -51,6 +62,12 @@ namespace MotorBrawl.Visuals
         {
             if (pixMat == null) return;
             bool reduced = ShouldUseReducedPixelation();
+            if (_hasLastProfileReduced && _lastProfileMat == pixMat && _lastProfileReduced == reduced)
+                return;
+            _hasLastProfileReduced = true;
+            _lastProfileMat = pixMat;
+            _lastProfileReduced = reduced;
+
             float height = reduced ? WideArenaPixelHeight : RoadModePixelHeight;
             float steps = reduced ? 26f : 18f;
             float dither = reduced ? 0.45f : 0.84f;
@@ -156,6 +173,7 @@ namespace MotorBrawl.Visuals
             if (sh == null) return null;
             _sharedCrtMaterial = new Material(sh);
             _sharedCrtMaterial.name = "MB_RetroCrtOverlayMat";
+            _sharedCrtMaterial.hideFlags = HideFlags.DontUnloadUnusedAsset;
             return _sharedCrtMaterial;
         }
 
@@ -166,6 +184,7 @@ namespace MotorBrawl.Visuals
             if (sh == null) return null;
             _sharedPixelateMaterial = new Material(sh);
             _sharedPixelateMaterial.name = "MB_RetroPixelatePassMat";
+            _sharedPixelateMaterial.hideFlags = HideFlags.DontUnloadUnusedAsset;
             return _sharedPixelateMaterial;
         }
 
@@ -178,7 +197,9 @@ namespace MotorBrawl.Visuals
             Color32[] px = { Color.white, Color.white, Color.white, Color.white };
             tex.SetPixels32(px);
             tex.Apply(false, true);
+            tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
             _sharedWhiteSprite = Sprite.Create(tex, new Rect(0, 0, 2, 2), new Vector2(0.5f, 0.5f));
+            _sharedWhiteSprite.hideFlags = HideFlags.DontUnloadUnusedAsset;
             return _sharedWhiteSprite;
         }
 

@@ -204,6 +204,11 @@ public class MapWarningObstacle : MonoBehaviour
                 if (entry.DismissedAfterViewing || Vector3.Distance(worldPos, focusPos) > 20f)
                     _trackedObstacles.RemoveAt(i);
             }
+            else if (entry.ActiveBadge != null && Vector3.Distance(worldPos, focusPos) > 48f)
+            {
+                entry.ActiveBadge.DismissSmoothly();
+                entry.ActiveBadge = null;
+            }
         }
     }
 

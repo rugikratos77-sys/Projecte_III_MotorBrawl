@@ -51,9 +51,13 @@ namespace MotorBrawl.HotPotato
 
         private float _passPopTimer;
         private int _lastDisplayedHolder = -1;
+        private string _lastHolderMsg;
+        private string _lastSubtitleMsg;
+        private string _lastTimerMsg;
         private FinishRoundMenu _finishMenu;
         private GameObject _pauseMenuSet;
         private Image _tutorialImg;
+        private float _nextModalLookupTime;
 
         private void Awake()
         {
@@ -90,15 +94,31 @@ namespace MotorBrawl.HotPotato
             if (hudObj != null)
                 _hudManager = hudObj.GetComponentInChildren<PlayersHUDManager>();
 
-            int count = Mathf.Max(2, _playersManager.numOfPlayers);
-            if (_playersManager.players != null)
-                count = Mathf.Min(count, _playersManager.players.Length);
+            if (_playersManager.players == null || _playersManager.players.Length < 2)
+                return;
+
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            bool isOnline = onlineNet != null && onlineNet.IsOnlineSessionActive;
+
+            int count = Mathf.Clamp(_playersManager.numOfPlayers, 2, _playersManager.players.Length);
+            if (isOnline)
+            {
+                int maxSlot = 1;
+                for (int i = 0; i < _playersManager.players.Length; i++)
+                {
+                    if (_playersManager.IsSlotActiveForCurrentSession(i) && i > maxSlot)
+                        maxSlot = i;
+                }
+                count = Mathf.Clamp(maxSlot + 1, 2, _playersManager.players.Length);
+            }
 
             int startingLives = GameModeConfig.HotPotatoRule == HotPotatoExplosionRule.LoseLife ? 3 : 1;
 
             // Infinite respawns on falling off the map: lives are only affected by bomb detonation.
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < _playersManager.players.Length; i++)
             {
+                if (!isOnline && i >= count) break;
+                if (isOnline && !_playersManager.IsSlotActiveForCurrentSession(i)) continue;
                 Transform p = _playersManager.GetPlayer(i);
                 if (p == null) continue;
                 VehicleTriggerAndCollisionEvents events = p.GetComponent<VehicleTriggerAndCollisionEvents>();
@@ -134,19 +154,23 @@ namespace MotorBrawl.HotPotato
         private void LateUpdate()
         {
             if (_bannerRect == null) return;
-            if (_finishMenu == null) _finishMenu = FindObjectOfType<FinishRoundMenu>(true);
-            if (_tutorialImg == null)
+            if ((_finishMenu == null || _tutorialImg == null || _pauseMenuSet == null) && Time.unscaledTime >= _nextModalLookupTime)
             {
-                TutorialWindow tw = FindObjectOfType<TutorialWindow>(true);
-                if (tw != null) _tutorialImg = tw.GetComponent<Image>();
-            }
-            if (_pauseMenuSet == null)
-            {
-                InGameMenu igm = FindObjectOfType<InGameMenu>(true);
-                if (igm != null)
+                _nextModalLookupTime = Time.unscaledTime + 0.75f;
+                if (_finishMenu == null) _finishMenu = FindObjectOfType<FinishRoundMenu>(true);
+                if (_tutorialImg == null)
                 {
-                    Transform ms = igm.transform.Find("MenuSet");
-                    if (ms != null) _pauseMenuSet = ms.gameObject;
+                    TutorialWindow tw = FindObjectOfType<TutorialWindow>(true);
+                    if (tw != null) _tutorialImg = tw.GetComponent<Image>();
+                }
+                if (_pauseMenuSet == null)
+                {
+                    InGameMenu igm = FindObjectOfType<InGameMenu>(true);
+                    if (igm != null)
+                    {
+                        Transform ms = igm.transform.Find("MenuSet");
+                        if (ms != null) _pauseMenuSet = ms.gameObject;
+                    }
                 }
             }
             bool hideForModal = (_finishMenu != null && _finishMenu.gameObject.activeInHierarchy)
@@ -169,11 +193,11 @@ namespace MotorBrawl.HotPotato
 
         private void Update()
         {
-            if (NetworkClientMirror) return;
-            if (Engine == null || _playersManager == null) return;
-
             if (_passPopTimer > 0f)
                 _passPopTimer = Mathf.Max(0f, _passPopTimer - Time.unscaledDeltaTime * 3.5f);
+
+            if (NetworkClientMirror) return;
+            if (Engine == null || _playersManager == null) return;
 
             if (!_bombStarted)
             {
@@ -627,25 +651,30 @@ namespace MotorBrawl.HotPotato
 
         private void UpdateBannerDisplay(int holderId, string holderMessage, string subtitle, string timerMessage, float timeLeft, float normalized)
         {
-            if (_holderBadgeText != null)
+            if (_holderBadgeText != null && _holderBadgeBg != null)
             {
                 bool hasHolder = holderId >= 0;
                 _holderBadgeBg.gameObject.SetActive(hasHolder);
-                if (hasHolder)
+                if (hasHolder && holderId != _lastDisplayedHolder)
                 {
+                    _lastDisplayedHolder = holderId;
                     _holderBadgeText.text = $"P{holderId + 1}";
-                    if (holderId != _lastDisplayedHolder)
-                    {
-                        _lastDisplayedHolder = holderId;
-                        _holderBadgeBg.color = ResolvePlayerColor(holderId);
-                    }
+                    _holderBadgeBg.color = ResolvePlayerColor(holderId);
                 }
             }
 
-            if (_holderText != null) _holderText.text = holderMessage;
+            if (_holderText != null && _lastHolderMsg != holderMessage)
+            {
+                _lastHolderMsg = holderMessage;
+                _holderText.text = holderMessage;
+            }
             if (_subtitleText != null)
             {
-                _subtitleText.text = subtitle;
+                if (_lastSubtitleMsg != subtitle)
+                {
+                    _lastSubtitleMsg = subtitle;
+                    _subtitleText.text = subtitle;
+                }
                 _subtitleText.color = (timeLeft > 0f && timeLeft <= 4f)
                     ? new Color(1f, 0.48f, 0.38f, 1f)
                     : CartoonUITheme.SunGold;
@@ -653,7 +682,11 @@ namespace MotorBrawl.HotPotato
 
             if (_timerText != null)
             {
-                _timerText.text = timerMessage;
+                if (_lastTimerMsg != timerMessage)
+                {
+                    _lastTimerMsg = timerMessage;
+                    _timerText.text = timerMessage;
+                }
                 _timerText.color = (timeLeft > 0f && timeLeft <= 4f)
                     ? new Color(1f, 0.30f, 0.24f, 1f)
                     : CartoonUITheme.SunGold;

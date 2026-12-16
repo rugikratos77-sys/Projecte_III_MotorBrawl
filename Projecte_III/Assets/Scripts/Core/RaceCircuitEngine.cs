@@ -333,11 +333,15 @@ namespace MotorBrawl.Core
         public static RaceTrackSample SampleAtProgress(float progress01, RaceMapType mapType)
         {
             CircuitCache cache = EnsureBuilt(mapType);
+            if (float.IsNaN(progress01) || float.IsInfinity(progress01))
+                progress01 = 0f;
             float wrapped = progress01 - Mathf.Floor(progress01);
+            if (wrapped < 0f || wrapped >= 1f)
+                wrapped = 0f;
             float fIdx = wrapped * RibbonSampleCount;
-            int idx0 = Mathf.FloorToInt(fIdx) % RibbonSampleCount;
+            int idx0 = ((Mathf.FloorToInt(fIdx) % RibbonSampleCount) + RibbonSampleCount) % RibbonSampleCount;
             int idx1 = (idx0 + 1) % RibbonSampleCount;
-            float frac = fIdx - Mathf.Floor(fIdx);
+            float frac = Mathf.Clamp01(fIdx - Mathf.Floor(fIdx));
 
             RaceTrackSample a = cache.Samples[idx0];
             RaceTrackSample b = cache.Samples[idx1];
@@ -737,19 +741,36 @@ namespace MotorBrawl.Core
             public void RegisterActiveCars(int activeCount)
             {
                 int count = Mathf.Clamp(activeCount, 1, 4);
-                _initialActiveCount = count;
+                bool[] mask = new bool[4];
+                for (int i = 0; i < count; i++)
+                    mask[i] = true;
+                RegisterActiveSlots(mask);
+            }
+
+            public void RegisterActiveSlots(bool[] activeMask)
+            {
                 _raceWinnerSlot = -1;
+                int count = 0;
 
                 for (int i = 0; i < 4; i++)
                 {
-                    bool active = i < count;
+                    bool active = activeMask != null && i < activeMask.Length && activeMask[i];
                     _registered[i] = active;
                     _alive[i] = active;
                     _completedLaps[i] = 0;
                     _nextCheckpoint[i] = 1; // Cars begin right behind CP 0 (Start/Finish)
                     _lastPassedCheckpoint[i] = 0;
                     _splineProgress[i] = 0f;
+                    if (active) count++;
                 }
+
+                if (count == 0)
+                {
+                    _registered[0] = true;
+                    _alive[0] = true;
+                    count = 1;
+                }
+                _initialActiveCount = count;
             }
 
             /// <summary>

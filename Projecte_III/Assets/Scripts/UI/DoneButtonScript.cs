@@ -13,17 +13,23 @@ public class DoneButtonScript : MonoBehaviour
     PlayerInputs playerInputs;
     DoneButtonManager bttnManager;
     Image buttonImage;
-    Color savedBttnImgColor;
+    Color savedBttnImgColor = Color.white;
     bool startPressed = false;
+    Coroutine _lerpCoroutine;
 
     // Start is called before the first frame update
     void Start()
     {
-        playersManager = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>();
-        playerInputs = playersManager.GetPlayer(playerId).GetComponent<PlayerInputs>();
+        GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+        if (pmObj != null)
+        {
+            playersManager = pmObj.GetComponent<PlayersManager>();
+            Transform p = playersManager != null ? playersManager.GetPlayer(playerId) : null;
+            if (p != null) playerInputs = p.GetComponent<PlayerInputs>();
+        }
         bttnManager = GetComponentInParent<DoneButtonManager>();
         buttonImage = GetComponent<Image>();
-        savedBttnImgColor = buttonImage.color;
+        if (buttonImage != null) savedBttnImgColor = buttonImage.color;
     }
 
     // Update is called once per frame
@@ -74,26 +80,38 @@ public class DoneButtonScript : MonoBehaviour
     public void SetReady()
     {
         isReady = !isReady;
+        if (_lerpCoroutine != null)
+        {
+            StopCoroutine(_lerpCoroutine);
+            _lerpCoroutine = null;
+        }
         if (isReady)
         {
             if (AudioManager.Instance != null)
                 AudioManager.Instance.Play_SFX("Engine_Ignition_SFX 1", Random.Range(0.88f, 1.12f));
-            StartCoroutine(LerpBttnImgColor(bttnManager.selectedBttnImgColor));
+            Color target = bttnManager != null ? bttnManager.selectedBttnImgColor : Color.green;
+            _lerpCoroutine = StartCoroutine(LerpBttnImgColor(target));
         }
         else
-            StartCoroutine(LerpBttnImgColor(savedBttnImgColor));
+        {
+            _lerpCoroutine = StartCoroutine(LerpBttnImgColor(savedBttnImgColor));
+        }
     }
-
 
     public IEnumerator LerpBttnImgColor(Color _targetColor)
     {
+        if (buttonImage == null) yield break;
         Color initColor = buttonImage.color;
-        float timer = 0, maxTime = 0.05f;
+        float timer = 0f, maxTime = 0.05f;
         while (timer < maxTime)
         {
-            yield return new WaitForEndOfFrame();
-            timer += Time.deltaTime;
-            buttonImage.color = Color.Lerp(initColor, _targetColor, timer / maxTime);
+            yield return null;
+            timer += Time.unscaledDeltaTime;
+            if (buttonImage == null) yield break;
+            buttonImage.color = Color.Lerp(initColor, _targetColor, Mathf.Clamp01(timer / maxTime));
         }
+        if (buttonImage != null)
+            buttonImage.color = _targetColor;
+        _lerpCoroutine = null;
     }
 }

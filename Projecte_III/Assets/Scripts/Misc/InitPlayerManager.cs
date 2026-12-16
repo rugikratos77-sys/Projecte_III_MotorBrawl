@@ -10,11 +10,19 @@ public class InitPlayerManager : MonoBehaviour
 
     private void Awake()
     {
-        playersManager = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>();
+        GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+        if (pmObj != null)
+            playersManager = pmObj.GetComponent<PlayersManager>();
     }
     private void Start()
     {
-        if (SceneManager.GetActiveScene().name.Contains("ProceduralMap"))
+        if (playersManager == null)
+        {
+            GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+            if (pmObj != null)
+                playersManager = pmObj.GetComponent<PlayersManager>();
+        }
+        if (playersManager != null && SceneManager.GetActiveScene().name.Contains("ProceduralMap"))
         {
             SetInitPoses();
             playersManager.InitPlayers();
@@ -24,16 +32,38 @@ public class InitPlayerManager : MonoBehaviour
 
     public Transform GetInitPos(int _idx)
     {
-        if (playersManager.gameMode == PlayersManager.GameModes.MONO) return initPoses[0];
+        if (initPoses == null || initPoses.Length == 0) return null;
+        if (playersManager != null && playersManager.gameMode == PlayersManager.GameModes.MONO) return initPoses[0];
+        if (_idx < 0 || _idx >= initPoses.Length) return initPoses[0];
 
         return initPoses[_idx];
     }
 
     void SetInitPoses()
     {
+        if (playersManager == null || playersManager.players == null || playersManager.players.Length == 0)
+            return;
+
         bool isDerby = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
         bool isToilet = MotorBrawl.Core.GameModeConfig.IsToiletArena;
-        int playerCount = Mathf.Clamp(playersManager.numOfPlayers, 1, playersManager.players.Length);
+        var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+        bool isOnline = onlineNet != null && onlineNet.IsOnlineSessionActive;
+
+        int activeCount = 0;
+        if (isOnline)
+        {
+            for (int i = 0; i < playersManager.players.Length; i++)
+            {
+                if (playersManager.IsSlotActiveForCurrentSession(i))
+                    activeCount++;
+            }
+        }
+        else
+        {
+            activeCount = playersManager.numOfPlayers;
+        }
+        int playerCount = Mathf.Clamp(activeCount, 1, playersManager.players.Length);
+
         Vector3[] derbySpawns = isToilet
             ? MotorBrawl.Core.ToiletArenaEngine.ComputeToiletCarSpawnPositions(playerCount, Vector3.zero, 1.35f)
             : (isDerby
@@ -47,19 +77,34 @@ public class InitPlayerManager : MonoBehaviour
             ? MotorBrawl.Core.ToiletArenaEngine.GetToiletArenaFocalPoint(Vector3.zero)
             : Vector3.zero;
 
-        for (int i = 0; i < playersManager.numOfPlayers; i++)
+        int spawnIdx = 0;
+        int loopEnd = isOnline ? playersManager.players.Length : Mathf.Min(playersManager.numOfPlayers, playersManager.players.Length);
+        for (int i = 0; i < loopEnd; i++)
         {
+            if (isOnline && !playersManager.IsSlotActiveForCurrentSession(i))
+                continue;
+
             Transform currPlayer = playersManager.GetPlayer(i);
             if (currPlayer == null) continue;
-            if (!isDerby && (i >= initPoses.Length || initPoses[i] == null)) continue;
+            if (!isDerby && (initPoses == null || spawnIdx >= initPoses.Length || initPoses[spawnIdx] == null))
+            {
+                spawnIdx++;
+                continue;
+            }
+            if (isDerby && (derbySpawns == null || spawnIdx >= derbySpawns.Length))
+                break;
 
-            Vector3 spawnPos = isDerby ? derbySpawns[i] : initPoses[i].position;
+            Vector3 spawnPos = isDerby ? derbySpawns[spawnIdx] : initPoses[spawnIdx].position;
             Quaternion spawnRot = isDerby
                 ? MotorBrawl.Core.DerbyArenaEngine.ComputeInwardFacingRotation(spawnPos, derbyLookTarget)
                 : transform.rotation;
+            spawnIdx++;
 
-            currPlayer.parent.position = spawnPos;
-            currPlayer.parent.rotation = spawnRot;
+            if (currPlayer.parent != null)
+            {
+                currPlayer.parent.position = spawnPos;
+                currPlayer.parent.rotation = spawnRot;
+            }
 
             currPlayer.localPosition = Vector3.zero;
             currPlayer.localRotation = Quaternion.identity;
@@ -69,14 +114,17 @@ public class InitPlayerManager : MonoBehaviour
             Rigidbody rb = currPlayer.GetComponent<Rigidbody>();
             if (rb != null)
             {
-                rb.velocity = Vector3.zero;
-                rb.angularVelocity = Vector3.zero;
+                if (!rb.isKinematic)
+                {
+                    rb.velocity = Vector3.zero;
+                    rb.angularVelocity = Vector3.zero;
+                }
                 rb.position = spawnPos;
                 rb.rotation = spawnRot;
             }
 
             // Keep sibling wheels visual root aligned with the car at spawn
-            if (currPlayer.parent.childCount > 1)
+            if (currPlayer.parent != null && currPlayer.parent.childCount > 1)
             {
                 Transform wheelsRoot = currPlayer.parent.GetChild(1);
                 wheelsRoot.localPosition = Vector3.zero;

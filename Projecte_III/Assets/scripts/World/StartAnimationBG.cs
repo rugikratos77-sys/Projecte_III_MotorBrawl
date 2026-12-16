@@ -11,7 +11,8 @@ public class StartAnimationBG : MonoBehaviour
     {
         if (timer <= 0)
         {
-            GetComponent<Animator>().enabled = false;
+            Animator anim = GetComponent<Animator>();
+            if (anim != null) anim.enabled = false;
             Destroy(this);
         }
         else

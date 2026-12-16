@@ -72,7 +72,10 @@ namespace MotorBrawl.Campaign
 
             tex.SetPixels32(pixels);
             tex.Apply(false, true);
-            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            Sprite sp = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            sp.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            return sp;
         }
 
         private static Sprite BuildStarSprite(int size)
@@ -129,7 +132,10 @@ namespace MotorBrawl.Campaign
 
             tex.SetPixels32(pixels);
             tex.Apply(false, true);
-            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            Sprite sp = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            sp.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            return sp;
         }
 
         private static Sprite BuildJaggedBurstSprite(int size, int spikes)
@@ -184,7 +190,10 @@ namespace MotorBrawl.Campaign
 
             tex.SetPixels32(pixels);
             tex.Apply(false, true);
-            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            Sprite sp = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            sp.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            return sp;
         }
 
         private static Sprite BuildConfettiSprite(int w, int h)
@@ -210,7 +219,10 @@ namespace MotorBrawl.Campaign
 
             tex.SetPixels32(pixels);
             tex.Apply(false, true);
-            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+            tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            Sprite sp = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+            sp.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            return sp;
         }
 
         private static Sprite BuildSmokePuffSprite(int size)
@@ -237,7 +249,10 @@ namespace MotorBrawl.Campaign
 
             tex.SetPixels32(pixels);
             tex.Apply(false, true);
-            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            Sprite sp = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            sp.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            return sp;
         }
 
         private static float SignedDistanceToPolygon(Vector2 p, Vector2[] v)
@@ -313,6 +328,7 @@ namespace MotorBrawl.Campaign
             NormalizePeak(samples, 0.88f);
 
             AudioClip clip = AudioClip.Create(grandFinale ? "MB_CampaignGrandVictory" : "MB_CampaignVictory", totalSamples, 1, sr, false);
+            clip.hideFlags = HideFlags.DontUnloadUnusedAsset;
             clip.SetData(samples, 0);
             return clip;
         }
@@ -342,6 +358,7 @@ namespace MotorBrawl.Campaign
 
             NormalizePeak(samples, 0.86f);
             AudioClip clip = AudioClip.Create("MB_CampaignDefeatTrombone", totalSamples, 1, sr, false);
+            clip.hideFlags = HideFlags.DontUnloadUnusedAsset;
             clip.SetData(samples, 0);
             return clip;
         }
@@ -362,6 +379,7 @@ namespace MotorBrawl.Campaign
                 samples[i] = s * env * 0.72f;
             }
             AudioClip clip = AudioClip.Create("MB_CampaignStarPop", len, 1, sr, false);
+            clip.hideFlags = HideFlags.DontUnloadUnusedAsset;
             clip.SetData(samples, 0);
             return clip;
         }
@@ -375,6 +393,7 @@ namespace MotorBrawl.Campaign
             AddBellChime(samples, sr, 0.09f, 0.32f, 1318.51f, 0.48f);
             NormalizePeak(samples, 0.82f);
             AudioClip clip = AudioClip.Create("MB_CampaignEquipChime", len, 1, sr, false);
+            clip.hideFlags = HideFlags.DontUnloadUnusedAsset;
             clip.SetData(samples, 0);
             return clip;
         }

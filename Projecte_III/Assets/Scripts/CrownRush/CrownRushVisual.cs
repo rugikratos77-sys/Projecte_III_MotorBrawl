@@ -38,12 +38,15 @@ namespace MotorBrawl.CrownRush
 
         // F-121 / F-122: Crisp ScreenSpaceOverlay 1998 retro cursed badge (above RetroPixelatePass!)
         private Canvas _hudCanvas;
+        private RectTransform _hudCanvasRect;
         private RectTransform _hudBadgeRect;
         private Image _hudBadgeBg;
         private Image _hudBadgeBorder;
         private Image _hudCrownIcon;
         private TextMeshProUGUI _hudBadgeText;
         private Transform _attachedCarRoot;
+        private Transform _attachedChasis;
+        private string _lastBadgeLabel;
 
         private bool _isAttached;
         private float _spinAngle;
@@ -210,6 +213,7 @@ namespace MotorBrawl.CrownRush
         {
             GameObject canvasObj = new GameObject("CrownWorldBadgeCanvas");
             _hudCanvas = canvasObj.AddComponent<Canvas>();
+            _hudCanvasRect = canvasObj.GetComponent<RectTransform>();
             _hudCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
             _hudCanvas.sortingOrder = 41;
 
@@ -350,7 +354,7 @@ namespace MotorBrawl.CrownRush
                     return;
                 }
 
-                Transform centerRef = _attachedCarRoot.Find("vehicleChasis") ?? _attachedCarRoot;
+                Transform centerRef = _attachedChasis != null ? _attachedChasis : _attachedCarRoot;
                 Vector3 carPos = centerRef.position;
                 if (carPos.y < -2.0f)
                 {
@@ -402,7 +406,7 @@ namespace MotorBrawl.CrownRush
                 return;
             }
 
-            RectTransform canvasRt = _hudCanvas.GetComponent<RectTransform>();
+            RectTransform canvasRt = _hudCanvasRect != null ? _hudCanvasRect : _hudCanvas.GetComponent<RectTransform>();
             Vector2 canvasSize = canvasRt != null && canvasRt.rect.size.x > 1f
                 ? canvasRt.rect.size
                 : new Vector2(1920f, 1080f);
@@ -486,6 +490,7 @@ namespace MotorBrawl.CrownRush
         {
             _isAttached = false;
             _attachedCarRoot = null;
+            _attachedChasis = null;
             _looseBasePos = roadSurfacePos;
             transform.SetParent(null);
             transform.position = roadSurfacePos + Vector3.up * 1.45f;
@@ -510,7 +515,9 @@ namespace MotorBrawl.CrownRush
         {
             if (vehicleTransform == null)
             {
+                _isAttached = false;
                 _attachedCarRoot = null;
+                _attachedChasis = null;
                 if (_groundAuraRoot != null) _groundAuraRoot.SetActive(false);
                 if (_hudCanvas != null) _hudCanvas.enabled = false;
                 gameObject.SetActive(false);
@@ -522,6 +529,7 @@ namespace MotorBrawl.CrownRush
             _stealFlashTimer = 0.45f;
 
             Transform chasis = vehicleTransform.Find("vehicleChasis");
+            _attachedChasis = chasis;
             Transform parentTarget = chasis != null ? chasis : vehicleTransform;
             transform.SetParent(parentTarget, false);
             // F-122: Enlarged radiant 3D Crown spinning clearly above the carrier car roof + hats
@@ -544,6 +552,7 @@ namespace MotorBrawl.CrownRush
         {
             _isAttached = false;
             _attachedCarRoot = null;
+            _attachedChasis = null;
             transform.SetParent(null);
             if (_groundAuraRoot != null) _groundAuraRoot.SetActive(false);
             if (_hudCanvas != null) _hudCanvas.enabled = false;
@@ -590,8 +599,6 @@ namespace MotorBrawl.CrownRush
 
                 if (_groundOuterRing != null)
                     _groundOuterRing.localScale = Vector3.one * rScale;
-
-                SyncGroundAuraTransform();
             }
 
             if (_beaconPillar != null && _beaconPillar.gameObject.activeSelf && _beaconMat != null)
@@ -609,12 +616,17 @@ namespace MotorBrawl.CrownRush
                 ? (isDoublePoints ? "2X CROWN!" : "CROWN!")
                 : (isDoublePoints ? "2X CROWN!" : "GRAB CROWN!");
 
-            if (_worldLabel != null)
-                _worldLabel.text = labelText;
+            if (_lastBadgeLabel != labelText)
+            {
+                _lastBadgeLabel = labelText;
+                if (_worldLabel != null)
+                    _worldLabel.text = labelText;
+                if (_hudBadgeText != null)
+                    _hudBadgeText.text = labelText;
+            }
 
             if (_hudBadgeText != null && _hudBadgeRect != null)
             {
-                _hudBadgeText.text = labelText;
                 _hudBadgeText.color = shielded
                     ? CartoonUITheme.ArcadeBlue
                     : (isDoublePoints ? Color.Lerp(CartoonUITheme.SunGold, Color.white, pulse) : CartoonUITheme.SunGold);
@@ -637,7 +649,6 @@ namespace MotorBrawl.CrownRush
                 float badgeScale = (isDoublePoints ? 1.06f : 1.0f) + 0.045f * pulse;
                 _hudBadgeRect.localScale = Vector3.one * badgeScale;
                 _hudBadgeRect.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(Time.unscaledTime * 3.8f) * 1.8f);
-                SyncScreenCrownBadgePosition();
             }
         }
 

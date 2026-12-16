@@ -164,6 +164,7 @@ namespace MotorBrawl.Core
         {
             if (data == null) return id == HatId.None || id == HatId.TrafficCone;
             HatDefinition def = GetDefinition(id);
+            if (def.Id != id) return false;
             switch (def.Metric)
             {
                 case HatUnlockMetric.AlwaysUnlocked:
@@ -405,6 +406,12 @@ namespace MotorBrawl.Core
                 string json = File.ReadAllText(SaveFilePath);
                 CosmeticProgressData parsed = JsonUtility.FromJson<CosmeticProgressData>(json);
                 Data = parsed ?? new CosmeticProgressData();
+                if (Data.matchesPlayed < 0) Data.matchesPlayed = 0;
+                if (Data.wins < 0) Data.wins = 0;
+                if (Data.eliminations < 0) Data.eliminations = 0;
+                if (Data.highestCampaignLevelCleared < 0) Data.highestCampaignLevelCleared = 0;
+                if (Data.highestCampaignLevelCleared > CampaignEngine.TotalLevels)
+                    Data.highestCampaignLevelCleared = CampaignEngine.TotalLevels;
                 EnsureEquippedArray();
             }
             catch (Exception ex)

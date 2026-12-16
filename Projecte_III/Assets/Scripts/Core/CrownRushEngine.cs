@@ -77,10 +77,12 @@ namespace MotorBrawl.Core
         {
             PlayerCount = Mathf.Clamp(playerCount, 2, 4);
             TargetScore = Mathf.Clamp(targetScore, 25, 1000);
-            MatchDuration = Mathf.Clamp(matchDuration, 20f, 360f);
+            float safeMatchDur = (float.IsNaN(matchDuration) || float.IsInfinity(matchDuration)) ? DefaultMatchDuration : matchDuration;
+            MatchDuration = Mathf.Clamp(safeMatchDur, 20f, 360f);
             TimeRemaining = MatchDuration;
             ElapsedTime = 0f;
-            StealCooldownDuration = Mathf.Clamp(stealCooldown, 0.1f, 3f);
+            float safeStealCd = (float.IsNaN(stealCooldown) || float.IsInfinity(stealCooldown)) ? DefaultStealCooldown : stealCooldown;
+            StealCooldownDuration = Mathf.Clamp(safeStealCd, 0.1f, 3f);
             StealCooldownRemaining = 0f;
 
             _scoresFloat = new float[PlayerCount];
@@ -136,7 +138,7 @@ namespace MotorBrawl.Core
 
         public void Tick(float dt)
         {
-            if (MatchFinished || dt <= 0f || _scoresFloat == null) return;
+            if (MatchFinished || float.IsNaN(dt) || float.IsInfinity(dt) || dt <= 0f || _scoresFloat == null) return;
 
             ElapsedTime += dt;
 

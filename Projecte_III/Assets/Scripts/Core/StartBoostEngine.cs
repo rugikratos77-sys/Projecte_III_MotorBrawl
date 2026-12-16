@@ -49,7 +49,7 @@ namespace MotorBrawl.Core
 
         public void Step(bool holdingGas, float dt)
         {
-            if (Launched || dt <= 0f) return;
+            if (Launched || float.IsNaN(dt) || float.IsInfinity(dt) || dt <= 0f) return;
 
             IsRevving = holdingGas;
             if (holdingGas)

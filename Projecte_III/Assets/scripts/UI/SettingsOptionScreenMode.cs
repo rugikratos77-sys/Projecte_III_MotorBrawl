@@ -19,95 +19,102 @@ public class SettingsOptionScreenMode : SettingsOptionClass
 
     FullScreenMode currentMode;
     int currentModeText = 0;
+    private const string PrefScreenModeWindowed = "ScreenModeWindowed";
 
     // Start is called before the first frame update
     void Start()
     {
-        currentMode = FullScreenMode.MaximizedWindow;
-
-        if (currentMode.ToString().Contains("Maximized")) currentModeText = 0;
-        else if (currentMode.ToString().Contains("Window")) currentModeText = 1;
-
-        currentScreenModeText.text = textScreenMode[currentModeText];
-        Screen.fullScreenMode = currentMode;
-    }
-
-    // Update is called once per frame
-    void Update()
-    {
-
-    }
-
-    public override void Interact_Accept(bool _calledFromScript = false)
-    {
-        Debug.Log("Accept");
-    }
-    public override void Interact_Right(bool _calledFromScript = false)
-    {
-        //if (!((!invokeCalledByScript && playerManaging.deviceType == InputSystem.DeviceTypes.KEYBOARD) || invokeCalledByScript))
-        //    return;
-        if (MouseFilterCheck(_calledFromScript))
-            return;
-
-        Debug.Log("Right");
-
-        if (currentMode != FullScreenMode.Windowed)
+        int savedWindowed = PlayerPrefs.GetInt(PrefScreenModeWindowed, -1);
+        if (savedWindowed == 1)
             currentMode = FullScreenMode.Windowed;
         else
             currentMode = FullScreenMode.MaximizedWindow;
 
-        currentModeText++;
-        if (currentModeText > 1) currentModeText = 0;
+        currentModeText = currentMode == FullScreenMode.Windowed ? 1 : 0;
 
-        currentScreenModeText.text = textScreenMode[currentModeText];
+        if (currentScreenModeText != null)
+            currentScreenModeText.text = textScreenMode[currentModeText];
+        Screen.fullScreenMode = currentMode;
+    }
+
+    private void OnDisable()
+    {
+        StopAllCoroutines();
+        if (left != null && left.image != null) left.image.color = Color.white;
+        if (right != null && right.image != null) right.image.color = Color.white;
+    }
+
+    private void ApplyScreenMode()
+    {
+        currentModeText = currentMode == FullScreenMode.Windowed ? 1 : 0;
+        if (currentScreenModeText != null)
+            currentScreenModeText.text = textScreenMode[currentModeText];
 
         Screen.fullScreenMode = currentMode;
+        PlayerPrefs.SetInt(PrefScreenModeWindowed, currentMode == FullScreenMode.Windowed ? 1 : 0);
+        PlayerPrefs.Save();
+    }
 
-        right.image.color = selectColor;
-        StartCoroutine(LerpColor(right.image, Color.white));
+    public override void Interact_Accept(bool _calledFromScript = false)
+    {
+    }
+    public override void Interact_Right(bool _calledFromScript = false)
+    {
+        if (MouseFilterCheck(_calledFromScript))
+            return;
+
+        currentMode = currentMode != FullScreenMode.Windowed
+            ? FullScreenMode.Windowed
+            : FullScreenMode.MaximizedWindow;
+
+        ApplyScreenMode();
+
+        if (right != null && right.image != null)
+        {
+            right.image.color = selectColor;
+            StartCoroutine(LerpColor(right.image, Color.white));
+        }
     }
     public override void Interact_Left(bool _calledFromScript = false)
     {
         if (MouseFilterCheck(_calledFromScript))
             return;
 
-        Debug.Log("Left");
-        if (currentMode != FullScreenMode.Windowed)
-            currentMode = FullScreenMode.Windowed;
-        else
-            currentMode = FullScreenMode.MaximizedWindow;
+        currentMode = currentMode != FullScreenMode.Windowed
+            ? FullScreenMode.Windowed
+            : FullScreenMode.MaximizedWindow;
 
-        currentModeText--;
-        if (currentModeText < 0) currentModeText = 1;
+        ApplyScreenMode();
 
-        currentScreenModeText.text = textScreenMode[currentModeText];
-
-        Screen.fullScreenMode = currentMode;
-
-        left.image.color = selectColor;
-        StartCoroutine(LerpColor(left.image, Color.white));
+        if (left != null && left.image != null)
+        {
+            left.image.color = selectColor;
+            StartCoroutine(LerpColor(left.image, Color.white));
+        }
     }
     IEnumerator LerpColor(Image _image, Color _color)
     {
+        if (_image == null) yield break;
         Color initColor = _image.color;
         yield return new WaitForSecondsRealtime(0.1f);
 
         float timer = 0.0f, maxTime = 0.5f;
         while (timer < maxTime)
         {
-            yield return new WaitForEndOfFrame();
-            timer += Time.unscaledTime;
-            _image.color = Color.Lerp(initColor, _color, timer / maxTime);
+            yield return null;
+            timer += Time.unscaledDeltaTime;
+            if (_image == null) yield break;
+            _image.color = Color.Lerp(initColor, _color, Mathf.Clamp01(timer / maxTime));
         }
-        _image.color = _color;
+        if (_image != null) _image.color = _color;
     }
 
     public override void Select()
     {
-        titleScreenModeText.color = selectColor;
+        if (titleScreenModeText != null) titleScreenModeText.color = selectColor;
     }
     public override void Deselect()
     {
-        titleScreenModeText.color = Color.white;
+        if (titleScreenModeText != null) titleScreenModeText.color = Color.white;
     }
 }

@@ -63,6 +63,11 @@ namespace MotorBrawl.Cosmetics
         private readonly bool[] _lastColorTagFocused = new bool[4];
         private readonly Vector3[] _colorRootBaseScale = new Vector3[4];
         private readonly bool[] _capturedColorRootScale = new bool[4];
+        private readonly Image[] _hatBorders = new Image[4];
+        private readonly Image[] _colorBorders = new Image[4];
+        private readonly Image[] _colorTagBgs = new Image[4];
+        private readonly TextMeshProUGUI[] _colorTagLabels = new TextMeshProUGUI[4];
+        private float _rebindCooldown;
 
         private TextMeshProUGUI _statsFooterText;
         private GameObject _galleryModal;
@@ -95,6 +100,11 @@ namespace MotorBrawl.Cosmetics
 
         private void Awake()
         {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
             Instance = this;
         }
 
@@ -104,7 +114,7 @@ namespace MotorBrawl.Cosmetics
             for (int i = 0; i < FocusedRows.Length; i++)
                 FocusedRows[i] = LobbyFocusRow.Color;
 
-            EnsureLobbyBindings();
+            EnsureLobbyBindings(force: true);
             BuildUI();
             RefreshUI();
             CosmeticProgressStore.Shared.OnProgressChanged += RefreshUI;
@@ -147,7 +157,7 @@ namespace MotorBrawl.Cosmetics
             for (int i = 0; i < 4; i++)
             {
                 PlayerInputs inp = _playerInputs[i];
-                if (inp == null && _playersManager != null)
+                if (inp == null && _playersManager != null && _playersManager.players != null && i < _playersManager.players.Length)
                 {
                     Transform p = _playersManager.GetPlayer(i);
                     if (p != null) inp = _playerInputs[i] = p.GetComponent<PlayerInputs>();
@@ -215,23 +225,27 @@ namespace MotorBrawl.Cosmetics
                 float targetScale = hatFocused ? 1.07f : (joined ? 0.96f : 1.0f);
                 _hatBars[idx].localScale = Vector3.Lerp(_hatBars[idx].localScale, Vector3.one * targetScale, dt);
 
-                Transform hBorder = _hatBars[idx].Find("MB_ComicBorder");
-                if (hBorder != null)
+                if (_hatBorders[idx] == null)
                 {
-                    Image bImg = hBorder.GetComponent<Image>();
-                    if (bImg != null)
-                        bImg.color = hatFocused ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                    Transform hBorder = _hatBars[idx].Find("MB_ComicBorder");
+                    if (hBorder != null) _hatBorders[idx] = hBorder.GetComponent<Image>();
+                }
+                if (_hatBorders[idx] != null)
+                {
+                    Color targetBorder = hatFocused ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                    if (_hatBorders[idx].color != targetBorder)
+                        _hatBorders[idx].color = targetBorder;
                 }
             }
 
             if (_hatTagBadges[idx] != null && _hatTagLabels[idx] != null)
             {
-                _hatTagBadges[idx].color = hatFocused ? CartoonUITheme.SunGold : CartoonUITheme.NavyPanel;
-                _hatTagLabels[idx].color = hatFocused ? CartoonUITheme.InkNavy : CartoonUITheme.SunGold;
                 if (!_hatTagInitialized[idx] || _lastHatTagFocused[idx] != hatFocused)
                 {
                     _hatTagInitialized[idx] = true;
                     _lastHatTagFocused[idx] = hatFocused;
+                    _hatTagBadges[idx].color = hatFocused ? CartoonUITheme.SunGold : CartoonUITheme.NavyPanel;
+                    _hatTagLabels[idx].color = hatFocused ? CartoonUITheme.InkNavy : CartoonUITheme.SunGold;
                     _hatTagLabels[idx].text = hatFocused ? "HAT  < >" : "HAT (UP/DN)";
                 }
             }
@@ -253,38 +267,54 @@ namespace MotorBrawl.Cosmetics
                 float cMul = colorFocused ? 1.05f : (joined ? 0.97f : 1.0f);
                 cc.transform.localScale = Vector3.Lerp(cc.transform.localScale, _colorRootBaseScale[idx] * cMul, dt);
 
-                Transform cBorder = colorBarT.Find("MB_ComicBorder");
-                if (cBorder != null)
+                if (_colorBorders[idx] == null)
                 {
-                    Image cbImg = cBorder.GetComponent<Image>();
-                    if (cbImg != null)
-                        cbImg.color = colorFocused ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                    Transform cBorder = colorBarT.Find("MB_ComicBorder");
+                    if (cBorder != null) _colorBorders[idx] = cBorder.GetComponent<Image>();
+                }
+                if (_colorBorders[idx] != null)
+                {
+                    Color targetBorder = colorFocused ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                    if (_colorBorders[idx].color != targetBorder)
+                        _colorBorders[idx].color = targetBorder;
                 }
 
-                Transform cTag = cc.transform.Find("MB_ColorMiniTag");
-                if (cTag != null)
+                if (_colorTagBgs[idx] == null || _colorTagLabels[idx] == null)
                 {
-                    Image cTagBg = cTag.GetComponent<Image>();
-                    if (cTagBg != null)
-                        cTagBg.color = colorFocused ? CartoonUITheme.SunGold : CartoonUITheme.NavyPanel;
-                    Transform cTagLblT = cTag.Find("MB_ColorTagLabel");
-                    TextMeshProUGUI cTagLbl = cTagLblT != null ? cTagLblT.GetComponent<TextMeshProUGUI>() : null;
-                    if (cTagLbl != null)
+                    Transform cTag = cc.transform.Find("MB_ColorMiniTag");
+                    if (cTag != null)
                     {
-                        cTagLbl.color = colorFocused ? CartoonUITheme.InkNavy : CartoonUITheme.SunGold;
-                        if (!_colorTagInitialized[idx] || _lastColorTagFocused[idx] != colorFocused)
+                        _colorTagBgs[idx] = cTag.GetComponent<Image>();
+                        Transform cTagLblT = cTag.Find("MB_ColorTagLabel");
+                        if (cTagLblT != null) _colorTagLabels[idx] = cTagLblT.GetComponent<TextMeshProUGUI>();
+                    }
+                }
+                if (!_colorTagInitialized[idx] || _lastColorTagFocused[idx] != colorFocused)
+                {
+                    if (_colorTagBgs[idx] != null || _colorTagLabels[idx] != null)
+                    {
+                        _colorTagInitialized[idx] = true;
+                        _lastColorTagFocused[idx] = colorFocused;
+                        if (_colorTagBgs[idx] != null)
+                            _colorTagBgs[idx].color = colorFocused ? CartoonUITheme.SunGold : CartoonUITheme.NavyPanel;
+                        if (_colorTagLabels[idx] != null)
                         {
-                            _colorTagInitialized[idx] = true;
-                            _lastColorTagFocused[idx] = colorFocused;
-                            cTagLbl.text = colorFocused ? "COLOR  < >" : "COLOR (UP/DN)";
+                            _colorTagLabels[idx].color = colorFocused ? CartoonUITheme.InkNavy : CartoonUITheme.SunGold;
+                            _colorTagLabels[idx].text = colorFocused ? "COLOR  < >" : "COLOR (UP/DN)";
                         }
                     }
                 }
             }
         }
 
-        private void EnsureLobbyBindings()
+        private void EnsureLobbyBindings(bool force = false)
         {
+            if (!force && _rebindCooldown > 0f)
+            {
+                _rebindCooldown -= Time.unscaledDeltaTime;
+                return;
+            }
+
             bool needsRebind = _playersManager == null || !_playersManager.gameObject.activeInHierarchy;
             if (!needsRebind)
             {
@@ -299,6 +329,7 @@ namespace MotorBrawl.Cosmetics
             }
 
             if (!needsRebind) return;
+            _rebindCooldown = 0.35f;
 
             // Prefer the active PlayersManager belonging to the active Lobby scene (never a dying DontDestroyOnLoad copy)
             PlayersManager[] allManagers = FindObjectsOfType<PlayersManager>(false);
@@ -368,7 +399,7 @@ namespace MotorBrawl.Cosmetics
 
         public void CycleHatForPlayer(int playerIndex, int direction)
         {
-            EnsureLobbyBindings();
+            EnsureLobbyBindings(force: true);
             SetFocusedRow(playerIndex, LobbyFocusRow.Hat);
             HatId nextHat = CosmeticProgressStore.Shared.CycleEquippedHat(playerIndex, direction);
             if (playerIndex >= 0 && playerIndex < _carHats.Length && _carHats[playerIndex] != null)
@@ -705,7 +736,7 @@ namespace MotorBrawl.Cosmetics
             if (_bannerUnlockedHats.Count > 0)
             {
                 HatId targetHat = _bannerUnlockedHats[_bannerUnlockedHats.Count - 1];
-                EnsureLobbyBindings();
+                EnsureLobbyBindings(force: true);
                 if (CosmeticProgressStore.Shared.SetEquippedHat(0, targetHat))
                 {
                     if (_carHats[0] != null)
@@ -795,7 +826,7 @@ namespace MotorBrawl.Cosmetics
         {
             CosmeticProgressStore.Shared.ResetProgress();
             DismissUnlockBanner();
-            EnsureLobbyBindings();
+            EnsureLobbyBindings(force: true);
             for (int i = 0; i < _carHats.Length; i++)
             {
                 if (_carHats[i] != null)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using MotorBrawl.Core;
@@ -88,7 +89,7 @@ namespace MotorBrawl.Online
         }
 
         private static readonly Regex SingingTagRx = new Regex(
-            @"\[([^\[\]<>]+)<(\d{1,4})(?:,(\d{1,2}))?>\]",
+            @"\[([^\[\]<>]+)<([0-9]{1,4})(?:,([0-9]{1,2}))?>\]",
             RegexOptions.Compiled);
 
         private static readonly Dictionary<Ph, PhSpec> Specs = BuildPhonemeTable();
@@ -109,10 +110,24 @@ namespace MotorBrawl.Online
             StopSpeaking();
         }
 
+        private void Update()
+        {
+            if (_activeClip != null && _audioSource != null && !_audioSource.isPlaying)
+            {
+                _audioSource.clip = null;
+                Destroy(_activeClip);
+                _activeClip = null;
+            }
+        }
+
         public void StopSpeaking()
         {
-            if (_audioSource != null && _audioSource.isPlaying)
-                _audioSource.Stop();
+            if (_audioSource != null)
+            {
+                if (_audioSource.isPlaying)
+                    _audioSource.Stop();
+                _audioSource.clip = null;
+            }
 
             if (_activeClip != null)
             {
@@ -247,13 +262,18 @@ namespace MotorBrawl.Online
                 }
 
                 string inner = m.Groups[1].Value.Trim();
-                int firstNum = int.Parse(m.Groups[2].Value);
+                if (!int.TryParse(m.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int firstNum))
+                {
+                    cursor = m.Index + m.Length;
+                    continue;
+                }
                 float durMs = 0f;
                 int note;
                 if (m.Groups[3].Success)
                 {
                     durMs = Mathf.Clamp(firstNum, 50, 2400);
-                    note = int.Parse(m.Groups[3].Value);
+                    if (!int.TryParse(m.Groups[3].Value, NumberStyles.None, CultureInfo.InvariantCulture, out note))
+                        note = 25;
                 }
                 else
                 {

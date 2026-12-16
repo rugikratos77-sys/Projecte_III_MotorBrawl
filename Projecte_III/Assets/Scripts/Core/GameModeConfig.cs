@@ -116,7 +116,8 @@ namespace MotorBrawl.Core
             set
             {
                 EnsureLoaded();
-                float clamped = Mathf.Clamp(value, 5f, 45f);
+                float safeVal = (float.IsNaN(value) || float.IsInfinity(value)) ? DefaultBombDuration : value;
+                float clamped = Mathf.Clamp(safeVal, 5f, 45f);
                 if (Mathf.Approximately(_bombDuration, clamped)) return;
                 _bombDuration = clamped;
                 PlayerPrefs.SetFloat(PrefHotPotatoDuration, _bombDuration);
@@ -128,7 +129,7 @@ namespace MotorBrawl.Core
         public static float HotPotatoPassCooldown
         {
             get => _passCooldown;
-            set => _passCooldown = Mathf.Clamp(value, 0.1f, 5f);
+            set => _passCooldown = Mathf.Clamp((float.IsNaN(value) || float.IsInfinity(value)) ? DefaultPassCooldown : value, 0.1f, 5f);
         }
 
         public static int CrownRushTargetScore
@@ -160,7 +161,8 @@ namespace MotorBrawl.Core
             set
             {
                 EnsureLoaded();
-                float clamped = Mathf.Clamp(value, 30f, 360f);
+                float safeVal = (float.IsNaN(value) || float.IsInfinity(value)) ? DefaultCrownRushDuration : value;
+                float clamped = Mathf.Clamp(safeVal, 30f, 360f);
                 if (Mathf.Approximately(_crownRushMatchDuration, clamped)) return;
                 _crownRushMatchDuration = clamped;
                 PlayerPrefs.SetFloat(PrefCrownRushDuration, _crownRushMatchDuration);
@@ -554,9 +556,11 @@ namespace MotorBrawl.Core
             _randomMatchEnabled = PlayerPrefs.GetInt(PrefRandomMatch, 0) != 0;
             _hotPotatoRule = (HotPotatoExplosionRule)Mathf.Clamp(
                 PlayerPrefs.GetInt(PrefHotPotatoRule, (int)HotPotatoExplosionRule.EliminateHolder), 0, 1);
-            _bombDuration = Mathf.Clamp(PlayerPrefs.GetFloat(PrefHotPotatoDuration, DefaultBombDuration), 5f, 45f);
+            float rawBomb = PlayerPrefs.GetFloat(PrefHotPotatoDuration, DefaultBombDuration);
+            _bombDuration = Mathf.Clamp((float.IsNaN(rawBomb) || float.IsInfinity(rawBomb)) ? DefaultBombDuration : rawBomb, 5f, 45f);
             _crownRushTargetScore = Mathf.Clamp(PlayerPrefs.GetInt(PrefCrownRushTarget, DefaultCrownRushTarget), 25, 1000);
-            _crownRushMatchDuration = Mathf.Clamp(PlayerPrefs.GetFloat(PrefCrownRushDuration, DefaultCrownRushDuration), 30f, 360f);
+            float rawCrDur = PlayerPrefs.GetFloat(PrefCrownRushDuration, DefaultCrownRushDuration);
+            _crownRushMatchDuration = Mathf.Clamp((float.IsNaN(rawCrDur) || float.IsInfinity(rawCrDur)) ? DefaultCrownRushDuration : rawCrDur, 30f, 360f);
             _aiPlayerCount = Mathf.Clamp(PlayerPrefs.GetInt(PrefAiPlayerCount, DefaultAiPlayers), MinAiPlayers, MaxAiPlayers);
             _onlineChatTtsEnabled = PlayerPrefs.GetInt(PrefOnlineChatTts, 1) != 0;
         }

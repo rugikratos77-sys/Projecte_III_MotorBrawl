@@ -48,7 +48,8 @@ namespace MotorBrawl.Core
             float[] probeAnglesDeg,
             float[] probeSafetyScores)
         {
-            if (probeAnglesDeg == null || probeSafetyScores == null || probeAnglesDeg.Length == 0)
+            if (probeAnglesDeg == null || probeSafetyScores == null ||
+                probeAnglesDeg.Length == 0 || probeSafetyScores.Length == 0)
                 return 0f;
 
             Vector2 flatDesired = new Vector2(desiredLocalDir.x, desiredLocalDir.z);

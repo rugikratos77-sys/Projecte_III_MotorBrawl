@@ -75,6 +75,7 @@ namespace MotorBrawl.Campaign
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            if (Time.timeScale == 0f) Time.timeScale = 1f;
             if (_hudCanvas != null) Destroy(_hudCanvas);
         }
 
@@ -896,13 +897,20 @@ namespace MotorBrawl.Campaign
                 AudioManager.Instance.Play_SFX("Click_SFX");
 
             CampaignSession.ExitCampaign(openCampaignModalNext: true);
-            foreach (GameObject oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
-                if (oldPm != null) Destroy(oldPm);
 
             GameObject sm = GameObject.FindGameObjectWithTag("SceneManager");
             LoadSceneManager lsm = sm != null ? sm.GetComponent<LoadSceneManager>() : null;
-            if (lsm != null) lsm.ChangeScene("Menu");
-            else SceneManager.LoadScene("Menu");
+            if (lsm != null)
+            {
+                // LoadSceneManager.ChangeSceneCoroutine cleanly untags, unsubscribes, deactivates,
+                // and destroys PlayersManager after the fade completes (zero mid-fade MissingReferenceExceptions).
+                lsm.ChangeScene("Menu");
+            }
+            else
+            {
+                DestroyAllPlayersManagersSafely();
+                SceneManager.LoadScene("Menu");
+            }
         }
 
         private void CleanupPlayersAndReloadLevel(int levelNumber)
@@ -910,15 +918,39 @@ namespace MotorBrawl.Campaign
             if (AudioManager.Instance != null)
                 AudioManager.Instance.Play_SFX("Click_SFX");
 
-            foreach (GameObject oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
-                if (oldPm != null) Destroy(oldPm);
-
             CampaignSession.PrepareLevel(levelNumber, pendingAutoLaunch: true);
 
             GameObject sm = GameObject.FindGameObjectWithTag("SceneManager");
             LoadSceneManager lsm = sm != null ? sm.GetComponent<LoadSceneManager>() : null;
-            if (lsm != null) lsm.ChangeScene("Current Building Scene");
-            else SceneManager.LoadScene("Current Building Scene");
+            if (lsm != null)
+            {
+                lsm.ChangeScene("Current Building Scene");
+            }
+            else
+            {
+                DestroyAllPlayersManagersSafely();
+                SceneManager.LoadScene("Current Building Scene");
+            }
+        }
+
+        private static void DestroyAllPlayersManagersSafely()
+        {
+            GameObject[] oldManagers = GameObject.FindGameObjectsWithTag("PlayersManager");
+            for (int m = 0; m < oldManagers.Length; m++)
+            {
+                GameObject pmObj = oldManagers[m];
+                if (pmObj == null) continue;
+                pmObj.tag = "Untagged";
+                for (int i = 0; i < pmObj.transform.childCount; i++)
+                {
+                    PlayerData pd = pmObj.transform.GetChild(i).GetComponent<PlayerData>();
+                    if (pd != null) SceneManager.sceneLoaded -= pd.OnSceneLoaded;
+                }
+                PlayersManager pmComp = pmObj.GetComponent<PlayersManager>();
+                if (pmComp != null) SceneManager.sceneLoaded -= pmComp.OnSceneLoaded;
+                pmObj.SetActive(false);
+                Destroy(pmObj);
+            }
         }
     }
 }

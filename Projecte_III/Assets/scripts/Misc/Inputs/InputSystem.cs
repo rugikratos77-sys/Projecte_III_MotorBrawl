@@ -53,10 +53,9 @@ public class InputSystem : MonoBehaviour
 
     public static QuadControls controls;
     private static int activeInstances = 0;
+    private static readonly KeyData UnpressedKeyData = new KeyData(-1, DeviceTypes.DEFAULT, false);
 
     Dictionary<int, Vector2> j2Dirs = new Dictionary<int, Vector2>();
-    Dictionary<int, Vector2> lateJ2Dirs = new Dictionary<int, Vector2>();
-    int notUpdatedIts = 0, itsToUpdate = 4;
 
     List<ControlData> activatedControllers = new List<ControlData>();
 
@@ -107,14 +106,39 @@ public class InputSystem : MonoBehaviour
         EnsureControls();
     }
 
-    private void LateUpdate()
+    public void ReleaseController(int deviceId)
     {
-        if (notUpdatedIts < itsToUpdate)
-            notUpdatedIts++;
-        else
+        if (deviceId < 0) return;
+        for (int i = activatedControllers.Count - 1; i >= 0; i--)
         {
-            notUpdatedIts = 0;
-            lateJ2Dirs = new Dictionary<int, Vector2>(j2Dirs);
+            ControlData cd = activatedControllers[i];
+            if (cd == null || cd.mainDeviceId == deviceId || cd.mouseDeviceId == deviceId)
+                activatedControllers.RemoveAt(i);
+        }
+    }
+
+    private void PruneDisconnectedActivatedControllers()
+    {
+        var devices = UnityEngine.InputSystem.InputSystem.devices;
+        for (int i = activatedControllers.Count - 1; i >= 0; i--)
+        {
+            ControlData cd = activatedControllers[i];
+            if (cd == null)
+            {
+                activatedControllers.RemoveAt(i);
+                continue;
+            }
+            bool stillConnected = false;
+            for (int d = 0; d < devices.Count; d++)
+            {
+                if (devices[d] != null && devices[d].deviceId == cd.mainDeviceId)
+                {
+                    stillConnected = true;
+                    break;
+                }
+            }
+            if (!stillConnected)
+                activatedControllers.RemoveAt(i);
         }
     }
 
@@ -201,8 +225,13 @@ public class InputSystem : MonoBehaviour
     private bool IsDeviceAlreadyClaimed(int deviceId)
     {
         if (deviceId < 0) return false;
-        if (activatedControllers.Find(_control => _control.mainDeviceId == deviceId || _control.mouseDeviceId == deviceId) != null)
-            return true;
+        PruneDisconnectedActivatedControllers();
+        for (int i = 0; i < activatedControllers.Count; i++)
+        {
+            ControlData cd = activatedControllers[i];
+            if (cd != null && (cd.mainDeviceId == deviceId || cd.mouseDeviceId == deviceId))
+                return true;
+        }
 
         // Also check persisted DontDestroyOnLoad players across scene reloads so a new scene's InputSystem
         // can NEVER re-assign a controller that another player already owns.
@@ -401,283 +430,77 @@ public class InputSystem : MonoBehaviour
 
     }
 
+    private static bool IsActionPressed(UnityEngine.InputSystem.InputAction action, int mainDeviceId)
+    {
+        if (action == null) return false;
+        var actionControls = action.controls;
+        for (int i = 0; i < actionControls.Count; i++)
+        {
+            var ctrl = actionControls[i];
+            if (ctrl.device.deviceId == mainDeviceId && ctrl.EvaluateMagnitude() > INPUT_THRESHOLD)
+                return true;
+        }
+        return false;
+    }
+
     public KeyData GetKeyData(KeyCodes _key, ControlData[] _controlData)
     {
         EnsureControls();
-        if (_controlData == null) return new KeyData(-1, DeviceTypes.DEFAULT, false);
-        for (int idx = 0; idx < _controlData.Length; idx++)
+        if (_controlData == null || _controlData.Length == 0) return UnpressedKeyData;
+
+        UnityEngine.InputSystem.InputAction targetAction;
+        switch (_key)
         {
-            if (_controlData[idx] == null) continue;
-            int mainDeviceId = _controlData[idx].mainDeviceId;
-            KeyData currKeyData = new KeyData(mainDeviceId, _controlData[idx].deviceType, true);
-            switch (_key)
-            {
-                case KeyCodes.FORWARD:
-                    for (int i = 0; i < controls.Quad.Forward.controls.Count; i++)
-                    {
-                        if (controls.Quad.Forward.controls[i].device.deviceId == mainDeviceId)
-                        {
-                            //Debug.Log("Forward is " + controls.Quad.Forward.controls[i].EvaluateMagnitude());
-                            if (controls.Quad.Forward.controls[i].EvaluateMagnitude() > INPUT_THRESHOLD) return currKeyData;
-                        }
-                    }
-
-                    break;
-
-                case KeyCodes.BACKWARD:
-                    for (int i = 0; i < controls.Quad.Backward.controls.Count; i++)
-                    {
-                        if (controls.Quad.Backward.controls[i].device.deviceId == mainDeviceId)
-                        {
-                            //Debug.Log("Backward is " + controls.Quad.Backward.controls[i].EvaluateMagnitude());
-                            if (controls.Quad.Backward.controls[i].EvaluateMagnitude() > INPUT_THRESHOLD) return currKeyData;
-                        }
-                    }
-
-                    break;
-
-                case KeyCodes.LEFT:
-                    for (int i = 0; i < controls.Quad.Left.controls.Count; i++)
-                    {
-                        if (controls.Quad.Left.controls[i].device.deviceId == mainDeviceId)
-                        {
-                            //Debug.Log("Left is " + controls.Quad.Left.controls[i].EvaluateMagnitude());
-                            if (controls.Quad.Left.controls[i].EvaluateMagnitude() > INPUT_THRESHOLD) return currKeyData;
-                        }
-                    }
-
-                    break;
-
-                case KeyCodes.RIGHT:
-                    for (int i = 0; i < controls.Quad.Right.controls.Count; i++)
-                    {
-                        if (controls.Quad.Right.controls[i].device.deviceId == mainDeviceId)
-                        {
-                            //Debug.Log("Right is " + controls.Quad.Right.controls[i].EvaluateMagnitude());
-                            if (controls.Quad.Right.controls[i].EvaluateMagnitude() > INPUT_THRESHOLD) return currKeyData;
-                        }
-                    }
-
-                    break;
-
-                case KeyCodes.START:
-                    for (int i = 0; i < controls.Quad.Start.controls.Count; i++)
-                    {
-                        if (controls.Quad.Start.controls[i].device.deviceId == mainDeviceId)
-                        {
-                            //Debug.Log("Start is " + controls.Quad.Start.controls[i].EvaluateMagnitude());
-                            if (controls.Quad.Start.controls[i].EvaluateMagnitude() > INPUT_THRESHOLD) return currKeyData;
-                        }
-                    }
-
-                    break;
-                
-                case KeyCodes.ESCAPE:
-                    for (int i = 0; i < controls.Quad.Escape.controls.Count; i++)
-                    {
-                        if (controls.Quad.Escape.controls[i].device.deviceId == mainDeviceId)
-                        {
-                            //Debug.Log("Escape is " + controls.Quad.Escape.controls[i].EvaluateMagnitude());
-                            if (controls.Quad.Escape.controls[i].EvaluateMagnitude() > INPUT_THRESHOLD) return currKeyData;
-                        }
-                    }
-
-                    break;
-
-                case KeyCodes.DRIFT:
-                    for (int i = 0; i < controls.Quad.Drift.controls.Count; i++)
-                    {
-                        if (controls.Quad.Drift.controls[i].device.deviceId == mainDeviceId)
-                        {
-                            //Debug.Log("Drift is " + controls.Quad.Drift.controls[i].EvaluateMagnitude());
-                            if (controls.Quad.Drift.controls[i].EvaluateMagnitude() > INPUT_THRESHOLD) return currKeyData;
-                        }
-                    }
-
-                    break;
-
-                case KeyCodes.SHOOT_FORWARD:
-                    for (int i = 0; i < controls.Quad.ShootForward.controls.Count; i++)
-                    {
-                        if (controls.Quad.ShootForward.controls[i].device.deviceId == mainDeviceId)
-                        {
-                            //Debug.Log("BuildingMenu.Up is " + controls.Quad.ShootForward.controls[i].EvaluateMagnitude());
-                            if (controls.Quad.ShootForward.controls[i].EvaluateMagnitude() > INPUT_THRESHOLD) return currKeyData;
-                        }
-                    }
-                    break;
-
-                case KeyCodes.SHOOT_BACKWARD:
-                    for (int i = 0; i < controls.Quad.ShootBackwards.controls.Count; i++)
-                    {
-                        if (controls.Quad.ShootBackwards.controls[i].device.deviceId == mainDeviceId)
-                        {
-                            //Debug.Log("BuildingMenu.Up is " + controls.Quad.ShootBackwards.controls[i].EvaluateMagnitude());
-                            if (controls.Quad.ShootBackwards.controls[i].EvaluateMagnitude() > INPUT_THRESHOLD) return currKeyData;
-                        }
-                    }
-                    break;
-
-                case KeyCodes.SHOOT_LEFT:
-                    for (int i = 0; i < controls.Quad.ShootLeft.controls.Count; i++)
-                    {
-                        if (controls.Quad.ShootLeft.controls[i].device.deviceId == mainDeviceId)
-                        {
-                            //Debug.Log("BuildingMenu.Up is " + controls.Quad.ShootLeft.controls[i].EvaluateMagnitude());
-                            if (controls.Quad.ShootLeft.controls[i].EvaluateMagnitude() > INPUT_THRESHOLD) return currKeyData;
-                        }
-                    }
-                    break;
-
-                case KeyCodes.SHOOT_RIGHT:
-                    for (int i = 0; i < controls.Quad.ShootRight.controls.Count; i++)
-                    {
-                        if (controls.Quad.ShootRight.controls[i].device.deviceId == mainDeviceId)
-                        {
-                            //Debug.Log("BuildingMenu.Up is " + controls.Quad.ShootRight.controls[i].EvaluateMagnitude());
-                            if (controls.Quad.ShootRight.controls[i].EvaluateMagnitude() > INPUT_THRESHOLD) return currKeyData;
-                        }
-                    }
-                    break;
-
-                //MENU_UP, MENU_DOWN, MENU_RIGHT, MENU_LEFT, MENU_ACCEPT, MENU_DECLINE
-                case KeyCodes.MENU_UP:
-                    for (int i = 0; i < controls.BuildingMenu.Up.controls.Count; i++)
-                    {
-                        if (controls.BuildingMenu.Up.controls[i].device.deviceId == mainDeviceId)
-                        {
-                            //Debug.Log("BuildingMenu.Up is " + controls.BuildingMenu.Up.controls[i].EvaluateMagnitude());
-                            if (controls.BuildingMenu.Up.controls[i].EvaluateMagnitude() > INPUT_THRESHOLD) return currKeyData;
-                        }
-                    }
-
-                    break;
-
-                case KeyCodes.MENU_DOWN:
-                    for (int i = 0; i < controls.BuildingMenu.Down.controls.Count; i++)
-                    {
-                        if (controls.BuildingMenu.Down.controls[i].device.deviceId == mainDeviceId)
-                        {
-                            //Debug.Log("BuildingMenu.Down is " + controls.BuildingMenu.Down.controls[i].EvaluateMagnitude());
-                            if (controls.BuildingMenu.Down.controls[i].EvaluateMagnitude() > INPUT_THRESHOLD) return currKeyData;
-                        }
-                    }
-
-                    break;
-
-                case KeyCodes.MENU_RIGHT:
-                    for (int i = 0; i < controls.BuildingMenu.Right.controls.Count; i++)
-                    {
-                        if (controls.BuildingMenu.Right.controls[i].device.deviceId == mainDeviceId)
-                        {
-                            //Debug.Log("BuildingMenu.Right is " + controls.BuildingMenu.Right.controls[i].EvaluateMagnitude());
-                            if (controls.BuildingMenu.Right.controls[i].EvaluateMagnitude() > INPUT_THRESHOLD) return currKeyData;
-                        }
-                    }
-
-                    break;
-
-                case KeyCodes.MENU_LEFT:
-                    for (int i = 0; i < controls.BuildingMenu.Left.controls.Count; i++)
-                    {
-                        if (controls.BuildingMenu.Left.controls[i].device.deviceId == mainDeviceId)
-                        {
-                            //Debug.Log("BuildingMenu.Left is " + controls.BuildingMenu.Left.controls[i].EvaluateMagnitude());
-                            if (controls.BuildingMenu.Left.controls[i].EvaluateMagnitude() > INPUT_THRESHOLD) return currKeyData;
-                        }
-                    }
-
-                    break;
-
-                case KeyCodes.MENU_ACCEPT:
-                    for (int i = 0; i < controls.BuildingMenu.Accept.controls.Count; i++)
-                    {
-                        if (controls.BuildingMenu.Accept.controls[i].device.deviceId == mainDeviceId)
-                        {
-                            //Debug.Log("BuildingMenu.Accept is " + controls.BuildingMenu.Accept.controls[i].EvaluateMagnitude());
-                            if (controls.BuildingMenu.Accept.controls[i].EvaluateMagnitude() > INPUT_THRESHOLD) return currKeyData;
-                        }
-                    }
-
-                    break;
-
-                case KeyCodes.MENU_DECLINE:
-                    for (int i = 0; i < controls.BuildingMenu.Decline.controls.Count; i++)
-                    {
-                        if (controls.BuildingMenu.Decline.controls[i].device.deviceId == mainDeviceId)
-                        {
-                            //Debug.Log("BuildingMenu.Decline is " + controls.BuildingMenu.Decline.controls[i].EvaluateMagnitude());
-                            if (controls.BuildingMenu.Decline.controls[i].EvaluateMagnitude() > INPUT_THRESHOLD) return currKeyData;
-                        }
-                    }
-
-                    break;
-
-                default:
-                    break;
-
-            }
-
+            case KeyCodes.FORWARD: targetAction = controls.Quad.Forward; break;
+            case KeyCodes.BACKWARD: targetAction = controls.Quad.Backward; break;
+            case KeyCodes.LEFT: targetAction = controls.Quad.Left; break;
+            case KeyCodes.RIGHT: targetAction = controls.Quad.Right; break;
+            case KeyCodes.START: targetAction = controls.Quad.Start; break;
+            case KeyCodes.ESCAPE: targetAction = controls.Quad.Escape; break;
+            case KeyCodes.DRIFT: targetAction = controls.Quad.Drift; break;
+            case KeyCodes.SHOOT_FORWARD: targetAction = controls.Quad.ShootForward; break;
+            case KeyCodes.SHOOT_BACKWARD: targetAction = controls.Quad.ShootBackwards; break;
+            case KeyCodes.SHOOT_LEFT: targetAction = controls.Quad.ShootLeft; break;
+            case KeyCodes.SHOOT_RIGHT: targetAction = controls.Quad.ShootRight; break;
+            case KeyCodes.MENU_UP: targetAction = controls.BuildingMenu.Up; break;
+            case KeyCodes.MENU_DOWN: targetAction = controls.BuildingMenu.Down; break;
+            case KeyCodes.MENU_RIGHT: targetAction = controls.BuildingMenu.Right; break;
+            case KeyCodes.MENU_LEFT: targetAction = controls.BuildingMenu.Left; break;
+            case KeyCodes.MENU_ACCEPT: targetAction = controls.BuildingMenu.Accept; break;
+            case KeyCodes.MENU_DECLINE: targetAction = controls.BuildingMenu.Decline; break;
+            default: return UnpressedKeyData;
         }
 
-        return new KeyData(-1, DeviceTypes.DEFAULT, false);
+        for (int idx = 0; idx < _controlData.Length; idx++)
+        {
+            ControlData cd = _controlData[idx];
+            if (cd == null) continue;
+            if (IsActionPressed(targetAction, cd.mainDeviceId))
+                return new KeyData(cd.mainDeviceId, cd.deviceType, true);
+        }
 
+        return UnpressedKeyData;
     }
 
     public Vector2 GetAxis(AxisCodes _joystick, ControlData[] _controlData)
     {
+        if (_controlData == null) return Vector2.zero;
         for (int idx = 0; idx < _controlData.Length; idx++)
         {
-            int mainDeviceId = _controlData[idx].mainDeviceId;
+            if (_controlData[idx] == null) continue;
             switch (_joystick)
             {
-                //case AxisCodes.CHOOSE_ITEM:
-                //    // If using Keyboard
-                //    if (_controlData[idx].deviceType == DeviceTypes.KEYBOARD)
-                //    {
-                //        for (int i = 0; i < controls.Quad.ChooseItemMouse.controls.Count; i++)
-                //        {
-                //            if (controls.Quad.ChooseItemMouse.controls[i].device.deviceId == _controlData[idx].mouseDeviceId)
-                //            {
-                //                Vector3 screenCenter = new Vector3(Screen.width / 2.0f, Screen.height / 2.0f);
-                //                return (Input.mousePosition - screenCenter).normalized;
-                //            }
-                //        }
-                //    }
-                //    else    // If using Controller
-                //    {
-                //        for (int i = 0; i < controls.Quad.ChooseItemRight.controls.Count; i++)
-                //        {
-                //            if (controls.Quad.ChooseItemRight.controls[i].device.deviceId == mainDeviceId)
-                //            {
-                //                Vector2 tmpVec = new Vector2(
-                //                    controls.Quad.ChooseItemRight.controls[i].EvaluateMagnitude() - controls.Quad.ChooseItemLeft.controls[i].EvaluateMagnitude(),
-                //                    controls.Quad.ChooseItemUp.controls[i].EvaluateMagnitude() - controls.Quad.ChooseItemDown.controls[i].EvaluateMagnitude()
-                //                );
-                //                RefreshJ2Dirs(mainDeviceId, tmpVec);
-
-                //                if (!IsInThreshold(tmpVec))
-                //                    return tmpVec;
-
-                //            }
-                //        }
-                //    }
-
-                //    break;
-
-
                 default:
                     break;
             }
-
         }
 
-
-        return new Vector2();
+        return Vector2.zero;
     }
 
     public static QuadControls.QuadActions GetQuadActions()
     {
+        EnsureControls();
         return controls.Quad;
     }
 

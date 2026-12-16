@@ -9,54 +9,81 @@ public class BarrelExplosion : MonoBehaviour
     [SerializeField] float collisionTimedown = 1.0f;
 
     SpriteRenderer[] radius;
+    SphereCollider _sphereCollider;
+    readonly HashSet<Collider> _ignoredColliders = new HashSet<Collider>();
 
     float explosionTime = 2.0f;
+
+    public void IgnoreTriggerCollider(Collider col)
+    {
+        if (col != null)
+            _ignoredColliders.Add(col);
+    }
+
+    private static bool IsPlayerCollider(Collider other)
+    {
+        return other.CompareTag("Player")
+            || other.CompareTag("PlayerVehicle")
+            || other.CompareTag("Player2");
+    }
 
     private void Start()
     {
         radius = GetComponentsInChildren<SpriteRenderer>();
+        _sphereCollider = GetComponent<SphereCollider>();
     }
 
     private void OnTriggerEnter(Collider other)
     {
-        if (other.gameObject.tag.Contains("Player"))
+        if (other == null || _ignoredColliders.Contains(other) || !IsPlayerCollider(other))
+            return;
+
+        _ignoredColliders.Add(other);
+
+        if (_sphereCollider == null)
+            _sphereCollider = GetComponent<SphereCollider>();
+
+        float maxScale = Mathf.Max(
+            Mathf.Abs(transform.lossyScale.x),
+            Mathf.Abs(transform.lossyScale.y),
+            Mathf.Abs(transform.lossyScale.z));
+        float worldRadius = _sphereCollider != null ? _sphereCollider.radius * maxScale : 1f;
+        if (worldRadius < 0.001f) worldRadius = 0.001f;
+
+        float normalizedDist = Mathf.Clamp01(Vector3.Magnitude(other.transform.position - transform.position) / worldRadius);
+        float currentForce = maxPushForce * (1f - normalizedDist) + minPushForce;
+
+        VehicleTriggerAndCollisionEvents events = other.GetComponentInParent<VehicleTriggerAndCollisionEvents>();
+        if (events != null)
+            events.ApplyForce(currentForce, collisionTimedown);
+
+        Transform vehicleRoot = other.transform.parent;
+        if (vehicleRoot != null && vehicleRoot.childCount > 3 && vehicleRoot.GetChild(3).childCount > 5)
         {
-            //Get the vector between the player and the center of the explosion and sets the value of the magnitude between 0-1
-            float distance = Vector3.Magnitude(other.transform.position - transform.position) / GetComponent<SphereCollider>().radius;
-
-            //Normalize and set the currentForce as the new magnitude of this vector
-            float currentForce = maxPushForce * (1 - distance) + minPushForce;
-
-            //----------
-            //Apply pushVector to the player velocity
-            other.transform.parent.GetComponent<VehicleTriggerAndCollisionEvents>().ApplyForce(currentForce, collisionTimedown);
-
-            //Broken Motor Particles
-            other.transform.parent.GetChild(3).GetChild(5).GetComponent<ParticleSystem>().Play();
-
-            //----------
-            Physics.IgnoreCollision(other, GetComponent<SphereCollider>());
-
-            Debug.Log("Player inside exlosion");
+            ParticleSystem brokenPs = vehicleRoot.GetChild(3).GetChild(5).GetComponent<ParticleSystem>();
+            if (brokenPs != null) brokenPs.Play();
         }
+
+        if (_sphereCollider != null && _sphereCollider.enabled && other.enabled)
+            Physics.IgnoreCollision(other, _sphereCollider);
     }
 
     private void Update()
     {
-        if(explosionTime < 0)
+        if (explosionTime < 0f)
         {
             Destroy(gameObject);
         }
-        else if(explosionTime > 1.5f)
+        else if (explosionTime > 1.5f && radius != null)
         {
             for (int i = 0; i < radius.Length; i++)
             {
+                if (radius[i] == null) continue;
                 Color _curr = radius[i].color;
-                _curr.a = Mathf.Lerp(1, 0, (2 - explosionTime) / 0.5f);
+                _curr.a = Mathf.Lerp(1f, 0f, (2f - explosionTime) / 0.5f);
                 radius[i].color = _curr;
             }
         }
-
 
         explosionTime -= Time.deltaTime;
     }

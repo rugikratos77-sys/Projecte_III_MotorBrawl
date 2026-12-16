@@ -9,8 +9,10 @@ public class InitDecPlants : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
+        if (plantsToSpawn == null || plantsToSpawn.Length == 0) return;
         GameObject plantToSpawn = plantsToSpawn[Random.Range(0, plantsToSpawn.Length)];
-        Instantiate(plantToSpawn, transform);
+        if (plantToSpawn != null)
+            Instantiate(plantToSpawn, transform);
     }
 
 }

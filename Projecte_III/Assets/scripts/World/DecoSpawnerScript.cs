@@ -16,6 +16,12 @@ public class DecoSpawnerScript : MonoBehaviour
     Vector3 butterflySpawnOffset;
 
     int _spawnCounter;
+    bool _isButterfly;
+
+    void Awake()
+    {
+        _isButterfly = gameObject.name.Contains("Butterflies");
+    }
 
     // Start is called before the first frame update
     void Start()
@@ -25,8 +31,7 @@ public class DecoSpawnerScript : MonoBehaviour
 
         // F-031: Pre-populate the entire visible Main Menu roadside avenue immediately on frame 0
         // so the menu starts lush, sunny, and cartoon-stylized instead of bare empty grass!
-        bool isButterfly = gameObject.name.Contains("Butterflies");
-        if (!isButterfly)
+        if (!_isButterfly)
         {
             for (float z = -70f; z <= 230f; z += 26f)
             {
@@ -41,8 +46,7 @@ public class DecoSpawnerScript : MonoBehaviour
     {
         if (objectsArray == null || objectsArray.Length == 0) return;
 
-        bool isButterfly = gameObject.name.Contains("Butterflies");
-        float effectiveInterval = isButterfly ? Mathf.Max(0.55f, timeLimit) : Mathf.Max(0.74f, timeLimit * 2.3f);
+        float effectiveInterval = _isButterfly ? Mathf.Max(0.55f, timeLimit) : Mathf.Max(0.74f, timeLimit * 2.3f);
         randomTimeAdded = Random.Range(-randomTimeLimitOffset, randomTimeLimitOffset);
         if (timePassedSinceSpawn >= effectiveInterval + randomTimeAdded)
         {
@@ -57,10 +61,11 @@ public class DecoSpawnerScript : MonoBehaviour
     {
         if (objectsArray == null || objectsArray.Length == 0) return;
         randomNumber = Random.Range(0, objectsArray.Length);
-        bool isButterfly = gameObject.name.Contains("Butterflies");
+        GameObject prefab = objectsArray[randomNumber];
+        if (prefab == null) return;
 
         Vector3 spawnPos;
-        if (isButterfly)
+        if (_isButterfly)
         {
             butterflySpawnOffset = new Vector3(Random.Range(-10.0f, 10.0f), Random.Range(1.0f, 4.5f), Random.Range(-10.0f, 10.0f));
             spawnPos = new Vector3(transform.position.x, 0f, spawnZ) + butterflySpawnOffset;
@@ -76,10 +81,10 @@ public class DecoSpawnerScript : MonoBehaviour
             spawnPos = new Vector3(baseX, groundY, spawnZ);
         }
 
-        ObjectInstantiated = Instantiate(objectsArray[randomNumber], spawnPos, transform.rotation);
+        ObjectInstantiated = Instantiate(prefab, spawnPos, transform.rotation);
         float sidewalkW = MotorBrawl.Visuals.ProceduralTileBeautifier.GetMenuSidewalkHalfX();
         float houseScaleBoost = sidewalkW > 13.0f ? 1.45f : 1.0f;
-        float scale = isButterfly ? ObjectScale : Mathf.Clamp(ObjectScale * 0.78f * houseScaleBoost, 1.55f, 3.10f);
+        float scale = _isButterfly ? ObjectScale : Mathf.Clamp(ObjectScale * 0.78f * houseScaleBoost, 1.55f, 3.10f);
         ObjectInstantiated.transform.localScale = new Vector3(scale, scale, scale);
         ObjectInstantiated.AddComponent<ObjectDisplacementScript>();
 
@@ -88,7 +93,7 @@ public class DecoSpawnerScript : MonoBehaviour
         if (MotorBrawl.Visuals.VisualPolishManager.Instance != null)
             MotorBrawl.Visuals.VisualPolishManager.Instance.StylizeHierarchy(ObjectInstantiated.transform);
 
-        if (!isButterfly)
+        if (!_isButterfly)
         {
             float sideSign = transform.position.x < 0f ? -1f : 1f;
             MotorBrawl.Visuals.ProceduralTileBeautifier.AttachMenuRoadsideAccents(

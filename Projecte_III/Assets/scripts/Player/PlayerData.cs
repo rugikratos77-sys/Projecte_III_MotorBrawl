@@ -37,17 +37,28 @@ public class PlayerData : MonoBehaviour
 
         if (scene.name.Contains("Building Scene") && !buildingMenuSceneLoaded)
         {
-            PlayersManager playersManager = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>();
-            PlayerVehicleScript playerScript = playersManager.GetPlayer(id).GetComponent<PlayerVehicleScript>();
+            GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+            PlayersManager playersManager = pmObj != null ? pmObj.GetComponent<PlayersManager>() : null;
+            Transform playerTr = playersManager != null ? playersManager.GetPlayer(id) : null;
+            PlayerVehicleScript playerScript = playerTr != null ? playerTr.GetComponent<PlayerVehicleScript>() : null;
+            if (playerScript == null) return;
 
-            Transform initial = GameObject.FindGameObjectWithTag("InitPos").GetComponent<InitPlayerManager>().GetInitPos(id);
-            gameObject.transform.localPosition = initial.localPosition;
-            gameObject.transform.localRotation = initial.localRotation;
-            gameObject.transform.localScale = initial.localScale;
+            GameObject initPosObj = GameObject.FindGameObjectWithTag("InitPos");
+            InitPlayerManager initMgr = initPosObj != null ? initPosObj.GetComponent<InitPlayerManager>() : null;
+            Transform initial = initMgr != null ? initMgr.GetInitPos(id) : null;
+            if (initial != null)
+            {
+                gameObject.transform.localPosition = initial.localPosition;
+                gameObject.transform.localRotation = initial.localRotation;
+                gameObject.transform.localScale = initial.localScale;
+            }
 
             Rigidbody rb = playerScript.GetComponent<Rigidbody>();
-            rb.constraints = RigidbodyConstraints.FreezeAll;
-            rb.useGravity = false;
+            if (rb != null)
+            {
+                rb.constraints = RigidbodyConstraints.FreezeAll;
+                rb.useGravity = false;
+            }
 
             GameObject[] objs = GameObject.FindGameObjectsWithTag("VehicleSet");
             if (objs.Length > 1)
@@ -59,8 +70,11 @@ public class PlayerData : MonoBehaviour
         }
         else if (scene.name != "Menu" && !gameSceneLoaded)
         {
-            PlayersManager playersManager = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>();
-            PlayerVehicleScript playerScript = playersManager.GetPlayer(id).GetComponent<PlayerVehicleScript>();
+            GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+            PlayersManager playersManager = pmObj != null ? pmObj.GetComponent<PlayersManager>() : null;
+            Transform playerTr = playersManager != null ? playersManager.GetPlayer(id) : null;
+            PlayerVehicleScript playerScript = playerTr != null ? playerTr.GetComponent<PlayerVehicleScript>() : null;
+            if (playerScript == null) return;
 
             GameObject initPosObj = GameObject.FindGameObjectWithTag("InitPos");
             if (initPosObj != null)
@@ -84,8 +98,11 @@ public class PlayerData : MonoBehaviour
                         Rigidbody spawnRb = playerScript.GetComponent<Rigidbody>();
                         if (spawnRb != null)
                         {
-                            spawnRb.velocity = Vector3.zero;
-                            spawnRb.angularVelocity = Vector3.zero;
+                            if (!spawnRb.isKinematic)
+                            {
+                                spawnRb.velocity = Vector3.zero;
+                                spawnRb.angularVelocity = Vector3.zero;
+                            }
                             spawnRb.position = spawnPos;
                             spawnRb.rotation = spawnRot;
                         }
@@ -94,11 +111,15 @@ public class PlayerData : MonoBehaviour
             }
 
             Rigidbody rb = playerScript.GetComponent<Rigidbody>();
-            rb.constraints = RigidbodyConstraints.None;
-            rb.useGravity = true;
+            if (rb != null)
+            {
+                rb.constraints = RigidbodyConstraints.None;
+                rb.useGravity = true;
+            }
             Physics.SyncTransforms();
 
-            GetComponentInChildren<VehicleTriggerAndCollisionEvents>().Init();
+            VehicleTriggerAndCollisionEvents ev = GetComponentInChildren<VehicleTriggerAndCollisionEvents>();
+            if (ev != null) ev.Init();
 
             //gameSceneLoaded = true;
         }

@@ -80,7 +80,10 @@ namespace MotorBrawl.Cosmetics
 
             tex.SetPixels32(pixels);
             tex.Apply(false, true);
-            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            Sprite sp = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            sp.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            return sp;
         }
 
         private static void DrawTrafficCone(Color[] buf, int s, Color ink, Color white)

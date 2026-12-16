@@ -17,33 +17,47 @@ public class UseGradientMaterials : MonoBehaviour
 
     static ColorData[] sharedUsedColors;
 
+    private void Awake()
+    {
+        CacheSharedColors();
+    }
+
     private void Start()
     {
-        if(sharedUsedColors == null)
+        CacheSharedColors();
+    }
+
+    private void CacheSharedColors()
+    {
+        if (sharedUsedColors == null && UsedColors != null && UsedColors.Length > 0)
         {
             sharedUsedColors = new ColorData[UsedColors.Length];
             for (int i = 0; i < UsedColors.Length; i++)
-            {
                 sharedUsedColors[i] = UsedColors[i];
-            }
         }
     }
 
     static public Color GetColor(string _colorName)
     {
-        foreach (var color in sharedUsedColors)
+        if (sharedUsedColors == null || string.IsNullOrEmpty(_colorName))
+            return Color.black;
+
+        for (int i = 0; i < sharedUsedColors.Length; i++)
         {
-            if(_colorName.Contains(color.colorName))
-            {
-                return color.color;
-            }
+            if (!string.IsNullOrEmpty(sharedUsedColors[i].colorName) && _colorName.Contains(sharedUsedColors[i].colorName))
+                return sharedUsedColors[i].color;
         }
         return Color.black;
     }
 
     static public Color GetColor(ref int _id)
     {
-        if (_id >= sharedUsedColors.Length) _id = 0;
+        if (sharedUsedColors == null || sharedUsedColors.Length == 0)
+        {
+            _id = 0;
+            return Color.black;
+        }
+        if (_id < 0 || _id >= sharedUsedColors.Length) _id = 0;
         return sharedUsedColors[_id].color;
     }
 }

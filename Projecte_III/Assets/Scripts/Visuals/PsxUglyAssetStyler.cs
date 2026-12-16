@@ -104,6 +104,7 @@ namespace MotorBrawl.Visuals
 
             tex.SetPixels32(pixels);
             tex.Apply(false, true);
+            tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
             _crustyCarMetalTex = tex;
             return tex;
         }
@@ -138,6 +139,7 @@ namespace MotorBrawl.Visuals
 
             tex.SetPixels32(pixels);
             tex.Apply(false, true);
+            tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
             _crustyPropGrimeTex = tex;
             return tex;
         }
@@ -186,6 +188,7 @@ namespace MotorBrawl.Visuals
             }
             tex.SetPixels32(pixels);
             tex.Apply(false, true);
+            tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
             _crustyWheelTex = tex;
             return tex;
         }
@@ -225,6 +228,7 @@ namespace MotorBrawl.Visuals
             }
             tex.SetPixels32(pixels);
             tex.Apply(false, true);
+            tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
             _psxSpoilerTex = tex;
             return tex;
         }
@@ -237,7 +241,7 @@ namespace MotorBrawl.Visuals
             if (_retroCursedSkyMat != null) return _retroCursedSkyMat;
             Shader sh = Shader.Find("MotorBrawl/URP/RetroCursedSky");
             if (sh == null) return null;
-            _retroCursedSkyMat = new Material(sh) { name = "MB_RetroCursedSkyMat" };
+            _retroCursedSkyMat = new Material(sh) { name = "MB_RetroCursedSkyMat", hideFlags = HideFlags.DontUnloadUnusedAsset };
             return _retroCursedSkyMat;
         }
 
@@ -260,6 +264,7 @@ namespace MotorBrawl.Visuals
             Shader sh = Shader.Find("MotorBrawl/URP/CarToonOutline") ?? Shader.Find("Universal Render Pipeline/Lit");
             Material m = new Material(sh);
             m.name = "MB_PsxDetail_" + key;
+            m.hideFlags = HideFlags.DontUnloadUnusedAsset;
             if (tex != null && m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", color);
             if (m.HasProperty("_OutlinePixels")) m.SetFloat("_OutlinePixels", 2.0f);
@@ -432,8 +437,8 @@ namespace MotorBrawl.Visuals
                     new Vector3(78f, 9f, 0f), new Vector3(span.x * 0.085f, span.z * 0.085f, span.x * 0.085f));
             }
 
-            root.SetActive(VisualPolishManager.EnhancedVisualsEnabled);
             root.AddComponent<PsxDetailVisibilitySync>();
+            root.SetActive(VisualPolishManager.EnhancedVisualsEnabled);
         }
     }
 
@@ -441,11 +446,23 @@ namespace MotorBrawl.Visuals
 
     public sealed class PsxDetailVisibilitySync : MonoBehaviour
     {
-        private void LateUpdate()
+        private void Awake()
         {
-            bool want = VisualPolishManager.EnhancedVisualsEnabled;
-            if (gameObject.activeSelf != want)
-                gameObject.SetActive(want);
+            VisualPolishManager.OnEnhancedVisualsChanged -= HandleEnhancedVisualsChanged;
+            VisualPolishManager.OnEnhancedVisualsChanged += HandleEnhancedVisualsChanged;
+            if (gameObject.activeSelf != VisualPolishManager.EnhancedVisualsEnabled)
+                gameObject.SetActive(VisualPolishManager.EnhancedVisualsEnabled);
+        }
+
+        private void OnDestroy()
+        {
+            VisualPolishManager.OnEnhancedVisualsChanged -= HandleEnhancedVisualsChanged;
+        }
+
+        private void HandleEnhancedVisualsChanged(bool enabled)
+        {
+            if (this != null && gameObject != null && gameObject.activeSelf != enabled)
+                gameObject.SetActive(enabled);
         }
     }
 }

@@ -13,12 +13,52 @@ public class BoostModifierScript : MonoBehaviour
     float boostSpeed = 20.0f;
     float boostTime = 1.0f;
     float initialDrag;
+    bool _hasInitialDrag;
+    Coroutine _stopBoostCoroutine;
+
+    void Awake()
+    {
+        EnsureReferences();
+    }
 
     // Start is called before the first frame update
     void Start()
     {
-        playerRB = GetComponent<Rigidbody>();
-        player = GetComponent<PlayerVehicleScript>();
+        EnsureReferences();
+    }
+
+    void EnsureReferences()
+    {
+        if (playerRB == null) playerRB = GetComponent<Rigidbody>();
+        if (player == null) player = GetComponent<PlayerVehicleScript>();
+        if (!_hasInitialDrag && playerRB != null)
+        {
+            initialDrag = playerRB.drag;
+            _hasInitialDrag = true;
+        }
+    }
+
+    private void OnDisable()
+    {
+        RestoreBoostState();
+    }
+
+    private void OnDestroy()
+    {
+        RestoreBoostState();
+    }
+
+    private void RestoreBoostState()
+    {
+        if (_stopBoostCoroutine != null)
+        {
+            StopCoroutine(_stopBoostCoroutine);
+            _stopBoostCoroutine = null;
+        }
+        if (_hasInitialDrag && playerRB != null)
+            playerRB.drag = initialDrag;
+        if (player != null)
+            player.dash = false;
     }
 
     [ContextMenu("SetBoostModifier")]
@@ -26,6 +66,7 @@ public class BoostModifierScript : MonoBehaviour
     {
         RandomModifierGet.ModifierTypes modType = RandomModifierGet.ModifierTypes.BOOST;
         RandomModifierGet modGetter = GetComponent<RandomModifierGet>();
+        if (modGetter == null) return;
         modGetter.ResetModifiers();
         modGetter.SetModifier(modType);
 
@@ -39,6 +80,9 @@ public class BoostModifierScript : MonoBehaviour
 
     public void Active(Vector3 _direction, float _multiplier, float _speedMultiplier)
     {
+        EnsureReferences();
+        if (playerRB == null || player == null) return;
+
         bool isDerby = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
         float derbySpeedMult = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyBoostSpeedMultiplier : 1f;
         float derbyTimeMult = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyBoostDurationMultiplier : 1f;
@@ -48,31 +92,45 @@ public class BoostModifierScript : MonoBehaviour
 
         Vector3 dirLocal = transform.InverseTransformDirection(_direction);
 
-        if (!isDerby && (dirLocal == Vector3.left || dirLocal == Vector3.right))
-            playerRB.velocity = transform.TransformDirection(dirLocal.x * _speed, dirLocal.y * _speed, transform.InverseTransformDirection(playerRB.velocity).z);
-        else
-            playerRB.velocity = _direction.normalized * _speed;
+        if (!playerRB.isKinematic)
+        {
+            if (!isDerby && (dirLocal == Vector3.left || dirLocal == Vector3.right))
+                playerRB.velocity = transform.TransformDirection(dirLocal.x * _speed, dirLocal.y * _speed, transform.InverseTransformDirection(playerRB.velocity).z);
+            else if (_direction.sqrMagnitude > 0.0001f)
+                playerRB.velocity = _direction.normalized * _speed;
+        }
 
-        initialDrag = playerRB.drag;
-        playerRB.drag = 0;
+        // Preserve original non-zero drag across overlapping boosts instead of overwriting with 0!
+        playerRB.drag = 0f;
 
-        BoostPS1.transform.LookAt(transform.position - _direction);
-        BoostPS1.GetComponent<ParticleSystem>().Play();
-        BoostPS2.transform.LookAt(transform.position - _direction);
-        BoostPS2.GetComponent<ParticleSystem>().Play();
+        if (BoostPS1 != null)
+        {
+            BoostPS1.transform.LookAt(transform.position - _direction);
+            ParticleSystem ps1 = BoostPS1.GetComponent<ParticleSystem>();
+            if (ps1 != null) ps1.Play();
+        }
+        if (BoostPS2 != null)
+        {
+            BoostPS2.transform.LookAt(transform.position - _direction);
+            ParticleSystem ps2 = BoostPS2.GetComponent<ParticleSystem>();
+            if (ps2 != null) ps2.Play();
+        }
 
         if (isDerby)
             MotorBrawl.Derby.DerbyArenaManager.TriggerCameraShake(0.45f, 0.18f);
 
-        StartCoroutine(StopBoost(boostTime * _multiplier * derbyTimeMult));
+        if (_stopBoostCoroutine != null)
+            StopCoroutine(_stopBoostCoroutine);
+        _stopBoostCoroutine = StartCoroutine(StopBoost(boostTime * _multiplier * derbyTimeMult));
     }
 
     IEnumerator StopBoost(float _time)
     {
         yield return new WaitForSeconds(_time);
-        
-        playerRB.drag = initialDrag;
-
-        player.dash = false;
+        _stopBoostCoroutine = null;
+        if (_hasInitialDrag && playerRB != null)
+            playerRB.drag = initialDrag;
+        if (player != null)
+            player.dash = false;
     }
 }

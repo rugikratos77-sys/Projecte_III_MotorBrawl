@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Reflection;
 using MotorBrawl.Core;
 using MotorBrawl.Visuals;
 using TMPro;
@@ -78,9 +77,6 @@ namespace MotorBrawl.Derby
         private Transform _cameraTarget;
         private Camera _mainCam;
         private CameraFollow _cameraFollow;
-        private FieldInfo _camPosOffsetField;
-        private FieldInfo _camRotOffsetField;
-        private FieldInfo _camLerpSpeedField;
         private Vector3 _currentCameraFocus;
         private Vector3 _currentCameraOffset;
         private float _currentFov = 58f;
@@ -118,6 +114,7 @@ namespace MotorBrawl.Derby
         private TMP_Text _eventBannerText;
         private Image _eventBannerBg;
         private FinishRoundMenu _finishMenu;
+        private bool _finishMenuLookedUp;
         private float _bannerPopTimer;
 
         // Prefabs
@@ -128,9 +125,12 @@ namespace MotorBrawl.Derby
 
         // Pooled/tracked arena objects & owned GPU assets (destroyed cleanly in OnDestroy for 0 memory leak!)
         private readonly List<GameObject> _activeBoxes = new List<GameObject>();
+        private readonly List<BoxModifierScript> _activeBoxScripts = new List<BoxModifierScript>();
         private readonly List<DerbyTimedObstacle> _activeObstacles = new List<DerbyTimedObstacle>();
         private readonly List<Object> _ownedAssets = new List<Object>();
         private readonly Dictionary<string, Material> _cachedMats = new Dictionary<string, Material>();
+        private Material _bombardmentRingMat;
+        private readonly List<int> _deadBoxIdsBuffer = new List<int>(16);
         private static Material _sharedSparkParticleMat;
 
         private float _boxSpawnTimer = 0.45f;
@@ -143,6 +143,7 @@ namespace MotorBrawl.Derby
         // F-042: Host-authoritative Derby world object replication registry
         private int _nextNetObjectId;
         private readonly Dictionary<int, GameObject> _netBoxes = new Dictionary<int, GameObject>();
+        private readonly Dictionary<int, BoxModifierScript> _netBoxScripts = new Dictionary<int, BoxModifierScript>();
         private readonly Dictionary<int, GameObject> _netObstacles = new Dictionary<int, GameObject>();
 
         private struct DerbyTimedObstacle
@@ -251,7 +252,18 @@ namespace MotorBrawl.Derby
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            for (int i = 0; i < _flushingCars.Count; i++)
+            {
+                FlushingCarState st = _flushingCars[i];
+                if (st != null && st.Rb != null)
+                {
+                    st.Rb.isKinematic = false;
+                    st.Rb.useGravity = true;
+                }
+            }
+            _flushingCars.Clear();
             if (_eventBannerCanvas != null) Destroy(_eventBannerCanvas);
+            if (_arenaRoot != null) Destroy(_arenaRoot);
             for (int i = 0; i < _ownedAssets.Count; i++)
             {
                 if (_ownedAssets[i] != null)
@@ -259,6 +271,12 @@ namespace MotorBrawl.Derby
             }
             _ownedAssets.Clear();
             _cachedMats.Clear();
+            _bombardmentRingMat = null;
+            _activeBoxes.Clear();
+            _activeBoxScripts.Clear();
+            _netBoxes.Clear();
+            _netBoxScripts.Clear();
+            _netObstacles.Clear();
         }
 
         private void HideLegacyRoadAndCameraLimits()
@@ -1054,14 +1072,9 @@ namespace MotorBrawl.Derby
                 _cameraFollow = _mainCam.GetComponent<CameraFollow>();
                 if (_cameraFollow != null)
                 {
-                    var flags = BindingFlags.NonPublic | BindingFlags.Instance;
-                    _camPosOffsetField = _cameraFollow.GetType().GetField("posOffset", flags);
-                    _camRotOffsetField = _cameraFollow.GetType().GetField("rotOffset", flags);
-                    _camLerpSpeedField = _cameraFollow.GetType().GetField("maxLerpSpeed", flags);
-
-                    _camPosOffsetField?.SetValue(_cameraFollow, _currentCameraOffset);
-                    _camRotOffsetField?.SetValue(_cameraFollow, new Vector3(0f, -1.2f, 0f));
-                    _camLerpSpeedField?.SetValue(_cameraFollow, 6.5f);
+                    _cameraFollow.SetPosOffset(_currentCameraOffset);
+                    _cameraFollow.SetRotOffset(new Vector3(0f, -1.2f, 0f));
+                    _cameraFollow.SetMaxLerpSpeed(6.5f);
                 }
 
                 _currentFov = _isToiletArena ? DerbyArenaEngine.ToiletCameraMinFov : 58f;
@@ -1073,9 +1086,23 @@ namespace MotorBrawl.Derby
 
         private void PositionCarsInDerbyRing()
         {
-            if (_playersManager == null || _playersManager.players == null) return;
+            if (_playersManager == null || _playersManager.players == null || _playersManager.players.Length == 0) return;
 
-            int count = Mathf.Clamp(_playersManager.numOfPlayers, 1, _playersManager.players.Length);
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            bool isOnline = onlineNet != null && onlineNet.IsOnlineSessionActive;
+
+            int activeCount = 0;
+            if (isOnline)
+            {
+                for (int i = 0; i < _playersManager.players.Length; i++)
+                    if (_playersManager.IsSlotActiveForCurrentSession(i)) activeCount++;
+            }
+            else
+            {
+                activeCount = _playersManager.numOfPlayers;
+            }
+            int count = Mathf.Clamp(activeCount, 1, _playersManager.players.Length);
+
             Vector3[] spawns = _isToiletArena
                 ? ToiletArenaEngine.ComputeToiletCarSpawnPositions(count, _arenaCenter, 1.35f)
                 : DerbyArenaEngine.ComputeCarSpawnPositions(count, _arenaCenter, DerbyArenaEngine.CarSpawnRingRadius, 1.35f);
@@ -1083,15 +1110,19 @@ namespace MotorBrawl.Derby
                 ? ToiletArenaEngine.GetToiletArenaFocalPoint(_arenaCenter)
                 : _arenaCenter;
 
-            for (int i = 0; i < count; i++)
+            int spawnIdx = 0;
+            int loopEnd = isOnline ? _playersManager.players.Length : count;
+            for (int i = 0; i < loopEnd; i++)
             {
+                if (isOnline && !_playersManager.IsSlotActiveForCurrentSession(i)) continue;
                 Transform car = _playersManager.GetPlayer(i);
-                if (car == null) continue;
+                if (car == null || spawnIdx >= spawns.Length) continue;
 
-                Quaternion spawnRot = DerbyArenaEngine.ComputeInwardFacingRotation(spawns[i], lookTarget);
+                Vector3 spawnPos = spawns[spawnIdx++];
+                Quaternion spawnRot = DerbyArenaEngine.ComputeInwardFacingRotation(spawnPos, lookTarget);
                 if (car.parent != null)
                 {
-                    car.parent.position = spawns[i];
+                    car.parent.position = spawnPos;
                     car.parent.rotation = spawnRot;
                     car.localPosition = Vector3.zero;
                     car.localRotation = Quaternion.identity;
@@ -1103,7 +1134,7 @@ namespace MotorBrawl.Derby
                         wheelsRoot.localRotation = Quaternion.identity;
                     }
                 }
-                car.position = spawns[i];
+                car.position = spawnPos;
                 car.rotation = spawnRot;
 
                 Rigidbody rb = car.GetComponent<Rigidbody>();
@@ -1114,7 +1145,7 @@ namespace MotorBrawl.Derby
                         rb.velocity = Vector3.zero;
                         rb.angularVelocity = Vector3.zero;
                     }
-                    rb.position = spawns[i];
+                    rb.position = spawnPos;
                     rb.rotation = spawnRot;
                 }
             }
@@ -1270,6 +1301,11 @@ namespace MotorBrawl.Derby
                 FlushingCarState st = _flushingCars[i];
                 if (st.Car == null || !st.Car.gameObject.activeInHierarchy)
                 {
+                    if (st.Rb != null)
+                    {
+                        st.Rb.isKinematic = false;
+                        st.Rb.useGravity = true;
+                    }
                     _flushingCars.RemoveAt(i);
                     continue;
                 }
@@ -1336,8 +1372,11 @@ namespace MotorBrawl.Derby
             Rigidbody rb = car.GetComponent<Rigidbody>();
             if (rb != null)
             {
-                rb.velocity = Vector3.zero;
-                rb.angularVelocity = Vector3.zero;
+                if (!rb.isKinematic)
+                {
+                    rb.velocity = Vector3.zero;
+                    rb.angularVelocity = Vector3.zero;
+                }
                 rb.isKinematic = true;
                 rb.useGravity = false;
             }
@@ -1472,9 +1511,9 @@ namespace MotorBrawl.Derby
                 _cameraTarget.rotation = Quaternion.identity;
             }
 
-            if (_cameraFollow != null && _camPosOffsetField != null)
+            if (_cameraFollow != null)
             {
-                _camPosOffsetField.SetValue(_cameraFollow, _currentCameraOffset);
+                _cameraFollow.SetPosOffset(_currentCameraOffset);
             }
 
             if (_mainCam != null)
@@ -1545,7 +1584,11 @@ namespace MotorBrawl.Derby
             // 5. Animate Event Banner HUD spring pop (auto-hide cleanly if Victory modal opens)
             if (_eventBannerPill != null && _eventBannerPill.gameObject.activeSelf)
             {
-                if (_finishMenu == null) _finishMenu = FindObjectOfType<FinishRoundMenu>(true);
+                if (!_finishMenuLookedUp && _finishMenu == null)
+                {
+                    _finishMenuLookedUp = true;
+                    _finishMenu = FindObjectOfType<FinishRoundMenu>(true);
+                }
                 if (_finishMenu != null && _finishMenu.gameObject.activeInHierarchy)
                 {
                     _eventBannerPill.gameObject.SetActive(false);
@@ -1727,30 +1770,35 @@ namespace MotorBrawl.Derby
             for (int i = _activeBoxes.Count - 1; i >= 0; i--)
             {
                 GameObject box = _activeBoxes[i];
+                BoxModifierScript bms = i < _activeBoxScripts.Count ? _activeBoxScripts[i] : null;
                 if (box == null)
                 {
                     _activeBoxes.RemoveAt(i);
+                    if (i < _activeBoxScripts.Count) _activeBoxScripts.RemoveAt(i);
                 }
-                else if (box.GetComponentInChildren<BoxModifierScript>() == null)
+                else if (bms == null)
                 {
                     // F-018: ObjectRoll wrapper lost its picked-up BoxModifierScript child -> destroy empty shell & free cap!
                     Destroy(box);
                     _activeBoxes.RemoveAt(i);
+                    if (i < _activeBoxScripts.Count) _activeBoxScripts.RemoveAt(i);
                 }
             }
 
             if (isHost && _netBoxes.Count > 0)
             {
-                var deadBoxIds = new List<int>();
+                _deadBoxIdsBuffer.Clear();
                 foreach (var kv in _netBoxes)
                 {
-                    if (kv.Value == null || kv.Value.GetComponentInChildren<BoxModifierScript>() == null)
-                        deadBoxIds.Add(kv.Key);
+                    _netBoxScripts.TryGetValue(kv.Key, out BoxModifierScript bms);
+                    if (kv.Value == null || bms == null)
+                        _deadBoxIdsBuffer.Add(kv.Key);
                 }
-                for (int i = 0; i < deadBoxIds.Count; i++)
+                for (int i = 0; i < _deadBoxIdsBuffer.Count; i++)
                 {
-                    int id = deadBoxIds[i];
+                    int id = _deadBoxIdsBuffer[i];
                     _netBoxes.Remove(id);
+                    _netBoxScripts.Remove(id);
                     onlineNet.RecordAndBroadcastWorldObject(new OnlineWorldObjectPacket
                     {
                         Action = OnlineWorldObjectAction.RemoveDerbyBox,
@@ -1830,7 +1878,12 @@ namespace MotorBrawl.Derby
             if (bms != null) bms.NetworkBoxId = netId;
 
             _activeBoxes.Add(box);
-            if (netId > 0) _netBoxes[netId] = box;
+            _activeBoxScripts.Add(bms);
+            if (netId > 0)
+            {
+                _netBoxes[netId] = box;
+                _netBoxScripts[netId] = bms;
+            }
             SpawnedBoxesCount++;
             return box;
         }
@@ -1941,8 +1994,9 @@ namespace MotorBrawl.Derby
                 ring.transform.SetParent(dropObj.transform, false);
                 ring.transform.localPosition = new Vector3(0f, 0.06f, 0f);
                 ring.transform.localScale = new Vector3(7.6f, 0.04f, 7.6f);
-                Material ringMat = CreateTransparentUnlitMaterial(new Color(0.98f, 0.16f, 0.20f, 0.42f));
-                ring.GetComponent<MeshRenderer>().sharedMaterial = ringMat;
+                if (_bombardmentRingMat == null)
+                    _bombardmentRingMat = CreateTransparentUnlitMaterial(new Color(0.98f, 0.16f, 0.20f, 0.42f));
+                ring.GetComponent<MeshRenderer>().sharedMaterial = _bombardmentRingMat;
 
                 GameObject bomb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 bomb.name = "FallingBomb";
@@ -1950,7 +2004,7 @@ namespace MotorBrawl.Derby
                 bomb.transform.SetParent(dropObj.transform, false);
                 bomb.transform.localPosition = new Vector3(0f, 22f, 0f);
                 bomb.transform.localScale = Vector3.one * 1.9f;
-                bomb.GetComponent<MeshRenderer>().sharedMaterial = CreateSolidMaterial(CartoonUITheme.HotCrimson, 0.6f);
+                bomb.GetComponent<MeshRenderer>().sharedMaterial = GetCachedSolidMat("DerbyBombardmentBomb", CartoonUITheme.HotCrimson, 0.6f);
 
                 DerbyBombardmentBehaviour beh = dropObj.AddComponent<DerbyBombardmentBehaviour>();
                 beh.Initialize(bomb.transform, ring.transform, blastRadius: 6.2f, blastForce: 15.5f);
@@ -2038,9 +2092,15 @@ namespace MotorBrawl.Derby
                     if (_netBoxes.TryGetValue(pkt.NetId, out GameObject boxObj))
                     {
                         _netBoxes.Remove(pkt.NetId);
+                        _netBoxScripts.Remove(pkt.NetId);
                         if (boxObj != null)
                         {
-                            _activeBoxes.Remove(boxObj);
+                            int idx = _activeBoxes.IndexOf(boxObj);
+                            if (idx >= 0)
+                            {
+                                _activeBoxes.RemoveAt(idx);
+                                if (idx < _activeBoxScripts.Count) _activeBoxScripts.RemoveAt(idx);
+                            }
                             BoxModifierScript bms = boxObj.GetComponentInChildren<BoxModifierScript>(true);
                             if (bms != null) bms.TriggerNetworkPickup();
                             else Destroy(boxObj);
@@ -3038,11 +3098,12 @@ namespace MotorBrawl.Derby
                 PlayersManager pm = pmObj.GetComponent<PlayersManager>();
                 if (pm != null && pm.players != null)
                 {
-                    int limit = Mathf.Min(pm.numOfPlayers, pm.players.Length);
+                    int limit = Mathf.Min(4, pm.players.Length);
                     for (int i = 0; i < limit; i++)
                     {
                         Transform p = pm.GetPlayer(i);
                         if (p == null || !p.gameObject.activeInHierarchy) continue;
+                        if (p.parent != null && !p.parent.gameObject.activeSelf) continue;
                         Rigidbody rb = p.GetComponent<Rigidbody>();
                         if (rb == null || rb.isKinematic) continue;
 

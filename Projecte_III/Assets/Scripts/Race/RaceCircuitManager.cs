@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Reflection;
 using MotorBrawl.Core;
 using MotorBrawl.Derby;
 using MotorBrawl.Visuals;
@@ -42,6 +41,8 @@ namespace MotorBrawl.Race
         private TutorialWindow _tutorialWindow;
         private Image _tutorialImage;
         private GameObject _pauseMenuSet;
+        private float _nextModalLookupTime;
+        private readonly PlayerVehicleScript[] _cachedVehicles = new PlayerVehicleScript[4];
         private readonly Color[] _cachedSlotColors = new Color[4];
         private readonly bool[] _slotColorResolved = new bool[4];
         private float _colorRefreshTimer;
@@ -57,9 +58,6 @@ namespace MotorBrawl.Race
         private Transform _cameraTarget;
         private Camera _mainCam;
         private CameraFollow _cameraFollow;
-        private FieldInfo _camPosOffsetField;
-        private FieldInfo _camRotOffsetField;
-        private FieldInfo _camLerpSpeedField;
         private Vector3 _currentCameraFocus;
         private Vector3 _currentCameraOffset;
         private float _currentFov = 58f;
@@ -72,10 +70,13 @@ namespace MotorBrawl.Race
         // Respawning circuit item box stations (Host-authoritative online sync via DerbyBox packets!)
         private Vector3[] _boxStationPositions;
         private GameObject[] _stationBoxes;
+        private BoxModifierScript[] _stationBoxScripts;
         private int[] _stationNetIds;
         private float[] _stationRespawnTimers;
         private int _nextNetBoxId;
         private readonly Dictionary<int, GameObject> _clientNetBoxes = new Dictionary<int, GameObject>();
+        private static readonly string[] StandingsOrdinals = { "1ST", "2ND", "3RD", "4TH" };
+        private readonly bool[] _seenSlotBuffer = new bool[4];
 
         // Race Mode Cartoon Comic HUD (F-090 / F-135: per-player persistent slow-gliding pills + F-091 fading lap banner!)
         public const float StandingSlideSmoothTime = 0.42f;
@@ -766,14 +767,9 @@ namespace MotorBrawl.Race
                 _cameraFollow = _mainCam.GetComponent<CameraFollow>();
                 if (_cameraFollow != null)
                 {
-                    var flags = BindingFlags.NonPublic | BindingFlags.Instance;
-                    _camPosOffsetField = _cameraFollow.GetType().GetField("posOffset", flags);
-                    _camRotOffsetField = _cameraFollow.GetType().GetField("rotOffset", flags);
-                    _camLerpSpeedField = _cameraFollow.GetType().GetField("maxLerpSpeed", flags);
-
-                    _camPosOffsetField?.SetValue(_cameraFollow, _currentCameraOffset);
-                    _camRotOffsetField?.SetValue(_cameraFollow, new Vector3(0f, -1.2f, 0f));
-                    _camLerpSpeedField?.SetValue(_cameraFollow, 6.8f);
+                    _cameraFollow.SetPosOffset(_currentCameraOffset);
+                    _cameraFollow.SetRotOffset(new Vector3(0f, -1.2f, 0f));
+                    _cameraFollow.SetMaxLerpSpeed(6.8f);
                 }
 
                 _currentFov = 58f;
@@ -786,17 +782,34 @@ namespace MotorBrawl.Race
 
         private void PositionCarsOnStartingGrid()
         {
-            if (_playersManager == null || _playersManager.players == null) return;
+            if (_playersManager == null || _playersManager.players == null || _playersManager.players.Length == 0) return;
 
-            int count = Mathf.Clamp(_playersManager.numOfPlayers, 1, _playersManager.players.Length);
-            _tracker.RegisterActiveCars(count);
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            bool isOnline = onlineNet != null && onlineNet.IsOnlineSessionActive;
 
-            for (int i = 0; i < count; i++)
+            if (isOnline)
             {
+                bool[] activeMask = new bool[4];
+                int limit = Mathf.Min(4, _playersManager.players.Length);
+                for (int i = 0; i < limit; i++)
+                    activeMask[i] = _playersManager.IsSlotActiveForCurrentSession(i);
+                _tracker.RegisterActiveSlots(activeMask);
+            }
+            else
+            {
+                int count = Mathf.Clamp(_playersManager.numOfPlayers, 1, _playersManager.players.Length);
+                _tracker.RegisterActiveCars(count);
+            }
+
+            int gridIdx = 0;
+            int loopEnd = isOnline ? Mathf.Min(4, _playersManager.players.Length) : Mathf.Clamp(_playersManager.numOfPlayers, 1, _playersManager.players.Length);
+            for (int i = 0; i < loopEnd; i++)
+            {
+                if (isOnline && !_playersManager.IsSlotActiveForCurrentSession(i)) continue;
                 Transform car = _playersManager.GetPlayer(i);
                 if (car == null) continue;
 
-                RaceCircuitEngine.ComputeStartingGridPose(i, _activeRaceMapType, out Vector3 spawnPos, out Quaternion spawnRot);
+                RaceCircuitEngine.ComputeStartingGridPose(gridIdx++, _activeRaceMapType, out Vector3 spawnPos, out Quaternion spawnRot);
 
                 if (car.parent != null)
                 {
@@ -837,6 +850,7 @@ namespace MotorBrawl.Race
             _boxStationPositions = RaceCircuitEngine.ComputeItemBoxPositions(_activeRaceMapType);
             int n = _boxStationPositions.Length;
             _stationBoxes = new GameObject[n];
+            _stationBoxScripts = new BoxModifierScript[n];
             _stationNetIds = new int[n];
             _stationRespawnTimers = new float[n];
 
@@ -854,9 +868,10 @@ namespace MotorBrawl.Race
 
             Vector3 pos = _boxStationPositions[stationIdx];
             int netId = ++_nextNetBoxId;
-            GameObject box = CreateRaceBoxAt(pos, netId);
+            GameObject box = CreateRaceBoxAt(pos, netId, out BoxModifierScript bms);
 
             _stationBoxes[stationIdx] = box;
+            _stationBoxScripts[stationIdx] = bms;
             _stationNetIds[stationIdx] = netId;
             _stationRespawnTimers[stationIdx] = 0f;
 
@@ -873,7 +888,7 @@ namespace MotorBrawl.Race
             }
         }
 
-        private GameObject CreateRaceBoxAt(Vector3 pos, int netId)
+        private GameObject CreateRaceBoxAt(Vector3 pos, int netId, out BoxModifierScript bms)
         {
             GameObject box;
             if (_boxPrefab != null)
@@ -892,11 +907,16 @@ namespace MotorBrawl.Race
                 box.AddComponent<BoxModifierScript>();
             }
 
-            BoxModifierScript bms = box.GetComponentInChildren<BoxModifierScript>(true);
+            bms = box.GetComponentInChildren<BoxModifierScript>(true);
             if (bms != null) bms.NetworkBoxId = netId;
 
             TotalSpawnedBoxes++;
             return box;
+        }
+
+        private GameObject CreateRaceBoxAt(Vector3 pos, int netId)
+        {
+            return CreateRaceBoxAt(pos, netId, out _);
         }
 
         /// <summary>
@@ -965,9 +985,8 @@ namespace MotorBrawl.Race
             return _slotCatchUpMultipliers[slotIndex];
         }
 
-        private void UpdateCatchUpMultipliers()
+        private void UpdateCatchUpMultipliers(List<RaceCarStanding> standings)
         {
-            List<RaceCarStanding> standings = _tracker.GetRankedStandings();
             int aliveCount = 0;
             for (int i = 0; i < standings.Count; i++)
                 if (standings[i].Alive) aliveCount++;
@@ -983,6 +1002,18 @@ namespace MotorBrawl.Race
                 aliveRank++;
                 _slotCatchUpMultipliers[s.SlotIndex] = RaceCircuitEngine.GetRankCatchUpSpeedMultiplier(aliveRank, aliveCount);
             }
+        }
+
+        private PlayerVehicleScript GetCachedVehicle(int slot, Transform car)
+        {
+            if (slot < 0 || slot >= _cachedVehicles.Length || car == null) return null;
+            PlayerVehicleScript pv = _cachedVehicles[slot];
+            if (pv == null || pv.transform != car)
+            {
+                pv = car.GetComponent<PlayerVehicleScript>();
+                _cachedVehicles[slot] = pv;
+            }
+            return pv;
         }
 
         private void Update()
@@ -1002,8 +1033,9 @@ namespace MotorBrawl.Race
                 UpdateRaceProgressAndWinCondition();
             }
 
-            UpdateCatchUpMultipliers();
-            UpdateRaceHud();
+            List<RaceCarStanding> standings = _tracker.GetRankedStandings();
+            UpdateCatchUpMultipliers(standings);
+            UpdateRaceHud(standings);
         }
 
         private void UpdateItemBoxStations(float dt)
@@ -1015,16 +1047,16 @@ namespace MotorBrawl.Race
             for (int i = 0; i < _stationBoxes.Length; i++)
             {
                 GameObject box = _stationBoxes[i];
-                // F-051: BoxModifierScript.DestroyBoxCleanly() destroys the entire ObjectRoll root on pickup,
-                // turning box == null while _stationNetIds[i] > 0! Catch BOTH null-with-netId and childless shells
-                // so RemoveDerbyBox ALWAYS broadcasts to Online Clients and the 5.5s respawn timer always runs!
+                BoxModifierScript bms = _stationBoxScripts != null && i < _stationBoxScripts.Length ? _stationBoxScripts[i] : null;
                 bool boxWasConsumed = (box == null && _stationNetIds[i] > 0)
-                    || (box != null && box.GetComponentInChildren<BoxModifierScript>() == null);
+                    || (box != null && bms == null);
 
                 if (boxWasConsumed)
                 {
                     if (box != null) Destroy(box);
                     _stationBoxes[i] = null;
+                    if (_stationBoxScripts != null && i < _stationBoxScripts.Length)
+                        _stationBoxScripts[i] = null;
                     _stationRespawnTimers[i] = RaceCircuitEngine.RaceItemBoxRespawnSeconds;
 
                     int deadNetId = _stationNetIds[i];
@@ -1051,7 +1083,7 @@ namespace MotorBrawl.Race
 
         private void UpdateRaceProgressAndWinCondition()
         {
-            if (_playersManager == null || _playersManager.players == null || _winnerDeclared) return;
+            if (_playersManager == null || _playersManager.players == null || _playersManager.players.Length == 0 || _winnerDeclared) return;
 
             // F-141: Scan all 4 slots so non-contiguous Online slots (e.g. P1 + P3 after P2 left) are always tracked!
             int count = Mathf.Min(4, _playersManager.players.Length);
@@ -1064,7 +1096,7 @@ namespace MotorBrawl.Race
                     continue;
                 }
 
-                PlayerVehicleScript pv = car.GetComponent<PlayerVehicleScript>();
+                PlayerVehicleScript pv = GetCachedVehicle(i, car);
                 bool alive = car.parent != null && car.parent.gameObject.activeSelf && (pv == null || pv.lifes > 0);
                 bool completedLap = _tracker.UpdateCar(i, car.position, alive);
 
@@ -1138,7 +1170,7 @@ namespace MotorBrawl.Race
                     }
                     else
                     {
-                        PlayerVehicleScript pv = p.GetComponent<PlayerVehicleScript>();
+                        PlayerVehicleScript pv = GetCachedVehicle(i, p);
                         isHumanCar = pv != null && !pv.iaEnabled;
                     }
                     if (isHumanCar)
@@ -1170,8 +1202,8 @@ namespace MotorBrawl.Race
                 _cameraTarget.rotation = Quaternion.identity;
             }
 
-            if (_cameraFollow != null && _camPosOffsetField != null)
-                _camPosOffsetField.SetValue(_cameraFollow, _currentCameraOffset);
+            if (_cameraFollow != null)
+                _cameraFollow.SetPosOffset(_currentCameraOffset);
 
             if (_mainCam != null)
                 _mainCam.fieldOfView = _currentFov;
@@ -1369,7 +1401,7 @@ namespace MotorBrawl.Race
             return resolved;
         }
 
-        private void UpdateRaceHud()
+        private void UpdateRaceHud(List<RaceCarStanding> standings)
         {
             if (_hudTopPanel == null) return;
 
@@ -1382,19 +1414,23 @@ namespace MotorBrawl.Race
                     _slotColorResolved[c] = false;
             }
 
-            if (_finishMenu == null) _finishMenu = FindObjectOfType<FinishRoundMenu>(true);
-            if (_tutorialWindow == null)
+            if ((_finishMenu == null || _tutorialWindow == null || _pauseMenuSet == null) && Time.unscaledTime >= _nextModalLookupTime)
             {
-                _tutorialWindow = FindObjectOfType<TutorialWindow>(false);
-                if (_tutorialWindow != null) _tutorialImage = _tutorialWindow.GetComponent<Image>();
-            }
-            if (_pauseMenuSet == null)
-            {
-                InGameMenu igm = FindObjectOfType<InGameMenu>(true);
-                if (igm != null)
+                _nextModalLookupTime = Time.unscaledTime + 0.75f;
+                if (_finishMenu == null) _finishMenu = FindObjectOfType<FinishRoundMenu>(true);
+                if (_tutorialWindow == null)
                 {
-                    Transform ms = igm.transform.Find("MenuSet");
-                    if (ms != null) _pauseMenuSet = ms.gameObject;
+                    _tutorialWindow = FindObjectOfType<TutorialWindow>(true);
+                    if (_tutorialWindow != null) _tutorialImage = _tutorialWindow.GetComponent<Image>();
+                }
+                if (_pauseMenuSet == null)
+                {
+                    InGameMenu igm = FindObjectOfType<InGameMenu>(true);
+                    if (igm != null)
+                    {
+                        Transform ms = igm.transform.Find("MenuSet");
+                        if (ms != null) _pauseMenuSet = ms.gameObject;
+                    }
                 }
             }
 
@@ -1411,8 +1447,6 @@ namespace MotorBrawl.Race
                     _lapPopBanner.gameObject.SetActive(false);
                 return;
             }
-
-            List<RaceCarStanding> standings = _tracker.GetRankedStandings();
 
             // Display leader's lap (or P1/local player's lap if alive!)
             int displayLap = 1;
@@ -1432,8 +1466,7 @@ namespace MotorBrawl.Race
                 _lapText.text = $"LAP {displayLap} / {RaceCircuitEngine.TotalLaps}";
             }
 
-            string[] ordinals = { "1ST", "2ND", "3RD", "4TH" };
-            bool[] seenSlot = new bool[4];
+            for (int k = 0; k < 4; k++) _seenSlotBuffer[k] = false;
             float dtUnscaled = Mathf.Clamp(Time.unscaledDeltaTime, 0.0001f, 0.08f);
             float arcSmoothY = 1f - Mathf.Exp(-5.2f * dtUnscaled);
             int totalShown = Mathf.Clamp(standings.Count, 1, 4);
@@ -1443,7 +1476,7 @@ namespace MotorBrawl.Race
             {
                 RaceCarStanding s = standings[rankIdx];
                 int slotIdx = Mathf.Clamp(s.SlotIndex, 0, 3);
-                seenSlot[slotIdx] = true;
+                _seenSlotBuffer[slotIdx] = true;
 
                 RectTransform prt = _slotPillRects[slotIdx];
                 Image pBg = _slotPillBgs[slotIdx];
@@ -1462,7 +1495,7 @@ namespace MotorBrawl.Race
                 pTxt.color = brightBg ? CartoonUITheme.InkNavy : Color.white;
 
                 string nextStanding = s.Alive
-                    ? $"{ordinals[Mathf.Clamp(s.Rank - 1, 0, 3)]} P{slotIdx + 1} L{Mathf.Clamp(s.CompletedLaps + 1, 1, RaceCircuitEngine.TotalLaps)}"
+                    ? $"{StandingsOrdinals[Mathf.Clamp(s.Rank - 1, 0, 3)]} P{slotIdx + 1} L{Mathf.Clamp(s.CompletedLaps + 1, 1, RaceCircuitEngine.TotalLaps)}"
                     : $"KO   P{slotIdx + 1}";
                 if (_lastHudStandings[slotIdx] != nextStanding)
                 {
@@ -1515,7 +1548,7 @@ namespace MotorBrawl.Race
 
             for (int slot = 0; slot < 4; slot++)
             {
-                if (!seenSlot[slot] && _slotPillRects[slot] != null && _slotPillRects[slot].gameObject.activeSelf)
+                if (!_seenSlotBuffer[slot] && _slotPillRects[slot] != null && _slotPillRects[slot].gameObject.activeSelf)
                     _slotPillRects[slot].gameObject.SetActive(false);
             }
 

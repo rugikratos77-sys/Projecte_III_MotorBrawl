@@ -33,9 +33,14 @@ public class IA : MonoBehaviour
     private float laneBiasOffset = 0f;
 
     // Pre-allocated physics buffers (zero GC per FixedUpdate)
+    private static readonly float[] ProbeDepths = { 0.38f, 0.72f, 1.0f };
+    private static readonly float[] LaneOffsets = { -3.2f, -1.1f, 1.1f, 3.2f };
     private readonly Collider[] _overlapBuf = new Collider[24];
     private readonly RaycastHit[] _rayBuf = new RaycastHit[12];
     private readonly float[] _probeSafety = new float[5];
+    private readonly PlayerVehicleScript[] _cachedRivalVehicles = new PlayerVehicleScript[4];
+    private int _cachedTargetSceneHandle = -1;
+    private bool _cachedInBuildingScene;
 
     private int playerNum;
 
@@ -48,18 +53,20 @@ public class IA : MonoBehaviour
         itemEvalTimer = 0.4f;
         inputs = GetComponent<PlayerInputs>();
         vehicleScript = GetComponent<PlayerVehicleScript>();
-        playersManager = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>();
+        GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+        if (pmObj != null) playersManager = pmObj.GetComponent<PlayersManager>();
         randomModifierScript = GetComponent<RandomModifierGet>();
-        playerNum = transform.parent.GetComponent<PlayerData>().id;
+        PlayerData pd = transform.parent != null ? transform.parent.GetComponent<PlayerData>() : GetComponentInParent<PlayerData>();
+        playerNum = pd != null ? pd.id : 0;
 
         // Distinct lane bias per CPU slot so bots spread across the road naturally instead of conga-lining
-        float[] laneOffsets = { -3.2f, -1.1f, 1.1f, 3.2f };
-        laneBiasOffset = laneOffsets[Mathf.Abs(playerNum) % laneOffsets.Length];
+        laneBiasOffset = LaneOffsets[Mathf.Abs(playerNum) % LaneOffsets.Length];
     }
 
     // Update is called once per frame
     void FixedUpdate()
     {
+        if (vehicleScript == null) return;
         if (MotorBrawl.Derby.DerbyArenaManager.IsCarBeingFlushed(transform))
             return;
 
@@ -71,7 +78,13 @@ public class IA : MonoBehaviour
 
         if (vehicleScript.iaEnabled)
         {
-            if (target == null && !SceneManager.GetActiveScene().name.Equals("Current Building Scene"))
+            Scene activeScene = SceneManager.GetActiveScene();
+            if (activeScene.handle != _cachedTargetSceneHandle)
+            {
+                _cachedTargetSceneHandle = activeScene.handle;
+                _cachedInBuildingScene = activeScene.name == "Current Building Scene";
+            }
+            if (target == null && !_cachedInBuildingScene)
             {
                 GameObject targetObj = GameObject.Find("Target");
                 if (targetObj != null)
@@ -106,23 +119,31 @@ public class IA : MonoBehaviour
     public void ActivateStartTurbo()
     {
         initialTurbo = (PlayerVehicleScript.InitialTurbo)Random.Range(0, (int)PlayerVehicleScript.InitialTurbo.COUNT);
-        Debug.Log("IA turbo: " + initialTurbo);
-        vehicleScript.bounceScript.Activate(new Vector3(1, 1, 0));
-        vehicleScript.smokeBoostParticlesStart.Play();
+        if (vehicleScript != null)
+        {
+            if (vehicleScript.bounceScript != null)
+                vehicleScript.bounceScript.Activate(new Vector3(1, 1, 0));
+            if (vehicleScript.smokeBoostParticlesStart != null)
+                vehicleScript.smokeBoostParticlesStart.Play();
+        }
     }
 
     void ParsecInputsDetect()
     {
+        if (inputs == null) return;
         forward = inputs.parsecP.forward;
         backward = inputs.parsecP.backward;
         left = inputs.parsecP.left;
         right = inputs.parsecP.right;
 
-        randomModifierScript.IADown = inputs.parsecP.downArrow;
-        randomModifierScript.IAUp = inputs.parsecP.upArrow;
-        randomModifierScript.IALeft = inputs.parsecP.leftArrow;
-        randomModifierScript.IARight = inputs.parsecP.rightArrow;
-        randomModifierScript.IAItemTrigger = inputs.parsecP.upArrow || inputs.parsecP.downArrow || inputs.parsecP.leftArrow || inputs.parsecP.rightArrow;
+        if (randomModifierScript != null)
+        {
+            randomModifierScript.IADown = inputs.parsecP.downArrow;
+            randomModifierScript.IAUp = inputs.parsecP.upArrow;
+            randomModifierScript.IALeft = inputs.parsecP.leftArrow;
+            randomModifierScript.IARight = inputs.parsecP.rightArrow;
+            randomModifierScript.IAItemTrigger = inputs.parsecP.upArrow || inputs.parsecP.downArrow || inputs.parsecP.leftArrow || inputs.parsecP.rightArrow;
+        }
     }
 
     void IABrain()
@@ -182,14 +203,20 @@ public class IA : MonoBehaviour
         Transform ramCandidate = null;
         float bestRamDist = 9.5f;
 
-        if (playersManager != null)
+        if (playersManager != null && playersManager.players != null)
         {
-            for (int i = 0; i < playersManager.numOfPlayers; i++)
+            for (int i = 0; i < playersManager.players.Length; i++)
             {
                 if (i == playerNum) continue;
                 Transform rival = playersManager.GetPlayer(i);
-                if (rival == null || rival.parent == null || !rival.parent.gameObject.activeSelf) continue;
-                PlayerVehicleScript rv = rival.GetComponent<PlayerVehicleScript>();
+                if (rival == null || !rival.gameObject.activeInHierarchy) continue;
+                if (rival.parent != null && !rival.parent.gameObject.activeSelf) continue;
+                PlayerVehicleScript rv = i < _cachedRivalVehicles.Length ? _cachedRivalVehicles[i] : null;
+                if (rv == null || rv.transform != rival)
+                {
+                    rv = rival.GetComponent<PlayerVehicleScript>();
+                    if (i < _cachedRivalVehicles.Length) _cachedRivalVehicles[i] = rv;
+                }
                 if (rv != null && rv.lifes <= 0) continue;
 
                 float dist = Vector3.Distance(transform.position, rival.position);
@@ -571,7 +598,7 @@ public class IA : MonoBehaviour
     private void EvaluateProbeSafety(float maxDist)
     {
         float[] angles = SmartAiPlanner.DefaultProbeAnglesDeg;
-        float[] depths = { 0.38f, 0.72f, 1.0f };
+        Transform selfRoot = transform.parent != null ? transform.parent : transform;
 
         for (int i = 0; i < angles.Length; i++)
         {
@@ -594,7 +621,7 @@ public class IA : MonoBehaviour
             for (int r = 0; r < rayHits; r++)
             {
                 Collider c = _rayBuf[r].collider;
-                if (c == null || c.transform.IsChildOf(transform.parent)) continue;
+                if (c == null || c.transform.IsChildOf(selfRoot)) continue;
                 if (c.CompareTag("Road") || c.CompareTag("ground")) continue;
                 if (c.CompareTag("PlayerVehicle") || c.CompareTag("vehicleElement")) continue;
 
@@ -603,9 +630,9 @@ public class IA : MonoBehaviour
             }
 
             // 2. Check ground existence and void-hole/oil/paint hazards at multiple forward depths
-            for (int d = 0; d < depths.Length; d++)
+            for (int d = 0; d < ProbeDepths.Length; d++)
             {
-                Vector3 samplePos = transform.position + dir * (maxDist * depths[d]);
+                Vector3 samplePos = transform.position + dir * (maxDist * ProbeDepths[d]);
 
                 if (!HasSolidGroundBelow(samplePos))
                 {
@@ -624,12 +651,13 @@ public class IA : MonoBehaviour
 
     private bool HasSolidGroundBelow(Vector3 worldPos)
     {
+        Transform selfRoot = transform.parent != null ? transform.parent : transform;
         Vector3 rayOrigin = new Vector3(worldPos.x, transform.position.y + 2.2f, worldPos.z);
         int hits = Physics.RaycastNonAlloc(rayOrigin, Vector3.down, _rayBuf, 5.5f, ~0, QueryTriggerInteraction.Ignore);
         for (int i = 0; i < hits; i++)
         {
             Collider c = _rayBuf[i].collider;
-            if (c == null || c.transform.IsChildOf(transform.parent)) continue;
+            if (c == null || c.transform.IsChildOf(selfRoot)) continue;
             if (c.CompareTag("PlayerVehicle") || c.CompareTag("vehicleElement")) continue;
             return true;
         }
@@ -643,12 +671,13 @@ public class IA : MonoBehaviour
 
     private float EvaluateHazardsAt(Vector3 worldPos)
     {
+        Transform selfRoot = transform.parent != null ? transform.parent : transform;
         int count = Physics.OverlapSphereNonAlloc(worldPos, 1.55f, _overlapBuf, ~0, QueryTriggerInteraction.Collide);
         float safety = 1.0f;
         for (int i = 0; i < count; i++)
         {
             Collider c = _overlapBuf[i];
-            if (c == null || c.transform.IsChildOf(transform.parent)) continue;
+            if (c == null || c.transform.IsChildOf(selfRoot)) continue;
 
             if (c.CompareTag("VoidObstacle") || c.CompareTag("Death Zone"))
                 return 0.0f;

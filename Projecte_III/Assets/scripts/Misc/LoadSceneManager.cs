@@ -15,7 +15,11 @@ public class LoadSceneManager : MonoBehaviour
     private void Start()
     {
         currentSceneName = SceneManager.GetActiveScene().name;
-        blackImage = GameObject.FindGameObjectWithTag("TransitionFadeImage").GetComponent<Image>();
+        GameObject fadeObj = GameObject.FindGameObjectWithTag("TransitionFadeImage");
+        blackImage = fadeObj != null ? fadeObj.GetComponent<Image>() : null;
+
+        if (blackImage == null)
+            return;
 
         if (currentSceneName == "Menu")
             blackImage.gameObject.SetActive(false);
@@ -107,15 +111,18 @@ public class LoadSceneManager : MonoBehaviour
     }
     IEnumerator ChangeFadeImageColor(Color _from, Color _to)
     {
+        if (blackImage == null) yield break;
         float timer = 0, maxTime = fadeTime;
         blackImage.color = _from;
         while (timer < maxTime)
         {
-            yield return new WaitForEndOfFrame();
-            timer += Time.deltaTime;
+            yield return null;
+            timer += Time.unscaledDeltaTime;
+            if (blackImage == null) yield break;
             blackImage.color = Color.Lerp(_from, _to, timer / maxTime);
         }
-        blackImage.color = _to;
+        if (blackImage != null)
+            blackImage.color = _to;
     }
 
 

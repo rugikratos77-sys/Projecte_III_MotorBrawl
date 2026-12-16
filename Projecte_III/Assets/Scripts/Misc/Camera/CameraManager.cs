@@ -15,28 +15,22 @@ public class CameraManager : MonoBehaviour
     // Start is called before the first frame update
     void Awake()
     {
-        playersManager = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>();
-        GameObject rendTexManagerGO = GameObject.FindGameObjectWithTag("RenderTexturesManager");
-        //numOfPlayers = playersManager.numOfPlayers;
+        GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+        if (pmObj != null) playersManager = pmObj.GetComponent<PlayersManager>();
     }
 
     private void Start()
     {
-        parsecStream = transform.GetChild(0).GetComponent<ParsecStreamFull>();
+        if (transform.childCount > 0)
+            parsecStream = transform.GetChild(0).GetComponent<ParsecStreamFull>();
 
-        if (SceneManager.GetActiveScene().name.Contains("Procedural") && GameObject.Find("PLAYER") == null)
+        if (parsecStream != null && SceneManager.GetActiveScene().name.Contains("Procedural") && GameObject.Find("PLAYER") == null)
             Destroy(parsecStream);
-    }
-
-    // Update is called once per frame
-    void Update()
-    {
-
     }
 
     public int GetNumOfCameras()
     {
-        return renderCameras.Length;
+        return renderCameras != null ? renderCameras.Length : 0;
     }
     public Camera GetCamera()
     {

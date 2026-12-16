@@ -23,12 +23,68 @@ namespace MotorBrawl.Visuals
         private static bool _loadedPref;
         private static bool _enhancedVisualsEnabled = true;
 
+        public static event System.Action<bool> OnEnhancedVisualsChanged;
+
+        private struct CachedStylizedMaterial
+        {
+            public Material Source;
+            public Material Stylized;
+        }
+
         // Shared material caches across scene + procedural tiles for fast GPU batching and zero leaks
-        private static readonly Dictionary<Material, Material> WorldOutlinedCache = new Dictionary<Material, Material>();
-        private static readonly Dictionary<Material, Material> WorldTrackCache = new Dictionary<Material, Material>();
-        private static readonly Dictionary<Material, Material> WorldGrassCache = new Dictionary<Material, Material>();
-        private static readonly Dictionary<Material, Material> WorldFlatCelCache = new Dictionary<Material, Material>();
-        private static readonly Dictionary<Material, Material> OriginalByStylized = new Dictionary<Material, Material>();
+        private static readonly Dictionary<int, CachedStylizedMaterial> WorldOutlinedCache = new Dictionary<int, CachedStylizedMaterial>();
+        private static readonly Dictionary<int, CachedStylizedMaterial> WorldTrackCache = new Dictionary<int, CachedStylizedMaterial>();
+        private static readonly Dictionary<int, CachedStylizedMaterial> WorldGrassCache = new Dictionary<int, CachedStylizedMaterial>();
+        private static readonly Dictionary<int, CachedStylizedMaterial> WorldFlatCelCache = new Dictionary<int, CachedStylizedMaterial>();
+        private static readonly Dictionary<int, Material> OriginalByStylized = new Dictionary<int, Material>();
+        private static readonly List<int> PruneKeysBuffer = new List<int>(32);
+
+        private static Shader _cachedCarToonShader;
+        private static Shader _cachedTrackShader;
+        private static Shader _cachedGrassShader;
+        private static Shader _cachedWorldCelShader;
+
+        private static void PruneDeadMaterialCache(Dictionary<int, CachedStylizedMaterial> cache)
+        {
+            if (cache.Count == 0) return;
+            PruneKeysBuffer.Clear();
+            foreach (var kvp in cache)
+            {
+                if (kvp.Value.Source == null || kvp.Value.Stylized == null)
+                    PruneKeysBuffer.Add(kvp.Key);
+            }
+            for (int i = 0; i < PruneKeysBuffer.Count; i++)
+            {
+                int key = PruneKeysBuffer[i];
+                CachedStylizedMaterial entry = cache[key];
+                if (entry.Stylized != null)
+                {
+                    OriginalByStylized.Remove(entry.Stylized.GetInstanceID());
+                    Destroy(entry.Stylized);
+                }
+                cache.Remove(key);
+            }
+        }
+
+        private static void PruneAllMaterialCaches()
+        {
+            PruneDeadMaterialCache(WorldOutlinedCache);
+            PruneDeadMaterialCache(WorldTrackCache);
+            PruneDeadMaterialCache(WorldGrassCache);
+            PruneDeadMaterialCache(WorldFlatCelCache);
+
+            if (OriginalByStylized.Count > 0)
+            {
+                PruneKeysBuffer.Clear();
+                foreach (var kvp in OriginalByStylized)
+                {
+                    if (kvp.Value == null)
+                        PruneKeysBuffer.Add(kvp.Key);
+                }
+                for (int i = 0; i < PruneKeysBuffer.Count; i++)
+                    OriginalByStylized.Remove(PruneKeysBuffer[i]);
+            }
+        }
 
         public static bool EnhancedVisualsEnabled
         {
@@ -49,6 +105,7 @@ namespace MotorBrawl.Visuals
                 PlayerPrefs.Save();
                 if (Instance != null)
                     Instance.ApplyAllVisualStates();
+                OnEnhancedVisualsChanged?.Invoke(value);
             }
         }
 
@@ -82,6 +139,7 @@ namespace MotorBrawl.Visuals
                 return;
             }
             Instance = this;
+            PruneAllMaterialCaches();
             ProceduralTileBeautifier.ResetSceneTracking();
         }
 
@@ -119,7 +177,20 @@ namespace MotorBrawl.Visuals
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
-            if (RuntimeProfile != null) Destroy(RuntimeProfile);
+            if (RuntimeProfile != null)
+            {
+                if (RuntimeProfile.components != null)
+                {
+                    for (int i = RuntimeProfile.components.Count - 1; i >= 0; i--)
+                    {
+                        VolumeComponent vc = RuntimeProfile.components[i];
+                        if (vc != null) Destroy(vc);
+                    }
+                    RuntimeProfile.components.Clear();
+                }
+                Destroy(RuntimeProfile);
+                RuntimeProfile = null;
+            }
         }
 
         private void Update()
@@ -512,7 +583,7 @@ namespace MotorBrawl.Visuals
             for (int i = 0; i < mats.Length; i++)
             {
                 Material cur = mats[i];
-                if (cur != null && OriginalByStylized.TryGetValue(cur, out Material orig) && orig != null)
+                if (cur != null && OriginalByStylized.TryGetValue(cur.GetInstanceID(), out Material orig) && orig != null)
                 {
                     mats[i] = orig;
                     changed = true;
@@ -525,14 +596,18 @@ namespace MotorBrawl.Visuals
 
         private static Material GetOrCreateOutlinedWorldMaterial(Material source, float outlinePixels, bool isWheel = false)
         {
-            if (WorldOutlinedCache.TryGetValue(source, out Material cached) && cached != null)
-                return cached;
+            if (source == null) return null;
+            int srcId = source.GetInstanceID();
+            if (WorldOutlinedCache.TryGetValue(srcId, out CachedStylizedMaterial cached) && cached.Source == source && cached.Stylized != null)
+                return cached.Stylized;
 
-            Shader shader = Shader.Find("MotorBrawl/URP/CarToonOutline");
-            if (shader == null) return source;
+            if (_cachedCarToonShader == null)
+                _cachedCarToonShader = Shader.Find("MotorBrawl/URP/CarToonOutline");
+            if (_cachedCarToonShader == null) return source;
 
-            Material mat = new Material(shader);
+            Material mat = new Material(_cachedCarToonShader);
             mat.name = source.name;
+            mat.hideFlags = HideFlags.DontUnloadUnusedAsset;
             CopyBaseTextureAndColor(source, mat);
 
             mat.SetColor("_SunTint", new Color(1.12f, 0.96f, 0.78f, 1f));
@@ -559,21 +634,28 @@ namespace MotorBrawl.Visuals
             if (mat.HasProperty("_PsxCrushScale")) mat.SetFloat("_PsxCrushScale", crush);
             if (mat.HasProperty("_PsxGrimeStrength")) mat.SetFloat("_PsxGrimeStrength", 0.30f);
 
-            WorldOutlinedCache[source] = mat;
-            OriginalByStylized[mat] = source;
+            WorldOutlinedCache[srcId] = new CachedStylizedMaterial { Source = source, Stylized = mat };
+            OriginalByStylized[mat.GetInstanceID()] = source;
             return mat;
         }
 
         private static Material GetOrCreateStylizedTrackMaterial(Material source)
         {
-            if (WorldTrackCache.TryGetValue(source, out Material cached) && cached != null)
-                return cached;
+            if (source == null) return null;
+            int srcId = source.GetInstanceID();
+            if (WorldTrackCache.TryGetValue(srcId, out CachedStylizedMaterial cached) && cached.Source == source && cached.Stylized != null)
+                return cached.Stylized;
 
-            Shader shader = Shader.Find("MotorBrawl/URP/StylizedTrack") ?? Shader.Find("MotorBrawl/URP/WorldToonCel");
-            if (shader == null) return source;
+            if (_cachedTrackShader == null)
+            {
+                _cachedTrackShader = Shader.Find("MotorBrawl/URP/StylizedTrack");
+                if (_cachedTrackShader == null) _cachedTrackShader = Shader.Find("MotorBrawl/URP/WorldToonCel");
+            }
+            if (_cachedTrackShader == null) return source;
 
-            Material mat = new Material(shader);
+            Material mat = new Material(_cachedTrackShader);
             mat.name = source.name;
+            mat.hideFlags = HideFlags.DontUnloadUnusedAsset;
             CopyBaseTextureAndColor(source, mat);
 
             // Neutralize LowPolyMegapolis_MAIN 1's accidental greenish tint on roads/sidewalks
@@ -591,21 +673,28 @@ namespace MotorBrawl.Visuals
             if (mat.HasProperty("_ShadeColor")) mat.SetColor("_ShadeColor", new Color(0.42f, 0.36f, 0.68f, 1f));
             if (mat.HasProperty("_GrainStrength")) mat.SetFloat("_GrainStrength", 0.052f);
 
-            WorldTrackCache[source] = mat;
-            OriginalByStylized[mat] = source;
+            WorldTrackCache[srcId] = new CachedStylizedMaterial { Source = source, Stylized = mat };
+            OriginalByStylized[mat.GetInstanceID()] = source;
             return mat;
         }
 
         private static Material GetOrCreateStylizedGrassMaterial(Material source)
         {
-            if (WorldGrassCache.TryGetValue(source, out Material cached) && cached != null)
-                return cached;
+            if (source == null) return null;
+            int srcId = source.GetInstanceID();
+            if (WorldGrassCache.TryGetValue(srcId, out CachedStylizedMaterial cached) && cached.Source == source && cached.Stylized != null)
+                return cached.Stylized;
 
-            Shader shader = Shader.Find("MotorBrawl/URP/StylizedGrass") ?? Shader.Find("MotorBrawl/URP/WorldToonCel");
-            if (shader == null) return source;
+            if (_cachedGrassShader == null)
+            {
+                _cachedGrassShader = Shader.Find("MotorBrawl/URP/StylizedGrass");
+                if (_cachedGrassShader == null) _cachedGrassShader = Shader.Find("MotorBrawl/URP/WorldToonCel");
+            }
+            if (_cachedGrassShader == null) return source;
 
-            Material mat = new Material(shader);
+            Material mat = new Material(_cachedGrassShader);
             mat.name = source.name;
+            mat.hideFlags = HideFlags.DontUnloadUnusedAsset;
             CopyBaseTextureAndColor(source, mat);
 
             if (mat.HasProperty("_GrassSunColor")) mat.SetColor("_GrassSunColor", new Color(0.62f, 0.80f, 0.22f, 1f));
@@ -613,21 +702,25 @@ namespace MotorBrawl.Visuals
             if (mat.HasProperty("_GrassDeepColor")) mat.SetColor("_GrassDeepColor", new Color(0.18f, 0.44f, 0.30f, 1f));
             if (mat.HasProperty("_ShadeColor")) mat.SetColor("_ShadeColor", new Color(0.44f, 0.36f, 0.68f, 1f));
 
-            WorldGrassCache[source] = mat;
-            OriginalByStylized[mat] = source;
+            WorldGrassCache[srcId] = new CachedStylizedMaterial { Source = source, Stylized = mat };
+            OriginalByStylized[mat.GetInstanceID()] = source;
             return mat;
         }
 
         private static Material GetOrCreateWorldCelMaterial(Material source)
         {
-            if (WorldFlatCelCache.TryGetValue(source, out Material cached) && cached != null)
-                return cached;
+            if (source == null) return null;
+            int srcId = source.GetInstanceID();
+            if (WorldFlatCelCache.TryGetValue(srcId, out CachedStylizedMaterial cached) && cached.Source == source && cached.Stylized != null)
+                return cached.Stylized;
 
-            Shader shader = Shader.Find("MotorBrawl/URP/WorldToonCel");
-            if (shader == null) return source;
+            if (_cachedWorldCelShader == null)
+                _cachedWorldCelShader = Shader.Find("MotorBrawl/URP/WorldToonCel");
+            if (_cachedWorldCelShader == null) return source;
 
-            Material mat = new Material(shader);
+            Material mat = new Material(_cachedWorldCelShader);
             mat.name = source.name;
+            mat.hideFlags = HideFlags.DontUnloadUnusedAsset;
             CopyBaseTextureAndColor(source, mat);
 
             // Neutralize LowPolyMegapolis_MAIN 1's accidental greenish tint on asphalt roads/sidewalks
@@ -655,8 +748,8 @@ namespace MotorBrawl.Visuals
             mat.SetFloat("_ShadowThreshold", 0.50f);
             mat.SetFloat("_ShadowFeather", 0.08f);
 
-            WorldFlatCelCache[source] = mat;
-            OriginalByStylized[mat] = source;
+            WorldFlatCelCache[srcId] = new CachedStylizedMaterial { Source = source, Stylized = mat };
+            OriginalByStylized[mat.GetInstanceID()] = source;
             return mat;
         }
 

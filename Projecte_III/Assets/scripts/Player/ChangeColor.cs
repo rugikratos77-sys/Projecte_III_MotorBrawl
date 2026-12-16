@@ -22,58 +22,114 @@ public class ChangeColor : MonoBehaviour
 
     PlayerMenuInputsPressed playerInputs;
     Button lastButton = null;
+    Coroutine _lerpCoroutine;
+    bool _claimedSlot;
     bool gradient = false;
     int randomSFX;
+
+    private void EnsureColorListLoaded(bool forceReset)
+    {
+        if (parent == null && transform.parent != null)
+            parent = transform.parent.GetComponent<UseGradientMaterials>();
+        gradient = parent != null && parent.gradient;
+
+        if (!forceReset && colorList.Count > 0 && defaultColorList.Count == colorList.Count)
+            return;
+
+        colorList.Clear();
+        defaultColorList.Clear();
+
+        Material[] mats = !gradient
+            ? Resources.LoadAll<Material>("Materials/CarMaterials/Flat")
+            : Resources.LoadAll<Material>("Materials/CarMaterials/Gradient");
+
+        if (mats != null)
+        {
+            for (int i = 0; i < mats.Length; i++)
+            {
+                colorList.Add(new KeyValuePair<int, Material>(i, mats[i]));
+                defaultColorList.Add(new KeyValuePair<int, Material>(i, mats[i]));
+            }
+        }
+    }
+
+    private void ReleaseClaimedSlot()
+    {
+        if (!_claimedSlot) return;
+        _claimedSlot = false;
+        if (currentValue >= 0 && currentValue < colorList.Count && currentValue < defaultColorList.Count)
+            colorList[currentValue] = defaultColorList[currentValue];
+    }
 
     // Start is called before the first frame update
     void Start()
     {
-        parent = transform.parent.GetComponent<UseGradientMaterials>();
-        gradient = parent.gradient;
+        EnsureColorListLoaded(false);
         playerInputs = GetComponent<PlayerMenuInputsPressed>();
 
-        textBackgroundColor = transform.GetChild(0).GetComponent<Image>();
+        if (transform.childCount > 0)
+            textBackgroundColor = transform.GetChild(0).GetComponent<Image>();
 
-        buttonRight.GetComponent<Image>().color = MotorBrawl.Visuals.CartoonUITheme.SunGold;
-        buttonLeft.GetComponent<Image>().color = MotorBrawl.Visuals.CartoonUITheme.SunGold;
+        if (buttonRight != null && buttonRight.GetComponent<Image>() != null)
+            buttonRight.GetComponent<Image>().color = MotorBrawl.Visuals.CartoonUITheme.SunGold;
+        if (buttonLeft != null && buttonLeft.GetComponent<Image>() != null)
+            buttonLeft.GetComponent<Image>().color = MotorBrawl.Visuals.CartoonUITheme.SunGold;
+
+        if (colorList.Count == 0) return;
 
         int _rand = Random.Range(0, colorList.Count);
-
-        while(colorList[_rand].Value == null)
+        int foundIdx = -1;
+        for (int step = 0; step < colorList.Count; step++)
         {
-            _rand = Random.Range(0, colorList.Count);
+            int idx = (_rand + step) % colorList.Count;
+            if (colorList[idx].Value != null)
+            {
+                foundIdx = idx;
+                break;
+            }
         }
-        currentValue = _rand;
-        currentColor = colorList[_rand].Value;
+        if (foundIdx < 0)
+        {
+            foundIdx = _rand;
+            currentColor = defaultColorList[foundIdx].Value;
+        }
+        else
+        {
+            currentColor = colorList[foundIdx].Value;
+            colorList[foundIdx] = new KeyValuePair<int, Material>(foundIdx, null);
+            _claimedSlot = true;
+        }
+        currentValue = foundIdx;
 
-        colorList[_rand] = new KeyValuePair<int, Material>(_rand, null);
-
-        player.DefaultMaterial = currentColor;
-        Color _curr = UseGradientMaterials.GetColor(currentColor.name);
-
-        backgroundColor.color = new Color(_curr.r, _curr.g, _curr.b, 0.45f);
-        textBackgroundColor.color = _curr;
+        ApplySelectedMaterial();
     }
 
     private void OnEnable()
     {
-        if (player.GetComponentInParent<PlayerData>().id == 0)
+        PlayerData pd = player != null ? player.GetComponentInParent<PlayerData>() : null;
+        bool isSlotZero = pd != null && pd.id == 0;
+        EnsureColorListLoaded(isSlotZero);
+    }
+
+    private void OnDisable()
+    {
+        ReleaseClaimedSlot();
+        if (_lerpCoroutine != null)
         {
-            colorList.Clear();
-            defaultColorList.Clear();
-
-            Material[] mats;
-            if (!gradient)
-                mats = Resources.LoadAll<Material>("Materials/CarMaterials/Flat");
-            else
-                mats = Resources.LoadAll<Material>("Materials/CarMaterials/Gradient");
-
-            for (int i = 0; i < mats.Length; i++)
-            {
-                colorList.Add(new KeyValuePair<int, Material>( i, mats[i]));
-                defaultColorList.Add(new KeyValuePair<int, Material>(i, mats[i]));
-            }
+            StopCoroutine(_lerpCoroutine);
+            _lerpCoroutine = null;
         }
+    }
+
+    private void ApplySelectedMaterial()
+    {
+        if (currentColor == null) return;
+        if (player != null) player.DefaultMaterial = currentColor;
+        Color _curr = UseGradientMaterials.GetColor(currentColor.name);
+        if (backgroundColor != null)
+            backgroundColor.color = new Color(_curr.r, _curr.g, _curr.b, 0.45f);
+        if (textBackgroundColor != null)
+            textBackgroundColor.color = _curr;
     }
 
     private void Update()
@@ -90,40 +146,53 @@ public class ChangeColor : MonoBehaviour
             PressButton(buttonRight);
             SetNewColor(1);
             randomSFX = Random.Range(1, 5);
-            AudioManager.Instance.Play_SFX("ChangeCarColor" + randomSFX + "_SFX");
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.Play_SFX("ChangeCarColor" + randomSFX + "_SFX");
         }
         else if (playerInputs.MenuLeftPressed)
         {
             PressButton(buttonLeft);
             SetNewColor(-1);
             randomSFX = Random.Range(1, 5);
-            AudioManager.Instance.Play_SFX("ChangeCarColor" + randomSFX + "_SFX");
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.Play_SFX("ChangeCarColor" + randomSFX + "_SFX");
         }
     }
 
     public void SetNewColor(int _direction)
     {
-        colorList[currentValue] = defaultColorList[currentValue];
+        EnsureColorListLoaded(false);
+        if (colorList.Count == 0) return;
+
+        int stepDir = _direction >= 0 ? 1 : -1;
+        ReleaseClaimedSlot();
         randomSFX = Random.Range(1, 5);
 
-        do
+        int candidate = Mathf.Clamp(currentValue, 0, colorList.Count - 1);
+        bool found = false;
+        for (int tries = 0; tries < colorList.Count; tries++)
         {
-            currentValue += _direction;
-            if (currentValue >= colorList.Count) currentValue = 0;
-            else if (currentValue < 0) currentValue = colorList.Count - 1;
+            candidate = (candidate + stepDir + colorList.Count) % colorList.Count;
+            if (colorList[candidate].Value != null)
+            {
+                found = true;
+                break;
+            }
+        }
 
-        } while (colorList[currentValue].Value == null);
+        currentValue = candidate;
+        if (found)
+        {
+            currentColor = colorList[currentValue].Value;
+            colorList[currentValue] = new KeyValuePair<int, Material>(currentValue, null);
+            _claimedSlot = true;
+        }
+        else
+        {
+            currentColor = defaultColorList[currentValue].Value;
+        }
 
-        currentColor = colorList[currentValue].Value;
-        colorList[currentValue] = new KeyValuePair<int, Material>(currentValue, null);
-
-        player.DefaultMaterial = currentColor;
-
-        Color _curr = UseGradientMaterials.GetColor(currentColor.name);
-
-        backgroundColor.color = new Color(_curr.r, _curr.g, _curr.b, 0.45f);
-        textBackgroundColor.color = _curr;
-
+        ApplySelectedMaterial();
         NotifyOnlineColorChanged();
     }
 
@@ -133,32 +202,14 @@ public class ChangeColor : MonoBehaviour
             MotorBrawl.Cosmetics.HatPickerLobbyUI.SetFocusedRow(playerInputs.playerId, MotorBrawl.Cosmetics.HatPickerLobbyUI.LobbyFocusRow.Color);
 
         randomSFX = Random.Range(1, 5);
-        AudioManager.Instance.Play_SFX("ChangeCarColor" + randomSFX +"_SFX");
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("ChangeCarColor" + randomSFX + "_SFX");
 
         PressButton(buttonRight);
 
-        if (!playerInputs.UsesKeyboard())
+        if (playerInputs == null || !playerInputs.UsesKeyboard())
             return;
-        colorList[currentValue] = defaultColorList[currentValue];
-
-        do
-        {
-            currentValue += 1;
-            if (currentValue >= colorList.Count) currentValue = 0;
-
-        } while (colorList[currentValue].Value == null);
-
-        currentColor = colorList[currentValue].Value;
-        colorList[currentValue] = new KeyValuePair<int, Material>(currentValue, null);
-
-        player.DefaultMaterial = currentColor;
-
-        Color _curr = UseGradientMaterials.GetColor(currentColor.name);
-
-        backgroundColor.color = new Color(_curr.r, _curr.g, _curr.b, 0.45f);
-        textBackgroundColor.color = _curr;
-
-        NotifyOnlineColorChanged();
+        SetNewColor(1);
     }
 
     public void DecreaseColorId()
@@ -167,33 +218,14 @@ public class ChangeColor : MonoBehaviour
             MotorBrawl.Cosmetics.HatPickerLobbyUI.SetFocusedRow(playerInputs.playerId, MotorBrawl.Cosmetics.HatPickerLobbyUI.LobbyFocusRow.Color);
 
         randomSFX = Random.Range(1, 5);
-        AudioManager.Instance.Play_SFX("ChangeCarColor" + randomSFX +"_SFX");
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("ChangeCarColor" + randomSFX + "_SFX");
 
         PressButton(buttonLeft);
 
-        if (!playerInputs.UsesKeyboard()) 
+        if (playerInputs == null || !playerInputs.UsesKeyboard())
             return;
-
-        colorList[currentValue]= defaultColorList[currentValue];
-        
-        do
-        {
-            currentValue += -1;
-            if (currentValue < 0) currentValue = colorList.Count - 1;
-
-        } while (colorList[currentValue].Value == null);
-
-        currentColor = colorList[currentValue].Value;
-        colorList[currentValue] = new KeyValuePair<int, Material>(currentValue, null);
-
-        player.DefaultMaterial = currentColor;
-
-        Color _curr = UseGradientMaterials.GetColor(currentColor.name);
-
-        backgroundColor.color = new Color(_curr.r, _curr.g, _curr.b, 0.45f);
-        textBackgroundColor.color = _curr;
-
-        NotifyOnlineColorChanged();
+        SetNewColor(-1);
     }
 
     private void NotifyOnlineColorChanged()
@@ -207,26 +239,43 @@ public class ChangeColor : MonoBehaviour
 
     public void PressButton(Button _button)
     {
-        if (lastButton != null)
-            lastButton.GetComponent<Image>().color = MotorBrawl.Visuals.CartoonUITheme.SunGold;
+        if (_button == null) return;
+        Image nextImg = _button.GetComponent<Image>();
+        if (nextImg == null) return;
 
-        _button.GetComponent<Image>().color = Color.white;
-        StartCoroutine(LerpColor(_button.GetComponent<Image>(), MotorBrawl.Visuals.CartoonUITheme.SunGold));
+        if (_lerpCoroutine != null)
+        {
+            StopCoroutine(_lerpCoroutine);
+            _lerpCoroutine = null;
+        }
+        if (lastButton != null)
+        {
+            Image lastImg = lastButton.GetComponent<Image>();
+            if (lastImg != null) lastImg.color = MotorBrawl.Visuals.CartoonUITheme.SunGold;
+        }
+
+        nextImg.color = Color.white;
+        if (isActiveAndEnabled)
+            _lerpCoroutine = StartCoroutine(LerpColor(nextImg, MotorBrawl.Visuals.CartoonUITheme.SunGold));
         lastButton = _button;
     }
 
     IEnumerator LerpColor(Image _image, Color _color)
     {
+        if (_image == null) yield break;
         Color initColor = _image.color;
         yield return new WaitForSecondsRealtime(0.2f);
 
         float timer = 0.0f, maxTime = 0.2f;
-        while(timer < maxTime)
+        while (timer < maxTime)
         {
-            yield return new WaitForEndOfFrame();
-            timer += Time.deltaTime;
-            _image.color = Color.Lerp(initColor, _color, timer / maxTime);
+            yield return null;
+            if (_image == null) yield break;
+            timer += Time.unscaledDeltaTime;
+            _image.color = Color.Lerp(initColor, _color, Mathf.Clamp01(timer / maxTime));
         }
-        _image.color = _color;
+        if (_image != null)
+            _image.color = _color;
+        _lerpCoroutine = null;
     }
 }

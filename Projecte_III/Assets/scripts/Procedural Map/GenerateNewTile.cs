@@ -139,6 +139,8 @@ public class GenerateNewTile : MonoBehaviour
     /// </summary>
     public bool SpawnExactTileFromHost(MotorBrawl.Core.OnlineTileSpawnPacket pkt)
     {
+        if (MotorBrawl.Core.GameModeConfig.IsDerbyArena)
+            return false;
         EnsureInitialized();
         if (receivedHostTileIndices.Contains(pkt.SequenceIndex))
             return false;

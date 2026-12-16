@@ -19,47 +19,42 @@ public class MoveInitText : MonoBehaviour
         //usedSpeed = slowSpeed;
     }
 
-    // Update is called once per frame
-    void Update()
+    void FixedUpdate()
     {
-        rb.MovePosition(transform.position + transform.up * usedSpeed * Time.deltaTime);
-        //Debug.Log("InitTextSpeed: " + usedSpeed);
+        if (rb != null)
+            rb.MovePosition(rb.position + transform.up * usedSpeed * Time.fixedDeltaTime);
     }
 
     private void OnTriggerEnter(Collider other)
     {
-        if (other.CompareTag("SlowSpeedCollider"))
+        if (other != null && other.CompareTag("SlowSpeedCollider"))
         {
-            //StartCoroutine(LerpSpeed(slowSpeed));
             usedSpeed = slowSpeed;
         }
     }
     private void OnTriggerExit(Collider other)
     {
-        if (other.CompareTag("SlowSpeedCollider"))
+        if (other != null && other.CompareTag("SlowSpeedCollider"))
         {
             StartCoroutine(LerpSpeed(baseSpeed, lerpSpeed));
-            //usedSpeed = baseSpeed;
         }
     }
 
     IEnumerator StartDelay()
     {
         yield return new WaitForSeconds(1.0f);
-        yield return new WaitForEndOfFrame();
+        yield return null;
         usedSpeed = baseSpeed;
     }
     IEnumerator LerpSpeed(float _speed, float _lerpSpeed = 0.1f)
     {
-        Debug.Log("1");
         float initSpeed = usedSpeed;
-        float timer = 0.0f, maxTime = _lerpSpeed;
+        float timer = 0.0f, maxTime = Mathf.Max(0.01f, _lerpSpeed);
         while (timer < maxTime)
         {
-            yield return new WaitForEndOfFrame();
+            yield return null;
             timer += Time.deltaTime;
-            usedSpeed = Mathf.Lerp(initSpeed, _speed, timer / maxTime);
-            Debug.Log("2");
+            usedSpeed = Mathf.Lerp(initSpeed, _speed, Mathf.Clamp01(timer / maxTime));
         }
         usedSpeed = _speed;
     }

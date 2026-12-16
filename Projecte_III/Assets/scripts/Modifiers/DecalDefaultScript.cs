@@ -17,7 +17,7 @@ public class DecalDefaultScript : MonoBehaviour
     private void OnEnable()
     {
         finalDespawnTime = despawnTime.GetRndValue();
-        despawnSpeed += despawnSpeedDiff.GetRndValue();
+        despawnSpeed = Mathf.Max(0.0005f, despawnSpeed + despawnSpeedDiff.GetRndValue());
     }
 
     private void Update()
@@ -41,6 +41,7 @@ public class DecalDefaultScript : MonoBehaviour
 
     public float GetNewTorque(PlayerVehicleScript _player)
     {
+        if (_player == null) return 0f;
         float newTorque = 0;
         if (type == DecalType.OIL) newTorque = _player.savedVehicleTorque * 80000;
         else if (type == DecalType.PAINT) newTorque = _player.savedVehicleTorque / 2;
@@ -49,7 +50,8 @@ public class DecalDefaultScript : MonoBehaviour
     }
     public void DestroyDecal()
     {
-        GetComponent<Collider>().enabled = false;
+        Collider col = GetComponent<Collider>();
+        if (col != null) col.enabled = false;
         Destroy(gameObject, 0.5f);
     }
 

@@ -9,26 +9,18 @@ public class PlayerPaintGun : MonoBehaviour
     public bool hasPaintGun = false;
 
 
-    // Start is called before the first frame update
     void Start()
     {
-        paintGun.originTransform = transform.Find("vehicleChasis");
+        if (paintGun != null)
+            paintGun.originTransform = transform.Find("vehicleChasis");
     }
     internal void Init(Transform _modifier, bool _active)
     {
-        Debug.Log("Inited paintGun");
         hasPaintGun = _active;
-        if (_active)
+        if (_active && _modifier != null)
             paintGun = _modifier.GetComponent<PaintGunScript>();
         else
             paintGun = null;
-
-    }
-
-    // Update is called once per frame
-    void Update()
-    {
-        // Nope
     }
 
 

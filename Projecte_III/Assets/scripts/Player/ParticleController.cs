@@ -6,64 +6,65 @@ using UnityEngine.InputSystem;
 public class ParticleController : MonoBehaviour
 {
     public GameObject Player;
-    QuadControls controls;
     public float numOfDustParticleSystems;
     public float numOfWaterParticleSystems;
-    private ParticleSystem DustParticleSys;
+    private PlayerVehicleScript _vehicle;
+    private ParticleSystem[] _dustSystems;
     private ParticleSystem SmokeParticleSys;
     private ParticleSystem WaterParticleSys;
 
     // Start is called before the first frame update
     void Start()
     {
-        controls = new QuadControls();
-        controls.Enable();
-        DustParticleSys = this.transform.Find("WheelParticles").GetComponentInChildren<ParticleSystem>();
-        SmokeParticleSys = this.transform.Find("SmokeParticles").GetComponentInChildren<ParticleSystem>();
-        WaterParticleSys = this.transform.Find("WaterParticles").GetComponentInChildren<ParticleSystem>();
-    }
+        if (Player != null)
+            _vehicle = Player.GetComponent<PlayerVehicleScript>();
 
-    void OnDestroy()
-    {
-        if (controls != null)
+        Transform wheelParticles = transform.Find("WheelParticles");
+        if (wheelParticles != null)
         {
-            controls.Disable();
-            controls.Dispose();
-            controls = null;
+            int count = Mathf.Clamp((int)numOfDustParticleSystems, 0, wheelParticles.childCount);
+            _dustSystems = new ParticleSystem[count];
+            for (int i = 0; i < count; i++)
+                _dustSystems[i] = wheelParticles.GetChild(i).GetComponent<ParticleSystem>();
         }
+
+        Transform smokeT = transform.Find("SmokeParticles");
+        if (smokeT != null) SmokeParticleSys = smokeT.GetComponentInChildren<ParticleSystem>();
+        Transform waterT = transform.Find("WaterParticles");
+        if (waterT != null) WaterParticleSys = waterT.GetComponentInChildren<ParticleSystem>();
     }
 
     // Update is called once per frame
     void Update()
     {
-        //Ground Particles
-        for (int i = 0; i < numOfDustParticleSystems; i++)
+        if (_vehicle == null && Player != null)
+            _vehicle = Player.GetComponent<PlayerVehicleScript>();
+
+        bool onGround = _vehicle != null && _vehicle.touchingGround;
+
+        // Ground Particles
+        if (_dustSystems != null)
         {
-            DustParticleSys = transform.Find("WheelParticles").GetChild(i).GetComponent<ParticleSystem>();
+            for (int i = 0; i < _dustSystems.Length; i++)
+            {
+                ParticleSystem ps = _dustSystems[i];
+                if (ps == null) continue;
+                if (onGround && !ps.isPlaying)
+                    ps.Play();
+                else if (ps.isEmitting && !onGround)
+                    ps.Stop();
+            }
+        }
 
-            if (Player.GetComponent<PlayerVehicleScript>().touchingGround && !DustParticleSys.isPlaying)
-                DustParticleSys.Play();
-
-            else if (DustParticleSys.isEmitting &&(!Player.GetComponent<PlayerVehicleScript>().touchingGround))
-                DustParticleSys.Stop();
-        }       
-
-        //Smoke Particles
-        if(controls.Quad.Forward.ReadValue<float>() > 0 && !SmokeParticleSys.isEmitting)
-            SmokeParticleSys.Play();
-        else if (controls.Quad.Forward.ReadValue<float>() == 0 && SmokeParticleSys.isEmitting)
-            SmokeParticleSys.Stop();
-
-        //Water Particles
-        /*for (int i = 0; i < numOfWaterParticleSystems; i++)
+        // Smoke Particles (shared InputSystem actions — zero duplicate QuadControls per car)
+        if (SmokeParticleSys != null)
         {
-            WaterParticleSys = this.transform.Find("WaterParticles").GetChild(i).GetComponent<ParticleSystem>();
-
-            if (Player.GetComponent<PlayerVehicleScript>().onWater && Player.GetComponent<PlayerFloater>().HasFloater && !WaterParticleSys.isPlaying)
-                WaterParticleSys.Play();
-
-            else if (!Player.GetComponent<PlayerVehicleScript>().onWater && WaterParticleSys.isEmitting)
-                WaterParticleSys.Stop();
-        }*/
+            bool forwardHeld = (_vehicle != null && _vehicle.inputs != null && (_vehicle.inputs.Forward || _vehicle.inputs.parsecP.forward))
+                || InputSystem.GetQuadActions().Forward.ReadValue<float>() > 0f;
+            if (forwardHeld && !SmokeParticleSys.isEmitting)
+                SmokeParticleSys.Play();
+            else if (!forwardHeld && SmokeParticleSys.isEmitting)
+                SmokeParticleSys.Stop();
+        }
     }
 }

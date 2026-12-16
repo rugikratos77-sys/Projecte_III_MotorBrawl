@@ -23,7 +23,19 @@ namespace MotorBrawl.Visuals
 
         private static readonly HashSet<int> BeautifiedTileIds = new HashSet<int>();
         private static readonly Dictionary<string, Material> SharedPalette = new Dictionary<string, Material>();
+        private static readonly Dictionary<PrimitiveType, Mesh> SharedPrimitiveMeshes = new Dictionary<PrimitiveType, Mesh>();
         private static int _tileSequence;
+
+        private static Mesh GetCachedPrimitiveMesh(PrimitiveType type)
+        {
+            if (SharedPrimitiveMeshes.TryGetValue(type, out Mesh cached) && cached != null)
+                return cached;
+            GameObject tmp = GameObject.CreatePrimitive(type);
+            Mesh m = tmp.GetComponent<MeshFilter>().sharedMesh;
+            Object.DestroyImmediate(tmp);
+            SharedPrimitiveMeshes[type] = m;
+            return m;
+        }
         private static bool _hasMenuRoadMetrics;
         private static float _menuSidewalkTopY;
         private static float _menuSidewalkHalfX = 19.58f;
@@ -263,6 +275,7 @@ namespace MotorBrawl.Visuals
                     ?? Shader.Find("Universal Render Pipeline/Lit");
                 meadowMat = new Material(grassShader);
                 meadowMat.name = "MB_Deco_" + meadowMatKey;
+                meadowMat.hideFlags = HideFlags.DontUnloadUnusedAsset;
                 Color meadowCol = new Color(0.36f, 0.78f, 0.34f, 1f);
                 if (meadowMat.HasProperty("_BaseColor")) meadowMat.SetColor("_BaseColor", meadowCol);
                 else meadowMat.color = meadowCol;
@@ -307,6 +320,7 @@ namespace MotorBrawl.Visuals
                         {
                             scrollTrack = new Material(m);
                             scrollTrack.name = "MB_Deco_" + trackScrollKey;
+                            scrollTrack.hideFlags = HideFlags.DontUnloadUnusedAsset;
                             if (scrollTrack.HasProperty("_ScrollSpeedZ"))
                                 scrollTrack.SetFloat("_ScrollSpeedZ", menuScrollSpeedZ);
                             SharedPalette[trackScrollKey] = scrollTrack;
@@ -1201,24 +1215,21 @@ namespace MotorBrawl.Visuals
             Material mat,
             bool castShadows = true)
         {
-            GameObject go = GameObject.CreatePrimitive(type);
-            go.name = name;
-            Collider col = go.GetComponent<Collider>();
-            if (col != null) Object.DestroyImmediate(col);
-
+            // Construct visual-only primitive directly from cached sharedMesh so 0 temporary PhysX colliders are created/destroyed.
+            GameObject go = new GameObject(name);
             go.transform.position = worldPos;
             go.transform.rotation = worldRot;
             go.transform.localScale = worldScale;
             go.transform.SetParent(parent, true);
 
-            MeshRenderer mr = go.GetComponent<MeshRenderer>();
-            if (mr != null)
-            {
-                if (mat != null) mr.sharedMaterial = mat;
-                mr.shadowCastingMode = castShadows
-                    ? UnityEngine.Rendering.ShadowCastingMode.On
-                    : UnityEngine.Rendering.ShadowCastingMode.Off;
-            }
+            MeshFilter mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = GetCachedPrimitiveMesh(type);
+
+            MeshRenderer mr = go.AddComponent<MeshRenderer>();
+            if (mat != null) mr.sharedMaterial = mat;
+            mr.shadowCastingMode = castShadows
+                ? UnityEngine.Rendering.ShadowCastingMode.On
+                : UnityEngine.Rendering.ShadowCastingMode.Off;
             return go;
         }
 
@@ -1233,6 +1244,7 @@ namespace MotorBrawl.Visuals
 
             Material mat = new Material(shader);
             mat.name = "MB_Deco_" + key;
+            mat.hideFlags = HideFlags.DontUnloadUnusedAsset;
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
             else mat.color = color;
 
@@ -1276,6 +1288,7 @@ namespace MotorBrawl.Visuals
             Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
             Material mat = new Material(shader);
             mat.name = "MB_Glow_" + key;
+            mat.hideFlags = HideFlags.DontUnloadUnusedAsset;
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", hdrColor);
             else mat.color = hdrColor;
 

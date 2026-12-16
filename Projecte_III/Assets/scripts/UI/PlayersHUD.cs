@@ -43,37 +43,62 @@ public class PlayersHUD : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
-        modifier = transform.GetChild(2).GetChild(0).GetComponent<Image>();
-        if (modifier != null) modifier.preserveAspect = true;
-
-        modifier.gameObject.SetActive(false);
-        pManager = GameObject.Find("PlayersManager").GetComponent<PlayersManager>();
-
-        player = pManager.GetPlayer(id).GetComponentInChildren<RandomModifierGet>();
-        currentLifes = player.transform.GetComponent<PlayerVehicleScript>().lifes;
-
-        if (!_hasExplicitColor)
+        if (transform.childCount > 2 && transform.GetChild(2).childCount > 0)
+            modifier = transform.GetChild(2).GetChild(0).GetComponent<Image>();
+        if (modifier != null)
         {
-            MeshRenderer carMr = player.transform.GetChild(0).GetChild(0).GetComponent<MeshRenderer>();
-            if (carMr != null && carMr.sharedMaterial != null)
-                mainColor = UseGradientMaterials.GetColor(carMr.sharedMaterial.name);
+            modifier.preserveAspect = true;
+            modifier.gameObject.SetActive(false);
         }
 
-        modifier.transform.parent.GetComponent<Image>().color = new Color(mainColor.r, mainColor.g, mainColor.b, 1.0f);
-        //Destroy(GetComponent<UseGradientMaterials>());
+        GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+        if (pmObj == null) pmObj = GameObject.Find("PlayersManager");
+        pManager = pmObj != null ? pmObj.GetComponent<PlayersManager>() : null;
 
-        lifes = new Image[transform.GetChild(1).childCount];
-        for (int i = 0; i < lifes.Length; i++)
+        Transform playerT = pManager != null ? pManager.GetPlayer(id) : null;
+        if (playerT != null)
         {
-            lifes[i] = transform.GetChild(1).GetChild(i).GetComponent<Image>();
-            lifes[i].color = new Color(mainColor.r, mainColor.g, mainColor.b, 1.0f);
-            lifes[i].preserveAspect = true;
-        }
-        
-        deadLine = transform.GetChild(3);
-        deadLine.gameObject.SetActive(false);
+            player = playerT.GetComponentInChildren<RandomModifierGet>();
+            PlayerVehicleScript pv = player != null ? player.GetComponent<PlayerVehicleScript>() : playerT.GetComponent<PlayerVehicleScript>();
+            if (pv != null) currentLifes = pv.lifes;
 
-        camLimit = transform.parent.GetComponent<PlayersHUDManager>().GetCamLimit();
+            if (!_hasExplicitColor && player != null && player.transform.childCount > 0 && player.transform.GetChild(0).childCount > 0)
+            {
+                MeshRenderer carMr = player.transform.GetChild(0).GetChild(0).GetComponent<MeshRenderer>();
+                if (carMr != null && carMr.sharedMaterial != null)
+                    mainColor = UseGradientMaterials.GetColor(carMr.sharedMaterial.name);
+            }
+        }
+
+        if (modifier != null && modifier.transform.parent != null)
+        {
+            Image modBg = modifier.transform.parent.GetComponent<Image>();
+            if (modBg != null) modBg.color = new Color(mainColor.r, mainColor.g, mainColor.b, 1.0f);
+        }
+
+        if (transform.childCount > 1)
+        {
+            Transform lifeContainer = transform.GetChild(1);
+            lifes = new Image[lifeContainer.childCount];
+            for (int i = 0; i < lifes.Length; i++)
+            {
+                lifes[i] = lifeContainer.GetChild(i).GetComponent<Image>();
+                if (lifes[i] == null) continue;
+                lifes[i].color = i < currentLifes
+                    ? new Color(mainColor.r, mainColor.g, mainColor.b, 1.0f)
+                    : new Color(0.2f, 0.2f, 0.2f, 0.7f);
+                lifes[i].preserveAspect = true;
+            }
+        }
+
+        if (transform.childCount > 3)
+        {
+            deadLine = transform.GetChild(3);
+            deadLine.gameObject.SetActive(currentLifes <= 0);
+        }
+
+        PlayersHUDManager mgr = transform.parent != null ? transform.parent.GetComponent<PlayersHUDManager>() : null;
+        if (mgr != null) camLimit = mgr.GetCamLimit();
         EnsureModifierSpritesInitialized();
     }
 
@@ -109,23 +134,39 @@ public class PlayersHUD : MonoBehaviour
         possibleModifiers = expanded;
     }
 
+    private static readonly Dictionary<string, Sprite> _cachedModifierSprites = new Dictionary<string, Sprite>();
+
     private static Sprite LoadOrCreateModifierSprite(string resourcePath, Color fallbackColor)
     {
+        if (_cachedModifierSprites.TryGetValue(resourcePath, out Sprite cached) && cached != null)
+            return cached;
+
         Sprite loadedSprite = Resources.Load<Sprite>(resourcePath);
-        if (loadedSprite != null) return loadedSprite;
+        if (loadedSprite != null)
+        {
+            _cachedModifierSprites[resourcePath] = loadedSprite;
+            return loadedSprite;
+        }
 
         Texture2D tex = Resources.Load<Texture2D>(resourcePath);
         if (tex != null)
         {
-            return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f));
+            Sprite s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f));
+            s.hideFlags = HideFlags.HideAndDontSave;
+            _cachedModifierSprites[resourcePath] = s;
+            return s;
         }
 
         Texture2D fallback = new Texture2D(32, 32, TextureFormat.RGBA32, false);
+        fallback.hideFlags = HideFlags.HideAndDontSave;
         Color[] pixels = new Color[32 * 32];
         for (int i = 0; i < pixels.Length; i++) pixels[i] = fallbackColor;
         fallback.SetPixels(pixels);
-        fallback.Apply();
-        return Sprite.Create(fallback, new Rect(0, 0, 32, 32), new Vector2(0.5f, 0.5f));
+        fallback.Apply(false, true);
+        Sprite fallbackSprite = Sprite.Create(fallback, new Rect(0, 0, 32, 32), new Vector2(0.5f, 0.5f));
+        fallbackSprite.hideFlags = HideFlags.HideAndDontSave;
+        _cachedModifierSprites[resourcePath] = fallbackSprite;
+        return fallbackSprite;
     }
 
     public int GetLifes()
@@ -158,9 +199,10 @@ public class PlayersHUD : MonoBehaviour
 
     public void UpdateLifes(int _currentLifes)
     {
-        if (_currentLifes == currentLifes) return;
+        int maxLifes = lifes != null && lifes.Length > 0 ? lifes.Length : 3;
+        int clampedLifes = Mathf.Clamp(_currentLifes, 0, maxLifes);
+        if (clampedLifes == currentLifes && lifes != null) return;
 
-        int clampedLifes = Mathf.Clamp(_currentLifes, 0, lifes != null ? lifes.Length : 0);
         bool lostLife = clampedLifes < currentLifes;
 
         if (lifes != null)
@@ -186,7 +228,10 @@ public class PlayersHUD : MonoBehaviour
         if (currentLifes <= 0)
         {
             if (modifier != null && modifier.transform.parent != null)
-                modifier.transform.parent.GetComponent<Image>().color = new Color(0.2f, 0.2f, 0.2f, 0.7f);
+            {
+                Image modBg = modifier.transform.parent.GetComponent<Image>();
+                if (modBg != null) modBg.color = new Color(0.2f, 0.2f, 0.2f, 0.7f);
+            }
             if (deadLine != null)
                 deadLine.gameObject.SetActive(true);
         }
@@ -369,14 +414,19 @@ public class PlayersHUD : MonoBehaviour
     //Gets a modifier after calculating all percentages
     int CalculateModifier(ref List<Pair_Percentage_Modifier> percentages)
     {
-        int _modifier = -1;
+        if (percentages == null || percentages.Count == 0)
+            return 0;
 
         int maxPercentage = 0;
 
         for (int i = 0; i < percentages.Count; i++)
         {
-            maxPercentage += percentages[i].percentage;
+            if (percentages[i].percentage > 0)
+                maxPercentage += percentages[i].percentage;
         }
+
+        if (maxPercentage <= 0)
+            return (int)percentages[Random.Range(0, percentages.Count)].modifier;
 
         //Sort percentages from lesser to greater and if percentages are equals, the first one that is in the Modifiers enum
         percentages.Sort(CompareModifierPercentages);
@@ -384,24 +434,21 @@ public class PlayersHUD : MonoBehaviour
         int random = Random.Range(0, maxPercentage);
         int it = 0;
 
-        while(random > percentages[it].percentage)
+        while (it < percentages.Count - 1 && random >= percentages[it].percentage)
         {
             random -= percentages[it].percentage;
             it++;
         }
 
-        _modifier = (int)percentages[it].modifier;
-
-        //Debug method <<can be comented>>
-        DebugPercentages(ref percentages, maxPercentage);
-
-        return _modifier;
+        return (int)percentages[it].modifier;
     }
 
     //Calculate percentage of modifier that depend on the number of lifes
     int CalculateNumberOfLifesPercentages(bool inversed)
     {
-        int[] _lifes = transform.parent.GetComponent<PlayersHUDManager>().GetPlayerLifes();
+        PlayersHUDManager hudMgr = transform.parent != null ? transform.parent.GetComponent<PlayersHUDManager>() : null;
+        if (hudMgr == null) return 100;
+        int[] _lifes = hudMgr.GetPlayerLifes();
 
         int maxLifes = -1, minLifes = 100, playersCount = 0;
 
@@ -487,12 +534,17 @@ public class PlayersHUD : MonoBehaviour
     //Calculate percentage of modifier that depends on the position
     int CalculatePositionPercentage(bool inversed)
     {
+        if (pManager == null || pManager.players == null) return 100;
         List<Transform> positions = new List<Transform>();
 
-        for (int i = 0; i < pManager.numOfPlayers; i++)
+        for (int i = 0; i < pManager.players.Length; i++)
         {
-            positions.Add(pManager.GetPlayer(i));
+            Transform p = pManager.GetPlayer(i);
+            if (p != null && p.gameObject.activeInHierarchy)
+                positions.Add(p);
         }
+
+        if (positions.Count == 0) return 100;
 
         //Sort positions from lesser to greater
         positions.Sort(ComparePlayerPositions);
@@ -503,13 +555,18 @@ public class PlayersHUD : MonoBehaviour
     //State machine that sets the percentage depending on the player positions
     public int PositionPercentageStateMachine(ref List<Transform> positions, bool inversed)
     {
-        int _position = 0;
+        if (positions == null || positions.Count == 0) return 0;
 
-        while(positions[_position].parent.GetComponent<PlayerData>().id != id)
+        int _position = 0;
+        while (_position < positions.Count)
         {
+            Transform t = positions[_position];
+            PlayerData pd = (t != null && t.parent != null) ? t.parent.GetComponent<PlayerData>() : null;
+            if (pd != null && pd.id == id)
+                break;
             _position++;
-            if (_position >= positions.Count) return 0;
         }
+        if (_position >= positions.Count) return 0;
 
         if (inversed) _position = positions.Count - _position - 1;
 
@@ -528,6 +585,7 @@ public class PlayersHUD : MonoBehaviour
     //Comparison of players distance to the front camera limit plane 
     public int ComparePlayerPositions(Transform player1, Transform player2)
     {
+        if (camLimit == null || player1 == null || player2 == null) return 0;
         Plane _camLimitPlane = new Plane(-camLimit.forward, camLimit.position);
 
         float distanceP1 = _camLimitPlane.GetDistanceToPoint(player1.position);
@@ -570,6 +628,8 @@ public class PlayersHUD : MonoBehaviour
         EnsureModifierSpritesInitialized();
         StopActiveRoll();
         ClearModifiers();
+        if (modifier == null || possibleModifiers == null || _modIdx < 0 || _modIdx >= possibleModifiers.Length)
+            return;
         modifier.gameObject.SetActive(true);
         modifier.sprite = possibleModifiers[_modIdx];
     }

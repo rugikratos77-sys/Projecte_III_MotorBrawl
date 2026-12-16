@@ -153,10 +153,18 @@ public class FloorDecalScript : MonoBehaviour
         Destroy(gameObject, 0.35f);
     }
 
+    private static bool IsVehicleCollider(Collider other)
+    {
+        return other.CompareTag("Player")
+            || other.CompareTag("PlayerVehicle")
+            || other.CompareTag("Player2")
+            || other.CompareTag("vehicleElement");
+    }
+
     private void ApplySurfaceHazardToCollider(Collider other)
     {
         if (other == null) return;
-        if (!other.tag.Contains("Player") && !other.tag.Equals("vehicleElement"))
+        if (!IsVehicleCollider(other))
             return;
 
         PlayerVehicleScript player = Decals.ResolvePlayer(other);
@@ -170,11 +178,19 @@ public class FloorDecalScript : MonoBehaviour
         bool isDerbyOnly = GameModeConfig.IsDerbyArenaMapOnly;
         if (type == DecalType.OIL)
         {
-            player.ApplyOilSlip(isDerbyOnly ? 1.55f : 1.15f);
+            float targetDur = isDerbyOnly ? 1.55f : 1.15f;
+            float expectedDur = GameModeConfig.IsRaceMode
+                ? Mathf.Min(targetDur * RaceCircuitEngine.RaceOilSlipDurationMultiplier, 0.70f)
+                : targetDur;
+            if (!player.IsOilSlipping || player.OilSlipRemaining < expectedDur - 0.25f)
+                player.ApplyOilSlip(targetDur);
         }
         else if (type == DecalType.PAINT)
         {
-            player.ApplyPaintEffect(GameModeConfig.IsDerbyArena ? 2.6f : 1.85f, paintColorIndex);
+            float targetDur = GameModeConfig.IsDerbyArena ? 2.6f : 1.85f;
+            // Throttle OnTriggerStay re-application so Host does not flood reliable PaintCoatCar packets at 50Hz.
+            if (!player.IsPaintCoated || player.PaintCoatedRemaining < targetDur - 0.35f)
+                player.ApplyPaintEffect(targetDur, paintColorIndex);
         }
     }
 

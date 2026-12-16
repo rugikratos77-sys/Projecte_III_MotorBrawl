@@ -23,6 +23,8 @@ public class InGameMenu : MonoBehaviour
     internal bool invokeCalledByScript = false;
     int _openedFrame = -1;
     bool _transitioning = false;
+    bool _pausedTimeScale = false;
+    Coroutine _enableModifiersCoroutine;
 
     void Start()
     {
@@ -31,12 +33,24 @@ public class InGameMenu : MonoBehaviour
         if (pmObj != null) playersManager = pmObj.GetComponent<PlayersManager>();
 
         buttons = new Button[(int)InGameButton.COUNT];
-        buttons[(int)InGameButton.CONTINUE] = menuSet.transform.Find("Continue Button").GetComponent<Button>();
-        buttons[(int)InGameButton.REPLAY] = menuSet.transform.Find("Replay Button").GetComponent<Button>();
-        buttons[(int)InGameButton.SETTINGS] = menuSet.transform.Find("Settings Button").GetComponent<Button>();
-        buttons[(int)InGameButton.EXIT] = menuSet.transform.Find("Exit Button").GetComponent<Button>();
+        if (menuSet != null)
+        {
+            Transform t;
+            if ((t = menuSet.transform.Find("Continue Button")) != null) buttons[(int)InGameButton.CONTINUE] = t.GetComponent<Button>();
+            if ((t = menuSet.transform.Find("Replay Button")) != null) buttons[(int)InGameButton.REPLAY] = t.GetComponent<Button>();
+            if ((t = menuSet.transform.Find("Settings Button")) != null) buttons[(int)InGameButton.SETTINGS] = t.GetComponent<Button>();
+            if ((t = menuSet.transform.Find("Exit Button")) != null) buttons[(int)InGameButton.EXIT] = t.GetComponent<Button>();
+            menuSet.SetActive(false);
+        }
+    }
 
-        menuSet.SetActive(false);
+    private void OnDestroy()
+    {
+        if (_pausedTimeScale && Time.timeScale == 0.0f)
+        {
+            Time.timeScale = 1.0f;
+            _pausedTimeScale = false;
+        }
     }
 
     void Update()
@@ -99,11 +113,11 @@ public class InGameMenu : MonoBehaviour
                 invokeCalledByScript = true;
                 CloseSettings();
             }
-            else
+            else if (menuSet != null)
             {
                 menuSet.SetActive(!menuSet.activeSelf);
                 var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
-                bool isOnlineClient = onlineNet != null && onlineNet.IsClientOnly;
+                bool isOnlineActive = onlineNet != null && onlineNet.IsOnlineSessionActive;
                 if (menuSet.activeSelf)
                 {
                     _openedFrame = Time.frameCount;
@@ -111,20 +125,28 @@ public class InGameMenu : MonoBehaviour
                     ResetButtonColors();
                     SetButtonColor(0, idx);
                     UpdateOnlinePauseLabels();
-                    if (!isOnlineClient)
+                    // Never freeze Time.timeScale during live Online sessions (freezing Host stalls every connected peer).
+                    if (!isOnlineActive)
+                    {
                         Time.timeScale = 0.0f;
+                        _pausedTimeScale = true;
+                    }
                     EnableModifiers(false);
                 }
                 else
                 {
-                    Time.timeScale = 1.0f;
+                    if (_pausedTimeScale)
+                    {
+                        Time.timeScale = 1.0f;
+                        _pausedTimeScale = false;
+                    }
                     playerManaging = null;
                     EnableModifiers(true);
                 }
             }
         }
 
-        return menuSet.activeSelf;
+        return menuSet != null && menuSet.activeSelf;
     }
 
     bool CheckIsInSubMenu()
@@ -139,10 +161,16 @@ public class InGameMenu : MonoBehaviour
         if (_enabled && onlineNet != null && onlineNet.IsClientOnly)
             return;
 
-        if (playersManager == null) return;
+        if (_enableModifiersCoroutine != null)
+        {
+            StopCoroutine(_enableModifiersCoroutine);
+            _enableModifiersCoroutine = null;
+        }
+
+        if (playersManager == null || playersManager.players == null) return;
         if (!_enabled)
         {
-            for (int i = 0; i < playersManager.numOfPlayers; i++)
+            for (int i = 0; i < playersManager.players.Length; i++)
             {
                 Transform p = playersManager.GetPlayer(i);
                 if (p != null)
@@ -154,17 +182,18 @@ public class InGameMenu : MonoBehaviour
         }
         else
         {
-            StartCoroutine(EnableModifiersCoroutine());
+            _enableModifiersCoroutine = StartCoroutine(EnableModifiersCoroutine());
         }
     }
 
     IEnumerator EnableModifiersCoroutine()
     {
         yield return new WaitForSecondsRealtime(0.3f);
+        _enableModifiersCoroutine = null;
         var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
         if (onlineNet != null && onlineNet.IsClientOnly) yield break;
-        if (playersManager == null) yield break;
-        for (int i = 0; i < playersManager.numOfPlayers; i++)
+        if (playersManager == null || playersManager.players == null) yield break;
+        for (int i = 0; i < playersManager.players.Length; i++)
         {
             Transform p = playersManager.GetPlayer(i);
             if (p != null)
@@ -178,15 +207,27 @@ public class InGameMenu : MonoBehaviour
     void SetButtonColor(int lastIdx, int currIdx)
     {
         if (buttons == null) return;
-        buttons[lastIdx].GetComponent<Image>().color = baseColor;
-        buttons[currIdx].GetComponent<Image>().color = hoverColor;
+        if (lastIdx >= 0 && lastIdx < buttons.Length && buttons[lastIdx] != null)
+        {
+            Image lastImg = buttons[lastIdx].GetComponent<Image>();
+            if (lastImg != null) lastImg.color = baseColor;
+        }
+        if (currIdx >= 0 && currIdx < buttons.Length && buttons[currIdx] != null)
+        {
+            Image currImg = buttons[currIdx].GetComponent<Image>();
+            if (currImg != null) currImg.color = hoverColor;
+        }
     }
 
     void ResetButtonColors()
     {
         if (buttons == null) return;
         for (int i = 0; i < buttons.Length; i++)
-            buttons[i].GetComponent<Image>().color = baseColor;
+        {
+            if (buttons[i] == null) continue;
+            Image img = buttons[i].GetComponent<Image>();
+            if (img != null) img.color = baseColor;
+        }
     }
 
     bool CheckStarted()
@@ -227,10 +268,11 @@ public class InGameMenu : MonoBehaviour
     public void PlayButton()
     {
         if (_transitioning) return;
-        menuSet.SetActive(false);
+        if (menuSet != null) menuSet.SetActive(false);
         EnableModifiers(true);
         idx = 0;
         Time.timeScale = 1.0f;
+        _pausedTimeScale = false;
         playerManaging = null;
         if (AudioManager.Instance != null)
             AudioManager.Instance.Play_SFX("Click_SFX");
@@ -290,14 +332,16 @@ public class InGameMenu : MonoBehaviour
             AudioManager.Instance.Play_SFX("Click_SFX");
         EnableModifiers(true);
         Time.timeScale = 1.0f;
-        GameObject.FindGameObjectWithTag("SceneManager").GetComponent<LoadSceneManager>().ChangeScene("Current Building Scene");
+        _pausedTimeScale = false;
+        LoadSceneSafe("Current Building Scene");
     }
 
     public void SettingsButton()
     {
-        if (_transitioning) return;
+        if (_transitioning || menuSettings == null) return;
         menuSettings.SetActive(true);
-        menuSettings.GetComponent<SettingsMenuScript>().Init(inputs, playerManaging);
+        SettingsMenuScript sms = menuSettings.GetComponent<SettingsMenuScript>();
+        if (sms != null) sms.Init(inputs, playerManaging);
         idx = (int)InGameButton.SETTINGS;
         if (AudioManager.Instance != null)
             AudioManager.Instance.Play_SFX("Click_SFX");
@@ -316,6 +360,7 @@ public class InGameMenu : MonoBehaviour
         if (AudioManager.Instance != null)
             AudioManager.Instance.Play_SFX("Click_SFX");
         Time.timeScale = 1.0f;
+        _pausedTimeScale = false;
 
         try
         {
@@ -333,7 +378,15 @@ public class InGameMenu : MonoBehaviour
             Debug.LogWarning($"[InGameMenu] Ignored Parsec stop error: {ex.Message}");
         }
 
-        GameObject.FindGameObjectWithTag("SceneManager").GetComponent<LoadSceneManager>().ChangeScene("Menu");
+        LoadSceneSafe("Menu");
+    }
+
+    private static void LoadSceneSafe(string sceneName)
+    {
+        GameObject smObj = GameObject.FindGameObjectWithTag("SceneManager");
+        LoadSceneManager lsm = smObj != null ? smObj.GetComponent<LoadSceneManager>() : null;
+        if (lsm != null) lsm.ChangeScene(sceneName);
+        else UnityEngine.SceneManagement.SceneManager.LoadScene(sceneName);
     }
 
     public void CloseSettings()

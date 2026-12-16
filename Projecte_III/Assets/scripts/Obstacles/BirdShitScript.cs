@@ -5,7 +5,7 @@ using UnityEngine;
 public class BirdShitScript : MonoBehaviour
 {
     [SerializeField] GameObject shittyDecal;
-
+    private bool _splatted;
 
     // Start is called before the first frame update
     void Start()
@@ -14,20 +14,24 @@ public class BirdShitScript : MonoBehaviour
         Destroy(gameObject, 10.0f);
     }
 
-
     private void OnCollisionEnter(Collision col)
     {
+        if (_splatted || col == null || col.transform == null) return;
+
         if (col.transform.CompareTag("PlayerVehicle"))
         {
-            Decals.SpawnDecal(shittyDecal, col);
+            _splatted = true;
+            if (shittyDecal != null)
+                Decals.SpawnDecal(shittyDecal, col);
             Destroy(gameObject);
         }
         else if (!Decals.TagToIgnore(col.transform.tag))
         {
-            Decals.SpawnDecal(shittyDecal, col);
-            GetComponent<Rigidbody>().mass = 20;
+            _splatted = true;
+            if (shittyDecal != null)
+                Decals.SpawnDecal(shittyDecal, col);
+            Rigidbody rb = GetComponent<Rigidbody>();
+            if (rb != null) rb.mass = 20f;
         }
-
     }
-
 }

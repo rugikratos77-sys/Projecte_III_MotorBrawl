@@ -48,7 +48,10 @@ namespace MotorBrawl.Player
         private string _lastRawHint;
         private PlayerVehicleScript _ownerVehicle;
         private FinishRoundMenu _finishMenu;
+        private float _nextFinishMenuLookupTime;
         private int _playerSlotIndex = -1;
+        private static int _cachedArenaSceneHandle = -1;
+        private static bool _cachedIsArenaScene;
 
         public bool IsGaugeVisible => _canvasObj != null && _canvasObj.activeSelf;
         public bool IsShowingLaunchToast => _showingLaunchToast;
@@ -311,7 +314,13 @@ namespace MotorBrawl.Player
 
         private static bool IsInArenaScene()
         {
-            return SceneManager.GetActiveScene().name.Contains("ProceduralMap");
+            Scene active = SceneManager.GetActiveScene();
+            if (active.handle != _cachedArenaSceneHandle)
+            {
+                _cachedArenaSceneHandle = active.handle;
+                _cachedIsArenaScene = !string.IsNullOrEmpty(active.name) && active.name.Contains("ProceduralMap");
+            }
+            return _cachedIsArenaScene;
         }
 
         public void UpdateCountdownGauge(float heat, StartBoostZone zone, bool isRevving, ParticleSystem smokePs)
@@ -587,8 +596,11 @@ namespace MotorBrawl.Player
                 return;
             }
 
-            if (_finishMenu == null)
+            if (_finishMenu == null && Time.unscaledTime >= _nextFinishMenuLookupTime)
+            {
+                _nextFinishMenuLookupTime = Time.unscaledTime + 0.5f;
                 _finishMenu = FindObjectOfType<FinishRoundMenu>(true);
+            }
             if (_finishMenu != null && _finishMenu.gameObject.activeInHierarchy)
             {
                 HideImmediate();
@@ -622,6 +634,11 @@ namespace MotorBrawl.Player
                 if (_launchToastTimer <= 0f)
                     HideImmediate();
             }
+        }
+
+        private void OnDisable()
+        {
+            HideImmediate();
         }
 
         private void OnDestroy()

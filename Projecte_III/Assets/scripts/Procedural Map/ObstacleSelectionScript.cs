@@ -96,13 +96,18 @@ public class ObstacleSelectionScript : MonoBehaviour
             RoadData parentRoad = GetComponentInParent<RoadData>();
             roadType = parentRoad != null ? (int)parentRoad.RoadType : 0;
 
+            int maxAttempts = Mathf.Max(16, ObstacleSelection.Length * 4);
+            int attempts = 0;
             for (int i = 1; i <= numOfObstacleTypes; i++)
             {
                 int _random = Random.Range(0, ObstacleSelection.Length);
 
                 if (!pickedObstacles.Contains(_random))
                 {
-                    ObjectSelected[i - 1] = Instantiate(ObstacleSelection[_random], transform);
+                    GameObject prefab = ObstacleSelection[_random];
+                    pickedObstacles.Add(_random);
+                    if (prefab == null) continue;
+                    ObjectSelected[i - 1] = Instantiate(prefab, transform);
                     ObstacleData od = ObjectSelected[i - 1].GetComponent<ObstacleData>();
                     if (od != null)
                     {
@@ -112,21 +117,16 @@ public class ObstacleSelectionScript : MonoBehaviour
                             od.InitializeDeterministic(seed ^ (i * 7919), difficultyTier, randomPercent);
                         }
                     }
-                    pickedObstacles.Add(_random);
                 }
-                else
+                else if (++attempts < maxAttempts)
+                {
                     i--;
+                }
             }
         }
         finally
         {
             if (useSeed) Random.state = prevState;
         }
-    }
-
-    // Update is called once per frame
-    void Update()
-    {
-        //Debug.Log("Time Since scene started: " + Time.timeSinceLevelLoad);
     }
 }

@@ -21,9 +21,10 @@ public class DoneButtonManager : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
-        playersManager = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>();
+        GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+        if (pmObj != null) playersManager = pmObj.GetComponent<PlayersManager>();
         doneButtonScripts = new DoneButtonScript[transform.childCount];
-        for(int i = 0; i < doneButtonScripts.Length; i++)
+        for (int i = 0; i < doneButtonScripts.Length; i++)
         {
             doneButtonScripts[i] = transform.GetChild(i).GetComponent<DoneButtonScript>();
         }
@@ -41,11 +42,12 @@ public class DoneButtonManager : MonoBehaviour
 
     bool AllPlayersReady()
     {
-        if (!doneButtonScripts[0].isActive) return false;
+        if (doneButtonScripts == null || doneButtonScripts.Length == 0 || doneButtonScripts[0] == null || !doneButtonScripts[0].isActive)
+            return false;
 
-        foreach(DoneButtonScript button in doneButtonScripts)
+        foreach (DoneButtonScript button in doneButtonScripts)
         {
-            if (button.isActive && !button.isReady) return false;
+            if (button != null && button.isActive && !button.isReady) return false;
         }
 
         return true;
@@ -53,28 +55,43 @@ public class DoneButtonManager : MonoBehaviour
 
     public DoneButtonScript GetButton(int _idx)
     {
+        if (doneButtonScripts == null || _idx < 0 || _idx >= doneButtonScripts.Length)
+            return null;
         return doneButtonScripts[_idx];
     }
 
     IEnumerator ChangeSceneEvent()
     {
         yield return new WaitForSeconds(0.5f);
+        if (!AllPlayersReady())
+        {
+            loadingLevel = false;
+            yield break;
+        }
         foreach (DoneButtonScript button in doneButtonScripts)
         {
-            StartCoroutine(button.LerpBttnImgColor(readyBttnImgColor));
+            if (button != null) StartCoroutine(button.LerpBttnImgColor(readyBttnImgColor));
         }
         yield return new WaitForSeconds(0.2f);
-        if(!activateWith1Player && buttonsActive == 1)
+        if (!AllPlayersReady())
         {
-            doneButtonScripts[0].SetReady();
             loadingLevel = false;
             foreach (DoneButtonScript button in doneButtonScripts)
             {
-                StartCoroutine(button.LerpBttnImgColor(Color.white));
+                if (button != null) StartCoroutine(button.LerpBttnImgColor(Color.white));
             }
             yield break;
         }
-        Debug.Log("Changing Scene");
+        if (!activateWith1Player && buttonsActive == 1)
+        {
+            if (doneButtonScripts[0] != null) doneButtonScripts[0].SetReady();
+            loadingLevel = false;
+            foreach (DoneButtonScript button in doneButtonScripts)
+            {
+                if (button != null) StartCoroutine(button.LerpBttnImgColor(Color.white));
+            }
+            yield break;
+        }
 
         // F-041: If an online room is active, keep all connected clients synced when launching from the 3D Lobby!
         var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
@@ -93,7 +110,15 @@ public class DoneButtonManager : MonoBehaviour
         }
 
         if (playersManager == null)
-            playersManager = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>();
+        {
+            GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+            if (pmObj != null) playersManager = pmObj.GetComponent<PlayersManager>();
+        }
+        if (playersManager == null || playersManager.players == null)
+        {
+            loadingLevel = false;
+            yield break;
+        }
 
         int humanCount = Mathf.Clamp(buttonsActive, 1, playersManager.players.Length);
         int totalPlayers = MotorBrawl.Core.GameModeConfig.ComputeTotalActivePlayers(
@@ -146,7 +171,9 @@ public class DoneButtonManager : MonoBehaviour
         if (!MotorBrawl.Core.CampaignSession.IsActive && MotorBrawl.Core.GameModeConfig.IsRandomMatchEnabled)
             MotorBrawl.Core.GameModeConfig.RollRandomMatch();
 
-        LoadSceneManager sceneManager = GameObject.FindGameObjectWithTag("SceneManager").GetComponent<LoadSceneManager>();
-        sceneManager.ChangeScene(goToScene);
+        GameObject smObj = GameObject.FindGameObjectWithTag("SceneManager");
+        LoadSceneManager sceneManager = smObj != null ? smObj.GetComponent<LoadSceneManager>() : null;
+        if (sceneManager != null) sceneManager.ChangeScene(goToScene);
+        else UnityEngine.SceneManagement.SceneManager.LoadScene(goToScene);
     }
 }

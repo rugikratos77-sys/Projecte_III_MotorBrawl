@@ -11,9 +11,11 @@ public class SpawnDecoration : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
+        if (spawnObj == null || spawnZones == null) return;
         foreach (BoxCollider spawnZone in spawnZones)
         {
-            int actualNSpawnObj = (int)nSpawnObj.GetRndValue();
+            if (spawnZone == null) continue;
+            int actualNSpawnObj = Mathf.Max(0, (int)nSpawnObj.GetRndValue());
             Vector3 maxSpawnArea = Utils.Vectors.Multiply(spawnZone.transform.localScale, spawnZone.size);
             for (int i = 0; i < actualNSpawnObj; i++)
             {

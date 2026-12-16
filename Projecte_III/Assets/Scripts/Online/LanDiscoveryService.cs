@@ -22,12 +22,20 @@ namespace MotorBrawl.Online
 
         public event Action OnServerListUpdated;
 
+        private const int MaxIncomingQueueSize = 256;
+        private const int MaxDequeuePerFrame = 64;
+
+        private sealed class ListenSession
+        {
+            public UdpClient Client;
+            public volatile bool Stop;
+        }
+
         private readonly ConcurrentQueue<DiscoveredServerInfo> _incomingQueue = new ConcurrentQueue<DiscoveredServerInfo>();
 
         private UdpClient _broadcastClient;
-        private UdpClient _listenClient;
+        private ListenSession _listenSession;
         private Thread _listenThread;
-        private volatile bool _stopListening;
 
         private string _serverId;
         private Func<byte[]> _beaconProvider;
@@ -74,47 +82,58 @@ namespace MotorBrawl.Online
             StopListening();
             if (portOverride.HasValue) DiscoveryPort = portOverride.Value;
 
+            UdpClient client = null;
             try
             {
-                _listenClient = new UdpClient();
-                _listenClient.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                client = new UdpClient();
+                client.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
                 // On macOS / BSD sockets, SO_REUSEPORT (0x0200) is required so two MotorBrawl instances
                 // running on the same Mac can bind the LAN discovery UDP port simultaneously!
                 try
                 {
-                    _listenClient.Client.SetSocketOption(SocketOptionLevel.Socket, (SocketOptionName)0x0200, true);
+                    client.Client.SetSocketOption(SocketOptionLevel.Socket, (SocketOptionName)0x0200, true);
                 }
                 catch { }
-                _listenClient.Client.Bind(new IPEndPoint(IPAddress.Any, DiscoveryPort));
-                _listenClient.Client.ReceiveTimeout = 500;
+                client.Client.Bind(new IPEndPoint(IPAddress.Any, DiscoveryPort));
+                client.Client.ReceiveTimeout = 500;
 
-                _stopListening = false;
+                var session = new ListenSession { Client = client, Stop = false };
+                _listenSession = session;
                 IsListening = true;
-                _listenThread = new Thread(ListenLoop) { IsBackground = true, Name = "MotorBrawl_LanDiscovery" };
+                _listenThread = new Thread(() => ListenLoop(session)) { IsBackground = true, Name = "MotorBrawl_LanDiscovery" };
                 _listenThread.Start();
             }
             catch (Exception ex)
             {
                 Debug.LogWarning($"[LanDiscovery] Failed to bind discovery port {DiscoveryPort}: {ex.Message}");
+                if (client != null && (_listenSession == null || _listenSession.Client != client))
+                {
+                    try { client.Close(); } catch { }
+                    try { client.Dispose(); } catch { }
+                }
                 StopListening();
             }
         }
 
         public void StopListening()
         {
-            _stopListening = true;
             IsListening = false;
+            ListenSession session = _listenSession;
+            _listenSession = null;
 
-            if (_listenClient != null)
+            if (session != null)
             {
-                try { _listenClient.Close(); } catch { }
-                _listenClient.Dispose();
-                _listenClient = null;
+                session.Stop = true;
+                if (session.Client != null)
+                {
+                    try { session.Client.Close(); } catch { }
+                    try { session.Client.Dispose(); } catch { }
+                }
             }
 
             if (_listenThread != null && _listenThread.IsAlive)
             {
-                try { _listenThread.Join(300); } catch { }
+                try { _listenThread.Join(700); } catch { }
                 _listenThread = null;
             }
         }
@@ -163,10 +182,12 @@ namespace MotorBrawl.Online
             }
 
             bool changed = false;
-            while (_incomingQueue.TryDequeue(out DiscoveredServerInfo info))
+            int processed = 0;
+            while (processed < MaxDequeuePerFrame && _incomingQueue.TryDequeue(out DiscoveredServerInfo info))
             {
-                Registry.Upsert(info);
-                changed = true;
+                processed++;
+                if (Registry.UpsertDetectChange(info))
+                    changed = true;
             }
 
             if (IsListening)
@@ -184,20 +205,22 @@ namespace MotorBrawl.Online
                 OnServerListUpdated?.Invoke();
         }
 
-        private void ListenLoop()
+        private void ListenLoop(ListenSession session)
         {
-            while (!_stopListening && _listenClient != null)
+            UdpClient client = session != null ? session.Client : null;
+            while (session != null && !session.Stop && client != null)
             {
                 try
                 {
                     IPEndPoint remote = new IPEndPoint(IPAddress.Any, 0);
-                    byte[] data = _listenClient.Receive(ref remote);
+                    byte[] data = client.Receive(ref remote);
                     if (data != null && data.Length > 0)
                     {
                         string ip = remote.Address != null ? remote.Address.ToString() : "127.0.0.1";
                         if (LanDiscoveryProtocol.TryDecodeBeacon(data, data.Length, ip, DateTime.UtcNow.Ticks, out DiscoveredServerInfo info))
                         {
-                            _incomingQueue.Enqueue(info);
+                            if (_incomingQueue.Count < MaxIncomingQueueSize)
+                                _incomingQueue.Enqueue(info);
                         }
                     }
                 }

@@ -60,17 +60,11 @@ public class RoadData : MonoBehaviour
         }
     }
 
-    private void Update()
-    {
-        /*if (transform.localScale.x < originalSize.x)
-            transform.localScale += new Vector3(0.001f, 0, 0);
-        if (transform.localScale.z < originalSize.z)
-            transform.localScale += new Vector3(0, 0, 0.001f);*/
-    }
-
     public Transform GetCheckpoints()
     {
-        return transform.GetChild(1);
+        if (transform.childCount > 1)
+            return transform.GetChild(1);
+        return transform.Find("Checkpoints");
     }
 
     public Type GetRoadType(float _percentage)

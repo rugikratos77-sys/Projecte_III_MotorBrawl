@@ -7,25 +7,10 @@ public class PlayerOilGun : MonoBehaviour
     [SerializeField] OilGunScript oilGun;
     public bool hasOilGun = false;
 
-    // Start is called before the first frame update
     void Start()
     {
-        oilGun.originTransform = transform.Find("vehicleChasis");
-    }
-    //internal void Init(Transform _modifier, bool _active)
-    //{
-    //    hasOilGun = _active;
-    //    if (_active)
-    //        oilGun = _modifier.GetComponent<OilGunScript>();
-    //    else
-    //        oilGun = null;
-
-    //}
-
-    // Update is called once per frame
-    void Update()
-    {
-        // Nope
+        if (oilGun != null)
+            oilGun.originTransform = transform.Find("vehicleChasis");
     }
 
     public void Activate()

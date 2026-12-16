@@ -15,29 +15,37 @@ public class ExplosionScript : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
-        EPS = ExplosionParticles.GetComponent<ParticleSystem>();
-        settings = ExplosionParticles.GetComponent<ParticleSystem>().main;
-
-        //ExplosionParticles.GetComponent<MeshRenderer>().material.renderQueue = 3003;
-    }
-
-    // Update is called once per frame
-    void Update()
-    {
-
+        if (ExplosionParticles != null)
+        {
+            EPS = ExplosionParticles.GetComponent<ParticleSystem>();
+            if (EPS != null)
+                settings = EPS.main;
+        }
     }
 
     private void OnTriggerEnter(Collider other)
     {
-        if (other.CompareTag("PlayerVehicle"))
-        {
+        if (other == null || !other.CompareTag("PlayerVehicle"))
+            return;
 
-            id = other.GetComponentInParent<PlayerVehicleScript>().playerNum;
-            player = GameObject.Find("PlayersManager").GetComponent<PlayersManager>().GetPlayer(id).GetComponentInChildren<RandomModifierGet>();
+        PlayerVehicleScript pv = other.GetComponentInParent<PlayerVehicleScript>();
+        if (pv == null) return;
+        id = pv.playerNum;
+
+        GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+        if (pmObj == null) pmObj = GameObject.Find("PlayersManager");
+        PlayersManager pm = pmObj != null ? pmObj.GetComponent<PlayersManager>() : null;
+        Transform playerT = pm != null ? pm.GetPlayer(id) : pv.transform;
+        player = playerT != null ? playerT.GetComponentInChildren<RandomModifierGet>() : null;
+        if (player != null && player.transform.childCount > 0 && player.transform.GetChild(0).childCount > 0)
+        {
             MeshRenderer carMr = player.transform.GetChild(0).GetChild(0).GetComponent<MeshRenderer>();
             if (carMr != null && carMr.sharedMaterial != null)
                 _color = UseGradientMaterials.GetColor(carMr.sharedMaterial.name);
+        }
 
+        if (ExplosionParticles != null && EPS != null)
+        {
             ExplosionParticles.transform.position = other.transform.position;
             settings.startColor = new ParticleSystem.MinMaxGradient(_color);
             EPS.Play();

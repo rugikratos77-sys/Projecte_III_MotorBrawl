@@ -10,17 +10,27 @@ public class TutorialWindow : MonoBehaviour
 
     private float timer = 3;
     private bool closed;
+    private bool _dismissed;
 
     void Start()
     {
-        GetComponent<Image>().enabled = true;
+        Image img = GetComponent<Image>();
+        if (img != null) img.enabled = true;
         if (uiSet != null)
             uiSet.SetActive(false);
+    }
+
+    private void OnDestroy()
+    {
+        if (!_dismissed && Time.timeScale < 0.99f && Time.timeScale > 0f)
+            Time.timeScale = 1f;
     }
 
     // Update is called once per frame
     void Update()
     {
+        if (_dismissed) return;
+
         if (Input.anyKey || IsAnyNewInputDevicePressed())
             closed = true;
 
@@ -41,11 +51,13 @@ public class TutorialWindow : MonoBehaviour
 
     public void DismissNow()
     {
+        if (_dismissed) return;
+        _dismissed = true;
         Image img = GetComponent<Image>();
         if (img != null) img.enabled = false;
         if (transform.childCount > 0)
             transform.GetChild(0).gameObject.SetActive(true);
-        Time.timeScale = 1;
+        Time.timeScale = 1f;
         // F-139: Lock-step every car's countdown launch timer to StartAnimation's exact 3-2-1-GO handoff (4.05s)
         // so cars always launch on the exact beat that "1" finishes and "DRIVE THEM WILD!" hits the screen!
         PlayerVehicleScript[] vehicles = FindObjectsOfType<PlayerVehicleScript>(true);

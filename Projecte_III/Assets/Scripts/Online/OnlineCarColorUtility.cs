@@ -1,6 +1,7 @@
 using System;
 using MotorBrawl.Visuals;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace MotorBrawl.Online
 {
@@ -14,7 +15,8 @@ namespace MotorBrawl.Online
         private static Material[] _flatMaterials;
         private static Material[] _gradientMaterials;
         private static UseGradientMaterials _cachedGradientComp;
-        private static int _cachedGradientFrame = -1;
+        private static int _cachedGradientSceneHandle = int.MinValue;
+        private static bool _lastKnownGradientChoice;
 
         private static readonly string[] FallbackNames =
         {
@@ -58,16 +60,22 @@ namespace MotorBrawl.Online
         private static bool ShouldUseGradientPalette()
         {
             if (_cachedGradientComp != null)
-                return _cachedGradientComp.gradient;
-
-            // Avoid calling FindObjectOfType 120+ times/sec during online snapshot syncing
-            int frame = Time.frameCount;
-            if (_cachedGradientFrame != frame)
             {
-                _cachedGradientFrame = frame;
-                _cachedGradientComp = UnityEngine.Object.FindObjectOfType<UseGradientMaterials>();
+                _lastKnownGradientChoice = _cachedGradientComp.gradient;
+                return _lastKnownGradientChoice;
             }
-            return _cachedGradientComp != null && _cachedGradientComp.gradient;
+
+            // F-146: Look up UseGradientMaterials at most once per scene load instead of every frame in Arenas
+            // (UseGradientMaterials only exists in Current Building Scene, never in ProceduralMapSceneTest!).
+            int sceneHandle = SceneManager.GetActiveScene().handle;
+            if (_cachedGradientSceneHandle != sceneHandle)
+            {
+                _cachedGradientSceneHandle = sceneHandle;
+                _cachedGradientComp = UnityEngine.Object.FindObjectOfType<UseGradientMaterials>();
+                if (_cachedGradientComp != null)
+                    _lastKnownGradientChoice = _cachedGradientComp.gradient;
+            }
+            return _lastKnownGradientChoice;
         }
 
         private static Material[] GetActivePalette()

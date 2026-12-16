@@ -48,6 +48,9 @@ namespace MotorBrawl.Online
         private readonly RandomModifierGet[] _cachedModGets = new RandomModifierGet[4];
         private readonly CarHatAttachment[] _cachedHats = new CarHatAttachment[4];
         private readonly VehicleTriggerAndCollisionEvents[] _cachedEvents = new VehicleTriggerAndCollisionEvents[4];
+        private readonly PlayerInputs[] _cachedPlayerInputs = new PlayerInputs[4];
+        private readonly IA[] _cachedIAs = new IA[4];
+        private readonly MotorBrawl.Player.RoadStartBoostFeedback[] _cachedStartBoostFeedbacks = new MotorBrawl.Player.RoadStartBoostFeedback[4];
         private readonly byte[] _cachedHostColorIdx = { 255, 255, 255, 255 };
         private readonly uint[] _lastRemoteInputSeq = new uint[4];
         private readonly OnlineWorldSnapshot _reusableHostSnapshot = new OnlineWorldSnapshot();
@@ -55,6 +58,8 @@ namespace MotorBrawl.Online
         private float _syncTimer;
         private float _hostColorRefreshTimer;
         private float _clientReadyRetryTimer;
+        private float _missingHudLookupTimer;
+        private float _missingCamLookupTimer;
         private uint _tickCounter;
         private uint _inputSeq;
         private OnlineWorldSnapshot _latestSnapshot;
@@ -265,7 +270,8 @@ namespace MotorBrawl.Online
 
             if (GameModeConfig.IsRaceMode)
             {
-                var race = MotorBrawl.Race.RaceCircuitManager.Instance ?? FindObjectOfType<MotorBrawl.Race.RaceCircuitManager>();
+                var race = MotorBrawl.Race.RaceCircuitManager.Instance;
+                if (race == null) race = FindObjectOfType<MotorBrawl.Race.RaceCircuitManager>();
                 if (race != null)
                     race.ApplyNetworkWorldObject(pkt);
                 else
@@ -273,7 +279,8 @@ namespace MotorBrawl.Online
                 return;
             }
 
-            var derby = MotorBrawl.Derby.DerbyArenaManager.Instance ?? FindObjectOfType<MotorBrawl.Derby.DerbyArenaManager>();
+            var derby = MotorBrawl.Derby.DerbyArenaManager.Instance;
+            if (derby == null) derby = FindObjectOfType<MotorBrawl.Derby.DerbyArenaManager>();
             if (derby != null)
             {
                 derby.ApplyNetworkWorldObject(pkt);
@@ -290,7 +297,8 @@ namespace MotorBrawl.Online
 
             if (GameModeConfig.IsRaceMode)
             {
-                var race = MotorBrawl.Race.RaceCircuitManager.Instance ?? FindObjectOfType<MotorBrawl.Race.RaceCircuitManager>();
+                var race = MotorBrawl.Race.RaceCircuitManager.Instance;
+                if (race == null) race = FindObjectOfType<MotorBrawl.Race.RaceCircuitManager>();
                 if (race == null) return;
                 for (int i = 0; i < _deferredDerbyPackets.Count; i++)
                     race.ApplyNetworkWorldObject(_deferredDerbyPackets[i]);
@@ -298,7 +306,8 @@ namespace MotorBrawl.Online
                 return;
             }
 
-            var derby = MotorBrawl.Derby.DerbyArenaManager.Instance ?? FindObjectOfType<MotorBrawl.Derby.DerbyArenaManager>();
+            var derby = MotorBrawl.Derby.DerbyArenaManager.Instance;
+            if (derby == null) derby = FindObjectOfType<MotorBrawl.Derby.DerbyArenaManager>();
             if (derby == null) return;
 
             for (int i = 0; i < _deferredDerbyPackets.Count; i++)
@@ -357,6 +366,13 @@ namespace MotorBrawl.Online
             }
         }
 
+        private Transform GetPlayerSafe(int idx)
+        {
+            if (_playersManager == null || _playersManager.players == null) return null;
+            if (idx < 0 || idx >= _playersManager.players.Length) return null;
+            return _playersManager.GetPlayer(idx);
+        }
+
         private void RefreshSlotCacheIfNeeded(int i, Transform p)
         {
             if (_cachedCarTransforms[i] == p) return;
@@ -366,6 +382,9 @@ namespace MotorBrawl.Online
             _cachedModGets[i] = p != null ? p.GetComponent<RandomModifierGet>() : null;
             _cachedHats[i] = p != null ? p.GetComponent<CarHatAttachment>() : null;
             _cachedEvents[i] = p != null ? p.GetComponent<VehicleTriggerAndCollisionEvents>() : null;
+            _cachedPlayerInputs[i] = p != null ? p.GetComponent<PlayerInputs>() : null;
+            _cachedIAs[i] = p != null ? p.GetComponent<IA>() : null;
+            _cachedStartBoostFeedbacks[i] = p != null ? p.GetComponent<MotorBrawl.Player.RoadStartBoostFeedback>() : null;
             _cachedHostColorIdx[i] = 255;
         }
 
@@ -393,14 +412,23 @@ namespace MotorBrawl.Online
             {
                 for (int i = 0; i < OnlineLobbyState.MaxSlots; i++)
                 {
-                    Transform p = _playersManager.GetPlayer(i);
-                    if (p == null) continue;
+                    Transform p = GetPlayerSafe(i);
+                    if (p == null)
+                    {
+                        snap.Cars[i] = default;
+                        continue;
+                    }
                     RefreshSlotCacheIfNeeded(i, p);
 
                     Rigidbody rb = _cachedCarRbs[i];
                     PlayerVehicleScript v = _cachedVehicles[i];
                     RandomModifierGet rmg = _cachedModGets[i];
-                    CarHatAttachment hat = _cachedHats[i] ?? (_cachedHats[i] = p.GetComponent<CarHatAttachment>());
+                    CarHatAttachment hat = _cachedHats[i];
+                    if (hat == null)
+                    {
+                        hat = p.GetComponent<CarHatAttachment>();
+                        _cachedHats[i] = hat;
+                    }
                     VehicleTriggerAndCollisionEvents ev = _cachedEvents[i];
 
                     if (refreshColors || _cachedHostColorIdx[i] == 255)
@@ -484,12 +512,13 @@ namespace MotorBrawl.Online
 
         private void FeedHostFallbackControlsIfNeeded()
         {
-            Transform p0 = _playersManager.GetPlayer(0);
+            Transform p0 = GetPlayerSafe(0);
             if (p0 == null) return;
-            PlayerInputs inputs = p0.GetComponent<PlayerInputs>();
+            RefreshSlotCacheIfNeeded(0, p0);
+            PlayerInputs inputs = _cachedPlayerInputs[0];
             if (inputs == null || inputs.Inited()) return;
 
-            IA ia = p0.GetComponent<IA>();
+            IA ia = _cachedIAs[0];
             if (ia != null && !ia.parsecEnabled)
                 ia.parsecEnabled = true;
 
@@ -592,10 +621,11 @@ namespace MotorBrawl.Online
                 return;
             _lastRemoteInputSeq[pkt.SlotIndex] = pkt.Sequence;
 
-            Transform p = _playersManager.GetPlayer(pkt.SlotIndex);
+            Transform p = GetPlayerSafe(pkt.SlotIndex);
             if (p == null) return;
+            RefreshSlotCacheIfNeeded(pkt.SlotIndex, p);
 
-            PlayerInputs inputs = p.GetComponent<PlayerInputs>();
+            PlayerInputs inputs = _cachedPlayerInputs[pkt.SlotIndex];
             if (inputs == null) return;
 
             inputs.parsecP.forward = pkt.Forward;
@@ -645,9 +675,20 @@ namespace MotorBrawl.Online
             }
             if (_playersManager == null) return;
 
+            if (_hudManager == null && _missingHudLookupTimer <= 0f)
+            {
+                _missingHudLookupTimer = 0.5f;
+                GameObject hudObj = GameObject.Find("HUD");
+                if (hudObj != null) _hudManager = hudObj.GetComponentInChildren<PlayersHUDManager>();
+            }
+            else if (_missingHudLookupTimer > 0f)
+            {
+                _missingHudLookupTimer -= Time.unscaledDeltaTime;
+            }
+
             for (int i = 0; i < OnlineLobbyState.MaxSlots; i++)
             {
-                Transform p = _playersManager.GetPlayer(i);
+                Transform p = GetPlayerSafe(i);
                 if (p == null) continue;
                 RefreshSlotCacheIfNeeded(i, p);
 
@@ -662,11 +703,6 @@ namespace MotorBrawl.Online
                 ApplyCarMaterialState(i, p, cs.ColorIndex, cs.Immune);
 
                 // Mirror HUD hearts AND held modifier icon from Host
-                if (_hudManager == null)
-                {
-                    GameObject hudObj = GameObject.Find("HUD");
-                    if (hudObj != null) _hudManager = hudObj.GetComponentInChildren<PlayersHUDManager>();
-                }
                 if (_hudManager != null)
                 {
                     PlayersHUD pHud = _hudManager.GetPlayerHUD(i);
@@ -805,43 +841,52 @@ namespace MotorBrawl.Online
             // 1. Lock Client's CameraObjective (Target) smoothly to Host's authoritative camera target!
             if (_cameraTarget == null)
             {
-                GameObject camObj = GameObject.FindGameObjectWithTag("CameraObjective");
-                if (camObj != null) _cameraTarget = camObj.transform;
+                _missingCamLookupTimer -= dt;
+                if (_missingCamLookupTimer <= 0f)
+                {
+                    _missingCamLookupTimer = 0.5f;
+                    GameObject camObj = GameObject.FindGameObjectWithTag("CameraObjective");
+                    if (camObj != null) _cameraTarget = camObj.transform;
+                }
             }
             if (_cameraTarget != null && _latestSnapshot.CameraTargetPos.sqrMagnitude > 0.0001f)
             {
                 Vector3 camPredicted = _latestSnapshot.CameraTargetPos + _cameraTargetVelocity * age;
+                Quaternion safeCamRot = OnlineLobbyState.SanitizeQuaternion(
+                    _latestSnapshot.CameraTargetRot.x, _latestSnapshot.CameraTargetRot.y,
+                    _latestSnapshot.CameraTargetRot.z, _latestSnapshot.CameraTargetRot.w);
                 if (Vector3.Distance(_cameraTarget.position, camPredicted) > 12f)
                 {
                     _cameraTarget.position = camPredicted;
-                    _cameraTarget.rotation = _latestSnapshot.CameraTargetRot;
+                    _cameraTarget.rotation = safeCamRot;
                 }
                 else
                 {
                     _cameraTarget.position = Vector3.Lerp(_cameraTarget.position, camPredicted, camAlpha);
-                    _cameraTarget.rotation = Quaternion.Slerp(_cameraTarget.rotation, _latestSnapshot.CameraTargetRot, camAlpha);
+                    _cameraTarget.rotation = Quaternion.Slerp(_cameraTarget.rotation, safeCamRot, camAlpha);
                 }
             }
 
             // 2. Smoothly extrapolate & interpolate all 4 cars AND keep their sibling visual wheel rigs locked to the body!
             for (int i = 0; i < OnlineLobbyState.MaxSlots; i++)
             {
-                Transform p = _playersManager.GetPlayer(i);
+                Transform p = GetPlayerSafe(i);
                 if (p == null) continue;
                 RefreshSlotCacheIfNeeded(i, p);
                 OnlineCarState cs = _latestSnapshot.Cars[i];
                 if (!cs.Active) continue;
 
                 Vector3 predictedPos = cs.Position + cs.Velocity * age;
+                Quaternion safeCarRot = OnlineLobbyState.SanitizeQuaternion(cs.Rotation.x, cs.Rotation.y, cs.Rotation.z, cs.Rotation.w);
                 if (Vector3.Distance(p.position, predictedPos) > 10f)
                 {
                     p.position = predictedPos;
-                    p.rotation = cs.Rotation;
+                    p.rotation = safeCarRot;
                 }
                 else
                 {
                     p.position = Vector3.Lerp(p.position, predictedPos, posAlpha);
-                    p.rotation = Quaternion.Slerp(p.rotation, cs.Rotation, rotAlpha);
+                    p.rotation = Quaternion.Slerp(p.rotation, safeCarRot, rotAlpha);
                 }
 
                 // Sync sibling wheelsModels transform so wheels never get left behind on Client!
@@ -891,7 +936,8 @@ namespace MotorBrawl.Online
                 if (pmObj != null) _playersManager = pmObj.GetComponent<PlayersManager>();
             }
             if (_playersManager == null) return;
-            Transform caster = _playersManager.GetPlayer(ev.CasterSlot);
+            if (ev.CasterSlot >= OnlineLobbyState.MaxSlots) return;
+            Transform caster = GetPlayerSafe(ev.CasterSlot);
             if (caster == null) return;
 
             switch (ev.EventType)
@@ -1024,8 +1070,8 @@ namespace MotorBrawl.Online
                     if (ev.CasterSlot < _clientStartBoostRevving.Length)
                         _clientStartBoostRevving[ev.CasterSlot] = false;
 
-                    var feedback = caster.GetComponent<MotorBrawl.Player.RoadStartBoostFeedback>()
-                        ?? caster.gameObject.AddComponent<MotorBrawl.Player.RoadStartBoostFeedback>();
+                    var feedback = caster.GetComponent<MotorBrawl.Player.RoadStartBoostFeedback>();
+                    if (feedback == null) feedback = caster.gameObject.AddComponent<MotorBrawl.Player.RoadStartBoostFeedback>();
                     feedback.ShowLaunchResult((StartBoostResult)ev.Seed);
                     break;
                 }
@@ -1052,8 +1098,8 @@ namespace MotorBrawl.Online
                 }
                 case OnlineItemEventType.ToiletFlush:
                 {
-                    var derbyMgr = MotorBrawl.Derby.DerbyArenaManager.Instance
-                        ?? FindObjectOfType<MotorBrawl.Derby.DerbyArenaManager>();
+                    var derbyMgr = MotorBrawl.Derby.DerbyArenaManager.Instance;
+                    if (derbyMgr == null) derbyMgr = FindObjectOfType<MotorBrawl.Derby.DerbyArenaManager>();
                     if (derbyMgr != null)
                         derbyMgr.TriggerNetworkToiletFlush(ev.CasterSlot, ev.Origin);
                     break;
@@ -1067,8 +1113,13 @@ namespace MotorBrawl.Online
 
             if (countdownActive)
             {
-                var feedback = carTransform.GetComponent<MotorBrawl.Player.RoadStartBoostFeedback>()
-                    ?? carTransform.gameObject.AddComponent<MotorBrawl.Player.RoadStartBoostFeedback>();
+                var feedback = _cachedStartBoostFeedbacks[slotIdx];
+                if (feedback == null)
+                {
+                    feedback = carTransform.GetComponent<MotorBrawl.Player.RoadStartBoostFeedback>();
+                    if (feedback == null) feedback = carTransform.gameObject.AddComponent<MotorBrawl.Player.RoadStartBoostFeedback>();
+                    _cachedStartBoostFeedbacks[slotIdx] = feedback;
+                }
                 StartBoostZone zone = StartBoostEngine.ClassifyZone(heat);
                 ParticleSystem smoke = v != null ? v.smokeBoostParticlesStart : null;
                 feedback.UpdateCountdownGauge(heat, zone, isRevving, smoke);
@@ -1096,7 +1147,7 @@ namespace MotorBrawl.Online
                         v.smokeBoostParticlesStart.Stop();
                 }
 
-                var feedback = carTransform.GetComponent<MotorBrawl.Player.RoadStartBoostFeedback>();
+                var feedback = _cachedStartBoostFeedbacks[slotIdx];
                 if (feedback != null && !feedback.IsShowingLaunchToast && feedback.IsGaugeVisible)
                     feedback.HideImmediate();
             }

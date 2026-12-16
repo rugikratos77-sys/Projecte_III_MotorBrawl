@@ -63,11 +63,19 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
 
     // Per-rival cooldown preventing duplicate PhysX multi-contact Smash triggers in Derby Arena (0 GC allocs)
     private readonly float[] _lastDerbySmashTime = { -10f, -10f, -10f, -10f };
+    private float _nextHudLookupTime;
 
+    private void Awake()
+    {
+        player = GetComponent<PlayerVehicleScript>();
+    }
 
     private void Start()
     {
-        carRender = transform.GetChild(0).GetChild(0).GetComponent<MeshRenderer>();
+        if (player == null)
+            player = GetComponent<PlayerVehicleScript>();
+        if (transform.childCount > 0 && transform.GetChild(0).childCount > 0)
+            carRender = transform.GetChild(0).GetChild(0).GetComponent<MeshRenderer>();
         if (carRender != null && defaultMat != null)
             carRender.sharedMaterial = defaultMat;
         if (Physics.GetIgnoreLayerCollision(3, 9))
@@ -77,10 +85,13 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
     internal void Init()
     {
         timerRespawn = 10;
-        centerRespawn = GameObject.FindGameObjectWithTag("CameraObjective").transform;
+        GameObject camObj = GameObject.FindGameObjectWithTag("CameraObjective");
+        if (camObj != null) centerRespawn = camObj.transform;
 
-        playersManager = GameObject.FindGameObjectWithTag("PlayersManager").GetComponent<PlayersManager>();
-        collisionBox = transform.GetChild(0).GetComponents<BoxCollider>();
+        GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+        if (pmObj != null) playersManager = pmObj.GetComponent<PlayersManager>();
+        if (transform.childCount > 0)
+            collisionBox = transform.GetChild(0).GetComponents<BoxCollider>();
         player = GetComponent<PlayerVehicleScript>();
         respawnPosition = new Vector3(0, 0, 0);
         respawnRotation = new Vector3(0, 0, 0);
@@ -106,9 +117,15 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             carRender.sharedMaterial = defaultMat;
 
         if (centerRespawn == null) return;
-
-        if (playersHUDManager == null)
+        if (player == null)
         {
+            player = GetComponent<PlayerVehicleScript>();
+            if (player == null) return;
+        }
+
+        if (playersHUDManager == null && Time.unscaledTime >= _nextHudLookupTime)
+        {
+            _nextHudLookupTime = Time.unscaledTime + 0.5f;
             GameObject hudObj = GameObject.Find("HUD");
             if (hudObj != null)
                 playersHUDManager = hudObj.transform.GetComponentInChildren<PlayersHUDManager>();
@@ -168,7 +185,7 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
                     respawnPosition = PickRandomSafeRespawnPosition();
                 }
             }
-            if (DeathScript.DeathByFlipping(player.timerReversed, transform, player.vehicleRB, respawnPosition, respawnRotation, respawnVelocity, out outTransform, out outVehicleRB))
+            if (player.vehicleRB != null && DeathScript.DeathByFlipping(player.timerReversed, transform, player.vehicleRB, respawnPosition, respawnRotation, respawnVelocity, out outTransform, out outVehicleRB))
             {
 
                 transform.position = outTransform.position;
@@ -177,15 +194,18 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
 
                 player.vehicleRB.position = transform.position;
                 player.vehicleRB.rotation = transform.rotation;
-                player.vehicleRB.velocity = outVehicleRB.velocity;
-                player.vehicleRB.angularVelocity = Vector3.zero;
+                if (!player.vehicleRB.isKinematic)
+                {
+                    player.vehicleRB.velocity = outVehicleRB.velocity;
+                    player.vehicleRB.angularVelocity = Vector3.zero;
+                }
                 if (isRaceFlip) Physics.SyncTransforms();
             }
             //_________________________________________________________________________________________________________________________________________________________________
         }
-        else if (player.vehicleRB.velocity.y <= -30f || exitCamera
+        else if (player.vehicleRB != null && (player.vehicleRB.velocity.y <= -30f || exitCamera
             || ((MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive || MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
-                && transform.position.y <= MotorBrawl.Core.DerbyArenaEngine.FallDeathHeightY))
+                && transform.position.y <= MotorBrawl.Core.DerbyArenaEngine.FallDeathHeightY)))
         {
             Quaternion raceRespawnRot = Quaternion.identity;
             bool isRaceFall = MotorBrawl.Race.RaceCircuitManager.IsRaceActive;
@@ -248,8 +268,11 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             transform.rotation = isRaceFall ? raceRespawnRot : outTransform.rotation;
             player.vehicleRB.position = transform.position;
             player.vehicleRB.rotation = transform.rotation;
-            player.vehicleRB.velocity = outVehicleRB.velocity;
-            player.vehicleRB.angularVelocity = Vector3.zero;
+            if (!player.vehicleRB.isKinematic)
+            {
+                player.vehicleRB.velocity = outVehicleRB.velocity;
+                player.vehicleRB.angularVelocity = Vector3.zero;
+            }
             if (isRaceFall) Physics.SyncTransforms();
 
             //Resetting variables
@@ -284,15 +307,24 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
                 if (AudioManager.Instance != null)
                     AudioManager.Instance.Play_SFX("PlayerEliminated_SFX");
 
-                playersHUDManager.GetPlayerHUD(player.playerNum).transform.Find("CurrentModifier").GetComponent<Image>().color -= new Color(0, 0, 0, 0.3f);
+                if (playersHUDManager != null)
+                {
+                    PlayersHUD elimHud = playersHUDManager.GetPlayerHUD(player.playerNum);
+                    Transform modTr = elimHud != null ? elimHud.transform.Find("CurrentModifier") : null;
+                    Image modImg = modTr != null ? modTr.GetComponent<Image>() : null;
+                    if (modImg != null)
+                        modImg.color -= new Color(0, 0, 0, 0.3f);
+                }
 
                 OnPlayerEliminated?.Invoke(player.playerNum);
 
-                transform.parent.gameObject.SetActive(false);
+                if (transform.parent != null)
+                    transform.parent.gameObject.SetActive(false);
             }
             else
             {
-                RespawnParticles.Play();
+                if (RespawnParticles != null)
+                    RespawnParticles.Play();
                 //GetComponent<ParticleSystem>().Play();
                 //parent.GetComponent<AudioSource>().Play();
                 if(!inmunity)
@@ -458,6 +490,8 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
 
     public void ApplyForce(float forceValue, float _seconds)
     {
+        if (player == null) player = GetComponent<PlayerVehicleScript>();
+        if (player == null) return;
 
         player.speedIncrementEnabled = false;
 
@@ -473,11 +507,11 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
 
         yield return new WaitForSeconds(_seconds);
 
+        if (player == null) yield break;
+
         player.vehicleMaxSpeed = player.savedMaxSpeed;
 
         player.speedIncrementEnabled = true;
-
-        Debug.Log("Velocity reseted");
 
     }
 
@@ -494,14 +528,17 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
 
     void OnCollisionStay(Collision other)
     {
+        if (player == null) return;
         //------Player Death------
-        player.vehicleReversed = (other.gameObject.tag.Equals("ground"));
+        player.vehicleReversed = other.gameObject.CompareTag("ground");
         //------------------------
     }
 
 
     private void OnTriggerStay(Collider other)
     {
+        if (player == null || other == null) return;
+
         if (other.gameObject.CompareTag("Boost Pad"))
         {
             float angle = Vector3.Angle(transform.forward, other.transform.forward);
@@ -519,7 +556,7 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             {
                 exitCamera = true;
             }
-            if (other.CompareTag("TopCollider"))
+            if (other.CompareTag("TopCollider") && player.vehicleRB != null && !player.vehicleRB.isKinematic)
                 player.vehicleRB.velocity += transform.TransformDirection(Vector3.back * Time.deltaTime * 5);
         }
 
@@ -627,11 +664,14 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             }
         }
 
-        if (collision.transform.tag.Contains("Player") && player.dash)
+        bool isOtherPlayerTag = collision.transform.CompareTag("Player")
+            || collision.transform.CompareTag("PlayerVehicle")
+            || collision.transform.CompareTag("Player2");
+        if (isOtherPlayerTag && player.dash && player.vehicleRB != null)
         {
             if (otherPlayer == null)
                 otherPlayer = collision.transform.GetComponent<PlayerVehicleScript>();
-            if (otherPlayer != null)
+            if (otherPlayer != null && otherPlayer.vehicleRB != null && !otherPlayer.vehicleRB.isKinematic)
             {
                 otherPlayer.dashCollided = true;
                 bool isRaceDash = MotorBrawl.Race.RaceCircuitManager.IsRaceActive;
@@ -652,7 +692,9 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
                         isRaceDash ? 10f : 16f);
                 }
                 otherPlayer.vehicleRB.velocity = ramVel;
-                otherPlayer.GetComponent<VehicleTriggerAndCollisionEvents>().ResetDash(otherPlayer);
+                VehicleTriggerAndCollisionEvents otherEvents = otherPlayer.GetComponent<VehicleTriggerAndCollisionEvents>();
+                if (otherEvents != null)
+                    otherEvents.ResetDash(otherPlayer);
             }
         }
     }
@@ -700,12 +742,13 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
     IEnumerator ResetCollision(PlayerVehicleScript _other)
     {
         yield return new WaitForSeconds(1.0f);
-        _other.dashCollided = false;
-
+        if (_other != null)
+            _other.dashCollided = false;
     }
 
     void OnCollisionExit(Collision other)
     {
+        if (player == null) return;
         player.vehicleReversed = false;
         player.timerReversed = 0;
     }
@@ -730,6 +773,8 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
 
     void OnSand(Collider other)
     {
+        if (player == null || player.sandVelocityMultiplier <= 0.001f || player.sandAccelerationMultiplier <= 0.001f)
+            return;
         if (player.vehicleMaxSpeed <= player.savedMaxSpeed && player.vehicleMaxSpeed > player.savedMaxSpeed / player.sandVelocityMultiplier)
         {
             player.vehicleMaxSpeed = player.savedMaxSpeed / player.sandVelocityMultiplier;
@@ -872,12 +917,22 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
 
     internal IEnumerator LerpVehicleMaxSpeed(float _targetValue, float _lerpTime)
     {
-        float lerpTimer = 0;
-        while (player.vehicleMaxSpeed != _targetValue)
+        if (player == null) yield break;
+        if (_lerpTime <= 0.0001f)
         {
-            yield return new WaitForEndOfFrame();
-            lerpTimer += Time.deltaTime;
-            player.vehicleMaxSpeed = Mathf.Lerp(player.vehicleMaxSpeed, _targetValue, lerpTimer / _lerpTime);
+            player.vehicleMaxSpeed = _targetValue;
+            yield break;
         }
+        float startValue = player.vehicleMaxSpeed;
+        float lerpTimer = 0f;
+        while (lerpTimer < _lerpTime)
+        {
+            yield return null;
+            if (player == null) yield break;
+            lerpTimer += Time.deltaTime;
+            player.vehicleMaxSpeed = Mathf.Lerp(startValue, _targetValue, Mathf.Clamp01(lerpTimer / _lerpTime));
+        }
+        if (player != null)
+            player.vehicleMaxSpeed = _targetValue;
     }
 }
