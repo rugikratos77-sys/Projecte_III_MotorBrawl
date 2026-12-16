@@ -91,8 +91,12 @@ Shader "MotorBrawl/URP/StylizedTrack"
             }
 
             // F-104: Crunchy PSX clip-space vertex jitter + heavy 15-bit Bayer dithering
+            // F-160: Disabled in Race Mode (_MB_DisablePsxJitter > 0.5) for rock-solid aerial view.
+            float _MB_DisablePsxJitter;
+
             float4 SnapPs1Clip(float4 clipPos)
             {
+                if (_MB_DisablePsxJitter > 0.5) return clipPos;
                 if (clipPos.w > 0.35)
                 {
                     float2 ndc = clipPos.xy / clipPos.w;
@@ -117,6 +121,7 @@ Shader "MotorBrawl/URP/StylizedTrack"
 
             half3 QuantizePs1(half3 col, float2 screenPos)
             {
+                if (_MB_DisablePsxJitter > 0.5) return col;
                 half peak = max(col.r, max(col.g, col.b));
                 half ditherMask = smoothstep(0.03h, 0.14h, peak);
                 float d = Bayer4x4(screenPos) * (1.0 / 18.0) * (float)ditherMask;

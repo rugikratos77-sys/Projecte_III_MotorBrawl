@@ -345,5 +345,334 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator F159_OilGun_AlwaysSpawnsStrictlyBehindCarInDerbyAndRace()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                // Verify both Derby Arena (car facing East -> rear is West) and Race Mode (car facing North -> rear is South)
+                var cases = new[]
+                {
+                    new { Mode = MotorBrawl.Core.MatchMode.Deathmatch, Map = MotorBrawl.Core.ArenaMapType.DerbyArena, Yaw = 90f, Label = "Derby" },
+                    new { Mode = MotorBrawl.Core.MatchMode.RaceMode,   Map = MotorBrawl.Core.ArenaMapType.DerbyArena, Yaw = 0f,  Label = "Race" }
+                };
+
+                Type pmType = GetGameType("PlayersManager");
+                Type tutType = GetGameType("TutorialWindow");
+                Type pvType = GetGameType("PlayerVehicleScript");
+                Type rmgType = GetGameType("RandomModifierGet");
+                Type oilBulletType = GetGameType("OilBulletScript");
+                object oilEnum = Enum.Parse(rmgType.GetNestedType("ModifierTypes", BindingFlags.Public | BindingFlags.NonPublic), "OIL");
+
+                foreach (var c in cases)
+                {
+                    foreach (var oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+                        if (oldPm != null) UnityEngine.Object.Destroy(oldPm);
+                    yield return null;
+
+                    MotorBrawl.Core.GameModeConfig.SelectExplicitMode(c.Mode);
+                    MotorBrawl.Core.GameModeConfig.CurrentMapType = c.Map;
+
+                    UnityEngine.SceneManagement.SceneManager.LoadScene("Current Building Scene");
+                    yield return null;
+                    yield return null;
+
+                    Component pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                    Assert.IsNotNull(pm);
+                    pmType.GetField("numOfPlayers", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).SetValue(pm, 2);
+
+                    UnityEngine.SceneManagement.SceneManager.LoadScene("ProceduralMapSceneTest");
+                    yield return null;
+                    yield return null;
+
+                    Component tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                    if (tut != null) tutType.GetMethod("DismissNow", BindingFlags.Public | BindingFlags.Instance).Invoke(tut, null);
+                    Time.timeScale = 1f;
+                    yield return null;
+
+                    MethodInfo getPlayer = pmType.GetMethod("GetPlayer", BindingFlags.Public | BindingFlags.Instance);
+                    Transform p0 = getPlayer.Invoke(pm, new object[] { 0 }) as Transform;
+                    Assert.IsNotNull(p0);
+
+                    Component pv = p0.GetComponent(pvType);
+                    Component rmg = p0.GetComponent(rmgType);
+                    Assert.IsNotNull(pv);
+                    Assert.IsNotNull(rmg);
+
+                    // Ensure human player (useCameraRelative == true in Derby/Race), race active, settled on real ground contact
+                    pvType.GetField("timerStartRace", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).SetValue(pv, -1f);
+                    pvType.GetField("raceStarted", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).SetValue(pv, true);
+                    pvType.GetField("startAcceleration", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).SetValue(pv, true);
+                    pvType.GetField("iaEnabled", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).SetValue(pv, false);
+                    Rigidbody rb = p0.GetComponent<Rigidbody>();
+                    if (c.Mode == MotorBrawl.Core.MatchMode.Deathmatch)
+                        p0.position = new Vector3(0f, 0.65f, 0f);
+                    else
+                        p0.position = new Vector3(p0.position.x, 0.65f, p0.position.z);
+                    p0.rotation = Quaternion.Euler(0f, c.Yaw, 0f);
+                    if (rb != null)
+                    {
+                        rb.velocity = Vector3.zero;
+                        rb.angularVelocity = Vector3.zero;
+                        rb.rotation = p0.rotation;
+                    }
+                    Physics.SyncTransforms();
+
+                    // Let WheelColliders settle onto real deck/tarmac so touchingGround stays true in Update()
+                    yield return new WaitForSeconds(0.25f);
+                    p0.rotation = Quaternion.Euler(0f, c.Yaw, 0f);
+                    if (rb != null)
+                    {
+                        rb.velocity = Vector3.zero;
+                        rb.angularVelocity = Vector3.zero;
+                        rb.rotation = p0.rotation;
+                    }
+                    Physics.SyncTransforms();
+
+                    Vector3 expectedRear = -p0.forward;
+                    expectedRear.y = 0f;
+                    expectedRear.Normalize();
+
+                    rmgType.GetMethod("SetModifier", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).Invoke(rmg, new[] { oilEnum });
+                    rmgType.GetField("canUseModifier", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).SetValue(rmg, true);
+                    rmgType.GetField("IAUp", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).SetValue(rmg, true);
+                    rmgType.GetField("IADown", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).SetValue(rmg, false);
+                    rmgType.GetField("IALeft", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).SetValue(rmg, false);
+                    rmgType.GetField("IARight", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).SetValue(rmg, false);
+                    rmgType.GetField("IAItemTrigger", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).SetValue(rmg, true);
+
+                    yield return new WaitForFixedUpdate();
+                    yield return new WaitForFixedUpdate();
+
+                    rmgType.GetField("IAUp", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).SetValue(rmg, false);
+                    rmgType.GetField("IAItemTrigger", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).SetValue(rmg, false);
+
+                    UnityEngine.Object[] bullets = UnityEngine.Object.FindObjectsOfType(oilBulletType, false);
+                    Assert.GreaterOrEqual(bullets.Length, 8, $"F-159 ({c.Label}): Firing Oil must spawn oil droplets.");
+
+                    Vector3 avgOffset = Vector3.zero;
+                    Vector3 avgVel = Vector3.zero;
+                    int velCount = 0;
+                    for (int i = 0; i < bullets.Length; i++)
+                    {
+                        Component b = bullets[i] as Component;
+                        if (b == null) continue;
+                        Vector3 d = b.transform.position - p0.position;
+                        d.y = 0f;
+                        avgOffset += d;
+
+                        Rigidbody brb = b.GetComponent<Rigidbody>();
+                        if (brb != null)
+                        {
+                            Vector3 v = brb.velocity;
+                            v.y = 0f;
+                            avgVel += v;
+                            velCount++;
+                        }
+                        UnityEngine.Object.Destroy(b.gameObject);
+                    }
+
+                    Assert.Greater(avgOffset.sqrMagnitude, 0.01f, $"F-159 ({c.Label}): Oil droplets must be offset from car center.");
+                    float posDot = Vector3.Dot(avgOffset.normalized, expectedRear);
+                    Assert.Greater(posDot, 0.85f,
+                        $"F-159 ({c.Label}): Oil droplets must spawn strictly behind the car ({expectedRear}), not camera forward! dot={posDot:F2}, avgOffset={avgOffset / bullets.Length}");
+
+                    Assert.Greater(velCount, 0);
+                    float velDot = Vector3.Dot(avgVel.normalized, expectedRear);
+                    Assert.Greater(velDot, 0.70f,
+                        $"F-159 ({c.Label}): Oil droplets must spray strictly behind the car ({expectedRear})! dot={velDot:F2}, avgVel={avgVel / velCount}");
+                }
+            }
+            finally
+            {
+                Time.timeScale = 1f;
+                MotorBrawl.Core.GameModeConfig.SelectExplicitMode(MotorBrawl.Core.MatchMode.Deathmatch);
+                MotorBrawl.Core.GameModeConfig.CurrentMapType = MotorBrawl.Core.ArenaMapType.Road;
+                foreach (var oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+                    if (oldPm != null) UnityEngine.Object.Destroy(oldPm);
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator F160_RaceMode_DisablesPsxJitter_CarvesFigure8CrossoverVisuals_AndRestoresJitterOnExit()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                foreach (var oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+                    if (oldPm != null) UnityEngine.Object.Destroy(oldPm);
+                yield return null;
+
+                // 1. Load Construction Yard Figure-8 Race Circuit
+                MotorBrawl.Core.GameModeConfig.SelectExplicitMode(MotorBrawl.Core.MatchMode.RaceMode);
+                MotorBrawl.Core.GameModeConfig.CurrentRaceMapType = MotorBrawl.Core.RaceMapType.ConstructionYard;
+
+                UnityEngine.SceneManagement.SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                Type pmType = GetGameType("PlayersManager");
+                Component pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                Assert.IsNotNull(pm);
+                pmType.GetField("numOfPlayers", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).SetValue(pm, 2);
+
+                UnityEngine.SceneManagement.SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return null;
+
+                // Global PSX vertex jitter / sub-pixel static must be disabled in Race Mode
+                Assert.AreEqual(1f, Shader.GetGlobalFloat("_MB_DisablePsxJitter"), 0.01f,
+                    "F-160: _MB_DisablePsxJitter must be 1.0 in Race Mode to eliminate visual trembling.");
+
+                // Visual deck mesh must be distinct from physics collider mesh and have ZERO coplanar top triangles inside crossover
+                GameObject deckGo = GameObject.Find("RaceCircuitDeck");
+                Assert.IsNotNull(deckGo, "F-160: RaceCircuitDeck must exist.");
+                Mesh visualMesh = deckGo.GetComponent<MeshFilter>().sharedMesh;
+                Mesh colliderMesh = deckGo.GetComponent<MeshCollider>().sharedMesh;
+                Assert.IsNotNull(visualMesh);
+                Assert.IsNotNull(colliderMesh);
+                Assert.AreNotSame(visualMesh, colliderMesh,
+                    "F-160: Visual deck mesh must be carved separately from the continuous flat physics collider mesh.");
+
+                Vector3[] vVerts = visualMesh.vertices;
+                int overlappingTopTris = 0;
+                for (int sm = 0; sm < 2; sm++) // Submesh 0 (asphalt) & 1 (gravel) top faces
+                {
+                    int[] tris = visualMesh.GetTriangles(sm);
+                    for (int t = 0; t < tris.Length; t += 3)
+                    {
+                        Vector3 cen = (vVerts[tris[t]] + vVerts[tris[t + 1]] + vVerts[tris[t + 2]]) / 3f;
+                        if (MotorBrawl.Core.RaceCircuitEngine.IsInsideConstructionCrossover(cen, 7.5f) && cen.y >= -0.05f)
+                            overlappingTopTris++;
+                    }
+                }
+                Assert.AreEqual(0, overlappingTopTris,
+                    "F-160: Carved visual ribbon must have ZERO coplanar top-surface triangles inside the Figure-8 crossover.");
+
+                // Calm industrial chasm floor tiling (<= 10x10) & crisp railroad clearance (>= 0.08m)
+                GameObject chasm = GameObject.Find("ConstructionIndustrialChasm");
+                Assert.IsNotNull(chasm);
+                Material chasmMat = chasm.GetComponent<MeshRenderer>().sharedMaterial;
+                Vector2 chasmScale = chasmMat.HasProperty("_BaseMap") ? chasmMat.GetTextureScale("_BaseMap") : chasmMat.mainTextureScale;
+                Assert.LessOrEqual(chasmScale.x, 10f, $"F-160: Chasm tiling must be calm (<=10x10), got {chasmScale}.");
+
+                GameObject rail0 = GameObject.Find("ConstructionRailTrack_0");
+                Assert.IsNotNull(rail0);
+                Assert.GreaterOrEqual(rail0.transform.position.y, 0.08f,
+                    "F-160: Railroad tracks must sit cleanly above asphalt to eliminate Z-fighting.");
+
+                // 2. Load Coastal Race Circuit and verify jitter suppression + clean bay material
+                MotorBrawl.Core.GameModeConfig.CurrentRaceMapType = MotorBrawl.Core.RaceMapType.CoastalCircuit;
+                UnityEngine.SceneManagement.SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return null;
+
+                Assert.AreEqual(1f, Shader.GetGlobalFloat("_MB_DisablePsxJitter"), 0.01f,
+                    "F-160: _MB_DisablePsxJitter must be 1.0 on Coastal Race Circuit too.");
+                GameObject bay = GameObject.Find("RaceCoastalBay");
+                Assert.IsNotNull(bay);
+                Material bayMat = bay.GetComponent<MeshRenderer>().sharedMaterial;
+                if (bayMat.HasProperty("_PsxCrushScale"))
+                    Assert.AreEqual(0f, bayMat.GetFloat("_PsxCrushScale"), 0.001f);
+
+                // 3. Leaving Race Mode must restore _MB_DisablePsxJitter back to 0.0!
+                MotorBrawl.Core.GameModeConfig.SelectExplicitMode(MotorBrawl.Core.MatchMode.Deathmatch);
+                MotorBrawl.Core.GameModeConfig.CurrentMapType = MotorBrawl.Core.ArenaMapType.Road;
+                UnityEngine.SceneManagement.SceneManager.LoadScene("Menu");
+                yield return null;
+                yield return null;
+
+                Assert.AreEqual(0f, Shader.GetGlobalFloat("_MB_DisablePsxJitter"), 0.01f,
+                    "F-160: _MB_DisablePsxJitter must reset to 0.0 when leaving Race Mode.");
+            }
+            finally
+            {
+                Shader.SetGlobalFloat("_MB_DisablePsxJitter", 0f);
+                Time.timeScale = 1f;
+                MotorBrawl.Core.GameModeConfig.SelectExplicitMode(MotorBrawl.Core.MatchMode.Deathmatch);
+                MotorBrawl.Core.GameModeConfig.CurrentMapType = MotorBrawl.Core.ArenaMapType.Road;
+                MotorBrawl.Core.GameModeConfig.CurrentRaceMapType = MotorBrawl.Core.RaceMapType.CoastalCircuit;
+                foreach (var oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+                    if (oldPm != null) UnityEngine.Object.Destroy(oldPm);
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator F161_ModeSelector_SingleInputHoldAcrossGlobalMenuInputsFrames_SwitchesOnlyOnce()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                MotorBrawl.Core.GameModeConfig.ResetToDefaults();
+                UnityEngine.SceneManagement.SceneManager.LoadScene("Menu");
+                yield return null;
+                yield return null;
+
+                Type modeUiType = GetGameType("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
+                Component modeUi = UnityEngine.Object.FindObjectOfType(modeUiType, true) as Component;
+                Assert.IsNotNull(modeUi, "F-161: MainMenuModeSelectorUI must exist in Menu.");
+
+                // Open modal on Deathmatch (index 0)
+                modeUiType.GetMethod("OpenModeMenu", BindingFlags.Public | BindingFlags.Instance)
+                    .Invoke(modeUi, new object[] { null, null });
+                yield return null;
+                yield return null;
+
+                Assert.AreEqual(MotorBrawl.Core.MatchMode.Deathmatch, MotorBrawl.Core.GameModeConfig.CurrentMode);
+
+                // Verify EventSystem Navigation is disabled on carousel buttons so Space/Enter/A never double-submits
+                var nextBtn = modeUiType.GetProperty("NextModeArrowButton", BindingFlags.Public | BindingFlags.Instance)
+                    .GetValue(modeUi) as UnityEngine.UI.Button;
+                Assert.IsNotNull(nextBtn);
+                Assert.AreEqual(UnityEngine.UI.Navigation.Mode.None, nextBtn.navigation.mode,
+                    "F-161: Modal buttons must disable EventSystem navigation to avoid double-triggering.");
+
+                // Simulate GlobalMenuInputs holding Right pressed across 4 consecutive frames (the exact odd/even double-fire bug!)
+                FieldInfo globalField = modeUiType.GetField("_globalInputs", BindingFlags.NonPublic | BindingFlags.Instance);
+                Component globalInputs = globalField.GetValue(modeUi) as Component;
+                Assert.IsNotNull(globalInputs, "F-161: _globalInputs should be bound in Menu.");
+
+                // Disable GlobalMenuInputs.Update so our simulated held press persists across 4 frames cleanly
+                ((Behaviour)globalInputs).enabled = false;
+                FieldInfo rightDataField = globalInputs.GetType().GetField("RightData", BindingFlags.Public | BindingFlags.Instance);
+                object rightData = rightDataField.GetValue(globalInputs);
+                FieldInfo pressedField = rightData.GetType().GetField("pressed", BindingFlags.Public | BindingFlags.Instance);
+
+                pressedField.SetValue(rightData, true);
+                rightDataField.SetValue(globalInputs, rightData);
+                for (int f = 0; f < 4; f++)
+                    yield return null;
+
+                Assert.AreEqual(MotorBrawl.Core.MatchMode.CrownRush, MotorBrawl.Core.GameModeConfig.CurrentMode,
+                    "F-161: Holding Right across multiple frames must advance strictly ONE mode (Deathmatch -> CrownRush), never 2-3 times!");
+
+                // Release, wait past debounce, press again -> must advance strictly ONE more mode (CrownRush -> RaceMode)
+                pressedField.SetValue(rightData, false);
+                rightDataField.SetValue(globalInputs, rightData);
+                yield return new WaitForSecondsRealtime(0.18f);
+                pressedField.SetValue(rightData, true);
+                rightDataField.SetValue(globalInputs, rightData);
+                for (int f = 0; f < 4; f++)
+                    yield return null;
+
+                Assert.AreEqual(MotorBrawl.Core.MatchMode.RaceMode, MotorBrawl.Core.GameModeConfig.CurrentMode,
+                    "F-161: Second press after release must advance strictly ONE mode (CrownRush -> RaceMode).");
+
+                pressedField.SetValue(rightData, false);
+                rightDataField.SetValue(globalInputs, rightData);
+                ((Behaviour)globalInputs).enabled = true;
+            }
+            finally
+            {
+                MotorBrawl.Core.GameModeConfig.ResetToDefaults();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }

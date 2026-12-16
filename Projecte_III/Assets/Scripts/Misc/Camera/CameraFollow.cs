@@ -29,7 +29,7 @@ public class CameraFollow : MonoBehaviour
         }
         transform.rotation = Quaternion.LookRotation(-transform.up);
     }
-    private void Update()
+    private void LateUpdate()
     {
         if (target == null) return;
         HandlePosition();
@@ -39,7 +39,8 @@ public class CameraFollow : MonoBehaviour
     private void HandlePosition()
     {
         Vector3 targetPos = target.TransformPoint(posOffset);
-        transform.position = Vector3.Lerp(transform.position, targetPos, Time.deltaTime * maxLerpSpeed);
+        float t = 1f - Mathf.Exp(-Mathf.Max(0.01f, maxLerpSpeed) * Time.deltaTime);
+        transform.position = Vector3.Lerp(transform.position, targetPos, t);
     }
 
     private void HandleRotation()
@@ -53,7 +54,8 @@ public class CameraFollow : MonoBehaviour
 
         targetRot = Quaternion.Euler(euler.x, euler.y, 0);
 
-        transform.rotation = Quaternion.Lerp(transform.rotation, targetRot, Time.deltaTime * rotSpeed);
+        float t = 1f - Mathf.Exp(-Mathf.Max(0.01f, rotSpeed) * Time.deltaTime);
+        transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, t);
     }
 
     private void RaycastCamera()

@@ -52,9 +52,13 @@ public class FloorDecalScript : MonoBehaviour
         float shooterGraceSeconds = 0f)
     {
         paintColorIndex = colorIdx;
-        _shooterCar = shooterTransform != null
-            ? (shooterTransform.GetComponentInParent<PlayerVehicleScript>() ?? shooterTransform.GetComponent<PlayerVehicleScript>())
-            : null;
+        _shooterCar = null;
+        if (shooterTransform != null)
+        {
+            _shooterCar = shooterTransform.GetComponentInParent<PlayerVehicleScript>();
+            if (_shooterCar == null)
+                _shooterCar = shooterTransform.GetComponent<PlayerVehicleScript>();
+        }
         _shooterGraceSeconds = Mathf.Max(0f, shooterGraceSeconds);
         _ageSinceSpawn = 0f;
         ApplyCartoonSplatVisual(paintColorIndex);
@@ -170,9 +174,9 @@ public class FloorDecalScript : MonoBehaviour
         PlayerVehicleScript player = Decals.ResolvePlayer(other);
         if (player == null) return;
 
-        // F-033: Never self-paint the shooter on the instant a bullet splatters near their muzzle;
-        // once the brief grace period expires, driving onto floor paint affects everyone (including the shooter!).
-        if (type == DecalType.PAINT && _shooterCar != null && player == _shooterCar && _ageSinceSpawn < _shooterGraceSeconds)
+        // F-033 / F-159: Never self-hit the shooter on the instant a paint/oil droplet splatters right next to their bumper;
+        // once the brief grace period expires, driving onto the floor splat affects everyone (including the shooter!).
+        if ((type == DecalType.PAINT || type == DecalType.OIL) && _shooterGraceSeconds > 0f && _shooterCar != null && player == _shooterCar && _ageSinceSpawn < _shooterGraceSeconds)
             return;
 
         bool isDerbyOnly = GameModeConfig.IsDerbyArenaMapOnly;

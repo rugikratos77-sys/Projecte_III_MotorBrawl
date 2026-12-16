@@ -38,6 +38,7 @@ Shader "MotorBrawl/Post/RetroPixelatePass"
 
             TEXTURE2D(_MainTex);
             SAMPLER(sampler_point_clamp);
+            SAMPLER(sampler_linear_clamp);
 
             float _PixelHeight;
             float _ColorSteps;
@@ -70,7 +71,22 @@ Shader "MotorBrawl/Post/RetroPixelatePass"
                 float2 cell = floor(IN.uv * grid);
                 float2 snappedUv = (cell + 0.5) / grid;
 
-                half4 src = SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, snappedUv);
+                // F-160: On wide zoomed-out aerial modes (540p+), use a 4-tap box-filtered sample per virtual cell
+                // so thin curbs, lane lines, and cranes never strobe/shimmer when the camera glides smoothly!
+                half4 src;
+                if (ph >= 500.0)
+                {
+                    float2 q = 0.25 / grid;
+                    half4 s0 = SAMPLE_TEXTURE2D(_MainTex, sampler_linear_clamp, snappedUv + float2(-q.x, -q.y));
+                    half4 s1 = SAMPLE_TEXTURE2D(_MainTex, sampler_linear_clamp, snappedUv + float2( q.x, -q.y));
+                    half4 s2 = SAMPLE_TEXTURE2D(_MainTex, sampler_linear_clamp, snappedUv + float2(-q.x,  q.y));
+                    half4 s3 = SAMPLE_TEXTURE2D(_MainTex, sampler_linear_clamp, snappedUv + float2( q.x,  q.y));
+                    src = (s0 + s1 + s2 + s3) * 0.25h;
+                }
+                else
+                {
+                    src = SAMPLE_TEXTURE2D(_MainTex, sampler_point_clamp, snappedUv);
+                }
                 half3 col = src.rgb;
 
                 // Subtle 15-bit PS1 Bayer color banding on the virtual pixel grid (masked cleanly near pure black)

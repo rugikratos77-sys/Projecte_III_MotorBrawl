@@ -71,6 +71,7 @@ Shader "MotorBrawl/URP/WorldToonCel"
 
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
+            float _MB_DisablePsxJitter;
 
             half3 BoostSaturation(half3 col, float sat)
             {
@@ -79,8 +80,10 @@ Shader "MotorBrawl/URP/WorldToonCel"
             }
 
             // F-104: Crunchy PlayStation 1 clip-space vertex jitter + heavy 15-bit Bayer dithering
+            // F-160: Disabled in Race Mode (_MB_DisablePsxJitter > 0.5) so zoomed-out circuits stay rock-solid.
             float4 SnapPs1Clip(float4 clipPos)
             {
+                if (_MB_DisablePsxJitter > 0.5) return clipPos;
                 if (clipPos.w > 0.35)
                 {
                     float2 ndc = clipPos.xy / clipPos.w;
@@ -105,6 +108,7 @@ Shader "MotorBrawl/URP/WorldToonCel"
 
             half3 QuantizePs1(half3 col, float2 screenPos)
             {
+                if (_MB_DisablePsxJitter > 0.5) return col;
                 half peak = max(col.r, max(col.g, col.b));
                 half ditherMask = smoothstep(0.03h, 0.14h, peak);
                 float d = Bayer4x4(screenPos) * (1.0 / 18.0) * (float)ditherMask;
@@ -132,11 +136,15 @@ Shader "MotorBrawl/URP/WorldToonCel"
                 baseRgb = saturate(baseRgb * (half)_BrightnessLift + half3(0.02h, 0.02h, 0.025h));
 
                 // F-104: Crusty 1996 PSX concrete/grime blocky world-space texels (preserve crisp black/white contrast)
-                float2 wCell = floor(IN.positionWS.xz * 2.8 + IN.positionWS.y * 2.8);
-                float2 wFine = floor(IN.positionWS.xz * 6.0 + IN.positionWS.y * 6.0);
-                float pixGrain = frac(sin(dot(wCell, float2(12.9898, 78.233))) * 43758.5453) - 0.5;
-                float fineNoise = frac(sin(dot(wFine, float2(93.989, 67.345))) * 24634.6345) - 0.5;
-                baseRgb = saturate(baseRgb * (1.0h + (half)(pixGrain * 0.14 + fineNoise * 0.07)));
+                // F-160: Skip sub-pixel world hash noise in Race Mode (_MB_DisablePsxJitter > 0.5) to eliminate moire shimmer.
+                if (_MB_DisablePsxJitter <= 0.5)
+                {
+                    float2 wCell = floor(IN.positionWS.xz * 2.8 + IN.positionWS.y * 2.8);
+                    float2 wFine = floor(IN.positionWS.xz * 6.0 + IN.positionWS.y * 6.0);
+                    float pixGrain = frac(sin(dot(wCell, float2(12.9898, 78.233))) * 43758.5453) - 0.5;
+                    float fineNoise = frac(sin(dot(wFine, float2(93.989, 67.345))) * 24634.6345) - 0.5;
+                    baseRgb = saturate(baseRgb * (1.0h + (half)(pixGrain * 0.14 + fineNoise * 0.07)));
+                }
 
                 float3 N = normalize(IN.normalWS);
                 float4 shadowCoord = TransformWorldToShadowCoord(IN.positionWS);

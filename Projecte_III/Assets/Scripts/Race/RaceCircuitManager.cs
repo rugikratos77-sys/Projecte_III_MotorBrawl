@@ -163,6 +163,8 @@ namespace MotorBrawl.Race
 
         private void Start()
         {
+            // F-160: Keep Race Mode shaders tremor-free even before RetroCrtOverlay refreshes (or if F8 toggles CRT off).
+            Shader.SetGlobalFloat("_MB_DisablePsxJitter", 1f);
             _boxPrefab = Resources.Load<GameObject>("Prefabs/Obstacles/ObjectRoll");
 
             GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
@@ -184,7 +186,11 @@ namespace MotorBrawl.Race
 
         private void OnDestroy()
         {
-            if (Instance == this) Instance = null;
+            if (Instance == this)
+            {
+                Instance = null;
+                Shader.SetGlobalFloat("_MB_DisablePsxJitter", 0f);
+            }
             if (_hudCanvasObj != null) Destroy(_hudCanvasObj);
             if (_circuitRoot != null) Destroy(_circuitRoot);
 
@@ -427,8 +433,8 @@ namespace MotorBrawl.Race
             int n = samples.Length;
             float innerOff = halfWidth - 0.82f;
             float outerOff = halfWidth - 0.02f;
-            float topY = 0.085f;
-            float baseY = 0.01f;
+            float topY = 0.14f;
+            float baseY = 0.02f;
 
             var verts = new List<Vector3>(n * 16);
             var uvs = new List<Vector2>(n * 16);
@@ -563,21 +569,21 @@ namespace MotorBrawl.Race
             CreateGantrySignPanel(gantry.transform, "GantrySignFront", new Vector3(0f, 7.65f, -0.44f), Quaternion.identity, new Vector3(beamWidth - 0.8f, 1.45f, 1f), bannerCheckerMat);
             CreateGantrySignPanel(gantry.transform, "GantrySignBack", new Vector3(0f, 7.65f, 0.44f), Quaternion.Euler(0f, 180f, 0f), new Vector3(beamWidth - 0.8f, 1.45f, 1f), bannerCheckerMat);
 
-            // 3. 4 Painted White F1 Starting Grid Boxes cleanly above tarmac (y = 0.045f, ZERO z-fighting!)
+            // 3. 4 Painted White F1 Starting Grid Boxes cleanly above tarmac (y = 0.085f, ZERO z-fighting!)
             Material gridWhite = GetCachedSolidMat("GridPaintWhite", new Color(0.98f, 0.97f, 0.93f, 1f), 0.15f, unlit: true);
             for (int slot = 0; slot < 4; slot++)
             {
                 RaceCircuitEngine.ComputeStartingGridPose(slot, out Vector3 posePos, out Quaternion poseRot);
-                Vector3 gridFloor = new Vector3(posePos.x, 0.045f, posePos.z);
+                Vector3 gridFloor = new Vector3(posePos.x, 0.085f, posePos.z);
 
                 GameObject boxRoot = new GameObject($"StartingGridBox_{slot}");
                 boxRoot.transform.SetParent(_circuitRoot.transform, false);
                 boxRoot.transform.position = gridFloor;
                 boxRoot.transform.rotation = poseRot;
 
-                CreateVisualBox(boxRoot.transform, "GridFront", new Vector3(0f, 0f, 2.2f), new Vector3(3.0f, 0.025f, 0.28f), gridWhite, false);
-                CreateVisualBox(boxRoot.transform, "GridLeft", new Vector3(-1.45f, 0f, 1.1f), new Vector3(0.24f, 0.025f, 2.2f), gridWhite, false);
-                CreateVisualBox(boxRoot.transform, "GridRight", new Vector3(1.45f, 0f, 1.1f), new Vector3(0.24f, 0.025f, 2.2f), gridWhite, false);
+                CreateVisualBox(boxRoot.transform, "GridFront", new Vector3(0f, 0f, 2.2f), new Vector3(3.0f, 0.045f, 0.28f), gridWhite, false);
+                CreateVisualBox(boxRoot.transform, "GridLeft", new Vector3(-1.45f, 0f, 1.1f), new Vector3(0.24f, 0.045f, 2.2f), gridWhite, false);
+                CreateVisualBox(boxRoot.transform, "GridRight", new Vector3(1.45f, 0f, 1.1f), new Vector3(0.24f, 0.045f, 2.2f), gridWhite, false);
             }
         }
 
@@ -1158,6 +1164,9 @@ namespace MotorBrawl.Race
                     if (p.parent != null && !p.parent.gameObject.activeSelf) continue;
                     if (!p.gameObject.activeInHierarchy) continue;
 
+                    // F-160: Ignore cars plunging deep off the cliff (y < -2.2f) so falling cars don't jerk the Race camera zoom out and back!
+                    if (p.position.y < -2.2f) continue;
+
                     _allCarPosBuffer.Add(p.position);
                     // F-141: On Online Clients, PlayerVehicleScript.iaEnabled is false for ALL cars (including bots).
                     // Use LobbyState.Slots[i].Occupied so Client camera zoom matches Host's human-only framing!
@@ -1178,10 +1187,22 @@ namespace MotorBrawl.Race
                 }
             }
 
+            // Fallback if every active car fell off simultaneously: include all active positions so camera never snaps to default.
+            if (_allCarPosBuffer.Count == 0 && _playersManager != null && _playersManager.players != null)
+            {
+                int limit = Mathf.Min(4, _playersManager.players.Length);
+                for (int i = 0; i < limit; i++)
+                {
+                    Transform p = _playersManager.GetPlayer(i);
+                    if (p != null && (p.parent == null || p.parent.gameObject.activeSelf) && p.gameObject.activeInHierarchy)
+                        _allCarPosBuffer.Add(p.position);
+                }
+            }
+
             DerbyCameraRigTarget rig = RaceCircuitEngine.ComputeRaceCameraRig(_allCarPosBuffer, _humanCarPosBuffer);
 
-            float focusSmooth = Mathf.Clamp01(dt * 5.6f);
-            float zoomSmooth = Mathf.Clamp01(dt * 4.2f);
+            float focusSmooth = 1f - Mathf.Exp(-5.2f * dt);
+            float zoomSmooth = 1f - Mathf.Exp(-3.8f * dt);
             _currentCameraFocus = Vector3.Lerp(_currentCameraFocus, rig.FocusPoint, focusSmooth);
             _currentCameraOffset = Vector3.Lerp(_currentCameraOffset, rig.CameraOffset, zoomSmooth);
             _currentFov = Mathf.Lerp(_currentFov, rig.TargetFov, zoomSmooth);
@@ -1657,6 +1678,8 @@ namespace MotorBrawl.Race
             if (m.HasProperty("_OutlinePixels")) m.SetFloat("_OutlinePixels", 2.0f);
             if (m.HasProperty("_OutlineWidth")) m.SetFloat("_OutlineWidth", 0.018f);
             if (m.HasProperty("_OutlineColor")) m.SetColor("_OutlineColor", CartoonUITheme.InkNavy);
+            if (m.HasProperty("_PsxCrushScale")) m.SetFloat("_PsxCrushScale", 0f);
+            if (m.HasProperty("_PsxGrimeStrength")) m.SetFloat("_PsxGrimeStrength", 0.04f);
             _ownedAssets.Add(m);
             _cachedMats[key] = m;
             return m;
@@ -1697,7 +1720,8 @@ namespace MotorBrawl.Race
         {
             Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, true);
             tex.wrapMode = TextureWrapMode.Repeat;
-            tex.filterMode = FilterMode.Bilinear;
+            tex.filterMode = FilterMode.Trilinear;
+            tex.anisoLevel = 8;
 
             Color32[] pixels = new Color32[size * size];
             Color asphaltBase = new Color(0.26f, 0.30f, 0.40f, 1f);
@@ -1737,7 +1761,8 @@ namespace MotorBrawl.Race
         {
             Texture2D tex = new Texture2D(width, height, TextureFormat.RGBA32, true);
             tex.wrapMode = TextureWrapMode.Clamp;
-            tex.filterMode = FilterMode.Point;
+            tex.filterMode = FilterMode.Trilinear;
+            tex.anisoLevel = 8;
 
             Color32 white = new Color32(252, 248, 236, 255);
             Color32 black = new Color32(26, 30, 44, 255);

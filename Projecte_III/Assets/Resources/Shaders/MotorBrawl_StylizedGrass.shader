@@ -90,8 +90,12 @@ Shader "MotorBrawl/URP/StylizedGrass"
             }
 
             // F-104: Crunchy PSX clip-space vertex jitter + heavy 15-bit Bayer dithering
+            // F-160: Disabled in Race Mode (_MB_DisablePsxJitter > 0.5) for rock-solid aerial view.
+            float _MB_DisablePsxJitter;
+
             float4 SnapPs1Clip(float4 clipPos)
             {
+                if (_MB_DisablePsxJitter > 0.5) return clipPos;
                 if (clipPos.w > 0.35)
                 {
                     float2 ndc = clipPos.xy / clipPos.w;
@@ -116,6 +120,7 @@ Shader "MotorBrawl/URP/StylizedGrass"
 
             half3 QuantizePs1(half3 col, float2 screenPos)
             {
+                if (_MB_DisablePsxJitter > 0.5) return col;
                 half peak = max(col.r, max(col.g, col.b));
                 half ditherMask = smoothstep(0.03h, 0.14h, peak);
                 float d = Bayer4x4(screenPos) * (1.0 / 18.0) * (float)ditherMask;
@@ -139,7 +144,9 @@ Shader "MotorBrawl/URP/StylizedGrass"
             half4 frag(Varyings IN) : SV_Target
             {
                 // F-104: Coarse chunky mottled 1996 PSX turf texels
-                float2 wp = floor((IN.positionWS.xz - float2(0.0, _Time.y * _ScrollSpeedZ)) * 2.6) / 2.6;
+                // F-160: Keep continuous smooth world coordinates in Race Mode so coastal islands don't shimmer.
+                float2 rawWp = IN.positionWS.xz - float2(0.0, _Time.y * _ScrollSpeedZ);
+                float2 wp = _MB_DisablePsxJitter > 0.5 ? rawWp : (floor(rawWp * 2.6) / 2.6);
 
                 // Soft wind-swept sunlit meadow patches + painterly grass tuft clusters
                 float windWave = sin(wp.x * 0.12 + wp.y * 0.08 + _Time.y * 0.45) * 0.5 + 0.5;

@@ -41,17 +41,28 @@ public class OilGunScript : MonoBehaviour
         float forceMult = isDerbyOnly ? DerbyArenaEngine.DerbyOilForceMultiplier : 1f;
         float scaleMult = isDerbyOnly ? DerbyArenaEngine.DerbyOilScaleMultiplier : (isRace ? 0.80f : 1f);
 
-        PlayerVehicleScript ownerCar = originTransform != null
-            ? (originTransform.GetComponentInParent<PlayerVehicleScript>() ?? originTransform.GetComponent<PlayerVehicleScript>())
-            : GetComponentInParent<PlayerVehicleScript>();
+        PlayerVehicleScript ownerCar = null;
+        if (originTransform != null)
+        {
+            ownerCar = originTransform.GetComponentInParent<PlayerVehicleScript>();
+            if (ownerCar == null)
+                ownerCar = originTransform.GetComponent<PlayerVehicleScript>();
+        }
+        if (ownerCar == null)
+            ownerCar = GetComponentInParent<PlayerVehicleScript>();
 
-        // F-022: In Derby Mode human directional throws can aim Oil along the camera looking direction;
-        // Road Mode and AI bots keep spraying behind the car.
+        // F-159: Oil always spawns and sprays strictly behind the spawning car across ALL modes
+        // (Road, Derby, Toilet, and Race). overrideWorldDir is only used for Online Client mirroring
+        // with the Host's authoritative rear direction (-hostCar.transform.forward).
         Vector3 sprayForward;
         if (overrideWorldDir.HasValue && new Vector3(overrideWorldDir.Value.x, 0f, overrideWorldDir.Value.z).sqrMagnitude > 0.0001f)
             sprayForward = new Vector3(overrideWorldDir.Value.x, 0f, overrideWorldDir.Value.z);
+        else if (ownerCar != null)
+            sprayForward = -ownerCar.transform.forward;
+        else if (originTransform != null)
+            sprayForward = -originTransform.forward;
         else
-            sprayForward = ownerCar != null ? -ownerCar.transform.forward : transform.forward;
+            sprayForward = -transform.forward;
         sprayForward.y = 0f;
         if (sprayForward.sqrMagnitude < 0.001f) sprayForward = Vector3.back;
         sprayForward.Normalize();

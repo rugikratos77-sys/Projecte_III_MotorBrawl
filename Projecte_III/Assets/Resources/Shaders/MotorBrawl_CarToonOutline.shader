@@ -93,6 +93,7 @@ Shader "MotorBrawl/URP/CarToonOutline"
 
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
+            float _MB_DisablePsxJitter;
 
             half3 BoostSaturation(half3 col, float sat)
             {
@@ -126,8 +127,10 @@ Shader "MotorBrawl/URP/CarToonOutline"
             }
 
             // F-104: Crunchy PlayStation 1 clip-space vertex jitter (strictly guarded in front of camera)
+            // F-160: Disabled in Race Mode (_MB_DisablePsxJitter > 0.5) so wide aerial circuits never tremble.
             float4 SnapPs1Clip(float4 clipPos)
             {
+                if (_MB_DisablePsxJitter > 0.5) return clipPos;
                 if (clipPos.w > 0.35)
                 {
                     float2 ndc = clipPos.xy / clipPos.w;
@@ -153,6 +156,7 @@ Shader "MotorBrawl/URP/CarToonOutline"
 
             half3 QuantizePs1(half3 col, float2 screenPos)
             {
+                if (_MB_DisablePsxJitter > 0.5) return col;
                 half peak = max(col.r, max(col.g, col.b));
                 half ditherMask = smoothstep(0.03h, 0.14h, peak);
                 float d = Bayer4x4(screenPos) * (1.0 / 18.0) * (float)ditherMask;
@@ -194,26 +198,30 @@ Shader "MotorBrawl/URP/CarToonOutline"
                 baseRgb = saturate(baseRgb * 1.03h + half3(lift, lift, lift));
 
                 // F-104 / F-106 / F-107: Seamlessly integrated object-locked 1996 PSX rust, chipped bumper patina & mud grime!
-                float3 coarsePix = floor(IN.positionObj * 4.6);
-                float3 finePix = floor(IN.positionObj * 9.8);
-                float blotch = frac(sin(dot(coarsePix, float3(12.9898, 78.233, 37.719))) * 43758.5453);
-                float blotch2 = frac(sin(dot(floor(IN.positionObj * 2.4), float3(41.123, 19.731, 83.417))) * 19381.4123);
-                float speck = frac(sin(dot(finePix, float3(93.989, 67.345, 19.123))) * 24634.6345);
-                float grimeDark = (blotch - 0.5) * _PsxGrimeStrength + (speck - 0.5) * (_PsxGrimeStrength * 0.65);
+                // F-160: Skip high-frequency sub-pixel hash grime in Race Mode to prevent wide-camera ocean/building shimmer.
+                if (_MB_DisablePsxJitter <= 0.5 && _PsxGrimeStrength > 0.001)
+                {
+                    float3 coarsePix = floor(IN.positionObj * 4.6);
+                    float3 finePix = floor(IN.positionObj * 9.8);
+                    float blotch = frac(sin(dot(coarsePix, float3(12.9898, 78.233, 37.719))) * 43758.5453);
+                    float blotch2 = frac(sin(dot(floor(IN.positionObj * 2.4), float3(41.123, 19.731, 83.417))) * 19381.4123);
+                    float speck = frac(sin(dot(finePix, float3(93.989, 67.345, 19.123))) * 24634.6345);
+                    float grimeDark = (blotch - 0.5) * _PsxGrimeStrength + (speck - 0.5) * (_PsxGrimeStrength * 0.65);
 
-                // Naturally creep rust/grime up the lower rocker panels, wheel arches & front/rear bumper edges
-                // while keeping bright emissive-like headlight/glass highlights readable!
-                float lowEdgeMask = 1.0 - smoothstep(-0.15, 0.58, IN.positionObj.y);
-                float rustNoise = blotch * 0.62 + blotch2 * 0.38 + lowEdgeMask * 0.24;
-                float brightHeadlightGuard = 1.0 - smoothstep(0.84, 0.96, min(texCol.r, min(texCol.g, texCol.b)));
-                float rustPatch = smoothstep(0.74, 0.84, rustNoise) * _PsxGrimeStrength * 1.18 * (0.35 + 0.65 * brightHeadlightGuard);
-                half3 rustTint = half3(0.46h, 0.23h, 0.11h);
-                half3 grimeMud = half3(0.26h, 0.20h, 0.15h);
-                baseRgb = saturate(baseRgb * (1.0h + (half)grimeDark));
-                baseRgb = lerp(baseRgb, baseRgb * rustTint + rustTint * 0.26h, (half)saturate(rustPatch));
-                // Subtle lower bumper mud/exhaust soot along the very bottom sill
-                float sootBand = (1.0 - smoothstep(-0.30, 0.16, IN.positionObj.y)) * _PsxGrimeStrength * 0.62;
-                baseRgb = lerp(baseRgb, grimeMud, (half)saturate(sootBand * (0.55 + 0.45 * blotch)));
+                    // Naturally creep rust/grime up the lower rocker panels, wheel arches & front/rear bumper edges
+                    // while keeping bright emissive-like headlight/glass highlights readable!
+                    float lowEdgeMask = 1.0 - smoothstep(-0.15, 0.58, IN.positionObj.y);
+                    float rustNoise = blotch * 0.62 + blotch2 * 0.38 + lowEdgeMask * 0.24;
+                    float brightHeadlightGuard = 1.0 - smoothstep(0.84, 0.96, min(texCol.r, min(texCol.g, texCol.b)));
+                    float rustPatch = smoothstep(0.74, 0.84, rustNoise) * _PsxGrimeStrength * 1.18 * (0.35 + 0.65 * brightHeadlightGuard);
+                    half3 rustTint = half3(0.46h, 0.23h, 0.11h);
+                    half3 grimeMud = half3(0.26h, 0.20h, 0.15h);
+                    baseRgb = saturate(baseRgb * (1.0h + (half)grimeDark));
+                    baseRgb = lerp(baseRgb, baseRgb * rustTint + rustTint * 0.26h, (half)saturate(rustPatch));
+                    // Subtle lower bumper mud/exhaust soot along the very bottom sill
+                    float sootBand = (1.0 - smoothstep(-0.30, 0.16, IN.positionObj.y)) * _PsxGrimeStrength * 0.62;
+                    baseRgb = lerp(baseRgb, grimeMud, (half)saturate(sootBand * (0.55 + 0.45 * blotch)));
+                }
 
                 // F-104: Ugly faceted flat-polygon PSX triangle normal + per-vertex Gouraud shading!
                 float3 smoothN = normalize(IN.normalWS);
@@ -293,6 +301,8 @@ Shader "MotorBrawl/URP/CarToonOutline"
                 float fogCoord : TEXCOORD0;
             };
 
+            float _MB_DisablePsxJitter;
+
             float3 PsxHash3Out(float3 q)
             {
                 float h1 = frac(sin(dot(q, float3(127.1, 311.7, 74.7))) * 43758.5453);
@@ -335,7 +345,7 @@ Shader "MotorBrawl/URP/CarToonOutline"
 
                 OUT.positionCS = posInputs.positionCS;
                 OUT.positionCS.xy += ndcOffset * posInputs.positionCS.w;
-                if (OUT.positionCS.w > 0.35)
+                if (_MB_DisablePsxJitter <= 0.5 && OUT.positionCS.w > 0.35)
                 {
                     float2 ndc = OUT.positionCS.xy / OUT.positionCS.w;
                     if (abs(ndc.x) < 1.65 && abs(ndc.y) < 1.65)

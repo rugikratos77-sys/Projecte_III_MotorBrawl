@@ -23,6 +23,7 @@ namespace MotorBrawl.Visuals
         private static readonly int PixelHeightId = Shader.PropertyToID("_PixelHeight");
         private static readonly int ColorStepsId = Shader.PropertyToID("_ColorSteps");
         private static readonly int DitherStrengthId = Shader.PropertyToID("_DitherStrength");
+        private static readonly int DisablePsxJitterId = Shader.PropertyToID("_MB_DisablePsxJitter");
 
         public const float RoadModePixelHeight = 360f;
         public const float WideArenaPixelHeight = 540f;
@@ -39,6 +40,7 @@ namespace MotorBrawl.Visuals
         private static Material _lastProfileMat;
         private static bool _hasLastProfileReduced;
         private static bool _lastProfileReduced;
+        private static bool _lastProfileIsRace;
 
         /// <summary>
         /// F-109: Keep full chunky 240p PSX pixelation in Road Mode, Main Menu, and Garage Lobby,
@@ -62,15 +64,20 @@ namespace MotorBrawl.Visuals
         {
             if (pixMat == null) return;
             bool reduced = ShouldUseReducedPixelation();
-            if (_hasLastProfileReduced && _lastProfileMat == pixMat && _lastProfileReduced == reduced)
+            bool isRace = _cachedIsArenaScene && MotorBrawl.Core.GameModeConfig.IsRaceMode;
+            // F-160: Disable coarse 164x123 PS1 clip-space vertex snap & sub-pixel hash noise in Race Mode
+            // so wide zoomed-out circuits stay rock-solid with zero trembling or moire shimmer.
+            Shader.SetGlobalFloat(DisablePsxJitterId, isRace ? 1f : 0f);
+            if (_hasLastProfileReduced && _lastProfileMat == pixMat && _lastProfileReduced == reduced && _lastProfileIsRace == isRace)
                 return;
             _hasLastProfileReduced = true;
             _lastProfileMat = pixMat;
             _lastProfileReduced = reduced;
+            _lastProfileIsRace = isRace;
 
             float height = reduced ? WideArenaPixelHeight : RoadModePixelHeight;
-            float steps = reduced ? 36f : 28f;
-            float dither = reduced ? 0.24f : 0.42f;
+            float steps = isRace ? 42f : (reduced ? 36f : 28f);
+            float dither = isRace ? 0.10f : (reduced ? 0.24f : 0.42f);
             ActivePixelHeight = height;
             pixMat.SetFloat(PixelHeightId, height);
             pixMat.SetFloat(ColorStepsId, steps);

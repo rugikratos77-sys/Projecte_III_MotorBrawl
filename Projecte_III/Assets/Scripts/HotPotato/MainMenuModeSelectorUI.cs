@@ -63,6 +63,15 @@ namespace MotorBrawl.HotPotato
         private TextMeshProUGUI _carouselCounterText;
         private float _cardSlideOffsetX;
         private int _lastSwitchFrame = -1;
+        private float _lastInputSwitchTime = -10f;
+        private bool _modalPrevRightHeld;
+        private bool _modalPrevLeftHeld;
+        private bool _modalPrevUpHeld;
+        private bool _modalPrevDownHeld;
+        private bool _modalPrevAcceptHeld;
+        private bool _modalPrevDeclineHeld;
+        private bool _modalPrevMapToggleHeld;
+        private bool _modalPrevInfoHeld;
         private TextMeshProUGUI _startMatchBtnText;
         private Image _rankProgressFill;
         private TextMeshProUGUI _rankNextGoalText;
@@ -418,88 +427,145 @@ namespace MotorBrawl.HotPotato
             // Prevent the same Accept frame that pressed Play from immediately confirming the modal!
             if (Time.frameCount <= _openedFrame) return;
 
-            var kb = UnityEngine.InputSystem.Keyboard.current;
-            var gp = UnityEngine.InputSystem.Gamepad.current;
+            if (_globalInputs == null && _mainMenuInputs != null)
+                _globalInputs = _mainMenuInputs.GetComponent<GlobalMenuInputs>();
+
+            // F-161: Unified single rising-edge input detection across Keyboard, ALL Gamepads, and GlobalMenuInputs!
+            // Prevents GlobalMenuInputs' alternating odd/even UpdateInputs/UpdateMap frames from firing 2-3 times per press.
+            ReadModalHeldInputs(
+                out bool rightHeld, out bool leftHeld, out bool upHeld, out bool downHeld,
+                out bool acceptHeld, out bool declineHeld, out bool mapToggleHeld, out bool infoHeld);
+
+            bool rightPressed = rightHeld && !_modalPrevRightHeld;
+            bool leftPressed = leftHeld && !_modalPrevLeftHeld;
+            bool upPressed = upHeld && !_modalPrevUpHeld;
+            bool downPressed = downHeld && !_modalPrevDownHeld;
+            bool acceptPressed = acceptHeld && !_modalPrevAcceptHeld;
+            bool declinePressed = declineHeld && !_modalPrevDeclineHeld;
+            bool mapTogglePressed = mapToggleHeld && !_modalPrevMapToggleHeld;
+            bool infoPressed = infoHeld && !_modalPrevInfoHeld;
+
+            _modalPrevRightHeld = rightHeld;
+            _modalPrevLeftHeld = leftHeld;
+            _modalPrevUpHeld = upHeld;
+            _modalPrevDownHeld = downHeld;
+            _modalPrevAcceptHeld = acceptHeld;
+            _modalPrevDeclineHeld = declineHeld;
+            _modalPrevMapToggleHeld = mapToggleHeld;
+            _modalPrevInfoHeld = infoHeld;
 
             // F-156: Separate "?" Info Popup toggle (I key or Gamepad Y/Triangle button)
-            bool toggleInfo = Input.GetKeyDown(KeyCode.I)
-                || (kb != null && kb.iKey.wasPressedThisFrame)
-                || (gp != null && gp.buttonNorth.wasPressedThisFrame);
             if (_modeInfoModal != null && _modeInfoModal.activeSelf)
             {
-                bool closeInfo = toggleInfo
-                    || Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space)
-                    || (gp != null && (gp.buttonSouth.wasPressedThisFrame || gp.buttonEast.wasPressedThisFrame));
-                if (closeInfo)
+                if (infoPressed || declinePressed || acceptPressed)
                     CloseModeInfoModal();
                 return;
             }
-            if (toggleInfo)
+            if (infoPressed)
             {
                 OpenModeInfoModal();
                 return;
             }
 
-            if (Input.GetKeyDown(KeyCode.Tab)
-                || (gp != null
-                    && (gp.leftShoulder.wasPressedThisFrame
-                        || gp.rightShoulder.wasPressedThisFrame)))
+            if (mapTogglePressed)
             {
                 OnToggleMapTypeClicked();
             }
 
-            // F-125: Direct multi-input Left/Right switching — Arrow keys, A/D keys, AND Controller D-Pad (deduplicated per frame!)
-            bool directRight = Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D)
-                || (kb != null && (kb.rightArrowKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame))
-                || (gp != null && gp.dpad.right.wasPressedThisFrame);
-            bool directLeft = Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A)
-                || (kb != null && (kb.leftArrowKey.wasPressedThisFrame || kb.aKey.wasPressedThisFrame))
-                || (gp != null && gp.dpad.left.wasPressedThisFrame);
-
-            if (directRight)
-                OnCycleModeCarousel(1);
-            else if (directLeft)
-                OnCycleModeCarousel(-1);
-
-            if (_globalInputs == null && _mainMenuInputs != null)
-                _globalInputs = _mainMenuInputs.GetComponent<GlobalMenuInputs>();
-
-            if (_globalInputs != null)
+            if (rightPressed && (Time.unscaledTime - _lastInputSwitchTime) >= 0.14f)
             {
-                if (_globalInputs.RightPressed)
+                _lastInputSwitchTime = Time.unscaledTime;
+                OnCycleModeCarousel(1);
+            }
+            else if (leftPressed && (Time.unscaledTime - _lastInputSwitchTime) >= 0.14f)
+            {
+                _lastInputSwitchTime = Time.unscaledTime;
+                OnCycleModeCarousel(-1);
+            }
+            else if (upPressed)
+            {
+                if (!GameModeConfig.IsRandomMatchEnabled)
                 {
-                    OnCycleModeCarousel(1);
+                    if (GameModeConfig.IsHotPotato) OnToggleRuleClicked();
+                    else if (GameModeConfig.IsCrownRush) OnCycleCrownTargetClicked();
+                    else if (GameModeConfig.IsRaceMode) OnToggleRaceMapClicked();
                 }
-                else if (_globalInputs.LeftPressed)
+            }
+            else if (downPressed)
+            {
+                if (!GameModeConfig.IsRandomMatchEnabled)
                 {
-                    OnCycleModeCarousel(-1);
+                    if (GameModeConfig.IsHotPotato) OnCycleTimerClicked();
+                    else if (GameModeConfig.IsCrownRush) OnCycleCrownTargetClicked();
+                    else if (GameModeConfig.IsRaceMode) OnToggleRaceMapClicked();
                 }
-                else if (_globalInputs.UpPressed)
-                {
-                    if (!GameModeConfig.IsRandomMatchEnabled)
-                    {
-                        if (GameModeConfig.IsHotPotato) OnToggleRuleClicked();
-                        else if (GameModeConfig.IsCrownRush) OnCycleCrownTargetClicked();
-                        else if (GameModeConfig.IsRaceMode) OnToggleRaceMapClicked();
-                    }
-                }
-                else if (_globalInputs.DownPressed)
-                {
-                    if (!GameModeConfig.IsRandomMatchEnabled)
-                    {
-                        if (GameModeConfig.IsHotPotato) OnCycleTimerClicked();
-                        else if (GameModeConfig.IsCrownRush) OnCycleCrownTargetClicked();
-                        else if (GameModeConfig.IsRaceMode) OnToggleRaceMapClicked();
-                    }
-                }
-                else if (_globalInputs.AcceptPressed)
-                {
-                    ConfirmModeAndPlay();
-                }
-                else if (_globalInputs.DeclinePressed || _globalInputs.EscapeBttnPressed)
-                {
-                    CloseModeMenu();
-                }
+            }
+            else if (acceptPressed)
+            {
+                ConfirmModeAndPlay();
+            }
+            else if (declinePressed)
+            {
+                CloseModeMenu();
+            }
+        }
+
+        private void ReadModalHeldInputs(
+            out bool rightHeld, out bool leftHeld, out bool upHeld, out bool downHeld,
+            out bool acceptHeld, out bool declineHeld, out bool mapToggleHeld, out bool infoHeld)
+        {
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            var pads = UnityEngine.InputSystem.Gamepad.all;
+
+            rightHeld = Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D)
+                || (kb != null && (kb.rightArrowKey.isPressed || kb.dKey.isPressed))
+                || (_globalInputs != null && _globalInputs.Right);
+            leftHeld = Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A)
+                || (kb != null && (kb.leftArrowKey.isPressed || kb.aKey.isPressed))
+                || (_globalInputs != null && _globalInputs.Left);
+            upHeld = Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.W)
+                || (kb != null && (kb.upArrowKey.isPressed || kb.wKey.isPressed))
+                || (_globalInputs != null && _globalInputs.Up);
+            downHeld = Input.GetKey(KeyCode.DownArrow) || Input.GetKey(KeyCode.S)
+                || (kb != null && (kb.downArrowKey.isPressed || kb.sKey.isPressed))
+                || (_globalInputs != null && _globalInputs.Down);
+            acceptHeld = Input.GetKey(KeyCode.Return) || Input.GetKey(KeyCode.KeypadEnter) || Input.GetKey(KeyCode.Space)
+                || (kb != null && (kb.enterKey.isPressed || kb.numpadEnterKey.isPressed || kb.spaceKey.isPressed))
+                || (_globalInputs != null && _globalInputs.Accept);
+            declineHeld = Input.GetKey(KeyCode.Escape)
+                || (kb != null && kb.escapeKey.isPressed)
+                || (_globalInputs != null && (_globalInputs.Decline || _globalInputs.EscapeBttn));
+            mapToggleHeld = Input.GetKey(KeyCode.Tab)
+                || (kb != null && kb.tabKey.isPressed);
+            infoHeld = Input.GetKey(KeyCode.I)
+                || (kb != null && kb.iKey.isPressed);
+
+            for (int i = 0; i < pads.Count; i++)
+            {
+                var g = pads[i];
+                if (g == null) continue;
+                Vector2 ls = g.leftStick.ReadValue();
+                if (g.dpad.right.isPressed || ls.x > 0.55f) rightHeld = true;
+                if (g.dpad.left.isPressed || ls.x < -0.55f) leftHeld = true;
+                if (g.dpad.up.isPressed || ls.y > 0.55f) upHeld = true;
+                if (g.dpad.down.isPressed || ls.y < -0.55f) downHeld = true;
+                if (g.buttonSouth.isPressed) acceptHeld = true;
+                if (g.buttonEast.isPressed) declineHeld = true;
+                if (g.leftShoulder.isPressed || g.rightShoulder.isPressed) mapToggleHeld = true;
+                if (g.buttonNorth.isPressed) infoHeld = true;
+            }
+        }
+
+        private static void DisableEventSystemNavigation(GameObject root)
+        {
+            if (root == null) return;
+            Selectable[] selectables = root.GetComponentsInChildren<Selectable>(true);
+            for (int i = 0; i < selectables.Length; i++)
+            {
+                if (selectables[i] == null) continue;
+                Navigation nav = selectables[i].navigation;
+                nav.mode = Navigation.Mode.None;
+                selectables[i].navigation = nav;
             }
         }
 
@@ -507,6 +573,8 @@ namespace MotorBrawl.HotPotato
         {
             if (Time.frameCount == _lastSwitchFrame) return;
             _lastSwitchFrame = Time.frameCount;
+            if (UnityEngine.EventSystems.EventSystem.current != null)
+                UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
             int step = direction >= 0 ? 1 : -1;
             _cardSlideOffsetX = step > 0 ? 58f : -58f;
             GameModeConfig.CycleMultiplayerModeSelection(step);
@@ -539,6 +607,13 @@ namespace MotorBrawl.HotPotato
             if (_modalBackdropCg != null) _modalBackdropCg.alpha = 0f;
             if (_modalPanelRect != null) _modalPanelRect.localScale = Vector3.one * 0.90f;
             _modalBackdrop.SetActive(true);
+            // F-161: Snapshot live held states on open and clear EventSystem selection so opening Accept never double-fires!
+            ReadModalHeldInputs(
+                out _modalPrevRightHeld, out _modalPrevLeftHeld, out _modalPrevUpHeld, out _modalPrevDownHeld,
+                out _modalPrevAcceptHeld, out _modalPrevDeclineHeld, out _modalPrevMapToggleHeld, out _modalPrevInfoHeld);
+            _modalPrevAcceptHeld = true;
+            if (UnityEngine.EventSystems.EventSystem.current != null)
+                UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
             RefreshLabels();
         }
 
@@ -971,6 +1046,7 @@ namespace MotorBrawl.HotPotato
             Transform cBorder = card.transform.Find("MB_ComicBorder");
             if (cBorder != null) cBorder.SetAsLastSibling();
             _modeInfoModal.SetActive(false);
+            DisableEventSystemNavigation(_modalBackdrop);
         }
 
         private GameObject CreateBaseModeCard(
@@ -1360,6 +1436,7 @@ namespace MotorBrawl.HotPotato
 
             Transform border = _panelRoot.transform.Find("MB_ComicBorder");
             if (border != null) border.SetAsLastSibling();
+            DisableEventSystemNavigation(_panelRoot);
         }
 
         public void OnToggleModeClicked()

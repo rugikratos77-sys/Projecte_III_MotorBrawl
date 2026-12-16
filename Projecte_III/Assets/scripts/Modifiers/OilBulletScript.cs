@@ -72,7 +72,7 @@ public class OilBulletScript : MonoBehaviour
             bool isRace = GameModeConfig.IsRaceMode;
             float baseSize = Mathf.Clamp(transform.localScale.x * Mathf.Max(sizeInc, 2.6f), 1.85f, 3.3f);
             float diameter = isDerbyOnly ? baseSize * 1.22f : (isRace ? baseSize * 0.82f : baseSize);
-            fds.ConfigureFloorSplat(splatPos, splatNormal, diameter, 0);
+            fds.ConfigureFloorSplat(splatPos, splatNormal, diameter, 0, originTransform, 0.45f);
         }
     }
 

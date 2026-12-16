@@ -77,8 +77,8 @@ public class RandomModifierGet : MonoBehaviour
             if (playerHud != null)
                 playerHud.ClearModifiers();
 
-            // F-022: In Derby Mode only, human players throw directional items relative to the camera's looking direction
-            // (so aiming Up/Down/Left/Right matches the screen even when the car faces away from the road axis).
+            // F-022: In Derby Mode only, human players throw directional items (Plunger, Paint Gun, Boost) relative to the
+            // camera's looking direction. F-159: Oil always spawns strictly behind the spawning car across ALL modes.
             bool useCameraRelative = MotorBrawl.Core.GameModeConfig.IsDerbyArena && !player.iaEnabled;
             bool shootUp = inputs.ShootForward || IAUp;
             bool shootDown = inputs.ShootBackwards || IADown;
@@ -155,19 +155,22 @@ public class RandomModifierGet : MonoBehaviour
                     if (oilGun != null)
                     {
                         oilGun.hasOilGun = true;
-                        if (useCameraRelative)
-                            oilGun.ActivateInDirection(cameraAimDir);
-                        else
-                            oilGun.Activate();
+                        // F-159: Always spawn and spray oil strictly behind the spawning car across ALL modes
+                        // (Road, Derby Arena, Toilet Arena, and Race Mode) rather than camera-relative forward.
+                        oilGun.Activate();
 
                         if (broadcastHostItem)
                         {
+                            Vector3 rearDir = -transform.forward;
+                            rearDir.y = 0f;
+                            if (rearDir.sqrMagnitude < 0.001f) rearDir = Vector3.back;
+                            rearDir.Normalize();
                             onlineNet.BroadcastItemEvent(new MotorBrawl.Core.OnlineItemEventPacket
                             {
                                 EventType = MotorBrawl.Core.OnlineItemEventType.OilGun,
                                 CasterSlot = casterSlot,
-                                Origin = useCameraRelative ? cameraAimDir : -transform.forward,
-                                Seed = useCameraRelative ? 1 : 0
+                                Origin = rearDir,
+                                Seed = 1
                             });
                         }
                     }

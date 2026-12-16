@@ -32,12 +32,21 @@ namespace MotorBrawl.Race
             deck.transform.SetParent(circuitRoot, false);
             deck.tag = "Road";
 
-            Mesh deckMesh = BuildConstructionRibbonMesh(
+            // F-160: Separate visual mesh (carved cleanly around the 4-way crossover so Pass 1 & Pass 2 never
+            // overlap coplanarly or Z-fight with ConstructionCrossoverPad!) from the continuous flat physics collider mesh.
+            Mesh visualDeckMesh = BuildConstructionRibbonMesh(
                 samples,
                 RaceCircuitEngine.TrackHalfWidth,
-                RaceCircuitEngine.TrackDeckThickness);
-            ownedAssets.Add(deckMesh);
-            deck.AddComponent<MeshFilter>().sharedMesh = deckMesh;
+                RaceCircuitEngine.TrackDeckThickness,
+                carveCrossoverForVisuals: true);
+            Mesh colliderMesh = BuildConstructionRibbonMesh(
+                samples,
+                RaceCircuitEngine.TrackHalfWidth,
+                RaceCircuitEngine.TrackDeckThickness,
+                carveCrossoverForVisuals: false);
+            ownedAssets.Add(visualDeckMesh);
+            ownedAssets.Add(colliderMesh);
+            deck.AddComponent<MeshFilter>().sharedMesh = visualDeckMesh;
 
             Texture2D asphaltTex = BuildIndustrialAsphaltTexture(512);
             Texture2D gravelTex = BuildConstructionGravelTexture(512);
@@ -52,7 +61,7 @@ namespace MotorBrawl.Race
             deckRenderer.sharedMaterials = new[] { asphaltMat, gravelMat, concreteSideMat };
 
             MeshCollider deckCol = deck.AddComponent<MeshCollider>();
-            deckCol.sharedMesh = deckMesh;
+            deckCol.sharedMesh = colliderMesh;
             deckCol.convex = false;
 
             // 2. Seamless 3D Red-and-White Racing Curbs (omitted across the 4-way crossover!)
@@ -73,9 +82,10 @@ namespace MotorBrawl.Race
             BuildTowerCrane(circuitRoot, "ConstructionCrane_1", new Vector3(4f, -1.5f, 67f), 31.5f, 146f, ownedAssets, cachedMats);
 
             // 7. Western Industrial Landmarks: Wooden Water Tower, Twin Railroad Tracks, Twin Overhead Pipe Bridges
+            // F-160: Seat visual-only railroad tracks cleanly at y = 0.085f so ties never Z-fight with asphalt from aerial Race cameras.
             BuildWoodenWaterTower(circuitRoot, new Vector3(-37f, -1.5f, -18f), ownedAssets, cachedMats);
-            BuildRailroadTrack(circuitRoot, "ConstructionRailTrack_0", new Vector3(-63.5f, 0.032f, 11.0f), 38f, -4f, ownedAssets, cachedMats);
-            BuildRailroadTrack(circuitRoot, "ConstructionRailTrack_1", new Vector3(-63.5f, 0.032f, -12.0f), 38f, 3f, ownedAssets, cachedMats);
+            BuildRailroadTrack(circuitRoot, "ConstructionRailTrack_0", new Vector3(-63.5f, 0.085f, 11.0f), 38f, -4f, ownedAssets, cachedMats);
+            BuildRailroadTrack(circuitRoot, "ConstructionRailTrack_1", new Vector3(-63.5f, 0.085f, -12.0f), 38f, 3f, ownedAssets, cachedMats);
             BuildOverheadPipeBridge(circuitRoot, "ConstructionPipeBridge_0", new Vector3(-64.2f, 0f, 24.0f), 25.5f, ownedAssets, cachedMats);
             BuildOverheadPipeBridge(circuitRoot, "ConstructionPipeBridge_1", new Vector3(-64.5f, 0f, -22.0f), 25.5f, ownedAssets, cachedMats);
 
@@ -83,11 +93,16 @@ namespace MotorBrawl.Race
             BuildIndustrialPropsAndPerimeter(circuitRoot, ownedAssets, cachedMats);
         }
 
-        private static Mesh BuildConstructionRibbonMesh(RaceTrackSample[] samples, float halfWidth, float thickness)
+        private static Mesh BuildConstructionRibbonMesh(
+            RaceTrackSample[] samples,
+            float halfWidth,
+            float thickness,
+            bool carveCrossoverForVisuals)
         {
             int n = samples.Length;
             int ringCount = n + 1;
             float totalLen = RaceCircuitEngine.GetTotalTrackLength(RaceMapType.ConstructionYard);
+            const float crossoverCarveHalfExtent = 9.0f;
 
             int topVertCount = ringCount * 2;
             int sideVertCount = ringCount * 4;
@@ -108,10 +123,16 @@ namespace MotorBrawl.Race
                 float dist = (i == n) ? totalLen : s.DistanceFromStart;
                 float vCoord = dist / 10.5f;
 
-                Vector3 leftTop = s.Position - s.Right * halfWidth;
-                Vector3 rightTop = s.Position + s.Right * halfWidth;
-                Vector3 leftBot = leftTop + Vector3.down * thickness;
-                Vector3 rightBot = rightTop + Vector3.down * thickness;
+                // F-160: Recess any visual-only boundary vertices inside the 4-way crossover square cleanly below
+                // ConstructionCrossoverPad (y = +0.045f) so approach aprons tuck seamlessly underneath with ZERO Z-fighting.
+                float topYOffset = (carveCrossoverForVisuals && RaceCircuitEngine.IsInsideConstructionCrossover(s.Position, crossoverCarveHalfExtent))
+                    ? -0.18f
+                    : 0f;
+
+                Vector3 leftTop = s.Position - s.Right * halfWidth + Vector3.up * topYOffset;
+                Vector3 rightTop = s.Position + s.Right * halfWidth + Vector3.up * topYOffset;
+                Vector3 leftBot = s.Position - s.Right * halfWidth + Vector3.down * thickness;
+                Vector3 rightBot = s.Position + s.Right * halfWidth + Vector3.down * thickness;
 
                 verts[topStart + i * 2] = leftTop;
                 verts[topStart + i * 2 + 1] = rightTop;
@@ -140,38 +161,58 @@ namespace MotorBrawl.Race
 
             for (int i = 0; i < n; i++)
             {
-                int t0 = topStart + i * 2;
-                int t1 = t0 + 1;
-                int t2 = topStart + (i + 1) * 2;
-                int t3 = t2 + 1;
+                RaceTrackSample a = samples[i];
+                RaceTrackSample b = samples[(i + 1) % n];
+                bool bothInsideCross = carveCrossoverForVisuals
+                    && RaceCircuitEngine.IsInsideConstructionCrossover(a.Position, crossoverCarveHalfExtent)
+                    && RaceCircuitEngine.IsInsideConstructionCrossover(b.Position, crossoverCarveHalfExtent);
 
-                List<int> topTarget = RaceCircuitEngine.IsConstructionGravelSample(i) ? gravelTris : asphaltTris;
-                topTarget.Add(t0); topTarget.Add(t2); topTarget.Add(t1);
-                topTarget.Add(t1); topTarget.Add(t2); topTarget.Add(t3);
+                if (!bothInsideCross)
+                {
+                    int t0 = topStart + i * 2;
+                    int t1 = t0 + 1;
+                    int t2 = topStart + (i + 1) * 2;
+                    int t3 = t2 + 1;
 
-                int l0 = leftWallStart + i * 2;
-                int l1 = l0 + 1;
-                int l2 = leftWallStart + (i + 1) * 2;
-                int l3 = l2 + 1;
-                sideTris.Add(l0); sideTris.Add(l1); sideTris.Add(l2);
-                sideTris.Add(l2); sideTris.Add(l1); sideTris.Add(l3);
+                    List<int> topTarget = RaceCircuitEngine.IsConstructionGravelSample(i) ? gravelTris : asphaltTris;
+                    topTarget.Add(t0); topTarget.Add(t2); topTarget.Add(t1);
+                    topTarget.Add(t1); topTarget.Add(t2); topTarget.Add(t3);
+                }
 
-                int r0 = rightWallStart + i * 2;
-                int r1 = r0 + 1;
-                int r2 = rightWallStart + (i + 1) * 2;
-                int r3 = r2 + 1;
-                sideTris.Add(r0); sideTris.Add(r2); sideTris.Add(r1);
-                sideTris.Add(r1); sideTris.Add(r2); sideTris.Add(r3);
+                Vector3 leftMid = ((a.Position - a.Right * halfWidth) + (b.Position - b.Right * halfWidth)) * 0.5f;
+                if (!carveCrossoverForVisuals || !RaceCircuitEngine.IsInsideConstructionCrossover(leftMid, crossoverCarveHalfExtent))
+                {
+                    int l0 = leftWallStart + i * 2;
+                    int l1 = l0 + 1;
+                    int l2 = leftWallStart + (i + 1) * 2;
+                    int l3 = l2 + 1;
+                    sideTris.Add(l0); sideTris.Add(l1); sideTris.Add(l2);
+                    sideTris.Add(l2); sideTris.Add(l1); sideTris.Add(l3);
+                }
 
-                int b0 = botStart + i * 2;
-                int b1 = b0 + 1;
-                int b2 = botStart + (i + 1) * 2;
-                int b3 = b2 + 1;
-                sideTris.Add(b0); sideTris.Add(b1); sideTris.Add(b2);
-                sideTris.Add(b1); sideTris.Add(b3); sideTris.Add(b2);
+                Vector3 rightMid = ((a.Position + a.Right * halfWidth) + (b.Position + b.Right * halfWidth)) * 0.5f;
+                if (!carveCrossoverForVisuals || !RaceCircuitEngine.IsInsideConstructionCrossover(rightMid, crossoverCarveHalfExtent))
+                {
+                    int r0 = rightWallStart + i * 2;
+                    int r1 = r0 + 1;
+                    int r2 = rightWallStart + (i + 1) * 2;
+                    int r3 = r2 + 1;
+                    sideTris.Add(r0); sideTris.Add(r2); sideTris.Add(r1);
+                    sideTris.Add(r1); sideTris.Add(r2); sideTris.Add(r3);
+                }
+
+                if (!bothInsideCross)
+                {
+                    int b0 = botStart + i * 2;
+                    int b1 = b0 + 1;
+                    int b2 = botStart + (i + 1) * 2;
+                    int b3 = b2 + 1;
+                    sideTris.Add(b0); sideTris.Add(b1); sideTris.Add(b2);
+                    sideTris.Add(b1); sideTris.Add(b3); sideTris.Add(b2);
+                }
             }
 
-            Mesh mesh = new Mesh { name = "ConstructionCircuitRibbonMesh" };
+            Mesh mesh = new Mesh { name = carveCrossoverForVisuals ? "ConstructionCircuitRibbonMesh" : "ConstructionCircuitColliderMesh" };
             mesh.subMeshCount = 3;
             mesh.vertices = verts;
             mesh.uv = uvs;
@@ -196,8 +237,8 @@ namespace MotorBrawl.Race
             float halfWidth = RaceCircuitEngine.TrackHalfWidth;
             float innerOff = halfWidth - 0.82f;
             float outerOff = halfWidth - 0.02f;
-            float topY = 0.085f;
-            float baseY = 0.01f;
+            float topY = 0.14f;
+            float baseY = 0.02f;
 
             var verts = new List<Vector3>(n * 16);
             var uvs = new List<Vector2>(n * 16);
@@ -216,9 +257,9 @@ namespace MotorBrawl.Race
                     Vector3 mid = (aOut + bOut) * 0.5f;
 
                     // Omit curbs through the 4-way crossover square so cars cross unimpeded & curbs meet the corner tire barriers cleanly!
-                    if (RaceCircuitEngine.IsInsideConstructionCrossover(mid, 9.2f)
-                        || RaceCircuitEngine.IsInsideConstructionCrossover(aOut, 8.2f)
-                        || RaceCircuitEngine.IsInsideConstructionCrossover(bOut, 8.2f))
+                    if (RaceCircuitEngine.IsInsideConstructionCrossover(mid, 9.6f)
+                        || RaceCircuitEngine.IsInsideConstructionCrossover(aOut, 9.0f)
+                        || RaceCircuitEngine.IsInsideConstructionCrossover(bOut, 9.0f))
                         continue;
 
                     Vector3 aIn = a.Position + a.Right * (side * innerOff);
@@ -283,22 +324,27 @@ namespace MotorBrawl.Race
         {
             Vector3 c = RaceCircuitEngine.ConstructionCrossoverCenter;
 
-            // Crisp flat 4-way crossover asphalt deck overlay (y = 0.045f -> ZERO Z-fighting where Pass 1 & Pass 2 meet!)
+            // F-160: Crisp flat 4-way crossover asphalt deck (y = 0.045f, 18.4m x 18.4m) with carved visual ribbon
+            // underneath + solid concrete viaduct underside block -> mathematically ZERO Z-fighting or flicker!
             Texture2D crossTex = BuildCrossoverIntersectionTexture(512);
             ownedAssets.Add(crossTex);
             Material crossMat = CreateTexturedMat(crossTex, ownedAssets, smoothness: 0.14f);
+            Material concreteSideMat = GetMat(cachedMats, ownedAssets, "ConstructionConcreteSide", new Color(0.50f, 0.52f, 0.54f, 1f), 0.14f);
 
             GameObject pad = new GameObject("ConstructionCrossoverPad");
             pad.transform.SetParent(parent, false);
             pad.transform.position = new Vector3(c.x, 0.045f, c.z);
 
-            float padSize = RaceCircuitEngine.ConstructionCrossoverHalfExtent * 2f;
+            float padSize = (RaceCircuitEngine.ConstructionCrossoverHalfExtent + 0.4f) * 2f;
             Mesh padMesh = BuildFlatTopQuadMesh(padSize, padSize, "ConstructionCrossoverPadMesh");
             ownedAssets.Add(padMesh);
             pad.AddComponent<MeshFilter>().sharedMesh = padMesh;
             MeshRenderer mr = pad.AddComponent<MeshRenderer>();
             mr.sharedMaterial = crossMat;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            // Solid recessed concrete viaduct underside block cleanly beneath the pad (top at y = -0.055f, zero coplanar overlap!)
+            CreateBox(pad.transform, "CrossoverViaductBlock", new Vector3(0f, -1.35f, 0f), new Vector3(padSize - 0.12f, 2.50f, padSize - 0.12f), concreteSideMat, false);
 
             // 4 Iconic Stacked Red-and-White Tire Barrier Clusters seated firmly on concrete corner plinths
             // guarding the 4 outside corners of the 4-way intersection (ZERO floating tires)!
@@ -368,7 +414,7 @@ namespace MotorBrawl.Race
 
             GameObject strip = new GameObject("StartFinishLineStrip");
             strip.transform.SetParent(gantry.transform, false);
-            strip.transform.localPosition = new Vector3(0f, 0.045f, 0f);
+            strip.transform.localPosition = new Vector3(0f, 0.085f, 0f);
             Mesh stripMesh = BuildFlatTopQuadMesh(RaceCircuitEngine.TrackHalfWidth * 1.82f, 2.6f, "ConstructionStartStripMesh");
             ownedAssets.Add(stripMesh);
             strip.AddComponent<MeshFilter>().sharedMesh = stripMesh;
@@ -414,12 +460,12 @@ namespace MotorBrawl.Race
                 RaceCircuitEngine.ComputeStartingGridPose(slot, RaceMapType.ConstructionYard, out Vector3 posePos, out Quaternion poseRot);
                 GameObject boxRoot = new GameObject($"StartingGridBox_{slot}");
                 boxRoot.transform.SetParent(parent, false);
-                boxRoot.transform.position = new Vector3(posePos.x, 0.045f, posePos.z);
+                boxRoot.transform.position = new Vector3(posePos.x, 0.085f, posePos.z);
                 boxRoot.transform.rotation = poseRot;
 
-                CreateBox(boxRoot.transform, "GridFront", new Vector3(0f, 0f, 2.2f), new Vector3(3.0f, 0.025f, 0.28f), gridWhite, false);
-                CreateBox(boxRoot.transform, "GridLeft", new Vector3(-1.45f, 0f, 1.1f), new Vector3(0.24f, 0.025f, 2.2f), gridWhite, false);
-                CreateBox(boxRoot.transform, "GridRight", new Vector3(1.45f, 0f, 1.1f), new Vector3(0.24f, 0.025f, 2.2f), gridWhite, false);
+                CreateBox(boxRoot.transform, "GridFront", new Vector3(0f, 0f, 2.2f), new Vector3(3.0f, 0.045f, 0.28f), gridWhite, false);
+                CreateBox(boxRoot.transform, "GridLeft", new Vector3(-1.45f, 0f, 1.1f), new Vector3(0.24f, 0.045f, 2.2f), gridWhite, false);
+                CreateBox(boxRoot.transform, "GridRight", new Vector3(1.45f, 0f, 1.1f), new Vector3(0.24f, 0.045f, 2.2f), gridWhite, false);
             }
 
             // 4. Festive Multi-Color Pennant Bunting along the inner concrete barrier wall north of the Start/Finish straight!
@@ -490,8 +536,9 @@ namespace MotorBrawl.Race
             Texture2D yardFloorTex = BuildIndustrialYardFloorTexture(512);
             ownedAssets.Add(yardFloorTex);
             Material chasmMat = CreateTexturedMat(yardFloorTex, ownedAssets, smoothness: 0.10f);
-            if (chasmMat.HasProperty("_BaseMap")) chasmMat.SetTextureScale("_BaseMap", new Vector2(28f, 28f));
-            if (chasmMat.HasProperty("_MainTex")) chasmMat.SetTextureScale("_MainTex", new Vector2(28f, 28f));
+            // F-160: Broad calm 8x8 industrial concrete bays (instead of 28x28 high-frequency micro-grid!) to eliminate moire shimmer.
+            if (chasmMat.HasProperty("_BaseMap")) chasmMat.SetTextureScale("_BaseMap", new Vector2(8f, 8f));
+            if (chasmMat.HasProperty("_MainTex")) chasmMat.SetTextureScale("_MainTex", new Vector2(8f, 8f));
             Material pierMat = GetMat(cachedMats, ownedAssets, "ConstructionViaductPier", new Color(0.46f, 0.48f, 0.50f, 1f), 0.16f);
 
             GameObject floor = new GameObject("ConstructionIndustrialChasm");
@@ -774,17 +821,17 @@ namespace MotorBrawl.Race
                 CreateBox(track.transform, $"RailWingPier_{side}", new Vector3(wingCenterX, -7.2f, 0f), new Vector3(2.8f, 12.8f, 3.4f), trestleMat, false);
             }
 
-            // Wooden sleepers embedded flush at y = 0.01f (visual-only, ZERO colliders -> smooth high-speed driving!)
+            // Wooden sleepers cleanly above tarmac (visual-only, ZERO colliders -> smooth high-speed driving, zero Z-fighting!)
             int tieCount = Mathf.Max(8, Mathf.FloorToInt(lengthX / 1.35f));
             for (int i = 0; i < tieCount; i++)
             {
                 float tx = -lengthX * 0.5f + (i + 0.5f) * (lengthX / tieCount);
-                CreateBox(track.transform, $"Tie_{i}", new Vector3(tx, 0f, 0f), new Vector3(0.45f, 0.03f, 3.2f), sleeperMat, false);
+                CreateBox(track.transform, $"Tie_{i}", new Vector3(tx, 0.01f, 0f), new Vector3(0.45f, 0.055f, 3.2f), sleeperMat, false);
             }
 
             // Twin gleaming steel rails running East-West across the tarmac
-            CreateBox(track.transform, "SteelRail_N", new Vector3(0f, 0.025f, 1.05f), new Vector3(lengthX, 0.045f, 0.22f), steelRailMat, false);
-            CreateBox(track.transform, "SteelRail_S", new Vector3(0f, 0.025f, -1.05f), new Vector3(lengthX, 0.045f, 0.22f), steelRailMat, false);
+            CreateBox(track.transform, "SteelRail_N", new Vector3(0f, 0.055f, 1.05f), new Vector3(lengthX, 0.055f, 0.22f), steelRailMat, false);
+            CreateBox(track.transform, "SteelRail_S", new Vector3(0f, 0.055f, -1.05f), new Vector3(lengthX, 0.055f, 0.22f), steelRailMat, false);
 
             // Railroad Crossing Warning Crossbuck Posts safely outside both outer curbs (x = +/-10.2m!)
             for (int side = -1; side <= 1; side += 2)
@@ -989,13 +1036,14 @@ namespace MotorBrawl.Race
         {
             Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, true);
             tex.wrapMode = TextureWrapMode.Repeat;
-            tex.filterMode = FilterMode.Bilinear;
+            tex.filterMode = FilterMode.Trilinear;
+            tex.anisoLevel = 8;
 
             Color32[] pixels = new Color32[size * size];
             Color slabA = new Color(0.28f, 0.31f, 0.34f, 1f);
-            Color slabB = new Color(0.32f, 0.35f, 0.38f, 1f);
-            Color seamDark = new Color(0.18f, 0.21f, 0.24f, 1f);
-            Color grimePatch = new Color(0.24f, 0.27f, 0.29f, 1f);
+            Color slabB = new Color(0.305f, 0.335f, 0.365f, 1f);
+            Color seamSoft = new Color(0.235f, 0.265f, 0.295f, 1f);
+            Color grimePatch = new Color(0.255f, 0.285f, 0.31f, 1f);
 
             for (int y = 0; y < size; y++)
             {
@@ -1003,16 +1051,17 @@ namespace MotorBrawl.Race
                 for (int x = 0; x < size; x++)
                 {
                     float u = (float)x / size;
-                    float grain = Mathf.Sin(u * 48f + v * 36f) * Mathf.Cos(u * 29f - v * 53f) * 0.5f + 0.5f;
-                    int cell = (((int)(u * 4f) + (int)(v * 4f)) & 1);
+                    float grain = Mathf.Sin(u * 18f + v * 14f) * Mathf.Cos(u * 11f - v * 19f) * 0.5f + 0.5f;
+                    int cell = (((int)(u * 2f) + (int)(v * 2f)) & 1);
                     Color baseCol = cell == 0 ? slabA : slabB;
-                    Color c = Color.Lerp(baseCol, grimePatch, grain * 0.35f);
+                    Color c = Color.Lerp(baseCol, grimePatch, grain * 0.22f);
 
-                    // Expansion joints between concrete industrial yard slabs
-                    float fu = (u * 4f) % 1f;
-                    float fv = (v * 4f) % 1f;
-                    if (fu < 0.032f || fu > 0.968f || fv < 0.032f || fv > 0.968f)
-                        c = seamDark;
+                    // Soft low-contrast concrete slab joints (2x2 per tile -> 16x16 across chasm, zero aliasing!)
+                    float fu = (u * 2f) % 1f;
+                    float fv = (v * 2f) % 1f;
+                    float edgeDist = Mathf.Min(Mathf.Min(fu, 1f - fu), Mathf.Min(fv, 1f - fv));
+                    float seamBlend = 1f - Mathf.SmoothStep(0.015f, 0.042f, edgeDist);
+                    c = Color.Lerp(c, seamSoft, seamBlend * 0.65f);
 
                     pixels[y * size + x] = c;
                 }
@@ -1027,7 +1076,8 @@ namespace MotorBrawl.Race
         {
             Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, true);
             tex.wrapMode = TextureWrapMode.Repeat;
-            tex.filterMode = FilterMode.Bilinear;
+            tex.filterMode = FilterMode.Trilinear;
+            tex.anisoLevel = 8;
 
             Color32[] pixels = new Color32[size * size];
             // Rich dark blue-teal industrial tarmac matching Xavi's reference image!
@@ -1067,7 +1117,8 @@ namespace MotorBrawl.Race
         {
             Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, true);
             tex.wrapMode = TextureWrapMode.Repeat;
-            tex.filterMode = FilterMode.Bilinear;
+            tex.filterMode = FilterMode.Trilinear;
+            tex.anisoLevel = 8;
 
             Color32[] pixels = new Color32[size * size];
             // Distinct light warm-grey concrete/gravel surface for the Upper-Right Construction Yard loop!
@@ -1112,7 +1163,8 @@ namespace MotorBrawl.Race
         {
             Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, true);
             tex.wrapMode = TextureWrapMode.Clamp;
-            tex.filterMode = FilterMode.Bilinear;
+            tex.filterMode = FilterMode.Trilinear;
+            tex.anisoLevel = 8;
 
             Color32[] pixels = new Color32[size * size];
             Color asphaltBase = new Color(0.20f, 0.28f, 0.34f, 1f);
@@ -1180,7 +1232,8 @@ namespace MotorBrawl.Race
         {
             Texture2D tex = new Texture2D(width, height, TextureFormat.RGBA32, true);
             tex.wrapMode = TextureWrapMode.Clamp;
-            tex.filterMode = FilterMode.Point;
+            tex.filterMode = FilterMode.Trilinear;
+            tex.anisoLevel = 8;
 
             Color32 white = new Color32(252, 248, 236, 255);
             Color32 black = new Color32(26, 30, 44, 255);
@@ -1303,6 +1356,8 @@ namespace MotorBrawl.Race
             if (m.HasProperty("_OutlinePixels")) m.SetFloat("_OutlinePixels", 2.0f);
             if (m.HasProperty("_OutlineWidth")) m.SetFloat("_OutlineWidth", 0.018f);
             if (m.HasProperty("_OutlineColor")) m.SetColor("_OutlineColor", CartoonUITheme.InkNavy);
+            if (m.HasProperty("_PsxCrushScale")) m.SetFloat("_PsxCrushScale", 0f);
+            if (m.HasProperty("_PsxGrimeStrength")) m.SetFloat("_PsxGrimeStrength", 0.04f);
             ownedAssets.Add(m);
             cachedMats[key] = m;
             return m;
