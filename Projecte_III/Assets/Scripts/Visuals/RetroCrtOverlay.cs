@@ -75,9 +75,11 @@ namespace MotorBrawl.Visuals
             _lastProfileReduced = reduced;
             _lastProfileIsRace = isRace;
 
+            // F-162: Race Mode uses the exact same subtle crisp 540p pixelation & dither profile as Derby Arena
+            // (while keeping _MB_DisablePsxJitter=1f above so Race circuits never tremble or flicker!).
             float height = reduced ? WideArenaPixelHeight : RoadModePixelHeight;
-            float steps = isRace ? 42f : (reduced ? 36f : 28f);
-            float dither = isRace ? 0.10f : (reduced ? 0.24f : 0.42f);
+            float steps = reduced ? 36f : 28f;
+            float dither = reduced ? 0.24f : 0.42f;
             ActivePixelHeight = height;
             pixMat.SetFloat(PixelHeightId, height);
             pixMat.SetFloat(ColorStepsId, steps);

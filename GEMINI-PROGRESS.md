@@ -1582,3 +1582,11 @@
 - **F-161 — Mode Selector Single-Press Input Deduplication (`MainMenuModeSelectorUI.cs`)**:
   - Replaced dual `directLeft/Right` + staggered odd/even `GlobalMenuInputs.*Pressed` polling in the Mode Select modal with a single unified held-state rising-edge detector across keyboard, all gamepads, and `GlobalMenuInputs`, plus a `0.14s` directional debounce and `Navigation.Mode.None` on all modal and Lobby Mode Bar buttons so one tap advances strictly once.
 - **Verification Results**: Visually inspected 5 live Metal GPU renders (`~/Code/MotorBrawl-feedback/f160-race-screenshots/`), `63/63` EditMode passed (`0` failures), `81/81` PlayMode passed (added `F159`, `F160`, and `F161` regression tests in `BackendHardeningPlayModeTests.cs`; `0` failures, `MemoryBudgetPlayModeTests`: `235 -> 235` materials, `delta=0`, `535.1 -> 535.1 MB`), and macOS Universal build (`2026-12-16/MotorBrawl.app`) succeeded with `0` errors.
+
+---
+
+## Fix F-162 (`features/gemini-2026-12-04`): Match Race Mode Pixelation Effect Identically to Derby Arena
+- **Crisp Derby-Matched Pixelation (`MotorBrawl_RetroPixelatePass.shader`, `RetroCrtOverlay.cs`)**:
+  - Removed the 4-tap linear blur filter in `MotorBrawl_RetroPixelatePass.shader`, restoring crisp `sampler_point_clamp` 540p virtual pixel cells across both Derby and Race Mode.
+  - Aligned Race Mode's `RetroCrtOverlay.ApplyModePixelationProfile` settings identically to Derby Arena (`_PixelHeight = 540`, `_ColorSteps = 36`, `_DitherStrength = 0.24`), while keeping `_MB_DisablePsxJitter = 1f` and the carved Figure-8 crossover active so Race circuits stay crisp, subtly pixelated, tremor-free, and flicker-free.
+- **Verification Results**: Visually verified crisp renders (`~/Code/MotorBrawl-feedback/f162-race-screenshots/`), `63/63` EditMode passed (`0` failures), `81/81` PlayMode passed (added F-162 Derby-parity assertions to `BackendHardeningPlayModeTests.cs`; `0` failures, `MemoryBudgetPlayModeTests` `delta=0`), and macOS Universal build (`2026-12-16/MotorBrawl.app`) succeeded with `0` errors.
