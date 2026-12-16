@@ -326,9 +326,12 @@ namespace MotorBrawl.Tests.PlayMode
                 Rigidbody p1Rb = p1.GetComponent<Rigidbody>();
                 Assert.IsNotNull(p1Rb);
                 p1Rb.isKinematic = false;
+                p1Rb.position = p1.position;
                 p1Rb.velocity = Vector3.zero;
+                Physics.SyncTransforms();
 
                 spatulaType.GetField("spatulaTimer", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(spatula, 2.3f);
+                yield return new WaitForFixedUpdate();
                 yield return null;
                 yield return null;
 
