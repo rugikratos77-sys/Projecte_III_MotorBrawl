@@ -123,6 +123,30 @@ public class ObstacleSelectionScript : MonoBehaviour
                     i--;
                 }
             }
+
+            // F-154: Boost random item modifier box spawns in Road Mode so players get plenty of crates!
+            // Deterministic on the exact same RNG stream so Online Host & Clients stay 100% synced.
+            int modifierPrefabIdx = -1;
+            for (int k = 0; k < ObstacleSelection.Length; k++)
+            {
+                if (ObstacleSelection[k] != null
+                    && ObstacleSelection[k].name.IndexOf("Modifier", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    modifierPrefabIdx = k;
+                    break;
+                }
+            }
+            if (modifierPrefabIdx >= 0 && !pickedObstacles.Contains(modifierPrefabIdx) && Random.Range(0, 100) < 82)
+            {
+                GameObject bonusMod = Instantiate(ObstacleSelection[modifierPrefabIdx], transform);
+                ObstacleData bonusOd = bonusMod.GetComponent<ObstacleData>();
+                if (bonusOd != null)
+                {
+                    bonusOd.roadType = (transform.parent != null && transform.parent.name.Contains("2")) ? roadType + 2 : roadType;
+                    if (useSeed)
+                        bonusOd.InitializeDeterministic(seed ^ 0x5F3759D, difficultyTier, randomPercent);
+                }
+            }
         }
         finally
         {

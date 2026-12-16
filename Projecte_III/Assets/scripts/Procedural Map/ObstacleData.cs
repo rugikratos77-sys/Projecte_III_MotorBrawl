@@ -79,6 +79,11 @@ public class ObstacleData : MonoBehaviour
             }
             if (possiblePositions.Length == 0) return;
 
+            // F-154: Spawn 2-3 random item modifier boxes per modifier cluster in Road Mode!
+            bool isModifierBoxGroup = gameObject.name.IndexOf("Modifier", System.StringComparison.OrdinalIgnoreCase) >= 0;
+            if (isModifierBoxGroup)
+                numOfInstances = Mathf.Max(numOfInstances, Random.Range(2, 4));
+
             numOfInstances = Mathf.Min(numOfInstances, possiblePositions.Length);
             obstacleToSpawn = new GameObject[numOfInstances];
 

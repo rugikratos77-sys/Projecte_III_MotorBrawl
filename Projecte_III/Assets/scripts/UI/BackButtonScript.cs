@@ -57,6 +57,8 @@ public class BackButtonScript : MonoBehaviour
             || MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen
             || MotorBrawl.Online.OnlineChatUI.IsTypingChat
             || MotorBrawl.Online.OnlineChatUI.WasClosedThisFrame
+            || MotorBrawl.HotPotato.MainMenuModeSelectorUI.IsLobbyModePanelFocused
+            || MotorBrawl.HotPotato.MainMenuModeSelectorUI.LastLobbyModeClosedFrame >= Time.frameCount - 1
             || MotorBrawl.Cosmetics.HatPickerLobbyUI.LastGalleryClosedFrame >= Time.frameCount - 1
             || MotorBrawl.Online.OnlineMenuUI.LastModalClosedFrame >= Time.frameCount - 1)
         {

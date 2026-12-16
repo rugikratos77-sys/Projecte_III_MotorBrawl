@@ -67,6 +67,10 @@ namespace MotorBrawl.Cosmetics
         private readonly Image[] _colorBorders = new Image[4];
         private readonly Image[] _colorTagBgs = new Image[4];
         private readonly TextMeshProUGUI[] _colorTagLabels = new TextMeshProUGUI[4];
+        private readonly CanvasGroup[] _hatBarGroups = new CanvasGroup[4];
+        private readonly CanvasGroup[] _colorPickerGroups = new CanvasGroup[4];
+        private readonly CanvasGroup[] _doneButtonGroups = new CanvasGroup[4];
+        private readonly DoneButtonScript[] _doneButtons = new DoneButtonScript[4];
         private float _rebindCooldown;
 
         private TextMeshProUGUI _statsFooterText;
@@ -152,6 +156,10 @@ namespace MotorBrawl.Cosmetics
             if (MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen)
                 return;
 
+            bool modeBarFocused = MotorBrawl.HotPotato.MainMenuModeSelectorUI.IsLobbyModePanelFocused;
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            bool isOnlineLobby = onlineNet != null && onlineNet.IsOnlineSessionActive;
+
             // Per-player controller / keyboard navigation read directly from live PlayerInputs:
             // Up/Down switches focus between Car Color row and Hat row; Left/Right cycles whichever row is focused!
             for (int i = 0; i < 4; i++)
@@ -163,8 +171,10 @@ namespace MotorBrawl.Cosmetics
                     if (p != null) inp = _playerInputs[i] = p.GetComponent<PlayerInputs>();
                 }
 
-                bool joined = inp != null && inp.Inited() && (_colorPickers[i] == null || _colorPickers[i].enabled);
-                if (joined)
+                bool onlineOccupied = isOnlineLobby && onlineNet.LobbyState != null && onlineNet.LobbyState.Slots != null
+                    && i < onlineNet.LobbyState.Slots.Length && onlineNet.LobbyState.Slots[i].Occupied;
+                bool joined = onlineOccupied || (inp != null && inp.Inited() && (_colorPickers[i] == null || _colorPickers[i].enabled));
+                if (joined && !modeBarFocused)
                 {
                     bool up = inp.MenuUp;
                     bool down = inp.MenuDown;
@@ -220,8 +230,19 @@ namespace MotorBrawl.Cosmetics
             bool colorFocused = joined && FocusedRows[idx] == LobbyFocusRow.Color;
             float dt = 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime);
 
+            // F-148: Clearly dim inactive/unoccupied bay widgets so unoccupied player slots look visibly dark & empty!
+            float inactiveAlpha = 0.34f;
+            float targetBayAlpha = joined ? 1.0f : inactiveAlpha;
+
             if (_hatBars[idx] != null)
             {
+                if (_hatBarGroups[idx] == null)
+                {
+                    _hatBarGroups[idx] = _hatBars[idx].GetComponent<CanvasGroup>();
+                    if (_hatBarGroups[idx] == null) _hatBarGroups[idx] = _hatBars[idx].gameObject.AddComponent<CanvasGroup>();
+                }
+                _hatBarGroups[idx].alpha = Mathf.Lerp(_hatBarGroups[idx].alpha, targetBayAlpha, dt);
+
                 float targetScale = hatFocused ? 1.07f : (joined ? 0.96f : 1.0f);
                 _hatBars[idx].localScale = Vector3.Lerp(_hatBars[idx].localScale, Vector3.one * targetScale, dt);
 
@@ -253,6 +274,13 @@ namespace MotorBrawl.Cosmetics
             ChangeColor cc = _colorPickers[idx];
             if (cc != null && cc.transform.childCount > 0 && SceneUIBeautifier.IsActiveLobbyBeautified)
             {
+                if (_colorPickerGroups[idx] == null)
+                {
+                    _colorPickerGroups[idx] = cc.GetComponent<CanvasGroup>();
+                    if (_colorPickerGroups[idx] == null) _colorPickerGroups[idx] = cc.gameObject.AddComponent<CanvasGroup>();
+                }
+                _colorPickerGroups[idx].alpha = Mathf.Lerp(_colorPickerGroups[idx].alpha, joined ? 1.0f : 0.36f, dt);
+
                 Transform colorBarT = cc.transform.GetChild(0);
                 // F-128: Never squash Bg — keep Bg.localScale strictly (1,1,1) and animate the unified cc root instead!
                 if (colorBarT.localScale != Vector3.one)
@@ -304,6 +332,16 @@ namespace MotorBrawl.Cosmetics
                         }
                     }
                 }
+            }
+
+            if (_doneButtons[idx] != null)
+            {
+                if (_doneButtonGroups[idx] == null)
+                {
+                    _doneButtonGroups[idx] = _doneButtons[idx].GetComponent<CanvasGroup>();
+                    if (_doneButtonGroups[idx] == null) _doneButtonGroups[idx] = _doneButtons[idx].gameObject.AddComponent<CanvasGroup>();
+                }
+                _doneButtonGroups[idx].alpha = Mathf.Lerp(_doneButtonGroups[idx].alpha, targetBayAlpha, dt);
             }
         }
 
@@ -364,6 +402,13 @@ namespace MotorBrawl.Cosmetics
                 PlayerMenuInputsPressed pmi = cc.GetComponent<PlayerMenuInputsPressed>();
                 if (pmi != null && pmi.playerId >= 0 && pmi.playerId < 4)
                     _colorPickers[pmi.playerId] = cc;
+            }
+
+            DoneButtonManager doneMgr = FindObjectOfType<DoneButtonManager>(true);
+            if (doneMgr != null)
+            {
+                for (int i = 0; i < 4; i++)
+                    _doneButtons[i] = doneMgr.GetButton(i);
             }
 
             if (_playersManager != null && _playersManager.players != null)

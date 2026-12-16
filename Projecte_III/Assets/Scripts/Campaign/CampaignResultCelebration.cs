@@ -775,9 +775,9 @@ namespace MotorBrawl.Campaign
             }
             if (_flashOverlayImg != null)
             {
-                float flashT = Mathf.Clamp01(1f - _elapsed / (_victory ? 0.32f : 0.26f));
+                float flashT = Mathf.Clamp01(1f - _elapsed / (_victory ? 0.18f : 0.16f));
                 Color c = _flashOverlayImg.color;
-                _flashOverlayImg.color = new Color(c.r, c.g, c.b, flashT * flashT * (_victory ? 0.42f : 0.38f));
+                _flashOverlayImg.color = new Color(c.r, c.g, c.b, flashT * flashT * (_victory ? 0.24f : 0.22f));
             }
 
             // 2. Rotating comic sunburst / spotlight rays behind card
@@ -789,30 +789,29 @@ namespace MotorBrawl.Campaign
                 _sunburstRect.localScale = Vector3.one * Mathf.Max(0.01f, rayScale);
             }
 
-            // 3. Card pop-in (Victory elastic joy vs Defeat heavy slam + horizontal shock shake!)
+            // 3. Card pop-in (snappy arcade pop-in!)
             if (_cardRect != null)
             {
                 if (_victory)
                 {
-                    float u = Mathf.Clamp01(_elapsed / 0.36f);
-                    float s = EaseOutBack(u, 1.85f);
+                    float u = Mathf.Clamp01(_elapsed / 0.22f);
+                    float s = EaseOutBack(u, 1.65f);
                     _cardRect.localScale = Vector3.one * s;
                     _cardRect.anchoredPosition = _cardRestPos;
                 }
                 else
                 {
-                    float slamU = Mathf.Clamp01(_elapsed / 0.22f);
-                    float yDrop = (1f - slamU * slamU) * 110f;
-                    float scaleS = Mathf.Lerp(1.16f, 1.0f, slamU);
-                    // Damped horizontal shock shake right after card impacts!
+                    float slamU = Mathf.Clamp01(_elapsed / 0.16f);
+                    float yDrop = (1f - slamU * slamU) * 90f;
+                    float scaleS = Mathf.Lerp(1.12f, 1.0f, slamU);
                     float shakeX = 0f;
                     float shakeY = 0f;
-                    if (_elapsed > 0.10f && _elapsed < 0.52f)
+                    if (_elapsed > 0.08f && _elapsed < 0.38f)
                     {
-                        float st = _elapsed - 0.10f;
-                        float decay = Mathf.Exp(-st * 8.5f);
-                        shakeX = Mathf.Sin(st * 58f) * 18f * decay;
-                        shakeY = Mathf.Cos(st * 44f) * 6f * decay;
+                        float st = _elapsed - 0.08f;
+                        float decay = Mathf.Exp(-st * 10.5f);
+                        shakeX = Mathf.Sin(st * 58f) * 14f * decay;
+                        shakeY = Mathf.Cos(st * 44f) * 5f * decay;
                     }
                     _cardRect.localScale = Vector3.one * scaleS;
                     _cardRect.anchoredPosition = _cardRestPos + new Vector2(shakeX, yDrop + shakeY);
@@ -822,16 +821,16 @@ namespace MotorBrawl.Campaign
             // 4. Floating Header Ribbon drop-in
             if (_ribbonRect != null)
             {
-                float u = Mathf.Clamp01((_elapsed - 0.08f) / 0.30f);
-                float s = EaseOutBack(u, 2.0f);
+                float u = Mathf.Clamp01((_elapsed - 0.03f) / 0.20f);
+                float s = EaseOutBack(u, 1.75f);
                 _ribbonRect.localScale = Vector3.one * s;
-                _ribbonRect.anchoredPosition = _ribbonRestPos + new Vector2(0f, (1f - u) * 34f);
+                _ribbonRect.anchoredPosition = _ribbonRestPos + new Vector2(0f, (1f - u) * 26f);
             }
 
             // 5. Staggered 3 Golden Victory Stars slam-in + rising pop chimes!
             for (int i = 0; i < _starRects.Count; i++)
             {
-                float startAt = 0.22f + i * 0.15f;
+                float startAt = 0.10f + i * 0.08f;
                 if (_elapsed >= startAt)
                 {
                     if (!_starPopped[i])
@@ -844,8 +843,8 @@ namespace MotorBrawl.Campaign
                             _audioSource.pitch = 1.0f;
                         }
                     }
-                    float u = Mathf.Clamp01((_elapsed - startAt) / 0.28f);
-                    float s = EaseOutBack(u, 2.4f);
+                    float u = Mathf.Clamp01((_elapsed - startAt) / 0.20f);
+                    float s = EaseOutBack(u, 2.0f);
                     float twinkle = 1f + Mathf.Sin(_elapsed * 3.6f + i * 1.4f) * 0.045f;
                     float baseMult = (i == 1) ? 1.18f : 0.96f; // Center star bigger & heroic!
                     _starRects[i].localScale = Vector3.one * (s * baseMult * twinkle);
@@ -857,11 +856,11 @@ namespace MotorBrawl.Campaign
             // 6. Comic Emblem (Defeat K.O.! / OUTRACED! slam or Victory Champion Badge)
             if (_emblemRect != null)
             {
-                float startAt = _victory ? 0.30f : 0.18f;
+                float startAt = _victory ? 0.14f : 0.08f;
                 if (_elapsed >= startAt)
                 {
-                    float u = Mathf.Clamp01((_elapsed - startAt) / 0.26f);
-                    float s = _victory ? EaseOutBack(u, 2.2f) : Mathf.Lerp(1.85f, 1.0f, EaseOutBack(u, 1.4f));
+                    float u = Mathf.Clamp01((_elapsed - startAt) / 0.20f);
+                    float s = _victory ? EaseOutBack(u, 1.9f) : Mathf.Lerp(1.65f, 1.0f, EaseOutBack(u, 1.3f));
                     float wobble = Mathf.Sin(_elapsed * 3.1f) * (_victory ? 2.5f : 3.5f);
                     _emblemRect.localScale = Vector3.one * s;
                     _emblemRect.localRotation = Quaternion.Euler(0f, 0f, _emblemRestTilt + wobble);
@@ -869,10 +868,10 @@ namespace MotorBrawl.Campaign
             }
 
             // 7. Hat Reward Showcase Plaque bounce + pulsing golden shimmer
-            if (_rewardPlaqueRect != null && _elapsed >= 0.40f)
+            if (_rewardPlaqueRect != null && _elapsed >= 0.16f)
             {
-                float u = Mathf.Clamp01((_elapsed - 0.40f) / 0.30f);
-                _rewardPlaqueRect.localScale = Vector3.one * EaseOutBack(u, 1.8f);
+                float u = Mathf.Clamp01((_elapsed - 0.16f) / 0.22f);
+                _rewardPlaqueRect.localScale = Vector3.one * EaseOutBack(u, 1.6f);
             }
             if (_rewardGlowImg != null)
             {
@@ -956,6 +955,147 @@ namespace MotorBrawl.Campaign
             t = Mathf.Clamp01(t);
             float f = t - 1f;
             return 1f + (overshoot + 1f) * f * f * f + overshoot * f * f;
+        }
+    }
+
+    /// <summary>
+    /// F-151: Seamless DontDestroyOnLoad retro arcade stage-intro curtain that bridges Campaign level
+    /// launches, retries, and Next Level transitions cleanly across the Lobby auto-setup hop so players
+    /// never see a raw flashing Lobby screen between Campaign stages.
+    /// </summary>
+    public class CampaignTransitionCurtain : MonoBehaviour
+    {
+        private static CampaignTransitionCurtain _instance;
+
+        private CanvasGroup _cg;
+        private RectTransform _cardRt;
+        private float _age;
+        private bool _fadingOut;
+        private float _fadeOutTimer;
+
+        public static bool IsActive => _instance != null;
+
+        public static void ShowForStage(int levelNumber)
+        {
+            if (Application.isBatchMode) return;
+
+            if (_instance != null)
+            {
+                Destroy(_instance.gameObject);
+                _instance = null;
+            }
+
+            GameObject go = new GameObject("CampaignTransitionCurtain");
+            DontDestroyOnLoad(go);
+            _instance = go.AddComponent<CampaignTransitionCurtain>();
+            _instance.Build(levelNumber);
+        }
+
+        public static void FadeOutAndDestroy()
+        {
+            if (_instance == null) return;
+            _instance._fadingOut = true;
+            _instance._fadeOutTimer = 0f;
+        }
+
+        private void OnDestroy()
+        {
+            if (_instance == this) _instance = null;
+        }
+
+        private void Build(int levelNumber)
+        {
+            Canvas canvas = gameObject.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 120;
+            CanvasScaler scaler = gameObject.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            _cg = gameObject.AddComponent<CanvasGroup>();
+            _cg.blocksRaycasts = true;
+            _cg.alpha = 1f;
+
+            Image bg = gameObject.AddComponent<Image>();
+            bg.color = MotorBrawl.Visuals.CartoonUITheme.NavyDeep;
+
+            var def = MotorBrawl.Core.CampaignEngine.GetLevel(levelNumber);
+            string lvLabel = MotorBrawl.Core.LocalizationManager.TranslateText("CAMPAIGN");
+            string titleTr = MotorBrawl.Core.LocalizationManager.TranslateText(def.Title);
+            string readyTr = MotorBrawl.Core.LocalizationManager.TranslateText("GET READY!");
+
+            GameObject card = new GameObject("CurtainCard", typeof(RectTransform));
+            card.transform.SetParent(transform, false);
+            _cardRt = card.GetComponent<RectTransform>();
+            _cardRt.anchorMin = new Vector2(0.5f, 0.5f);
+            _cardRt.anchorMax = new Vector2(0.5f, 0.5f);
+            _cardRt.pivot = new Vector2(0.5f, 0.5f);
+            _cardRt.sizeDelta = new Vector2(760f, 224f);
+            Image cBg = card.AddComponent<Image>();
+            MotorBrawl.Visuals.CartoonUITheme.StyleComicBox(
+                cBg,
+                MotorBrawl.Visuals.CartoonUITheme.NavyPanel,
+                pill: false,
+                shadowOffsetY: -10f,
+                addInkBorder: true,
+                borderColor: MotorBrawl.Visuals.CartoonUITheme.SunGold);
+
+            MotorBrawl.Visuals.CartoonUITheme.CreateComicText(
+                "StageNum", card.transform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(24f, -64f), new Vector2(-24f, -18f),
+                $"{lvLabel}  {def.LevelNumber} / {MotorBrawl.Core.CampaignEngine.TotalLevels}",
+                26f, MotorBrawl.Visuals.CartoonUITheme.ArcadeBlue, TMPro.TextAlignmentOptions.Center, true, false);
+
+            var titleTmp = MotorBrawl.Visuals.CartoonUITheme.CreateComicText(
+                "StageTitle", card.transform,
+                new Vector2(0f, 0.5f), new Vector2(1f, 0.5f),
+                new Vector2(28f, -34f), new Vector2(-28f, 36f),
+                titleTr.ToUpperInvariant(),
+                52f, MotorBrawl.Visuals.CartoonUITheme.SunGold, TMPro.TextAlignmentOptions.Center, true, false);
+            titleTmp.enableWordWrapping = false;
+            titleTmp.enableAutoSizing = true;
+            titleTmp.fontSizeMin = 28f;
+            titleTmp.fontSizeMax = 52f;
+            MotorBrawl.Visuals.CartoonUITheme.ApplyCrispTextOutline(titleTmp, 0.24f, MotorBrawl.Visuals.CartoonUITheme.InkNavy, true, 0.04f);
+
+            MotorBrawl.Visuals.CartoonUITheme.CreateComicText(
+                "ReadyLine", card.transform,
+                new Vector2(0f, 0f), new Vector2(1f, 0f),
+                new Vector2(24f, 18f), new Vector2(-24f, 58f),
+                readyTr,
+                24f, MotorBrawl.Visuals.CartoonUITheme.CreamCard, TMPro.TextAlignmentOptions.Center, true, false);
+
+            Transform border = card.transform.Find("MB_ComicBorder");
+            if (border != null) border.SetAsLastSibling();
+        }
+
+        private void Update()
+        {
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+            _age += dt;
+            if (_age > 4.0f && !_fadingOut)
+                _fadingOut = true;
+
+            if (_cardRt != null)
+            {
+                float pop = Mathf.Lerp(0.92f, 1.0f, Mathf.Clamp01(_age / 0.16f));
+                _cardRt.localScale = Vector3.one * pop;
+            }
+
+            if (_fadingOut)
+            {
+                _fadeOutTimer += dt;
+                float t = Mathf.Clamp01(_fadeOutTimer / 0.26f);
+                if (_cg != null)
+                {
+                    _cg.alpha = 1f - t * t;
+                    _cg.blocksRaycasts = false;
+                }
+                if (t >= 1f)
+                    Destroy(gameObject);
+            }
         }
     }
 }

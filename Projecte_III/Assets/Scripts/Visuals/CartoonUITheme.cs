@@ -74,8 +74,8 @@ namespace MotorBrawl.Visuals
             if (!_searchedFont)
             {
                 _searchedFont = true;
-                // Calibrate Jersey10 visual scale (+24%) and generous 9px SDF padding for crisp outlines
-                _cachedCartoonFont = BuildCachedRetroFont("Fonts/Jersey10-Regular", "MB_Jersey10_TMP", 64, 9, 1.24f);
+                // F-157: Crisp 96pt 2048x2048 Jersey10 atlas with 12px SDF padding so every UI label renders razor-sharp!
+                _cachedCartoonFont = BuildCachedRetroFont("Fonts/Jersey10-Regular", "MB_Jersey10_TMP", 96, 12, 1.24f, atlasSize: 2048);
                 if (_cachedCartoonFont != null) return _cachedCartoonFont;
 
                 TMP_FontAsset def = TMP_Settings.defaultFontAsset;
@@ -571,20 +571,29 @@ namespace MotorBrawl.Visuals
             if (tmp == null) return;
             if (forceCartoonFont)
             {
-                // F-113: Use RubikGlitch cursed display typography for large hero headlines (>= 27pt bold),
-                // and crisp tall Jersey10 1998 PS1 pixel typography for all other UI text!
+                // F-157: Use crisp 2048x2048 HD Jersey10 typography for large hero headlines (>= 27pt bold)
+                // instead of shredded RubikGlitch, and 96pt Jersey10 for all other UI text so zero titles blur!
                 float szCheck = fontSize > 0f ? fontSize : tmp.fontSize;
-                TMP_FontAsset font = (bold && szCheck >= 27f) ? GetCursedDisplayFont() : GetCartoonFont();
+                TMP_FontAsset font = (bold && szCheck >= 27f) ? GetHighResCountdownFont() : GetCartoonFont();
                 if (font != null) tmp.font = font;
             }
             if (fontSize > 0f) tmp.fontSize = fontSize;
             tmp.color = color;
-            // F-100 / F-113: Slightly skewed chunky 1998 arcade typography (keep RubikGlitch upright-bold so glitch lines stay crisp)
-            bool isGlitchDisplay = tmp.font != null && tmp.font == _cachedCursedDisplayFont;
-            tmp.fontStyle = bold ? (isGlitchDisplay ? FontStyles.Normal : (FontStyles.Bold | FontStyles.Italic)) : FontStyles.Normal;
+            // F-157: Keep Jersey10 pixel glyphs strictly Normal (never synthetic Bold+Italic bloat/shear that blurs letters!)
+            bool isRetroPixelOrGlitch = tmp.font != null
+                && (tmp.font == _cachedCartoonFont || tmp.font == _cachedCountdownHdFont || tmp.font == _cachedCursedDisplayFont);
+            tmp.fontStyle = bold ? (isRetroPixelOrGlitch ? FontStyles.Normal : FontStyles.Bold) : FontStyles.Normal;
 
             float effectiveSize = fontSize > 0f ? fontSize : tmp.fontSize;
-            bool shouldShadow = addShadow && effectiveSize >= 15f;
+            if (tmp.font != null && tmp.font == _cachedCartoonFont && effectiveSize <= 22f)
+            {
+                // Add crisp tracking on small Jersey10 labels so narrow pixel stems stay clean & legible!
+                if (tmp.characterSpacing < 1.1f)
+                    tmp.characterSpacing = 1.25f;
+                if (effectiveSize < 15.5f)
+                    tmp.fontSize = 15.5f;
+            }
+            bool shouldShadow = addShadow && effectiveSize >= 18f;
             Shadow sh = tmp.GetComponent<Shadow>();
             if (shouldShadow)
             {

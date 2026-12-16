@@ -50,7 +50,9 @@ public class DoneButtonScript : MonoBehaviour
             if (playersManager == null || playerInputs == null) return;
         }
 
-        if (MotorBrawl.Cosmetics.HatPickerLobbyUI.IsAnyGalleryOpen || MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen)
+        if (MotorBrawl.Cosmetics.HatPickerLobbyUI.IsAnyGalleryOpen
+            || MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen
+            || MotorBrawl.HotPotato.MainMenuModeSelectorUI.IsLobbyModePanelFocused)
             return;
 
         if (isActive && playersManager.gameMode == PlayersManager.GameModes.MULTI_LOCAL)

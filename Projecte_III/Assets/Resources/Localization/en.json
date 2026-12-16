@@ -1437,6 +1437,54 @@
     {
       "key": "LOCAL & ONLINE SHUFFLE!",
       "value": "LOCAL & ONLINE SHUFFLE!"
+    },
+    {
+      "key": "MODE INFO",
+      "value": "MODE INFO"
+    },
+    {
+      "key": "GOT IT!",
+      "value": "GOT IT!"
+    },
+    {
+      "key": "MODE [SELECT]",
+      "value": "MODE [SELECT]"
+    },
+    {
+      "key": "[B] DONE",
+      "value": "[B] DONE"
+    },
+    {
+      "key": "A/D / D-PAD: Mode  |  LB/RB: Map  |  Y / ?: Info  |  A / ENTER: Play",
+      "value": "A/D / D-PAD: Mode  |  LB/RB: Map  |  Y / ?: Info  |  A / ENTER: Play"
+    },
+    {
+      "key": "REPLAY",
+      "value": "REPLAY"
+    },
+    {
+      "key": "NEXT UP",
+      "value": "NEXT UP"
+    },
+    {
+      "key": "TIME",
+      "value": "TIME"
+    },
+    {
+      "key": "LIVES",
+      "value": "LIVES"
+    },
+    {
+      "key": "ATTEMPT",
+      "value": "ATTEMPT"
+    },
+    {
+      "key": "GET READY!",
+      "value": "GET READY!"
+    },
+    {
+      "key": "D-PAD / ARROWS: Move  |  A / ENTER: Select  |  B / ESC: Map",
+      "value": "D-PAD / ARROWS: Move  |  A / ENTER: Select  |  B / ESC: Map"
     }
   ]
 }

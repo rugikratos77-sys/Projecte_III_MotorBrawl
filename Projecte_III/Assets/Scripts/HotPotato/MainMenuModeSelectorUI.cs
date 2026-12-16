@@ -16,11 +16,15 @@ namespace MotorBrawl.HotPotato
     public class MainMenuModeSelectorUI : MonoBehaviour
     {
         public static MainMenuModeSelectorUI Instance { get; private set; }
+        public static bool IsLobbyModePanelFocused { get; private set; }
+        public static int LastLobbyModeClosedFrame { get; private set; } = -1;
 
         public bool IsMainMenuModal => _isMainMenu;
         public bool IsModeMenuOpen => _isMainMenu && _modalBackdrop != null && _modalBackdrop.activeSelf && !_modalFadingOut;
+        public bool IsModeInfoOpen => _modeInfoModal != null && _modeInfoModal.activeSelf;
         public Button PrevModeArrowButton => _prevArrowBtn;
         public Button NextModeArrowButton => _nextArrowBtn;
+        public Button ModeInfoButton => _modeInfoBtn;
         public int VisibleModeCardCount
         {
             get
@@ -44,11 +48,17 @@ namespace MotorBrawl.HotPotato
         private RectTransform[] _modeCardRects;
         private CanvasGroup[] _modeCardCanvasGroups;
         private Image[] _modeCardBgs;
+        private Color[] _modeCardColors;
         private Image[] _modeCardHeaderBgs;
         private Image[] _modeCardSelectPills;
         private TextMeshProUGUI[] _modeCardSelectLabels;
         private Button _prevArrowBtn;
         private Button _nextArrowBtn;
+        private Button _modeInfoBtn;
+        private GameObject _modeInfoModal;
+        private Image _modeInfoHeaderBg;
+        private TextMeshProUGUI _modeInfoTitleText;
+        private TextMeshProUGUI _modeInfoBodyText;
         private Image[] _carouselDotImages;
         private TextMeshProUGUI _carouselCounterText;
         private float _cardSlideOffsetX;
@@ -69,14 +79,22 @@ namespace MotorBrawl.HotPotato
         private GameObject _panelRoot;
         private RectTransform _panelRect;
         private Image _panelBg;
+        private Image _lobbyModeTagBg;
+        private TextMeshProUGUI _lobbyModeTagText;
         private TextMeshProUGUI _modeButtonText;
         private Image _modeButtonBg;
         private TextMeshProUGUI _lobbyMapButtonText;
         private Image _lobbyMapButtonBg;
         private TextMeshProUGUI _lobbyAiButtonText;
         private Image _lobbyAiButtonBg;
+        private Image _lobbyGoalButtonBg;
         private GameObject _hotPotatoSettingsGroup;
         private GameObject _crownRushSettingsGroup;
+        private int _lobbyFocusedControl;
+        private bool _lobbyPrevStickLeft;
+        private bool _lobbyPrevStickRight;
+        private bool _lobbyPrevStickUp;
+        private bool _lobbyPrevStickDown;
 
         // Shared configurable option readouts
         private TextMeshProUGUI _ruleButtonText;
@@ -105,6 +123,7 @@ namespace MotorBrawl.HotPotato
                 return;
             }
             Instance = this;
+            IsLobbyModePanelFocused = false;
         }
 
         private void Start()
@@ -130,14 +149,207 @@ namespace MotorBrawl.HotPotato
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            IsLobbyModePanelFocused = false;
             GameModeConfig.OnConfigChanged -= RefreshLabels;
             CompetitiveRankStore.Shared.OnRankChanged -= RefreshLabels;
             if (_canvasObj != null) Destroy(_canvasObj);
         }
 
+        public void SetLobbyModePanelFocused(bool focused)
+        {
+            if (_isMainMenu) return;
+            if (IsLobbyModePanelFocused == focused) return;
+            IsLobbyModePanelFocused = focused;
+            if (!focused)
+                LastLobbyModeClosedFrame = Time.frameCount;
+            else
+                _lobbyFocusedControl = Mathf.Clamp(_lobbyFocusedControl, 0, GetLobbyControlCount() - 1);
+            RefreshLobbyFocusVisuals();
+            PlayHoverSfx();
+        }
+
+        private int GetLobbyControlCount()
+        {
+            bool isCrownRush = !GameModeConfig.IsRandomMatchEnabled && GameModeConfig.CurrentMode == MatchMode.CrownRush;
+            return isCrownRush ? 4 : 3;
+        }
+
+        private void UpdateLobbyModeGamepadNavigation()
+        {
+            if (_panelRoot == null || !_panelRoot.activeInHierarchy)
+            {
+                if (IsLobbyModePanelFocused) IsLobbyModePanelFocused = false;
+                return;
+            }
+
+            if (MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen || MotorBrawl.Cosmetics.HatPickerLobbyUI.IsAnyGalleryOpen)
+            {
+                if (IsLobbyModePanelFocused)
+                {
+                    IsLobbyModePanelFocused = false;
+                    RefreshLobbyFocusVisuals();
+                }
+                return;
+            }
+
+            // F-150: Pressing SELECT / Back / View / Share on any gamepad (or Tab on keyboard) toggles Lobby Mode panel focus!
+            bool toggleSelect = Input.GetKeyDown(KeyCode.Tab);
+            bool padLeft = false, padRight = false, padUp = false, padDown = false;
+            bool padAccept = false, padBack = false, padLb = false, padRb = false;
+            bool stickLeftHeld = false, stickRightHeld = false, stickUpHeld = false, stickDownHeld = false;
+
+            var pads = UnityEngine.InputSystem.Gamepad.all;
+            for (int i = 0; i < pads.Count; i++)
+            {
+                var g = pads[i];
+                if (g == null) continue;
+                if (g.selectButton.wasPressedThisFrame) toggleSelect = true;
+                if (g.dpad.left.wasPressedThisFrame) padLeft = true;
+                if (g.dpad.right.wasPressedThisFrame) padRight = true;
+                if (g.dpad.up.wasPressedThisFrame) padUp = true;
+                if (g.dpad.down.wasPressedThisFrame) padDown = true;
+                if (g.buttonSouth.wasPressedThisFrame) padAccept = true;
+                if (g.buttonEast.wasPressedThisFrame) padBack = true;
+                if (g.leftShoulder.wasPressedThisFrame) padLb = true;
+                if (g.rightShoulder.wasPressedThisFrame) padRb = true;
+                Vector2 ls = g.leftStick.ReadValue();
+                if (ls.x < -0.55f) stickLeftHeld = true;
+                if (ls.x > 0.55f) stickRightHeld = true;
+                if (ls.y > 0.55f) stickUpHeld = true;
+                if (ls.y < -0.55f) stickDownHeld = true;
+            }
+
+            bool stickLeftPressed = stickLeftHeld && !_lobbyPrevStickLeft;
+            bool stickRightPressed = stickRightHeld && !_lobbyPrevStickRight;
+            bool stickUpPressed = stickUpHeld && !_lobbyPrevStickUp;
+            bool stickDownPressed = stickDownHeld && !_lobbyPrevStickDown;
+            _lobbyPrevStickLeft = stickLeftHeld;
+            _lobbyPrevStickRight = stickRightHeld;
+            _lobbyPrevStickUp = stickUpHeld;
+            _lobbyPrevStickDown = stickDownHeld;
+
+            if (toggleSelect)
+            {
+                SetLobbyModePanelFocused(!IsLobbyModePanelFocused);
+                return;
+            }
+
+            if (!IsLobbyModePanelFocused) return;
+
+            bool kbBack = Input.GetKeyDown(KeyCode.Escape);
+            if (padBack || kbBack)
+            {
+                SetLobbyModePanelFocused(false);
+                PlayClickSfx(0.7f);
+                return;
+            }
+
+            int controlCount = GetLobbyControlCount();
+            _lobbyFocusedControl = Mathf.Clamp(_lobbyFocusedControl, 0, controlCount - 1);
+
+            bool navLeft = padLeft || stickLeftPressed || Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A);
+            bool navRight = padRight || stickRightPressed || Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D);
+            bool navUp = padUp || stickUpPressed || Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W);
+            bool navDown = padDown || stickDownPressed || Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S);
+            bool accept = padAccept || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space);
+
+            if (padLb)
+            {
+                GameModeConfig.CycleMultiplayerModeSelection(-1);
+                PlayClickSfx();
+                RefreshLobbyFocusVisuals();
+                return;
+            }
+            if (padRb)
+            {
+                GameModeConfig.CycleMultiplayerModeSelection(1);
+                PlayClickSfx();
+                RefreshLobbyFocusVisuals();
+                return;
+            }
+
+            if (navLeft)
+            {
+                _lobbyFocusedControl = (_lobbyFocusedControl - 1 + controlCount) % controlCount;
+                PlayHoverSfx();
+                RefreshLobbyFocusVisuals();
+            }
+            else if (navRight)
+            {
+                _lobbyFocusedControl = (_lobbyFocusedControl + 1) % controlCount;
+                PlayHoverSfx();
+                RefreshLobbyFocusVisuals();
+            }
+            else if (accept || navUp || navDown)
+            {
+                int dir = navDown ? -1 : 1;
+                switch (_lobbyFocusedControl)
+                {
+                    case 0:
+                        GameModeConfig.CycleMultiplayerModeSelection(dir);
+                        PlayClickSfx();
+                        break;
+                    case 1:
+                        OnToggleMapTypeClicked();
+                        break;
+                    case 2:
+                        GameModeConfig.CycleAiPlayerCount(dir);
+                        PlayClickSfx();
+                        break;
+                    case 3:
+                        OnCycleCrownTargetClicked();
+                        break;
+                }
+                _lobbyFocusedControl = Mathf.Clamp(_lobbyFocusedControl, 0, GetLobbyControlCount() - 1);
+                RefreshLobbyFocusVisuals();
+            }
+        }
+
+        private void RefreshLobbyFocusVisuals()
+        {
+            if (_isMainMenu) return;
+            bool focused = IsLobbyModePanelFocused;
+
+            if (_panelBg != null)
+            {
+                Transform pb = _panelBg.transform.Find("MB_ComicBorder");
+                Image pbImg = pb != null ? pb.GetComponent<Image>() : null;
+                if (pbImg != null)
+                    pbImg.color = focused ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+            }
+            if (_panelRect != null)
+                _panelRect.localScale = focused ? Vector3.one * 1.035f : Vector3.one;
+
+            if (_lobbyModeTagBg != null && _lobbyModeTagText != null)
+            {
+                _lobbyModeTagBg.color = focused ? CartoonUITheme.SunGold : CartoonUITheme.NavyPanel;
+                _lobbyModeTagText.color = focused ? CartoonUITheme.InkNavy : CartoonUITheme.SunGold;
+                _lobbyModeTagText.text = focused
+                    ? LocalizationManager.TranslateText("[B] DONE")
+                    : LocalizationManager.TranslateText("MODE [SELECT]");
+            }
+
+            Image[] controls = { _modeButtonBg, _lobbyMapButtonBg, _lobbyAiButtonBg, _lobbyGoalButtonBg };
+            for (int i = 0; i < controls.Length; i++)
+            {
+                if (controls[i] == null) continue;
+                bool isSel = focused && (_lobbyFocusedControl == i);
+                controls[i].transform.localScale = isSel ? Vector3.one * 1.07f : Vector3.one;
+                Transform b = controls[i].transform.Find("MB_ComicBorder");
+                Image bImg = b != null ? b.GetComponent<Image>() : null;
+                if (bImg != null)
+                    bImg.color = isSel ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+            }
+        }
+
         private void Update()
         {
-            if (!_isMainMenu || _modalBackdrop == null || !_modalBackdrop.activeSelf) return;
+            if (!_isMainMenu)
+            {
+                UpdateLobbyModeGamepadNavigation();
+                return;
+            }
+            if (_modalBackdrop == null || !_modalBackdrop.activeSelf) return;
 
             // F-091: Smooth fade-out animation when closing Mode Selection modal
             if (_modalFadingOut)
@@ -206,17 +418,37 @@ namespace MotorBrawl.HotPotato
             // Prevent the same Accept frame that pressed Play from immediately confirming the modal!
             if (Time.frameCount <= _openedFrame) return;
 
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            var gp = UnityEngine.InputSystem.Gamepad.current;
+
+            // F-156: Separate "?" Info Popup toggle (I key or Gamepad Y/Triangle button)
+            bool toggleInfo = Input.GetKeyDown(KeyCode.I)
+                || (kb != null && kb.iKey.wasPressedThisFrame)
+                || (gp != null && gp.buttonNorth.wasPressedThisFrame);
+            if (_modeInfoModal != null && _modeInfoModal.activeSelf)
+            {
+                bool closeInfo = toggleInfo
+                    || Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space)
+                    || (gp != null && (gp.buttonSouth.wasPressedThisFrame || gp.buttonEast.wasPressedThisFrame));
+                if (closeInfo)
+                    CloseModeInfoModal();
+                return;
+            }
+            if (toggleInfo)
+            {
+                OpenModeInfoModal();
+                return;
+            }
+
             if (Input.GetKeyDown(KeyCode.Tab)
-                || (UnityEngine.InputSystem.Gamepad.current != null
-                    && (UnityEngine.InputSystem.Gamepad.current.leftShoulder.wasPressedThisFrame
-                        || UnityEngine.InputSystem.Gamepad.current.rightShoulder.wasPressedThisFrame)))
+                || (gp != null
+                    && (gp.leftShoulder.wasPressedThisFrame
+                        || gp.rightShoulder.wasPressedThisFrame)))
             {
                 OnToggleMapTypeClicked();
             }
 
             // F-125: Direct multi-input Left/Right switching — Arrow keys, A/D keys, AND Controller D-Pad (deduplicated per frame!)
-            var kb = UnityEngine.InputSystem.Keyboard.current;
-            var gp = UnityEngine.InputSystem.Gamepad.current;
             bool directRight = Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D)
                 || (kb != null && (kb.rightArrowKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame))
                 || (gp != null && gp.dpad.right.wasPressedThisFrame);
@@ -303,10 +535,90 @@ namespace MotorBrawl.HotPotato
             _openAnimTimer = 0f;
             _modalFadingOut = false;
             _modalFadeOutTimer = 0f;
+            if (_modeInfoModal != null) _modeInfoModal.SetActive(false);
             if (_modalBackdropCg != null) _modalBackdropCg.alpha = 0f;
             if (_modalPanelRect != null) _modalPanelRect.localScale = Vector3.one * 0.90f;
             _modalBackdrop.SetActive(true);
             RefreshLabels();
+        }
+
+        public void OpenModeInfoModal()
+        {
+            if (!_isMainMenu || _modeInfoModal == null) return;
+            UpdateModeInfoContent();
+            _modeInfoModal.SetActive(true);
+            _modeInfoModal.transform.SetAsLastSibling();
+            PlayClickSfx();
+        }
+
+        public void CloseModeInfoModal()
+        {
+            if (_modeInfoModal == null) return;
+            _modeInfoModal.SetActive(false);
+            PlayClickSfx(0.75f);
+        }
+
+        private void UpdateModeInfoContent()
+        {
+            if (_modeInfoTitleText == null || _modeInfoBodyText == null) return;
+            bool isRandom = GameModeConfig.IsRandomMatchEnabled;
+            MatchMode mode = GameModeConfig.CurrentMode;
+
+            string titleKey;
+            string[] ruleKeys;
+            Color accent;
+            if (isRandom)
+            {
+                titleKey = "RANDOM";
+                accent = RandomAccentMagenta;
+                ruleKeys = new[]
+                {
+                    "- Random mode & map every round!",
+                    "- Includes every circuit & arena!"
+                };
+            }
+            else if (mode == MatchMode.CrownRush)
+            {
+                titleKey = "CROWN RUSH";
+                accent = CartoonUITheme.RoyalPurple;
+                ruleKeys = new[]
+                {
+                    "- Grab and hold the Golden Crown!",
+                    "- Ram rivals to steal it and score!"
+                };
+            }
+            else if (mode == MatchMode.RaceMode)
+            {
+                titleKey = "RACE MODE";
+                accent = CartoonUITheme.Emerald;
+                ruleKeys = new[]
+                {
+                    "- Finish 3 laps first to win!",
+                    "- Or KO every rival on track!"
+                };
+            }
+            else
+            {
+                titleKey = "DEATHMATCH";
+                accent = CartoonUITheme.ArcadeBlue;
+                ruleKeys = new[]
+                {
+                    "- 3 lives per racer.",
+                    "- Grab items and smash rivals off!"
+                };
+            }
+
+            if (_modeInfoHeaderBg != null) _modeInfoHeaderBg.color = accent;
+            string infoPrefix = LocalizationManager.TranslateText("MODE INFO");
+            _modeInfoTitleText.text = $"{infoPrefix}: {LocalizationManager.TranslateText(titleKey)}";
+
+            System.Text.StringBuilder sb = new System.Text.StringBuilder();
+            for (int i = 0; i < ruleKeys.Length; i++)
+            {
+                if (i > 0) sb.Append("\n\n");
+                sb.Append(LocalizationManager.TranslateText(ruleKeys[i]));
+            }
+            _modeInfoBodyText.text = sb.ToString();
         }
 
         public void CloseModeMenu()
@@ -475,10 +787,11 @@ namespace MotorBrawl.HotPotato
                 }
             }
 
-            // F-125: Single-Card Centered Carousel (all 4 cards created centered at x=0; CanvasGroup shows ONLY active mode!)
+            // F-125 / F-156: Single-Card Centered Pure-Colored Mode Button Carousel!
             _modeCardRects = new RectTransform[5];
             _modeCardCanvasGroups = new CanvasGroup[5];
             _modeCardBgs = new Image[5];
+            _modeCardColors = new Color[5];
             _modeCardHeaderBgs = new Image[5];
             _modeCardSelectPills = new Image[5];
             _modeCardSelectLabels = new TextMeshProUGUI[5];
@@ -487,6 +800,19 @@ namespace MotorBrawl.HotPotato
             BuildCrownRushCard(window.transform, 0f);
             BuildRaceModeCard(window.transform, 0f);
             BuildRandomModeCard(window.transform, 0f);
+
+            // F-156: Separate "?" info button next to the mode card so players can inspect full rules on demand!
+            _modeInfoBtn = CartoonUITheme.CreateComicButton(
+                "ModeInfoButton", window.transform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(452f, 138f), new Vector2(68f, 68f),
+                CartoonUITheme.SunGold, "?", 42f, CartoonUITheme.InkNavy,
+                OpenModeInfoModal, out _, out TextMeshProUGUI infoBtnTxt, pill: false, shadowY: -6f);
+            if (infoBtnTxt != null)
+            {
+                infoBtnTxt.font = CartoonUITheme.GetHighResCountdownFont();
+                infoBtnTxt.fontStyle = FontStyles.Normal;
+            }
 
             // F-125: Two bold, chunky, clickable retro Left (<) & Right (>) carousel arrows flanking the single card!
             _prevArrowBtn = CartoonUITheme.CreateComicButton(
@@ -497,7 +823,7 @@ namespace MotorBrawl.HotPotato
                 () => OnCycleModeCarousel(-1), out _, out TextMeshProUGUI prevArrowTxt, pill: false, shadowY: -7f);
             if (prevArrowTxt != null)
             {
-                prevArrowTxt.font = CartoonUITheme.GetCartoonFont();
+                prevArrowTxt.font = CartoonUITheme.GetHighResCountdownFont();
                 prevArrowTxt.fontStyle = FontStyles.Normal;
             }
 
@@ -509,7 +835,7 @@ namespace MotorBrawl.HotPotato
                 () => OnCycleModeCarousel(1), out _, out TextMeshProUGUI nextArrowTxt, pill: false, shadowY: -7f);
             if (nextArrowTxt != null)
             {
-                nextArrowTxt.font = CartoonUITheme.GetCartoonFont();
+                nextArrowTxt.font = CartoonUITheme.GetHighResCountdownFont();
                 nextArrowTxt.fontStyle = FontStyles.Normal;
             }
 
@@ -553,14 +879,14 @@ namespace MotorBrawl.HotPotato
                 CloseModeMenu, out _, out _, pill: true, shadowY: -5f);
 
             TextMeshProUGUI legendTxt = CartoonUITheme.CreateComicText("ControlsLegend", window.transform,
-                new Vector2(0.20f, 0f), new Vector2(0.62f, 0f),
-                new Vector2(0f, 26f), new Vector2(0f, 74f),
-                "A/D / ARROWS / D-PAD: Mode  |  TAB / LB-RB: Map  |  ENTER: Play",
-                15f, CartoonUITheme.SoftSlate, TextAlignmentOptions.Center, true, false);
+                new Vector2(0.19f, 0f), new Vector2(0.63f, 0f),
+                new Vector2(0f, 24f), new Vector2(0f, 76f),
+                "A/D / D-PAD: Mode  |  LB/RB: Map  |  Y / ?: Info  |  A / ENTER: Play",
+                17f, CartoonUITheme.SoftSlate, TextAlignmentOptions.Center, true, false);
             legendTxt.enableWordWrapping = false;
             legendTxt.enableAutoSizing = true;
-            legendTxt.fontSizeMin = 11f;
-            legendTxt.fontSizeMax = 15f;
+            legendTxt.fontSizeMin = 13f;
+            legendTxt.fontSizeMax = 17f;
 
             CartoonUITheme.CreateComicButton(
                 "ModeMenuPlayButton", window.transform,
@@ -580,8 +906,71 @@ namespace MotorBrawl.HotPotato
             if (winBorder != null) winBorder.SetAsLastSibling();
             headerBadge.transform.SetAsLastSibling();
 
+            // F-156: Clean "?" Mode Info Overlay Popup (hidden until player presses "?" / I / Y)
+            BuildModeInfoModal(_modalBackdrop.transform);
+
             // Hidden by default so Main Menu stays clean until player presses Play!
             _modalBackdrop.SetActive(false);
+        }
+
+        private void BuildModeInfoModal(Transform parent)
+        {
+            _modeInfoModal = new GameObject("ModeInfoModal");
+            _modeInfoModal.transform.SetParent(parent, false);
+            RectTransform bdRt = _modeInfoModal.AddComponent<RectTransform>();
+            bdRt.anchorMin = Vector2.zero;
+            bdRt.anchorMax = Vector2.one;
+            bdRt.offsetMin = Vector2.zero;
+            bdRt.offsetMax = Vector2.zero;
+            Image bdImg = _modeInfoModal.AddComponent<Image>();
+            bdImg.color = new Color(0.02f, 0.01f, 0.06f, 0.72f);
+            Button bdClose = _modeInfoModal.AddComponent<Button>();
+            bdClose.transition = Selectable.Transition.None;
+            bdClose.onClick.AddListener(CloseModeInfoModal);
+
+            GameObject card = new GameObject("ModeInfoCard");
+            card.transform.SetParent(_modeInfoModal.transform, false);
+            RectTransform cRt = card.AddComponent<RectTransform>();
+            cRt.anchorMin = new Vector2(0.5f, 0.5f);
+            cRt.anchorMax = new Vector2(0.5f, 0.5f);
+            cRt.pivot = new Vector2(0.5f, 0.5f);
+            cRt.sizeDelta = new Vector2(720f, 360f);
+            Image cBg = card.AddComponent<Image>();
+            CartoonUITheme.StyleComicBox(cBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -10f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
+
+            GameObject hdr = new GameObject("ModeInfoHeader");
+            hdr.transform.SetParent(card.transform, false);
+            RectTransform hRt = hdr.AddComponent<RectTransform>();
+            hRt.anchorMin = new Vector2(0f, 1f);
+            hRt.anchorMax = new Vector2(1f, 1f);
+            hRt.pivot = new Vector2(0.5f, 1f);
+            hRt.anchoredPosition = new Vector2(0f, -14f);
+            hRt.sizeDelta = new Vector2(-28f, 64f);
+            _modeInfoHeaderBg = hdr.AddComponent<Image>();
+            CartoonUITheme.StyleComicBox(_modeInfoHeaderBg, CartoonUITheme.ArcadeBlue, pill: true, shadowOffsetY: -4f, addInkBorder: true);
+            _modeInfoTitleText = CartoonUITheme.CreateComicText("Title", hdr.transform,
+                Vector2.zero, Vector2.one, new Vector2(18f, 0f), new Vector2(-18f, 0f),
+                "MODE INFO", 30f, Color.white, TextAlignmentOptions.Center, true, false);
+            CartoonUITheme.ApplyCrispTextOutline(_modeInfoTitleText, 0.22f, CartoonUITheme.InkNavy, true, 0.04f);
+
+            _modeInfoBodyText = CartoonUITheme.CreateComicText("Body", card.transform,
+                new Vector2(0f, 0f), new Vector2(1f, 1f),
+                new Vector2(44f, 92f), new Vector2(-44f, -94f),
+                "", 26f, CartoonUITheme.CreamCard, TextAlignmentOptions.Center, true, false);
+            _modeInfoBodyText.enableWordWrapping = true;
+            _modeInfoBodyText.enableAutoSizing = true;
+            _modeInfoBodyText.fontSizeMin = 18f;
+            _modeInfoBodyText.fontSizeMax = 26f;
+
+            CartoonUITheme.CreateComicButton("ModeInfoCloseButton", card.transform,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 22f), new Vector2(220f, 54f),
+                CartoonUITheme.SunGold, "GOT IT!", 24f, CartoonUITheme.InkNavy,
+                CloseModeInfoModal, out _, out _, pill: true, shadowY: -5f);
+
+            Transform cBorder = card.transform.Find("MB_ComicBorder");
+            if (cBorder != null) cBorder.SetAsLastSibling();
+            _modeInfoModal.SetActive(false);
         }
 
         private GameObject CreateBaseModeCard(
@@ -595,7 +984,7 @@ namespace MotorBrawl.HotPotato
             Color badgeBgColor,
             Color badgeTextColor,
             string tagline,
-            string[] bullets)
+            bool hasBottomControls)
         {
             GameObject card = new GameObject(objName);
             card.transform.SetParent(parent, false);
@@ -604,16 +993,18 @@ namespace MotorBrawl.HotPotato
             rt.anchorMax = new Vector2(0.5f, 0.5f);
             rt.pivot = new Vector2(0.5f, 0.5f);
             rt.anchoredPosition = new Vector2(centerX, -10f);
-            // F-125: Generous, breathable single-card carousel showcase (700x448)!
-            rt.sizeDelta = new Vector2(700f, 448f);
+            // F-156: Pure bold colored arcade button card (no cream italic description sheet below!)
+            rt.sizeDelta = new Vector2(700f, 408f);
             _modeCardRects[modeIndex] = rt;
 
             CanvasGroup cg = card.AddComponent<CanvasGroup>();
             _modeCardCanvasGroups[modeIndex] = cg;
 
             Image bg = card.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(bg, CartoonUITheme.CreamCard, pill: false, shadowOffsetY: -10f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
+            CartoonUITheme.StyleComicBox(bg, headerColor, pill: false, shadowOffsetY: -10f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
             _modeCardBgs[modeIndex] = bg;
+            _modeCardColors[modeIndex] = headerColor;
+            _modeCardHeaderBgs[modeIndex] = bg;
 
             Button cardBtn = card.AddComponent<Button>();
             cardBtn.transition = Selectable.Transition.None;
@@ -626,79 +1017,60 @@ namespace MotorBrawl.HotPotato
                 MatchMode targetMode = (MatchMode)modeIndex;
                 cardBtn.onClick.AddListener(() => SelectMode(targetMode));
             }
+            CartoonUITheme.AttachButtonJuice(card, 1.03f);
 
-            // Vibrant Header Banner
-            GameObject header = new GameObject("Header");
-            header.transform.SetParent(card.transform, false);
-            RectTransform hRt = header.AddComponent<RectTransform>();
-            hRt.anchorMin = new Vector2(0f, 1f);
-            hRt.anchorMax = new Vector2(1f, 1f);
-            hRt.pivot = new Vector2(0.5f, 1f);
-            hRt.anchoredPosition = new Vector2(0f, -14f);
-            hRt.sizeDelta = new Vector2(-28f, 134f);
-            Image hImg = header.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(hImg, headerColor, pill: false, shadowOffsetY: -5f, addInkBorder: true);
-            _modeCardHeaderBgs[modeIndex] = hImg;
-
-            // Top category pill inside header
+            // Top category pill inside pure colored button
             GameObject badge = new GameObject("Badge");
-            badge.transform.SetParent(header.transform, false);
+            badge.transform.SetParent(card.transform, false);
             RectTransform bRt = badge.AddComponent<RectTransform>();
             bRt.anchorMin = new Vector2(0.5f, 1f);
             bRt.anchorMax = new Vector2(0.5f, 1f);
             bRt.pivot = new Vector2(0.5f, 1f);
-            bRt.anchoredPosition = new Vector2(0f, -10f);
-            bRt.sizeDelta = new Vector2(340f, 30f);
+            bRt.anchoredPosition = new Vector2(0f, hasBottomControls ? -24f : -46f);
+            bRt.sizeDelta = new Vector2(360f, 38f);
             Image bImg = badge.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(bImg, badgeBgColor, pill: true, shadowOffsetY: 0f, addInkBorder: false);
+            CartoonUITheme.StyleComicBox(bImg, badgeBgColor, pill: true, shadowOffsetY: -3f, addInkBorder: true);
             TextMeshProUGUI badgeTmp = CartoonUITheme.CreateComicText("BadgeTxt", badge.transform,
-                Vector2.zero, Vector2.one, new Vector2(12f, 0f), new Vector2(-12f, 0f),
-                badgeLabel, 15.5f, badgeTextColor, TextAlignmentOptions.Center, true, false);
+                Vector2.zero, Vector2.one, new Vector2(14f, 0f), new Vector2(-14f, 0f),
+                badgeLabel, 19f, badgeTextColor, TextAlignmentOptions.Center, true, false);
             badgeTmp.enableWordWrapping = false;
             badgeTmp.enableAutoSizing = true;
-            badgeTmp.fontSizeMin = 11.5f;
-            badgeTmp.fontSizeMax = 15.5f;
+            badgeTmp.fontSizeMin = 13f;
+            badgeTmp.fontSizeMax = 19f;
 
-            TextMeshProUGUI titleTmp = CartoonUITheme.CreateComicText("ModeTitle", header.transform,
-                new Vector2(0f, 0f), new Vector2(1f, 0.72f),
-                new Vector2(18f, 28f), new Vector2(-18f, -4f),
-                modeTitle, 44f, (modeIndex == 2) ? CartoonUITheme.SunGold : Color.white, TextAlignmentOptions.Center, true, false);
+            // Bold razor-sharp Mode Title (HD Jersey10, zero glitch blur!)
+            float titleTop = hasBottomControls ? -72f : -106f;
+            float titleBottom = hasBottomControls ? -168f : -236f;
+            TextMeshProUGUI titleTmp = CartoonUITheme.CreateComicText("ModeTitle", card.transform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(28f, titleBottom), new Vector2(-28f, titleTop),
+                modeTitle, hasBottomControls ? 68f : 86f, (modeIndex == 2) ? CartoonUITheme.SunGold : Color.white, TextAlignmentOptions.Center, true, false);
+            titleTmp.font = CartoonUITheme.GetHighResCountdownFont();
+            titleTmp.fontStyle = FontStyles.Normal;
             titleTmp.enableWordWrapping = false;
             titleTmp.enableAutoSizing = true;
-            titleTmp.fontSizeMin = 26f;
-            titleTmp.fontSizeMax = 44f;
-            CartoonUITheme.ApplyCrispTextOutline(titleTmp, outlineWidth: 0.24f, outlineColor: CartoonUITheme.InkNavy, withUnderlayShadow: true, faceDilate: 0.05f);
+            titleTmp.fontSizeMin = 36f;
+            titleTmp.fontSizeMax = hasBottomControls ? 68f : 86f;
+            CartoonUITheme.ApplyCrispTextOutline(titleTmp, outlineWidth: 0.26f, outlineColor: CartoonUITheme.InkNavy, withUnderlayShadow: true, faceDilate: 0.04f);
 
-            TextMeshProUGUI tagTmp = CartoonUITheme.CreateComicText("Tagline", header.transform,
-                new Vector2(0f, 0f), new Vector2(1f, 0f),
-                new Vector2(14f, 6f), new Vector2(-14f, 30f),
-                tagline, 17f, CartoonUITheme.CreamCard, TextAlignmentOptions.Center, true, false);
+            // Crisp mini-tagline pill cleanly below the title (the ONLY subtitle on the pure colored card!)
+            GameObject tagObj = new GameObject("TaglinePill");
+            tagObj.transform.SetParent(card.transform, false);
+            RectTransform tRt = tagObj.AddComponent<RectTransform>();
+            tRt.anchorMin = new Vector2(0.5f, 1f);
+            tRt.anchorMax = new Vector2(0.5f, 1f);
+            tRt.pivot = new Vector2(0.5f, 1f);
+            tRt.anchoredPosition = new Vector2(0f, hasBottomControls ? -174f : -262f);
+            tRt.sizeDelta = new Vector2(540f, hasBottomControls ? 44f : 56f);
+            Image tBg = tagObj.AddComponent<Image>();
+            CartoonUITheme.StyleComicBox(tBg, new Color(0.06f, 0.02f, 0.16f, 0.72f), pill: true, shadowOffsetY: 0f, addInkBorder: false);
+            TextMeshProUGUI tagTmp = CartoonUITheme.CreateComicText("Tagline", tagObj.transform,
+                Vector2.zero, Vector2.one, new Vector2(18f, 0f), new Vector2(-18f, 0f),
+                tagline, hasBottomControls ? 22f : 27f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, true, false);
             tagTmp.enableWordWrapping = false;
             tagTmp.enableAutoSizing = true;
-            tagTmp.fontSizeMin = 12f;
-            tagTmp.fontSizeMax = 17f;
-
-            Transform hBorder = header.transform.Find("MB_ComicBorder");
-            if (hBorder != null) hBorder.SetAsLastSibling();
-
-            // Spacious, super-readable 2-bullet summary centered cleanly inside the wide single card
-            float yTop = -170f;
-            float bulletHeight = 52f;
-            float bulletStep = 58f;
-            Color deepInk = new Color(0.035f, 0.045f, 0.10f, 1f);
-            for (int i = 0; i < bullets.Length; i++)
-            {
-                TextMeshProUGUI bt = CartoonUITheme.CreateComicText($"Rule_{i}", card.transform,
-                    new Vector2(0f, 1f), new Vector2(1f, 1f),
-                    new Vector2(48f, yTop - bulletHeight), new Vector2(-48f, yTop),
-                    "- " + bullets[i], 25f, deepInk, TextAlignmentOptions.Center, true, false);
-                bt.characterSpacing = 0.8f;
-                bt.enableWordWrapping = true;
-                bt.enableAutoSizing = true;
-                bt.fontSizeMin = 18f;
-                bt.fontSizeMax = 25f;
-                yTop -= bulletStep;
-            }
+            tagTmp.fontSizeMin = 15f;
+            tagTmp.fontSizeMax = hasBottomControls ? 22f : 27f;
 
             return card;
         }
@@ -712,31 +1084,7 @@ namespace MotorBrawl.HotPotato
                 "CLASSIC  |  3 LIVES",
                 CartoonUITheme.NavyPanel, CartoonUITheme.SunGold,
                 "LAST CAR STANDING!",
-                new[]
-                {
-                    "3 lives per racer.",
-                    "Grab items and smash rivals off!"
-                });
-
-            // F-093: Clean, bold 1-line callout pill
-            GameObject note = new GameObject("DeathmatchNote");
-            note.transform.SetParent(card.transform, false);
-            RectTransform nRt = note.AddComponent<RectTransform>();
-            nRt.anchorMin = new Vector2(0.5f, 0f);
-            nRt.anchorMax = new Vector2(0.5f, 0f);
-            nRt.pivot = new Vector2(0.5f, 0f);
-            nRt.anchoredPosition = new Vector2(0f, 34f);
-            nRt.sizeDelta = new Vector2(460f, 58f);
-            Image nBg = note.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(nBg, CartoonUITheme.CreamWarm, pill: true, shadowOffsetY: 0f, addInkBorder: true);
-            TextMeshProUGUI noteTxt = CartoonUITheme.CreateComicText("NoteTxt", note.transform,
-                Vector2.zero, Vector2.one, new Vector2(14f, 4f), new Vector2(-14f, -4f),
-                "PURE ARCADE BRAWL!", 18f,
-                CartoonUITheme.NavyPanel, TextAlignmentOptions.Center, true, false);
-            noteTxt.enableWordWrapping = false;
-            noteTxt.enableAutoSizing = true;
-            noteTxt.fontSizeMin = 14f;
-            noteTxt.fontSizeMax = 18.5f;
+                hasBottomControls: false);
 
             Transform border = card.transform.Find("MB_ComicBorder");
             if (border != null) border.SetAsLastSibling();
@@ -751,19 +1099,14 @@ namespace MotorBrawl.HotPotato
                 "CHAOTIC BOMB TAG",
                 CartoonUITheme.NavyPanel, CartoonUITheme.SunGold,
                 "PASS THE TICKING BOMB!",
-                new[]
-                {
-                    "A live bomb attaches to one car with a ticking fuse.",
-                    "Ram any rival to pass the bomb before it blows!",
-                    "Falling respawns you while still carrying the bomb!"
-                });
+                hasBottomControls: true);
 
             // Interactive rule toggles right on the Hot Potato card
             CartoonUITheme.CreateComicButton(
                 "HotPotatoRuleButton", card.transform,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 126f), new Vector2(368f, 42f),
-                CartoonUITheme.NavyPanelMid, "ON BOOM: ELIMINATE HOLDER", 15.5f, CartoonUITheme.CreamCard,
+                new Vector2(0f, 84f), new Vector2(440f, 44f),
+                CartoonUITheme.NavyPanelMid, "ON BOOM: ELIMINATE HOLDER", 17f, CartoonUITheme.CreamCard,
                 () =>
                 {
                     GameModeConfig.CurrentMode = MatchMode.HotPotato;
@@ -774,8 +1117,8 @@ namespace MotorBrawl.HotPotato
             CartoonUITheme.CreateComicButton(
                 "HotPotatoTimerButton", card.transform,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 74f), new Vector2(368f, 42f),
-                CartoonUITheme.SunGold, "BOMB FUSE: 15s", 16.5f, CartoonUITheme.InkNavy,
+                new Vector2(0f, 28f), new Vector2(440f, 44f),
+                CartoonUITheme.SunGold, "BOMB FUSE: 15s", 17.5f, CartoonUITheme.InkNavy,
                 () =>
                 {
                     GameModeConfig.CurrentMode = MatchMode.HotPotato;
@@ -796,34 +1139,30 @@ namespace MotorBrawl.HotPotato
                 "COMPETITIVE LEAGUE",
                 CartoonUITheme.SunGold, CartoonUITheme.InkNavy,
                 "HOLD THE CROWN TO WIN!",
-                new[]
-                {
-                    "Grab and hold the Golden Crown!",
-                    "Ram rivals to steal it and score!"
-                });
+                hasBottomControls: true);
 
-            // Live Competitive League Badge + Progress Bar right inside the Crown Rush card
+            // Live Competitive League Badge + Progress Bar neatly nested inside the purple button card
             GameObject rankObj = new GameObject("CompetitiveRankPill");
             rankObj.transform.SetParent(card.transform, false);
             RectTransform rkRt = rankObj.AddComponent<RectTransform>();
             rkRt.anchorMin = new Vector2(0.5f, 0f);
             rkRt.anchorMax = new Vector2(0.5f, 0f);
             rkRt.pivot = new Vector2(0.5f, 0f);
-            rkRt.anchoredPosition = new Vector2(0f, 84f);
-            rkRt.sizeDelta = new Vector2(480f, 68f);
+            rkRt.anchoredPosition = new Vector2(0f, 88f);
+            rkRt.sizeDelta = new Vector2(520f, 68f);
             _rankPillBg = rankObj.AddComponent<Image>();
             CartoonUITheme.StyleComicBox(_rankPillBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -3f, addInkBorder: true);
 
             _rankPillText = CartoonUITheme.CreateComicText("RankText", rankObj.transform,
                 new Vector2(0f, 0.45f), new Vector2(1f, 1f),
                 new Vector2(12f, 0f), new Vector2(-12f, -4f),
-                "BRONZE LEAGUE  |  1000 RP", 16.5f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, true, false);
+                "BRONZE LEAGUE  |  1000 RP", 18f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, true, false);
             _rankPillText.enableWordWrapping = false;
             _rankPillText.enableAutoSizing = true;
-            _rankPillText.fontSizeMin = 12.5f;
-            _rankPillText.fontSizeMax = 16.5f;
+            _rankPillText.fontSizeMin = 13f;
+            _rankPillText.fontSizeMax = 18f;
 
-            // Mini rank progress bar inside the pill (compact crisp capsule sprite -> zero blobby clamping!)
+            // Mini rank progress bar inside the pill
             GameObject pTrack = new GameObject("MiniRankTrack");
             pTrack.transform.SetParent(rankObj.transform, false);
             RectTransform ptRt = pTrack.AddComponent<RectTransform>();
@@ -846,7 +1185,7 @@ namespace MotorBrawl.HotPotato
 
             _rankNextGoalText = CartoonUITheme.CreateComicText("NextTierTxt", pTrack.transform,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
-                "NEXT: 1100 RP", 12.5f, Color.white, TextAlignmentOptions.Center, true, false);
+                "NEXT: 1100 RP", 14f, Color.white, TextAlignmentOptions.Center, true, false);
 
             Transform rkBorder = rankObj.transform.Find("MB_ComicBorder");
             if (rkBorder != null) rkBorder.SetAsLastSibling();
@@ -855,14 +1194,14 @@ namespace MotorBrawl.HotPotato
             CartoonUITheme.CreateComicButton(
                 "CrownTargetScoreButton", card.transform,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 24f), new Vector2(480f, 48f),
-                CartoonUITheme.SunGold, $"TARGET SCORE: {CrownRushEngine.DefaultTargetScore} PTS", 16f, CartoonUITheme.InkNavy,
+                new Vector2(0f, 26f), new Vector2(520f, 50f),
+                CartoonUITheme.SunGold, $"TARGET SCORE: {CrownRushEngine.DefaultTargetScore} PTS", 18.5f, CartoonUITheme.InkNavy,
                 () =>
                 {
                     GameModeConfig.SelectExplicitMode(MatchMode.CrownRush);
                     OnCycleCrownTargetClicked();
                 },
-                out _, out _targetScoreButtonText, pill: true, shadowY: -3f);
+                out _, out _targetScoreButtonText, pill: true, shadowY: -4f);
 
             Transform border = card.transform.Find("MB_ComicBorder");
             if (border != null) border.SetAsLastSibling();
@@ -877,48 +1216,25 @@ namespace MotorBrawl.HotPotato
                 "3 LAPS  |  CIRCUIT BRAWL",
                 CartoonUITheme.SunGold, CartoonUITheme.InkNavy,
                 "RACE FAST OR SMASH ALL!",
-                new[]
-                {
-                    "Finish 3 laps first to win!",
-                    "Or KO every rival on track!"
-                });
-
-            GameObject note = new GameObject("RaceModeNote");
-            note.transform.SetParent(card.transform, false);
-            RectTransform nRt = note.AddComponent<RectTransform>();
-            nRt.anchorMin = new Vector2(0.5f, 0f);
-            nRt.anchorMax = new Vector2(0.5f, 0f);
-            nRt.pivot = new Vector2(0.5f, 0f);
-            nRt.anchoredPosition = new Vector2(0f, 84f);
-            nRt.sizeDelta = new Vector2(480f, 54f);
-            Image nBg = note.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(nBg, CartoonUITheme.CreamWarm, pill: true, shadowOffsetY: 0f, addInkBorder: true);
-            TextMeshProUGUI raceNoteTxt = CartoonUITheme.CreateComicText("NoteTxt", note.transform,
-                Vector2.zero, Vector2.one, new Vector2(14f, 4f), new Vector2(-14f, -4f),
-                "SPEED MEETS SMASH KOs!", 17.5f,
-                CartoonUITheme.NavyPanel, TextAlignmentOptions.Center, true, false);
-            raceNoteTxt.enableWordWrapping = false;
-            raceNoteTxt.enableAutoSizing = true;
-            raceNoteTxt.fontSizeMin = 13.5f;
-            raceNoteTxt.fontSizeMax = 17.5f;
+                hasBottomControls: true);
 
             CartoonUITheme.CreateComicButton(
                 "RaceMapToggleButton", card.transform,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 24f), new Vector2(480f, 48f),
-                CartoonUITheme.SunGold, "MAP: COASTAL CIRCUIT", 15.5f, CartoonUITheme.InkNavy,
+                new Vector2(0f, 44f), new Vector2(520f, 56f),
+                CartoonUITheme.SunGold, "MAP: COASTAL CIRCUIT", 19f, CartoonUITheme.InkNavy,
                 () =>
                 {
                     GameModeConfig.SelectExplicitMode(MatchMode.RaceMode);
                     OnToggleRaceMapClicked();
                 },
-                out _raceMapButtonBg, out _raceMapButtonText, pill: true, shadowY: -3f);
+                out _raceMapButtonBg, out _raceMapButtonText, pill: true, shadowY: -4f);
             if (_raceMapButtonText != null)
             {
                 _raceMapButtonText.enableWordWrapping = false;
                 _raceMapButtonText.enableAutoSizing = true;
-                _raceMapButtonText.fontSizeMin = 11.5f;
-                _raceMapButtonText.fontSizeMax = 15.5f;
+                _raceMapButtonText.fontSizeMin = 14f;
+                _raceMapButtonText.fontSizeMax = 19f;
             }
 
             Transform border = card.transform.Find("MB_ComicBorder");
@@ -934,30 +1250,7 @@ namespace MotorBrawl.HotPotato
                 "MYSTERY  |  ALL MAPS",
                 CartoonUITheme.SunGold, CartoonUITheme.InkNavy,
                 "SURPRISE EVERY MATCH!",
-                new[]
-                {
-                    "Random mode & map every round!",
-                    "Includes every circuit & arena!"
-                });
-
-            GameObject note = new GameObject("RandomModeNote");
-            note.transform.SetParent(card.transform, false);
-            RectTransform nRt = note.AddComponent<RectTransform>();
-            nRt.anchorMin = new Vector2(0.5f, 0f);
-            nRt.anchorMax = new Vector2(0.5f, 0f);
-            nRt.pivot = new Vector2(0.5f, 0f);
-            nRt.anchoredPosition = new Vector2(0f, 34f);
-            nRt.sizeDelta = new Vector2(460f, 58f);
-            Image nBg = note.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(nBg, CartoonUITheme.CreamWarm, pill: true, shadowOffsetY: 0f, addInkBorder: true);
-            TextMeshProUGUI randNoteTxt = CartoonUITheme.CreateComicText("NoteTxt", note.transform,
-                Vector2.zero, Vector2.one, new Vector2(14f, 4f), new Vector2(-14f, -4f),
-                "LOCAL & ONLINE SHUFFLE!", 17.5f,
-                CartoonUITheme.NavyPanel, TextAlignmentOptions.Center, true, false);
-            randNoteTxt.enableWordWrapping = false;
-            randNoteTxt.enableAutoSizing = true;
-            randNoteTxt.fontSizeMin = 13.5f;
-            randNoteTxt.fontSizeMax = 17.5f;
+                hasBottomControls: false);
 
             Transform border = card.transform.Find("MB_ComicBorder");
             if (border != null) border.SetAsLastSibling();
@@ -972,48 +1265,42 @@ namespace MotorBrawl.HotPotato
             _panelRect.anchorMax = new Vector2(0.5f, 1f);
             _panelRect.pivot = new Vector2(0.5f, 1f);
             _panelRect.anchoredPosition = new Vector2(0f, -14f);
-            _panelRect.sizeDelta = new Vector2(704f, 70f);
+            _panelRect.sizeDelta = new Vector2(780f, 70f);
 
             _panelBg = _panelRoot.AddComponent<Image>();
             CartoonUITheme.StyleComicBox(_panelBg, CartoonUITheme.CreamCard, pill: false, shadowOffsetY: -7f, addInkBorder: true);
 
-            // Left "MODE" accent pill
-            GameObject tagObj = new GameObject("ModeTag");
-            tagObj.transform.SetParent(_panelRoot.transform, false);
-            RectTransform tagRt = tagObj.AddComponent<RectTransform>();
-            tagRt.anchorMin = new Vector2(0f, 1f);
-            tagRt.anchorMax = new Vector2(0f, 1f);
-            tagRt.pivot = new Vector2(0f, 1f);
-            tagRt.anchoredPosition = new Vector2(12f, -12f);
-            tagRt.sizeDelta = new Vector2(82f, 44f);
-            Image tagBg = tagObj.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(tagBg, CartoonUITheme.NavyPanel, pill: true, shadowOffsetY: -3f, addInkBorder: true);
-            CartoonUITheme.CreateComicText("TagText", tagObj.transform,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
-                "MODE", 16.5f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, bold: true, addShadow: false);
+            // Left "MODE [SELECT]" toggle pill (F-150: clickable + shows gamepad Select shortcut!)
+            CartoonUITheme.CreateComicButton(
+                "ModeTag", _panelRoot.transform,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(12f, -12f), new Vector2(150f, 44f),
+                CartoonUITheme.NavyPanel, "MODE [SELECT]", 16.5f, CartoonUITheme.SunGold,
+                () => SetLobbyModePanelFocused(!IsLobbyModePanelFocused),
+                out _lobbyModeTagBg, out _lobbyModeTagText, pill: true, shadowY: -3f);
 
             // Center-left mode toggle pill
             CartoonUITheme.CreateComicButton(
                 "ModeToggleButton", _panelRoot.transform,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(102f, -12f), new Vector2(236f, 44f),
-                CartoonUITheme.ArcadeBlue, "<  DEATHMATCH  >", 17.5f, Color.white,
+                new Vector2(170f, -12f), new Vector2(242f, 44f),
+                CartoonUITheme.ArcadeBlue, "<  DEATHMATCH  >", 18f, Color.white,
                 OnToggleModeClicked, out _modeButtonBg, out _modeButtonText, pill: true, shadowY: -4f);
 
             // Center-right map style toggle pill
             CartoonUITheme.CreateComicButton(
                 "MapTypeToggleButton", _panelRoot.transform,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(346f, -12f), new Vector2(194f, 44f),
-                CartoonUITheme.Emerald, "MAP: ROAD", 16f, Color.white,
+                new Vector2(420f, -12f), new Vector2(202f, 44f),
+                CartoonUITheme.Emerald, "MAP: ROAD", 17f, Color.white,
                 OnToggleMapTypeClicked, out _lobbyMapButtonBg, out _lobbyMapButtonText, pill: true, shadowY: -4f);
 
             // Far-right AI Bots (0..3) toggle pill (F-021)
             CartoonUITheme.CreateComicButton(
                 "LobbyAiCountButton", _panelRoot.transform,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-12f, -12f), new Vector2(146f, 44f),
-                CartoonUITheme.SunGold, "AI: 3", 16f, CartoonUITheme.InkNavy,
+                new Vector2(-12f, -12f), new Vector2(138f, 44f),
+                CartoonUITheme.SunGold, "AI: 3", 17.5f, CartoonUITheme.InkNavy,
                 OnCycleAiCountClicked, out _lobbyAiButtonBg, out _lobbyAiButtonText, pill: true, shadowY: -4f);
 
             // 1. Hot Potato inline row
@@ -1067,9 +1354,9 @@ namespace MotorBrawl.HotPotato
             CartoonUITheme.CreateComicButton(
                 "CrownTargetScoreButton", _crownRushSettingsGroup.transform,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
-                new Vector2(-12f, 10f), new Vector2(282f, 34f),
-                CartoonUITheme.SunGold, $"GOAL: {CrownRushEngine.DefaultTargetScore} PTS", 15.5f, CartoonUITheme.InkNavy,
-                OnCycleCrownTargetClicked, out _, out _targetScoreButtonText, pill: true, shadowY: -3f);
+                new Vector2(-12f, 10f), new Vector2(318f, 34f),
+                CartoonUITheme.SunGold, $"GOAL: {CrownRushEngine.DefaultTargetScore} PTS", 16f, CartoonUITheme.InkNavy,
+                OnCycleCrownTargetClicked, out _lobbyGoalButtonBg, out _targetScoreButtonText, pill: true, shadowY: -3f);
 
             Transform border = _panelRoot.transform.Find("MB_ComicBorder");
             if (border != null) border.SetAsLastSibling();
@@ -1185,7 +1472,8 @@ namespace MotorBrawl.HotPotato
                         }
                         if (_modeCardBgs[i] != null)
                         {
-                            _modeCardBgs[i].color = CartoonUITheme.CreamCard;
+                            if (_modeCardColors != null && i < _modeCardColors.Length && _modeCardColors[i].a > 0.01f)
+                                _modeCardBgs[i].color = _modeCardColors[i];
                             Transform b = _modeCardBgs[i].transform.Find("MB_ComicBorder");
                             if (b != null)
                             {
@@ -1198,15 +1486,21 @@ namespace MotorBrawl.HotPotato
                     }
                 }
 
-                // Keep arrows, dots, window border & header ribbon cleanly on top of the active card!
+                // Keep arrows, "?" info button, dots, window border & header ribbon cleanly on top of the active card!
                 if (_prevArrowBtn != null) _prevArrowBtn.transform.SetAsLastSibling();
                 if (_nextArrowBtn != null) _nextArrowBtn.transform.SetAsLastSibling();
+                if (_modeInfoBtn != null) _modeInfoBtn.transform.SetAsLastSibling();
                 if (_modalPanelRect != null)
                 {
                     Transform wb = _modalPanelRect.Find("MB_ComicBorder");
                     if (wb != null) wb.SetAsLastSibling();
                     Transform hb = _modalPanelRect.Find("ModeMenuHeaderBadge");
                     if (hb != null) hb.SetAsLastSibling();
+                }
+                if (_modeInfoModal != null && _modeInfoModal.activeSelf)
+                {
+                    UpdateModeInfoContent();
+                    _modeInfoModal.transform.SetAsLastSibling();
                 }
 
                 // Update carousel dots & 1/4..4/4 page indicator
@@ -1345,7 +1639,7 @@ namespace MotorBrawl.HotPotato
             else
             {
                 if (_panelRect != null)
-                    _panelRect.sizeDelta = hasSubRows ? new Vector2(704f, 108f) : new Vector2(704f, 68f);
+                    _panelRect.sizeDelta = hasSubRows ? new Vector2(780f, 108f) : new Vector2(780f, 68f);
 
                 if (_lobbyMapButtonBg != null && _lobbyMapButtonText != null)
                 {
@@ -1416,6 +1710,8 @@ namespace MotorBrawl.HotPotato
 
                 if (_crownRushSettingsGroup != null)
                     _crownRushSettingsGroup.SetActive(isCrownRush);
+
+                RefreshLobbyFocusVisuals();
             }
 
             if (_ruleButtonText != null)

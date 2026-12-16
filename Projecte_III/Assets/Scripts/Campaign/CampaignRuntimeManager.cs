@@ -46,9 +46,20 @@ namespace MotorBrawl.Campaign
         private GameObject _resultModal;
         private CampaignResultPopupAnimator _activeAnimator;
         private TextMeshProUGUI _equipBtnText;
+        private readonly List<Button> _modalActionButtons = new List<Button>();
+        private int _focusedActionIndex;
+        private bool _prevStickLeft;
+        private bool _prevStickRight;
+        private bool _prevStickUp;
+        private bool _prevStickDown;
+        private float _stageStartUnscaledTime;
+        private int _stagePlayerKOs;
         private bool _outcomeHandled;
         private bool _transitioning;
         private float _modalShownUnscaledTime;
+
+        private static int _trackedAttemptLevel = -1;
+        private static int _trackedAttemptCount = 1;
 
         private void Awake()
         {
@@ -101,6 +112,14 @@ namespace MotorBrawl.Campaign
                 CampaignLevelDefinition stage = CampaignSession.CurrentLevel;
                 if (stage == null) return;
 
+                _stageStartUnscaledTime = Time.unscaledTime;
+                _stagePlayerKOs = 0;
+                if (_trackedAttemptLevel != stage.LevelNumber)
+                {
+                    _trackedAttemptLevel = stage.LevelNumber;
+                    _trackedAttemptCount = 1;
+                }
+
                 EnsurePlayer1SinglePlayerBinding();
                 ApplyCampaignCarColorsToActivePlayers();
                 StartCoroutine(SyncCampaignHudColorsCoroutine());
@@ -111,18 +130,87 @@ namespace MotorBrawl.Campaign
                 {
                     gameObject.AddComponent<CampaignUnusualHatEasterEgg>();
                 }
+
+                CampaignTransitionCurtain.FadeOutAndDestroy();
             }
         }
 
         private void Update()
         {
             if (!_outcomeHandled || !IsResultModalOpen || _transitioning) return;
-            if (Time.unscaledTime - _modalShownUnscaledTime < 0.65f) return;
+            if (Time.unscaledTime - _modalShownUnscaledTime < 0.45f) return;
 
-            bool accept = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)
-                || (UnityEngine.InputSystem.Gamepad.current != null
-                    && UnityEngine.InputSystem.Gamepad.current.buttonSouth.wasPressedThisFrame);
-            if (accept)
+            bool navLeft = Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A);
+            bool navRight = Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D);
+            bool navUp = Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W);
+            bool navDown = Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S);
+            bool accept = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space);
+            bool back = Input.GetKeyDown(KeyCode.Escape);
+            bool quickEquip = Input.GetKeyDown(KeyCode.E);
+
+            bool stickLeftHeld = false, stickRightHeld = false, stickUpHeld = false, stickDownHeld = false;
+            var pads = UnityEngine.InputSystem.Gamepad.all;
+            for (int i = 0; i < pads.Count; i++)
+            {
+                var g = pads[i];
+                if (g == null) continue;
+                if (g.dpad.left.wasPressedThisFrame) navLeft = true;
+                if (g.dpad.right.wasPressedThisFrame) navRight = true;
+                if (g.dpad.up.wasPressedThisFrame) navUp = true;
+                if (g.dpad.down.wasPressedThisFrame) navDown = true;
+                if (g.buttonSouth.wasPressedThisFrame) accept = true;
+                if (g.buttonEast.wasPressedThisFrame) back = true;
+                if (g.buttonNorth.wasPressedThisFrame) quickEquip = true;
+                Vector2 ls = g.leftStick.ReadValue();
+                if (ls.x < -0.55f) stickLeftHeld = true;
+                if (ls.x > 0.55f) stickRightHeld = true;
+                if (ls.y > 0.55f) stickUpHeld = true;
+                if (ls.y < -0.55f) stickDownHeld = true;
+            }
+
+            if (stickLeftHeld && !_prevStickLeft) navLeft = true;
+            if (stickRightHeld && !_prevStickRight) navRight = true;
+            if (stickUpHeld && !_prevStickUp) navUp = true;
+            if (stickDownHeld && !_prevStickDown) navDown = true;
+            _prevStickLeft = stickLeftHeld;
+            _prevStickRight = stickRightHeld;
+            _prevStickUp = stickUpHeld;
+            _prevStickDown = stickDownHeld;
+
+            if (back)
+            {
+                ReturnToCampaignMap();
+                return;
+            }
+            if (quickEquip && LastOutcomeWasVictory)
+            {
+                EquipLastRewardHat();
+                return;
+            }
+
+            int count = _modalActionButtons.Count;
+            if (count > 0)
+            {
+                int prevIdx = _focusedActionIndex;
+                if (navLeft || navUp)
+                    _focusedActionIndex = (_focusedActionIndex - 1 + count) % count;
+                else if (navRight || navDown)
+                    _focusedActionIndex = (_focusedActionIndex + 1) % count;
+
+                if (_focusedActionIndex != prevIdx)
+                {
+                    RefreshResultFocusVisuals();
+                    if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("Hover_SFX");
+                }
+
+                if (accept)
+                {
+                    Button activeBtn = _modalActionButtons[_focusedActionIndex];
+                    if (activeBtn != null)
+                        activeBtn.onClick.Invoke();
+                }
+            }
+            else if (accept)
             {
                 if (LastOutcomeWasVictory)
                 {
@@ -134,6 +222,21 @@ namespace MotorBrawl.Campaign
                 {
                     RetryCurrentLevel();
                 }
+            }
+        }
+
+        private void RefreshResultFocusVisuals()
+        {
+            for (int i = 0; i < _modalActionButtons.Count; i++)
+            {
+                Button btn = _modalActionButtons[i];
+                if (btn == null) continue;
+                bool isSel = (i == _focusedActionIndex);
+                btn.transform.localScale = isSel ? Vector3.one * 1.07f : Vector3.one;
+                Transform border = btn.transform.Find("MB_ComicBorder");
+                Image bImg = border != null ? border.GetComponent<Image>() : null;
+                if (bImg != null)
+                    bImg.color = isSel ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
             }
         }
 
@@ -313,7 +416,11 @@ namespace MotorBrawl.Campaign
         public void HandlePlayerEliminated(int eliminatedPlayerId)
         {
             if (!CampaignSession.IsActive || _outcomeHandled) return;
-            if (eliminatedPlayerId != 0) return;
+            if (eliminatedPlayerId != 0)
+            {
+                _stagePlayerKOs++;
+                return;
+            }
 
             // F-074: In Campaign Mode, the instant Player 1 dies, the level is failed and must be retried!
             TriggerCampaignFailure(knockedOut: true);
@@ -426,18 +533,30 @@ namespace MotorBrawl.Campaign
             particleLayerRt.offsetMin = Vector2.zero;
             particleLayerRt.offsetMax = Vector2.zero;
 
-            // 3. Main Framed Comic Card
+            // 3. Main Framed Comic Card (F-151: cleaner, roomier retro PSX '98 result layout with stats & next-stage preview)
             GameObject win = new GameObject("ResultCard");
             win.transform.SetParent(_resultModal.transform, false);
             RectTransform wRt = win.AddComponent<RectTransform>();
             wRt.anchorMin = new Vector2(0.5f, 0.5f);
             wRt.anchorMax = new Vector2(0.5f, 0.5f);
             wRt.pivot = new Vector2(0.5f, 0.5f);
-            wRt.anchoredPosition = new Vector2(0f, -6f);
-            wRt.sizeDelta = new Vector2(victory ? 880f : 860f, victory ? 580f : 484f);
+            wRt.anchoredPosition = new Vector2(0f, -4f);
+            wRt.sizeDelta = new Vector2(victory ? 940f : 880f, victory ? 648f : 532f);
             Image wBg = win.AddComponent<Image>();
             Color borderCol = victory ? CartoonUITheme.SunGold : CartoonUITheme.HotCrimson;
             CartoonUITheme.StyleComicBox(wBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -14f, addInkBorder: true, borderColor: borderCol);
+
+            _modalActionButtons.Clear();
+            _focusedActionIndex = 0;
+
+            float elapsedSec = Mathf.Max(0f, Time.unscaledTime - _stageStartUnscaledTime);
+            int mins = Mathf.FloorToInt(elapsedSec / 60f);
+            int secs = Mathf.FloorToInt(elapsedSec % 60f);
+            string timeFormatted = $"{mins:00}:{secs:00}";
+            int p1Lives = ResolvePlayer1RemainingLives();
+            string timeWord = LocalizationManager.TranslateText("TIME");
+            string livesWord = LocalizationManager.TranslateText("LIVES");
+            string attemptWord = LocalizationManager.TranslateText("ATTEMPT");
 
             // Defeat animated diagonal hazard caution stripes along top & bottom inner strips
             RectTransform hazardTopRt = null;
@@ -508,16 +627,32 @@ namespace MotorBrawl.Campaign
                     starRects.Add(sRt);
                 }
 
-                // Stage title sub-header
+                // Stage title sub-header + F-151 Performance Stats Pill
                 TextMeshProUGUI stageTxt = CartoonUITheme.CreateComicText("StageSubHeader", win.transform,
                     new Vector2(0f, 1f), new Vector2(1f, 1f),
-                    new Vector2(40f, -168f), new Vector2(-40f, -130f),
+                    new Vector2(40f, -158f), new Vector2(-40f, -124f),
                     $"{LocalizationManager.TranslateText("LV")} {stage.LevelNumber} / {CampaignEngine.TotalLevels}  -  {stageTitleTr}",
-                    22f, CartoonUITheme.CreamCard, TextAlignmentOptions.Center, true, true);
+                    24f, CartoonUITheme.CreamCard, TextAlignmentOptions.Center, true, true);
                 stageTxt.enableWordWrapping = false;
                 stageTxt.enableAutoSizing = true;
-                stageTxt.fontSizeMin = 15f;
-                stageTxt.fontSizeMax = 22f;
+                stageTxt.fontSizeMin = 16f;
+                stageTxt.fontSizeMax = 24f;
+
+                GameObject statsPill = new GameObject("CampaignMatchStatsPill", typeof(RectTransform));
+                statsPill.transform.SetParent(win.transform, false);
+                RectTransform spRt = statsPill.GetComponent<RectTransform>();
+                spRt.anchorMin = new Vector2(0.5f, 1f);
+                spRt.anchorMax = new Vector2(0.5f, 1f);
+                spRt.pivot = new Vector2(0.5f, 1f);
+                spRt.anchoredPosition = new Vector2(0f, -162f);
+                spRt.sizeDelta = new Vector2(620f, 36f);
+                Image spBg = statsPill.AddComponent<Image>();
+                CartoonUITheme.StyleComicBox(spBg, CartoonUITheme.NavyDeep, pill: true, shadowOffsetY: -2f, addInkBorder: true, borderColor: CartoonUITheme.ArcadeBlue);
+                TextMeshProUGUI spTxt = CartoonUITheme.CreateComicText("StatsText", statsPill.transform,
+                    Vector2.zero, Vector2.one, new Vector2(16f, 0f), new Vector2(-16f, 0f),
+                    $"{timeWord}: {timeFormatted}   |   KOs: {_stagePlayerKOs}   |   {livesWord}: {p1Lives}/3",
+                    18.5f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, true, false);
+                spTxt.enableWordWrapping = false;
 
                 // 5B. Glowing Hat Reward Showcase Plaque!
                 GameObject plaque = new GameObject("CampaignRewardPlaque");
@@ -526,8 +661,8 @@ namespace MotorBrawl.Campaign
                 rewardPlaqueRt.anchorMin = new Vector2(0.5f, 0.5f);
                 rewardPlaqueRt.anchorMax = new Vector2(0.5f, 0.5f);
                 rewardPlaqueRt.pivot = new Vector2(0.5f, 0.5f);
-                rewardPlaqueRt.anchoredPosition = new Vector2(0f, -6f);
-                rewardPlaqueRt.sizeDelta = new Vector2(736f, 206f);
+                rewardPlaqueRt.anchoredPosition = new Vector2(0f, 6f);
+                rewardPlaqueRt.sizeDelta = new Vector2(780f, 198f);
                 Image plaqueBg = plaque.AddComponent<Image>();
                 CartoonUITheme.StyleComicBox(plaqueBg,
                     grandFinale ? new Color(1.00f, 0.94f, 0.72f, 1f) : CartoonUITheme.CreamCard,
@@ -609,45 +744,75 @@ namespace MotorBrawl.Campaign
                 hatTitleTxt.fontSizeMax = 34f;
 
                 // Integrated gleaming EQUIP REWARD HAT button right inside the showcase plaque!
-                CartoonUITheme.CreateComicButton("CampaignEquipRewardBtn", plaque.transform,
+                Button equipBtn = CartoonUITheme.CreateComicButton("CampaignEquipRewardBtn", plaque.transform,
                     new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                    new Vector2(56f, 16f), new Vector2(360f, 52f),
-                    CartoonUITheme.SunGold, LocalizationManager.TranslateText("EQUIP REWARD HAT"), 19.5f, CartoonUITheme.InkNavy,
+                    new Vector2(56f, 14f), new Vector2(380f, 50f),
+                    CartoonUITheme.SunGold, LocalizationManager.TranslateText("EQUIP REWARD HAT"), 20f, CartoonUITheme.InkNavy,
                     EquipLastRewardHat, out _, out _equipBtnText, pill: true, shadowY: -4f);
 
                 Transform pBorder = plaque.transform.Find("MB_ComicBorder");
                 if (pBorder != null) pBorder.SetAsLastSibling();
 
+                // F-151: Next-stage preview strip so the Campaign loop feels exciting & clear!
+                if (!stage.IsFinalLevel)
+                {
+                    CampaignLevelDefinition nextDef = CampaignEngine.GetLevel(stage.LevelNumber + 1);
+                    if (nextDef != null)
+                    {
+                        string nextUpWord = LocalizationManager.TranslateText("NEXT UP");
+                        string nextTitleTr = LocalizationManager.TranslateText(nextDef.Title);
+                        TextMeshProUGUI nextPrevTxt = CartoonUITheme.CreateComicText("NextStagePreview", win.transform,
+                            new Vector2(0f, 0f), new Vector2(1f, 0f),
+                            new Vector2(40f, 162f), new Vector2(-40f, 194f),
+                            $"{nextUpWord}:  {LocalizationManager.TranslateText("LV")} {nextDef.LevelNumber} - {nextTitleTr}",
+                            20f, CartoonUITheme.ArcadeBlue, TextAlignmentOptions.Center, true, false);
+                        nextPrevTxt.enableWordWrapping = false;
+                    }
+                }
+
                 // 5C. Campaign 6-stage progress pips bar
                 BuildCampaignProgressPips(win.transform, clearedCount, stage.LevelNumber, victory: true);
 
-                // 5D. Bottom Navigation Row: CAMPAIGN MAP | NEXT LEVEL / FINISH CAMPAIGN (wrapped in gentle pulse!)
-                CartoonUITheme.CreateComicButton("CampaignMapBtn", win.transform,
+                // 5D. Bottom Navigation Row: CAMPAIGN MAP | REPLAY | NEXT LEVEL / FINISH CAMPAIGN
+                Button mapBtn = CartoonUITheme.CreateComicButton("CampaignMapBtn", win.transform,
                     new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-                    new Vector2(40f, 24f), new Vector2(320f, 58f),
+                    new Vector2(36f, 44f), new Vector2(268f, 58f),
                     CartoonUITheme.CreamCard, LocalizationManager.TranslateText("CAMPAIGN MAP"), 20f, CartoonUITheme.InkNavy,
                     ReturnToCampaignMap, out _, out _, pill: true, shadowY: -5f);
 
+                Button replayBtn = CartoonUITheme.CreateComicButton("CampaignReplayBtn", win.transform,
+                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                    new Vector2(-40f, 44f), new Vector2(216f, 58f),
+                    CartoonUITheme.ArcadeBlue, LocalizationManager.TranslateText("REPLAY"), 20.5f, Color.white,
+                    RetryCurrentLevel, out _, out _, pill: true, shadowY: -5f);
+
                 primaryBtnPulseWrapRt = CreatePulseWrapper(win.transform, "PrimaryActionPulseWrap",
                     new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0.5f),
-                    new Vector2(-220f, 53f), new Vector2(360f, 58f));
+                    new Vector2(-196f, 73f), new Vector2(320f, 58f));
 
+                Button primaryBtn;
                 if (!stage.IsFinalLevel)
                 {
-                    CartoonUITheme.CreateComicButton("CampaignNextLevelBtn", primaryBtnPulseWrapRt,
+                    primaryBtn = CartoonUITheme.CreateComicButton("CampaignNextLevelBtn", primaryBtnPulseWrapRt,
                         new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                        Vector2.zero, new Vector2(360f, 58f),
+                        Vector2.zero, new Vector2(320f, 58f),
                         CartoonUITheme.Emerald, LocalizationManager.TranslateText("NEXT LEVEL  >"), 22.5f, Color.white,
                         GoToNextCampaignLevel, out _, out _, pill: true, shadowY: -5f);
                 }
                 else
                 {
-                    CartoonUITheme.CreateComicButton("CampaignFinishBtn", primaryBtnPulseWrapRt,
+                    primaryBtn = CartoonUITheme.CreateComicButton("CampaignFinishBtn", primaryBtnPulseWrapRt,
                         new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                        Vector2.zero, new Vector2(360f, 58f),
+                        Vector2.zero, new Vector2(320f, 58f),
                         CartoonUITheme.SunGold, LocalizationManager.TranslateText("FINISH CAMPAIGN"), 21.5f, CartoonUITheme.InkNavy,
                         ReturnToCampaignMap, out _, out _, pill: true, shadowY: -5f);
                 }
+
+                _modalActionButtons.Add(mapBtn);
+                _modalActionButtons.Add(replayBtn);
+                _modalActionButtons.Add(primaryBtn);
+                _modalActionButtons.Add(equipBtn);
+                _focusedActionIndex = 2; // Pre-focus NEXT LEVEL / FINISH CAMPAIGN!
             }
             else
             {
@@ -679,15 +844,31 @@ namespace MotorBrawl.Campaign
                 emTxt.fontSizeMin = 14f;
                 emTxt.fontSizeMax = 24f;
 
-                // 6B. Stage Info + Encouraging Retry Copy Card
+                // 6B. Stage Info + F-151 Attempt/Stats Pill + Crisp Retry Card
+                GameObject failStatsPill = new GameObject("CampaignFailStatsPill", typeof(RectTransform));
+                failStatsPill.transform.SetParent(win.transform, false);
+                RectTransform fspRt = failStatsPill.GetComponent<RectTransform>();
+                fspRt.anchorMin = new Vector2(0.5f, 1f);
+                fspRt.anchorMax = new Vector2(0.5f, 1f);
+                fspRt.pivot = new Vector2(0.5f, 1f);
+                fspRt.anchoredPosition = new Vector2(0f, -172f);
+                fspRt.sizeDelta = new Vector2(620f, 36f);
+                Image fspBg = failStatsPill.AddComponent<Image>();
+                CartoonUITheme.StyleComicBox(fspBg, CartoonUITheme.NavyDeep, pill: true, shadowOffsetY: -2f, addInkBorder: true, borderColor: CartoonUITheme.HotCrimson);
+                TextMeshProUGUI fspTxt = CartoonUITheme.CreateComicText("FailStatsText", failStatsPill.transform,
+                    Vector2.zero, Vector2.one, new Vector2(16f, 0f), new Vector2(-16f, 0f),
+                    $"{attemptWord} #{_trackedAttemptCount}   |   {timeWord}: {timeFormatted}   |   KOs: {_stagePlayerKOs}",
+                    18.5f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, true, false);
+                fspTxt.enableWordWrapping = false;
+
                 GameObject infoBox = new GameObject("DefeatInfoPanel");
                 infoBox.transform.SetParent(win.transform, false);
                 RectTransform iRt = infoBox.AddComponent<RectTransform>();
                 iRt.anchorMin = new Vector2(0.5f, 0.5f);
                 iRt.anchorMax = new Vector2(0.5f, 0.5f);
                 iRt.pivot = new Vector2(0.5f, 0.5f);
-                iRt.anchoredPosition = new Vector2(0f, -26f);
-                iRt.sizeDelta = new Vector2(736f, 140f);
+                iRt.anchoredPosition = new Vector2(0f, -34f);
+                iRt.sizeDelta = new Vector2(746f, 128f);
                 Image iBg = infoBox.AddComponent<Image>();
                 CartoonUITheme.StyleComicBox(iBg, CartoonUITheme.NavyPanelMid, pill: false, shadowOffsetY: -5f, addInkBorder: true, borderColor: CartoonUITheme.HotCrimson);
 
@@ -697,16 +878,16 @@ namespace MotorBrawl.Campaign
                 string pepLine = LocalizationManager.TranslateText("SHAKE IT OFF AND HIT RETRY!");
                 string bodyText =
                     $"<color=#FFD02E>{LocalizationManager.TranslateText("LV")} {stage.LevelNumber}: {stageTitleTr}</color>\n" +
-                    $"{failReason}\n<size=17><color=#FF9E64>{pepLine}</color></size>";
+                    $"{failReason}\n<size=18><color=#FF9E64>{pepLine}</color></size>";
 
                 TextMeshProUGUI bodyTmp = CartoonUITheme.CreateComicText("BodyText", infoBox.transform,
-                    Vector2.zero, Vector2.one, new Vector2(28f, 14f), new Vector2(-28f, -14f),
-                    bodyText, 20f, CartoonUITheme.CreamCard, TextAlignmentOptions.Center, true, false);
+                    Vector2.zero, Vector2.one, new Vector2(28f, 12f), new Vector2(-28f, -12f),
+                    bodyText, 21f, CartoonUITheme.CreamCard, TextAlignmentOptions.Center, true, false);
                 bodyTmp.enableWordWrapping = true;
                 bodyTmp.enableAutoSizing = true;
-                bodyTmp.fontSizeMin = 14f;
-                bodyTmp.fontSizeMax = 20f;
-                bodyTmp.lineSpacing = 12f;
+                bodyTmp.fontSizeMin = 15f;
+                bodyTmp.fontSizeMax = 21f;
+                bodyTmp.lineSpacing = 10f;
 
                 Transform iBorder = infoBox.transform.Find("MB_ComicBorder");
                 if (iBorder != null) iBorder.SetAsLastSibling();
@@ -715,22 +896,39 @@ namespace MotorBrawl.Campaign
                 BuildCampaignProgressPips(win.transform, clearedCount, stage.LevelNumber, victory: false);
 
                 // 6D. Bottom Navigation Row: CAMPAIGN MAP | Pulsing RETRY LEVEL!
-                CartoonUITheme.CreateComicButton("CampaignMapBtn", win.transform,
+                Button failMapBtn = CartoonUITheme.CreateComicButton("CampaignMapBtn", win.transform,
                     new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-                    new Vector2(40f, 26f), new Vector2(320f, 60f),
-                    CartoonUITheme.CreamCard, LocalizationManager.TranslateText("CAMPAIGN MAP"), 20f, CartoonUITheme.InkNavy,
+                    new Vector2(44f, 58f), new Vector2(320f, 58f),
+                    CartoonUITheme.CreamCard, LocalizationManager.TranslateText("CAMPAIGN MAP"), 21f, CartoonUITheme.InkNavy,
                     ReturnToCampaignMap, out _, out _, pill: true, shadowY: -5f);
 
                 primaryBtnPulseWrapRt = CreatePulseWrapper(win.transform, "PrimaryActionPulseWrap",
                     new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0.5f),
-                    new Vector2(-220f, 56f), new Vector2(360f, 60f));
+                    new Vector2(-224f, 87f), new Vector2(360f, 58f));
 
-                CartoonUITheme.CreateComicButton("CampaignRetryBtn", primaryBtnPulseWrapRt,
+                Button retryBtn = CartoonUITheme.CreateComicButton("CampaignRetryBtn", primaryBtnPulseWrapRt,
                     new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                    Vector2.zero, new Vector2(360f, 60f),
-                    CartoonUITheme.Emerald, LocalizationManager.TranslateText("RETRY LEVEL"), 23.5f, Color.white,
+                    Vector2.zero, new Vector2(360f, 58f),
+                    CartoonUITheme.Emerald, LocalizationManager.TranslateText("RETRY LEVEL"), 24f, Color.white,
                     RetryCurrentLevel, out _, out _, pill: true, shadowY: -5f);
+
+                _modalActionButtons.Add(failMapBtn);
+                _modalActionButtons.Add(retryBtn);
+                _focusedActionIndex = 1; // Pre-focus RETRY LEVEL!
             }
+
+            // Crisp gamepad/keyboard controls hint cleanly tucked ABOVE the bottom hazard trim!
+            TextMeshProUGUI hintTxt = CartoonUITheme.CreateComicText("ResultControlsHint", win.transform,
+                new Vector2(0f, 0f), new Vector2(1f, 0f),
+                new Vector2(28f, victory ? 12f : 24f), new Vector2(-28f, victory ? 40f : 52f),
+                LocalizationManager.TranslateText("D-PAD / ARROWS: Move  |  A / ENTER: Select  |  B / ESC: Map"),
+                17f, CartoonUITheme.SoftSlate, TextAlignmentOptions.Center, true, false);
+            hintTxt.enableWordWrapping = false;
+            hintTxt.enableAutoSizing = true;
+            hintTxt.fontSizeMin = 13f;
+            hintTxt.fontSizeMax = 17f;
+
+            RefreshResultFocusVisuals();
 
             Transform wBorder = win.transform.Find("MB_ComicBorder");
             if (wBorder != null) wBorder.SetAsLastSibling();
@@ -820,7 +1018,7 @@ namespace MotorBrawl.Campaign
             rRt.anchorMin = new Vector2(0.5f, 0f);
             rRt.anchorMax = new Vector2(0.5f, 0f);
             rRt.pivot = new Vector2(0.5f, 0f);
-            rRt.anchoredPosition = new Vector2(0f, victory ? 112f : 102f);
+            rRt.anchoredPosition = new Vector2(0f, victory ? 120f : 128f);
             rRt.sizeDelta = new Vector2(460f, 34f);
 
             float spacing = 68f;
@@ -876,6 +1074,8 @@ namespace MotorBrawl.Campaign
             _transitioning = true;
             Time.timeScale = 1f;
             int lv = CampaignSession.CurrentLevelNumber;
+            if (_trackedAttemptLevel == lv) _trackedAttemptCount++;
+            else { _trackedAttemptLevel = lv; _trackedAttemptCount = 1; }
             CleanupPlayersAndReloadLevel(lv);
         }
 
@@ -885,7 +1085,18 @@ namespace MotorBrawl.Campaign
             _transitioning = true;
             Time.timeScale = 1f;
             int nextLv = Mathf.Clamp(CampaignSession.CurrentLevelNumber + 1, 1, CampaignEngine.TotalLevels);
+            _trackedAttemptLevel = nextLv;
+            _trackedAttemptCount = 1;
             CleanupPlayersAndReloadLevel(nextLv);
+        }
+
+        private static int ResolvePlayer1RemainingLives()
+        {
+            GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+            PlayersManager pm = pmObj != null ? pmObj.GetComponent<PlayersManager>() : null;
+            Transform p0 = pm != null ? pm.GetPlayer(0) : null;
+            PlayerVehicleScript pv = p0 != null ? p0.GetComponent<PlayerVehicleScript>() : null;
+            return pv != null ? Mathf.Clamp(pv.lifes, 0, 3) : 0;
         }
 
         public void ReturnToCampaignMap()
@@ -918,6 +1129,8 @@ namespace MotorBrawl.Campaign
             if (AudioManager.Instance != null)
                 AudioManager.Instance.Play_SFX("Click_SFX");
 
+            // F-151: Show retro stage-intro curtain across the Lobby setup hop so there is zero jarring Lobby flash!
+            CampaignTransitionCurtain.ShowForStage(levelNumber);
             CampaignSession.PrepareLevel(levelNumber, pendingAutoLaunch: true);
 
             GameObject sm = GameObject.FindGameObjectWithTag("SceneManager");

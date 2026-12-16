@@ -118,9 +118,11 @@ namespace MotorBrawl.Visuals
                 // F-143: Never overwrite the dedicated 2048x2048 countdown font (or wipe its OUTLINE_ON material!)
                 if (t.font == pixelFont || t.font == glitchFont || (countdownHdFont != null && t.font == countdownHdFont))
                     continue;
-                t.font = (t.fontSize >= 28f && (t.fontStyle & FontStyles.Bold) != 0 && glitchFont != null)
-                    ? glitchFont
+                t.font = (t.fontSize >= 28f && (t.fontStyle & FontStyles.Bold) != 0 && countdownHdFont != null)
+                    ? countdownHdFont
                     : pixelFont;
+                if (t.font == pixelFont || t.font == countdownHdFont)
+                    t.fontStyle = FontStyles.Normal;
             }
         }
 
@@ -246,40 +248,42 @@ namespace MotorBrawl.Visuals
                 TextMeshProUGUI stampTxt = CartoonUITheme.CreateComicText(
                     "StampTxt", stampObj.transform,
                     Vector2.zero, Vector2.one, new Vector2(10f, 0f), new Vector2(-10f, 0f),
-                    "MOTOR BRAWL '98  //  DISC VER. 0.98", 16f, CartoonUITheme.SunGold,
-                    TextAlignmentOptions.Center, bold: true, addShadow: true);
-                stampTxt.fontStyle = FontStyles.Bold | FontStyles.Italic;
+                    "MOTOR BRAWL '98  //  DISC VER. 0.98", 17.5f, CartoonUITheme.SunGold,
+                    TextAlignmentOptions.Center, bold: true, addShadow: false);
                 stampTxt.raycastTarget = false;
                 Transform sBorder = stampObj.transform.Find("MB_ComicBorder");
                 if (sBorder != null) sBorder.SetAsLastSibling();
+                stampObj.transform.SetAsFirstSibling();
 
-                // Goofy tilted top-left 1998 bootleg sticker badge!
+                // F-155: Non-interactive retro background stamp tucked cleanly in bottom-left away from the title!
                 GameObject stickerObj = new GameObject("MB_CursedSticker", typeof(RectTransform));
                 stickerObj.transform.SetParent(titleObj.transform.parent, false);
                 RectTransform stRt = stickerObj.GetComponent<RectTransform>();
-                stRt.anchorMin = new Vector2(0f, 1f);
-                stRt.anchorMax = new Vector2(0f, 1f);
-                stRt.pivot = new Vector2(0.5f, 0.5f);
-                stRt.anchoredPosition = new Vector2(196f, -64f);
-                stRt.sizeDelta = new Vector2(336f, 52f);
+                stRt.anchorMin = new Vector2(0f, 0f);
+                stRt.anchorMax = new Vector2(0f, 0f);
+                stRt.pivot = new Vector2(0f, 0f);
+                stRt.anchoredPosition = new Vector2(24f, 16f);
+                stRt.sizeDelta = new Vector2(364f, 38f);
+                stRt.localRotation = Quaternion.Euler(0f, 0f, -1.5f);
                 Image stBg = stickerObj.AddComponent<Image>();
-                CartoonUITheme.StyleComicBox(stBg, CartoonUITheme.SunGold, pill: false, shadowOffsetY: -5f, addInkBorder: true, borderColor: CartoonUITheme.CoralRed);
+                CartoonUITheme.StyleComicBox(
+                    stBg,
+                    new Color(0.96f, 0.88f, 0.14f, 0.80f),
+                    pill: false,
+                    shadowOffsetY: 0f,
+                    addInkBorder: true,
+                    borderColor: new Color(0.82f, 0.14f, 0.42f, 0.85f));
                 stBg.raycastTarget = false;
 
                 TextMeshProUGUI stTxt = CartoonUITheme.CreateComicText(
                     "StickerTxt", stickerObj.transform,
-                    Vector2.zero, Vector2.one, new Vector2(8f, 0f), new Vector2(-8f, 0f),
-                    ">> 100% REAL '98 EDITION <<", 18f, CartoonUITheme.InkNavy,
+                    Vector2.zero, Vector2.one, new Vector2(10f, 0f), new Vector2(-10f, 0f),
+                    ">> 100% REAL '98 EDITION <<", 17.5f, CartoonUITheme.InkNavy,
                     TextAlignmentOptions.Center, bold: true, addShadow: false);
                 stTxt.raycastTarget = false;
                 Transform stBorder = stickerObj.transform.Find("MB_ComicBorder");
                 if (stBorder != null) stBorder.SetAsLastSibling();
-
-                CursedUiWobble stWob = stickerObj.AddComponent<CursedUiWobble>();
-                stWob.BaseAngleZ = -5.5f;
-                stWob.WobbleDegrees = 2.6f;
-                stWob.WobbleSpeed = 3.2f;
-                stWob.PulseAmount = 0.035f;
+                stickerObj.transform.SetAsFirstSibling();
             }
         }
 
@@ -582,9 +586,10 @@ namespace MotorBrawl.Visuals
                 {
                     Transform slotDim = inactiveMgr.transform.GetChild(i);
                     Image dimImg = slotDim.GetComponent<Image>();
-                    if (dimImg != null && dimImg.color.a > 0.30f)
+                    if (dimImg != null && dimImg.color.a > 0.15f)
                     {
-                        dimImg.color = new Color(0.05f, 0.07f, 0.14f, 0.26f);
+                        // F-148: Clearly darken unoccupied Lobby player slots so inactive bays read as empty!
+                        dimImg.color = new Color(0.025f, 0.015f, 0.065f, 0.68f);
                     }
 
                     TextMeshProUGUI promptTxt = slotDim.GetComponentInChildren<TextMeshProUGUI>(true);
@@ -616,10 +621,10 @@ namespace MotorBrawl.Visuals
                         pRt.sizeDelta = new Vector2(346f, 52f);
 
                         promptTxt.margin = Vector4.zero;
-                        promptTxt.text = "PRESS START OR CLICK\n<size=12><color=#FFF8E8>TO JOIN (CPU IF EMPTY)</color></size>";
+                        promptTxt.text = "PRESS START OR CLICK\n<size=14><color=#FFF8E8>TO JOIN (CPU IF EMPTY)</color></size>";
                         promptTxt.alignment = TextAlignmentOptions.Center;
                         promptTxt.enableAutoSizing = false;
-                        CartoonUITheme.StyleComicText(promptTxt, 16.5f, CartoonUITheme.SunGold, bold: true, addShadow: false);
+                        CartoonUITheme.StyleComicText(promptTxt, 18.5f, CartoonUITheme.SunGold, bold: true, addShadow: false);
 
                         Transform existingPill = parentT.Find("MB_JoinPromptPill");
                         GameObject pillObj;
@@ -1221,8 +1226,8 @@ namespace MotorBrawl.Visuals
                     tutRt.anchorMax = new Vector2(0.5f, 0.5f);
                     tutRt.pivot = new Vector2(0.5f, 0.5f);
                     tutRt.localScale = Vector3.one;
-                    tutRt.anchoredPosition = new Vector2(0f, -14f);
-                    tutRt.sizeDelta = new Vector2(1560f, 878f);
+                    tutRt.anchoredPosition = Vector2.zero;
+                    tutRt.sizeDelta = new Vector2(1740f, 978f);
                 }
                 Image tutImg = tut.GetComponent<Image>();
                 if (tutImg != null && tutImg.enabled)
@@ -1230,33 +1235,11 @@ namespace MotorBrawl.Visuals
                     CartoonUITheme.EnsurePreserveAspect(tutImg);
                     Shadow sh = tutImg.GetComponent<Shadow>();
                     if (sh != null) sh.enabled = false;
-
-                    if (tut.transform.Find("MB_TutPromptPill") == null)
-                    {
-                        GameObject pill = new GameObject("MB_TutPromptPill");
-                        pill.transform.SetParent(tut.transform, false);
-                        pill.transform.SetAsLastSibling();
-                        RectTransform pRt = pill.AddComponent<RectTransform>();
-                        // Sits dead-center inside the reserved navy footer band (y=830..954 of 1080 -> 17.4% from bottom!)
-                        pRt.anchorMin = new Vector2(0.5f, 0.172f);
-                        pRt.anchorMax = new Vector2(0.5f, 0.172f);
-                        pRt.pivot = new Vector2(0.5f, 0.5f);
-                        pRt.anchoredPosition = Vector2.zero;
-                        pRt.sizeDelta = new Vector2(620f, 52f);
-                        Image pImg = pill.AddComponent<Image>();
-                        pImg.raycastTarget = false;
-                        CartoonUITheme.StyleComicBox(pImg, CartoonUITheme.SunGold, pill: true, shadowOffsetY: -5f, addInkBorder: true);
-                        TextMeshProUGUI promptTxt = CartoonUITheme.CreateComicText("PromptTxt", pill.transform,
-                            Vector2.zero, Vector2.one, new Vector2(20f, 0f), new Vector2(-20f, 0f),
-                            "PRESS ANY BUTTON TO START!", 22f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
-                        promptTxt.enableWordWrapping = false;
-                        promptTxt.enableAutoSizing = true;
-                        promptTxt.fontSizeMin = 15f;
-                        promptTxt.fontSizeMax = 22f;
-
-                        SyncVisibilityWithGraphic sync = pill.AddComponent<SyncVisibilityWithGraphic>();
-                        sync.SourceGraphic = tutImg;
-                    }
+                    // F-153: Redesigned PSX '98 Tutorial.png / Tutorial_ca.png already includes
+                    // the localized "PRESS ANY BUTTON TO START!" subtitle cleanly in its layout,
+                    // so hide any legacy overlapping bottom prompt pill.
+                    Transform oldPill = tut.transform.Find("MB_TutPromptPill");
+                    if (oldPill != null) oldPill.gameObject.SetActive(false);
                 }
             }
 
@@ -1720,7 +1703,7 @@ namespace MotorBrawl.Visuals
                 TextMeshProUGUI ribTxt = CartoonUITheme.CreateComicText("RibbonTitle", ribbonObj.transform,
                     Vector2.zero, Vector2.one, new Vector2(16f, 0f), new Vector2(-16f, 0f),
                     titleText, 28f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, bold: true, addShadow: false);
-                TMP_FontAsset ribFont = CartoonUITheme.GetCursedDisplayFont();
+                TMP_FontAsset ribFont = CartoonUITheme.GetHighResCountdownFont();
                 if (ribFont != null) { ribTxt.font = ribFont; ribTxt.fontStyle = FontStyles.Normal; }
                 ribTxt.enableWordWrapping = false;
                 ribTxt.enableAutoSizing = true;

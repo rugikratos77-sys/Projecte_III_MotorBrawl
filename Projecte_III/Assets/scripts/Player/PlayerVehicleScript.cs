@@ -101,6 +101,7 @@ public class PlayerVehicleScript : MonoBehaviour
 
     private float _oilSlipTimer;
     private float _oilSpinDirection = 1f;
+    private bool _isPuddleSlip;
     private float _paintSlowTimer;
     private int _paintColorIndex;
     private float _derbyVisualSteerAngle;
@@ -135,6 +136,7 @@ public class PlayerVehicleScript : MonoBehaviour
             : duration;
         bool wasSlipping = _oilSlipTimer > 0f;
         _oilSlipTimer = Mathf.Max(_oilSlipTimer, effectiveDuration);
+        _isPuddleSlip = false;
 
         if (!wasSlipping)
         {
@@ -168,6 +170,58 @@ public class PlayerVehicleScript : MonoBehaviour
                 vehicleRB.velocity += sideDir * (_oilSpinDirection * sideKick);
             }
         }
+    }
+
+    /// <summary>
+    /// F-152: Puddle-specific slipping tuned so Road Mode puddles feel smooth and recoverable
+    /// (much less abrupt spin & lateral snap) and Arena Mode puddles last a significantly shorter time.
+    /// </summary>
+    public void ApplyPuddleSlip(float duration, float forcedSpinDir = 0f)
+    {
+        if (duration <= 0f) return;
+        bool isRace = MotorBrawl.Core.GameModeConfig.IsRaceMode;
+        bool isDerbyOnly = MotorBrawl.Core.GameModeConfig.IsDerbyArenaMapOnly;
+        float effectiveDuration = isRace
+            ? Mathf.Min(duration * MotorBrawl.Core.RaceCircuitEngine.RaceOilSlipDurationMultiplier, 0.50f)
+            : (isDerbyOnly ? Mathf.Min(duration, 0.65f) : Mathf.Min(duration, 0.75f));
+
+        bool wasSlipping = _oilSlipTimer > 0f;
+        _oilSlipTimer = Mathf.Max(_oilSlipTimer, effectiveDuration);
+        if (!wasSlipping) _isPuddleSlip = true;
+
+        if (!wasSlipping)
+        {
+            if (Mathf.Abs(forcedSpinDir) > 0.01f)
+                _oilSpinDirection = Mathf.Sign(forcedSpinDir);
+            else if (vehicleRB != null && Mathf.Abs(vehicleRB.angularVelocity.y) > 0.35f)
+                _oilSpinDirection = Mathf.Sign(vehicleRB.angularVelocity.y);
+            else
+                _oilSpinDirection = ((playerNum + Time.frameCount) % 2 == 0) ? 1f : -1f;
+
+            if (vehicleRB != null && !vehicleRB.isKinematic)
+            {
+                float spinRate = isRace
+                    ? MotorBrawl.Core.RaceCircuitEngine.RaceOilSpinRate * 0.85f
+                    : (isDerbyOnly ? 5.2f : 2.35f);
+                Vector3 av = vehicleRB.angularVelocity;
+                vehicleRB.angularVelocity = new Vector3(av.x, _oilSpinDirection * spinRate, av.z);
+
+                float sideKick = isRace
+                    ? MotorBrawl.Core.RaceCircuitEngine.RaceOilSidewaysKick * 0.85f
+                    : (isDerbyOnly ? 3.2f : 1.45f);
+                Vector3 sideDir = Vector3.Cross(Vector3.up, transform.forward).normalized;
+                vehicleRB.velocity += sideDir * (_oilSpinDirection * sideKick);
+            }
+        }
+    }
+
+    public void TrimPuddleSlipOnExit()
+    {
+        if (!_isPuddleSlip) return;
+        if (MotorBrawl.Core.GameModeConfig.IsDerbyArenaMapOnly)
+            _oilSlipTimer = Mathf.Min(_oilSlipTimer, 0.28f);
+        else
+            _oilSlipTimer = Mathf.Min(_oilSlipTimer, 0.35f);
     }
 
     /// <summary>
@@ -282,6 +336,7 @@ public class PlayerVehicleScript : MonoBehaviour
         StartBoost.Reset();
         if (_startBoostFeedback != null) _startBoostFeedback.HideImmediate();
         _oilSlipTimer = 0f;
+        _isPuddleSlip = false;
         _paintSlowTimer = 0f;
         _derbyKnockbackStunTimer = 0f;
         targetFloorTorque = -1f;
@@ -469,7 +524,10 @@ public class PlayerVehicleScript : MonoBehaviour
         if (_derbyKnockbackStunTimer > 0f)
             _derbyKnockbackStunTimer = Mathf.Max(0f, _derbyKnockbackStunTimer - Time.fixedDeltaTime);
         if (_oilSlipTimer > 0f)
+        {
             _oilSlipTimer = Mathf.Max(0f, _oilSlipTimer - Time.fixedDeltaTime);
+            if (_oilSlipTimer <= 0f) _isPuddleSlip = false;
+        }
         if (_paintSlowTimer > 0f)
             _paintSlowTimer = Mathf.Max(0f, _paintSlowTimer - Time.fixedDeltaTime);
 
@@ -633,13 +691,14 @@ public class PlayerVehicleScript : MonoBehaviour
             else forwardHoriz = Vector3.forward;
 
             bool slippingOnOil = _oilSlipTimer > 0f;
+            bool softRoadPuddle = slippingOnOil && _isPuddleSlip && !MotorBrawl.Core.GameModeConfig.IsDerbyArena;
             bool coatedInPaint = _paintSlowTimer > 0f;
             float oilAccel = MotorBrawl.Core.GameModeConfig.IsRaceMode
                 ? MotorBrawl.Core.RaceCircuitEngine.RaceOilAccelScale
-                : 0.30f;
+                : (softRoadPuddle ? 0.66f : 0.30f);
             float accelScale = slippingOnOil ? oilAccel : (coatedInPaint ? 0.68f : 1.0f);
             float activeTorque = slippingOnOil
-                ? savedVehicleTorque * 1.45f
+                ? (softRoadPuddle ? savedVehicleTorque * 1.06f : savedVehicleTorque * 1.45f)
                 : (coatedInPaint ? savedVehicleTorque * 0.50f : vehicleTorque);
 
             //Main Movement Keys______________________________________________________________________________________________________________________
@@ -669,7 +728,7 @@ public class PlayerVehicleScript : MonoBehaviour
                 {
                     float spd = flatV.magnitude;
                     float gripRate = slippingOnOil
-                        ? 0.16f
+                        ? (softRoadPuddle ? 2.45f : 0.16f)
                         : MotorBrawl.Core.DerbyArenaEngine.RoadLateralGripRate;
                     Vector3 aligned = Vector3.Lerp(flatV, forwardHoriz * spd, Mathf.Clamp01(Time.fixedDeltaTime * gripRate));
                     vehicleRB.velocity = new Vector3(aligned.x, v.y, aligned.z);
@@ -907,8 +966,11 @@ public class PlayerVehicleScript : MonoBehaviour
     {
         bool slippingOnOil = _oilSlipTimer > 0f;
         bool isRace = MotorBrawl.Core.GameModeConfig.IsRaceMode;
+        bool softRoadPuddle = slippingOnOil && _isPuddleSlip && !MotorBrawl.Core.GameModeConfig.IsDerbyArena;
         float maxYaw = slippingOnOil
-            ? (isRace ? MotorBrawl.Core.RaceCircuitEngine.RaceOilMaxYawCap : Mathf.Max(vehicleMaxTorque * 2.4f, 9.0f))
+            ? (isRace
+                ? MotorBrawl.Core.RaceCircuitEngine.RaceOilMaxYawCap
+                : (softRoadPuddle ? 3.4f : Mathf.Max(vehicleMaxTorque * 2.4f, 9.0f)))
             : vehicleMaxTorque;
         if (!slippingOnOil && isRace)
             maxYaw = Mathf.Max(maxYaw, MotorBrawl.Core.RaceCircuitEngine.RaceLowSpeedYawRate + 0.25f);

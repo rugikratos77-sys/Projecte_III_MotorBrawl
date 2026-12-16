@@ -1437,6 +1437,54 @@
     {
       "key": "LOCAL & ONLINE SHUFFLE!",
       "value": "BARREJA LOCAL I ONLINE!"
+    },
+    {
+      "key": "MODE INFO",
+      "value": "INFO DEL MODE"
+    },
+    {
+      "key": "GOT IT!",
+      "value": "ENTESOS!"
+    },
+    {
+      "key": "MODE [SELECT]",
+      "value": "MODE [SELECT]"
+    },
+    {
+      "key": "[B] DONE",
+      "value": "[B] FET"
+    },
+    {
+      "key": "A/D / D-PAD: Mode  |  LB/RB: Map  |  Y / ?: Info  |  A / ENTER: Play",
+      "value": "A/D / CREUETA: Mode  |  LB/RB: Mapa  |  Y / ?: Info  |  A / ENTER: Juga"
+    },
+    {
+      "key": "REPLAY",
+      "value": "REPETIR"
+    },
+    {
+      "key": "NEXT UP",
+      "value": "SEGÜENT"
+    },
+    {
+      "key": "TIME",
+      "value": "TEMPS"
+    },
+    {
+      "key": "LIVES",
+      "value": "VIDES"
+    },
+    {
+      "key": "ATTEMPT",
+      "value": "INTENT"
+    },
+    {
+      "key": "GET READY!",
+      "value": "PREPARA'T!"
+    },
+    {
+      "key": "D-PAD / ARROWS: Move  |  A / ENTER: Select  |  B / ESC: Map",
+      "value": "CREUETA / FLETXES: Moure  |  A / ENTER: Triar  |  B / ESC: Mapa"
     }
   ]
 }

@@ -24,8 +24,8 @@ namespace MotorBrawl.Visuals
         private static readonly int ColorStepsId = Shader.PropertyToID("_ColorSteps");
         private static readonly int DitherStrengthId = Shader.PropertyToID("_DitherStrength");
 
-        public const float RoadModePixelHeight = 240f;
-        public const float WideArenaPixelHeight = 460f;
+        public const float RoadModePixelHeight = 360f;
+        public const float WideArenaPixelHeight = 540f;
 
         private Canvas _canvas;
         private Image _overlayImage;
@@ -69,8 +69,8 @@ namespace MotorBrawl.Visuals
             _lastProfileReduced = reduced;
 
             float height = reduced ? WideArenaPixelHeight : RoadModePixelHeight;
-            float steps = reduced ? 26f : 18f;
-            float dither = reduced ? 0.45f : 0.84f;
+            float steps = reduced ? 36f : 28f;
+            float dither = reduced ? 0.24f : 0.42f;
             ActivePixelHeight = height;
             pixMat.SetFloat(PixelHeightId, height);
             pixMat.SetFloat(ColorStepsId, steps);

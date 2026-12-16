@@ -58,7 +58,8 @@ public class PuddleObstacleScript : MonoBehaviour
             PlayerVehicleScript playerScript = Decals.ResolvePlayer(other);
             if (playerScript != null)
             {
-                playerScript.ApplyOilSlip(MotorBrawl.Core.GameModeConfig.IsDerbyArena ? 1.5f : 1.1f);
+                // F-152: Softer puddle slip in Road Mode and shorter slip duration in Arena Mode
+                playerScript.ApplyPuddleSlip(MotorBrawl.Core.GameModeConfig.IsDerbyArena ? 0.65f : 0.75f);
             }
         }
         if (other.CompareTag("VoidObstacle") && transform.parent != null)
@@ -74,7 +75,7 @@ public class PuddleObstacleScript : MonoBehaviour
             PlayerVehicleScript playerScript = Decals.ResolvePlayer(other);
             if (playerScript != null)
             {
-                playerScript.ApplyOilSlip(MotorBrawl.Core.GameModeConfig.IsDerbyArena ? 1.35f : 0.95f);
+                playerScript.ApplyPuddleSlip(MotorBrawl.Core.GameModeConfig.IsDerbyArena ? 0.45f : 0.50f);
             }
         }
     }
@@ -89,6 +90,7 @@ public class PuddleObstacleScript : MonoBehaviour
                 Rigidbody playerRB = playerScript.GetComponent<Rigidbody>();
                 if (playerRB != null)
                     playerRB.angularDrag = playerScript.savedAngularDrag;
+                playerScript.TrimPuddleSlipOnExit();
             }
         }
     }

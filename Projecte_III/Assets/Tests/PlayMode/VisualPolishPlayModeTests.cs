@@ -1721,9 +1721,9 @@ namespace MotorBrawl.Tests.PlayMode
                     bombModType.GetMethod("ClearAllActiveBombs", AllFlags).Invoke(null, null);
                 }
 
-                // F-109: Road Mode retains chunky 240p PSX pixelation
-                Assert.AreEqual(240f, (float)crtType.GetProperty("ActivePixelHeight", AllFlags).GetValue(null), 0.1f,
-                    "F-109: Road Mode must keep full 240p retro PSX pixelation.");
+                // F-109 / F-149: Road Mode uses crisp reduced 360p PSX pixelation
+                Assert.AreEqual(360f, (float)crtType.GetProperty("ActivePixelHeight", AllFlags).GetValue(null), 0.1f,
+                    "F-149: Road Mode must use toned-down crisp 360p retro PSX pixelation.");
 
                 // F-119 / F-121 / F-123: Verify large bottom-docked Bomb-UI Start Turbo gauge, retro Road Warning Sign,
                 // and retro Unusual Hat on-map badge cleanly in Road Mode!
@@ -1823,9 +1823,9 @@ namespace MotorBrawl.Tests.PlayMode
                 Time.timeScale = 1f;
                 for (int f = 0; f < 10; f++) yield return null;
 
-                // F-109: Race Mode reduces pixelation to crisp readable 460p
-                Assert.AreEqual(460f, (float)crtType.GetProperty("ActivePixelHeight", AllFlags).GetValue(null), 0.1f,
-                    "F-109: Race Mode must use reduced crisp 460p pixelation.");
+                // F-109 / F-149: Race Mode reduces pixelation to crisp readable 540p
+                Assert.AreEqual(540f, (float)crtType.GetProperty("ActivePixelHeight", AllFlags).GetValue(null), 0.1f,
+                    "F-149: Race Mode must use reduced crisp 540p pixelation.");
                 if (capture)
                     CaptureCameraWithUI(System.IO.Path.Combine(outDir, "04_race_pixelated_original.png"));
 
@@ -1856,9 +1856,9 @@ namespace MotorBrawl.Tests.PlayMode
 
                 Assert.IsNotNull(RenderSettings.skybox);
                 Assert.AreEqual("MotorBrawl/URP/RetroCursedSky", RenderSettings.skybox.shader.name);
-                // F-109: Derby Arena reduces pixelation to crisp readable 460p
-                Assert.AreEqual(460f, (float)crtType.GetProperty("ActivePixelHeight", AllFlags).GetValue(null), 0.1f,
-                    "F-109: Derby Arena must use reduced crisp 460p pixelation.");
+                // F-109 / F-149: Derby Arena reduces pixelation to crisp readable 540p
+                Assert.AreEqual(540f, (float)crtType.GetProperty("ActivePixelHeight", AllFlags).GetValue(null), 0.1f,
+                    "F-149: Derby Arena must use reduced crisp 540p pixelation.");
 
                 // F-120: Verify DerbyArenaDeck visual mesh has NO duplicate top-cap triangles under DerbyArenaSurfaceOverlay
                 // while MeshCollider retains the full closed cylinder mesh for wheel physics!
@@ -2133,6 +2133,180 @@ namespace MotorBrawl.Tests.PlayMode
                 MotorBrawl.Core.LocalizationManager.ResetToEnglishForTests();
                 MotorBrawl.Core.GameModeConfig.ResetToDefaults();
                 MotorBrawl.Core.CampaignSession.ResetForTests();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator F147_To_F157_PolishControlsCampaignPuddleAndBoxes_AllVerified()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            bool capture = System.Environment.GetEnvironmentVariable("MOTORBRAWL_CAPTURE_F147") == "1"
+                || System.IO.File.Exists("/tmp/mb_capture_f147");
+            string outDir = "/Users/rogermirabella/Code/MotorBrawl-feedback/f147-f157-screenshots";
+            if (capture && !System.IO.Directory.Exists(outDir))
+                System.IO.Directory.CreateDirectory(outDir);
+
+            try
+            {
+                // 1. Main Menu: F-147 clean title, F-149 reduced pixelation, F-155 non-button bottom-left '98 sticker,
+                //    F-156 simplified pure-colored mode buttons + "?" info modal, F-157 crisp typography
+                SceneManager.LoadScene("Menu");
+                yield return null;
+                yield return null;
+                yield return null;
+
+                GameObject titleObj = GameObject.Find("gameTitle BgImage");
+                GameObject stickerObj = GameObject.Find("MB_CursedSticker");
+                Assert.IsNotNull(titleObj, "F-147: Main Menu title must exist.");
+                Assert.IsNotNull(stickerObj, "F-155: '98 Edition sticker must exist.");
+                Assert.IsNull(stickerObj.GetComponent<UnityEngine.UI.Button>(), "F-155: '98 Edition sticker must NOT be a Button.");
+                UnityEngine.UI.Image stImg = stickerObj.GetComponent<UnityEngine.UI.Image>();
+                Assert.IsNotNull(stImg);
+                Assert.IsFalse(stImg.raycastTarget, "F-155: '98 Edition sticker must be non-interactive background decor.");
+                RectTransform stRt = stickerObj.GetComponent<RectTransform>();
+                Assert.AreEqual(0f, stRt.anchorMin.y, 0.01f, "F-155: '98 Edition sticker must sit at bottom away from the title.");
+                Assert.Less(stickerObj.transform.GetSiblingIndex(), titleObj.transform.GetSiblingIndex(),
+                    "F-155: '98 Edition sticker must be behind the title in the background layer.");
+
+                if (capture)
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "01_f147_f155_menu_clean.png"));
+
+                // F-156: Open Mode Select -> pure colored card (no Rule_0 italic bullets on card!), "?" button opens ModeInfoModal!
+                var modeUiType = GetGameType("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
+                Component modeUi = UnityEngine.Object.FindObjectOfType(modeUiType, true) as Component;
+                Assert.IsNotNull(modeUi);
+                modeUiType.GetMethod("OpenModeMenu", AllFlags).Invoke(modeUi, new object[] { null, null });
+                yield return null;
+                yield return null;
+
+                GameObject dmCard = GameObject.Find("ModeCard_Deathmatch");
+                Assert.IsNotNull(dmCard);
+                Assert.IsNull(dmCard.transform.Find("Rule_0"), "F-156: Mode card must not show italic rule descriptions underneath.");
+                Assert.IsNull(dmCard.transform.Find("DeathmatchNote"), "F-156: Deathmatch card must be pure simplified colored button.");
+                UnityEngine.UI.Button infoBtn = modeUiType.GetProperty("ModeInfoButton", AllFlags).GetValue(modeUi) as UnityEngine.UI.Button;
+                Assert.IsNotNull(infoBtn, "F-156: Separate '?' ModeInfoButton must exist.");
+
+                if (capture)
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "02_f156_mode_select_clean.png"));
+
+                infoBtn.onClick.Invoke();
+                yield return null;
+                Assert.IsTrue((bool)modeUiType.GetProperty("IsModeInfoOpen", AllFlags).GetValue(modeUi),
+                    "F-156: Clicking '?' button must open ModeInfoModal.");
+                if (capture)
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "03_f156_mode_info_modal.png"));
+                modeUiType.GetMethod("CloseModeInfoModal", AllFlags).Invoke(modeUi, null);
+                modeUiType.GetMethod("CloseModeMenu", AllFlags).Invoke(modeUi, null);
+                yield return null;
+
+                // 2. Lobby: F-148 dark inactive player slots + F-150 gamepad-focusable Mode bar!
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+                for (int f = 0; f < 10; f++) yield return null;
+
+                var inactiveType = GetGameType("InactiveScreensManager");
+                Component inactiveMgr = UnityEngine.Object.FindObjectOfType(inactiveType, true) as Component;
+                Assert.IsNotNull(inactiveMgr);
+                UnityEngine.UI.Image slot0Dim = inactiveMgr.transform.GetChild(0).GetComponent<UnityEngine.UI.Image>();
+                Assert.IsNotNull(slot0Dim);
+                Assert.GreaterOrEqual(slot0Dim.color.a, 0.55f,
+                    $"F-148: Unoccupied Lobby bay must be visibly darkened (got alpha={slot0Dim.color.a:F2}).");
+
+                var lobbyModeUi = UnityEngine.Object.FindObjectOfType(modeUiType, true) as Component;
+                Assert.IsNotNull(lobbyModeUi);
+                if (capture)
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "04_f148_lobby_dark_inactive.png"));
+
+                modeUiType.GetMethod("SetLobbyModePanelFocused", AllFlags).Invoke(lobbyModeUi, new object[] { true });
+                yield return null;
+                Assert.IsTrue((bool)modeUiType.GetProperty("IsLobbyModePanelFocused", AllFlags).GetValue(null),
+                    "F-150: Lobby mode selector must enter gamepad focus cleanly.");
+                if (capture)
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "05_f150_lobby_mode_focused.png"));
+                modeUiType.GetMethod("SetLobbyModePanelFocused", AllFlags).Invoke(lobbyModeUi, new object[] { false });
+
+                // 3. Road Mode: F-152 softer puddle slip, F-154 higher item box spawn count, F-151 improved Campaign Win/Lose popup!
+                MotorBrawl.Core.GameModeConfig.SelectExplicitMode(MotorBrawl.Core.MatchMode.Deathmatch);
+                MotorBrawl.Core.GameModeConfig.CurrentMapType = MotorBrawl.Core.ArenaMapType.Road;
+                MotorBrawl.Core.CampaignSession.PrepareLevel(1, pendingAutoLaunch: false);
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return null;
+
+                if (capture)
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "06_f153_tutorial_controls.png"));
+
+                var tutType = GetGameType("TutorialWindow");
+                Component tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+                for (int f = 0; f < 6; f++) yield return null;
+
+                // F-154: Spawn 5 Road tiles ahead and confirm generous modifier item box spawns!
+                var genType = GetGameType("GenerateNewTile");
+                Component gen = UnityEngine.Object.FindObjectOfType(genType, true) as Component;
+                if (gen != null)
+                {
+                    var spawnImmediate = genType.GetMethod("SpawnNextTileImmediate", AllFlags);
+                    for (int t = 0; t < 5; t++)
+                        spawnImmediate.Invoke(gen, null);
+                    yield return null;
+                }
+                var boxType = GetGameType("BoxModifierScript");
+                UnityEngine.Object[] spawnedBoxes = UnityEngine.Object.FindObjectsOfType(boxType, false);
+                Assert.GreaterOrEqual(spawnedBoxes.Length, 4,
+                    $"F-154: Road Mode must spawn generous random item boxes across road tiles (found {spawnedBoxes.Length}).");
+
+                // F-152: Verify softer Road puddle slip & shorter Arena puddle slip!
+                var pvType = GetGameType("PlayerVehicleScript");
+                Component p0 = UnityEngine.Object.FindObjectOfType(pvType, false) as Component;
+                Assert.IsNotNull(p0);
+                var applyPuddle = pvType.GetMethod("ApplyPuddleSlip", AllFlags);
+                Assert.IsNotNull(applyPuddle, "F-152: PlayerVehicleScript.ApplyPuddleSlip must exist.");
+                applyPuddle.Invoke(p0, new object[] { 0.75f, 1f });
+                Rigidbody p0Rb = p0.GetComponent<Rigidbody>();
+                Assert.LessOrEqual(Mathf.Abs(p0Rb.angularVelocity.y), 3.6f,
+                    "F-152: Road Mode puddle spin impulse must be gentler (<= 3.6 rad/s).");
+
+                MotorBrawl.Core.GameModeConfig.CurrentMapType = MotorBrawl.Core.ArenaMapType.DerbyArena;
+                pvType.GetField("_oilSlipTimer", AllFlags).SetValue(p0, 0f);
+                applyPuddle.Invoke(p0, new object[] { 1.5f, 1f });
+                float arenaSlipRem = (float)pvType.GetProperty("OilSlipRemaining", AllFlags).GetValue(p0);
+                Assert.LessOrEqual(arenaSlipRem, 0.66f,
+                    $"F-152: Arena Mode puddle slip duration must be reduced (<= 0.65s, got {arenaSlipRem:F2}s).");
+                MotorBrawl.Core.GameModeConfig.CurrentMapType = MotorBrawl.Core.ArenaMapType.Road;
+
+                // F-151: Trigger Campaign Victory & Defeat popups and verify stats pill + Replay + Next Up + capture!
+                var campRtType = GetGameType("MotorBrawl.Campaign.CampaignRuntimeManager");
+                Component campRt = UnityEngine.Object.FindObjectOfType(campRtType, true) as Component;
+                Assert.IsNotNull(campRt);
+                campRtType.GetMethod("HandleRoundFinished", AllFlags).Invoke(campRt, new object[] { 0 });
+                yield return new WaitForSecondsRealtime(0.55f);
+                yield return null;
+                Assert.IsNotNull(GameObject.Find("CampaignVictoryModal"));
+                Assert.IsNotNull(GameObject.Find("CampaignMatchStatsPill"), "F-151: Victory popup must show performance stats.");
+                Assert.IsNotNull(GameObject.Find("CampaignReplayBtn"), "F-151: Victory popup must include REPLAY button.");
+                Assert.IsNotNull(GameObject.Find("NextStagePreview"), "F-151: Victory popup must preview next campaign stage.");
+                if (capture)
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "07_f151_campaign_victory.png"));
+
+                campRtType.GetField("_outcomeHandled", AllFlags).SetValue(campRt, false);
+                campRtType.GetMethod("HandlePlayerEliminated", AllFlags).Invoke(campRt, new object[] { 0 });
+                yield return new WaitForSecondsRealtime(0.55f);
+                yield return null;
+                Assert.IsNotNull(GameObject.Find("CampaignFailedModal"));
+                Assert.IsNotNull(GameObject.Find("CampaignFailStatsPill"), "F-151: Defeat popup must show attempt & stats pill.");
+                if (capture)
+                    CaptureCameraWithUI(System.IO.Path.Combine(outDir, "08_f151_campaign_defeat.png"));
+            }
+            finally
+            {
+                Time.timeScale = 1f;
+                MotorBrawl.Core.CampaignSession.ResetForTests();
+                MotorBrawl.Core.GameModeConfig.CurrentMapType = MotorBrawl.Core.ArenaMapType.Road;
                 LogAssert.ignoreFailingMessages = false;
             }
         }

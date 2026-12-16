@@ -32,6 +32,13 @@ namespace MotorBrawl.Campaign
         private TextMeshProUGUI _continueBtnText;
         private Button _continueBtn;
         private MainMenuManageInputs _mainMenuInputs;
+        private readonly List<GameObject> _levelCardObjects = new List<GameObject>();
+        private int _selectedLevelNumber = 1;
+        private int _openedFrame = -1;
+        private bool _prevStickLeft;
+        private bool _prevStickRight;
+        private bool _prevStickUp;
+        private bool _prevStickDown;
 
         public bool IsModalOpen => _modalBackdrop != null && _modalBackdrop.activeSelf && !_modalFadingOut;
 
@@ -113,7 +120,92 @@ namespace MotorBrawl.Campaign
                     || (UnityEngine.InputSystem.Gamepad.current != null
                         && UnityEngine.InputSystem.Gamepad.current.buttonEast.wasPressedThisFrame);
                 if (close)
+                {
                     CloseModal();
+                    return;
+                }
+
+                if (Time.frameCount > _openedFrame)
+                    UpdateCampaignMapNavigation();
+            }
+        }
+
+        private void UpdateCampaignMapNavigation()
+        {
+            int cleared = Mathf.Clamp(CosmeticProgressStore.Shared.Data.highestCampaignLevelCleared, 0, CampaignEngine.TotalLevels);
+            int maxUnlocked = Mathf.Clamp(cleared + 1, 1, CampaignEngine.TotalLevels);
+            _selectedLevelNumber = Mathf.Clamp(_selectedLevelNumber, 1, maxUnlocked);
+
+            bool navLeft = Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A);
+            bool navRight = Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D);
+            bool navUp = Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W);
+            bool navDown = Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S);
+            bool accept = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space);
+
+            bool stickLeftHeld = false, stickRightHeld = false, stickUpHeld = false, stickDownHeld = false;
+            var pads = UnityEngine.InputSystem.Gamepad.all;
+            for (int i = 0; i < pads.Count; i++)
+            {
+                var g = pads[i];
+                if (g == null) continue;
+                if (g.dpad.left.wasPressedThisFrame) navLeft = true;
+                if (g.dpad.right.wasPressedThisFrame) navRight = true;
+                if (g.dpad.up.wasPressedThisFrame) navUp = true;
+                if (g.dpad.down.wasPressedThisFrame) navDown = true;
+                if (g.buttonSouth.wasPressedThisFrame) accept = true;
+                Vector2 ls = g.leftStick.ReadValue();
+                if (ls.x < -0.55f) stickLeftHeld = true;
+                if (ls.x > 0.55f) stickRightHeld = true;
+                if (ls.y > 0.55f) stickUpHeld = true;
+                if (ls.y < -0.55f) stickDownHeld = true;
+            }
+
+            if (stickLeftHeld && !_prevStickLeft) navLeft = true;
+            if (stickRightHeld && !_prevStickRight) navRight = true;
+            if (stickUpHeld && !_prevStickUp) navUp = true;
+            if (stickDownHeld && !_prevStickDown) navDown = true;
+            _prevStickLeft = stickLeftHeld;
+            _prevStickRight = stickRightHeld;
+            _prevStickUp = stickUpHeld;
+            _prevStickDown = stickDownHeld;
+
+            int nextSel = _selectedLevelNumber;
+            if (navLeft) nextSel = Mathf.Max(1, _selectedLevelNumber - 1);
+            else if (navRight) nextSel = Mathf.Min(maxUnlocked, _selectedLevelNumber + 1);
+            else if (navUp && _selectedLevelNumber > 3) nextSel = _selectedLevelNumber - 3;
+            else if (navDown && _selectedLevelNumber + 3 <= maxUnlocked) nextSel = _selectedLevelNumber + 3;
+
+            if (nextSel != _selectedLevelNumber)
+            {
+                _selectedLevelNumber = nextSel;
+                RefreshSelectedCardHighlight();
+                if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("Hover_SFX");
+            }
+
+            if (accept)
+            {
+                LaunchCampaignLevel(_selectedLevelNumber);
+            }
+        }
+
+        private void RefreshSelectedCardHighlight()
+        {
+            int cleared = Mathf.Clamp(CosmeticProgressStore.Shared.Data.highestCampaignLevelCleared, 0, CampaignEngine.TotalLevels);
+            for (int i = 0; i < _levelCardObjects.Count; i++)
+            {
+                GameObject card = _levelCardObjects[i];
+                if (card == null) continue;
+                int lv = i + 1;
+                bool isSel = (lv == _selectedLevelNumber);
+                bool unlocked = CampaignEngine.IsLevelUnlocked(lv, cleared);
+                card.transform.localScale = isSel ? Vector3.one * 1.035f : Vector3.one;
+                Transform border = card.transform.Find("MB_ComicBorder");
+                Image bImg = border != null ? border.GetComponent<Image>() : null;
+                if (bImg != null)
+                {
+                    if (isSel) bImg.color = CartoonUITheme.SunGold;
+                    else bImg.color = (lv == CampaignEngine.TotalLevels && unlocked) ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                }
             }
         }
 
@@ -122,6 +214,9 @@ namespace MotorBrawl.Campaign
             if (_modalBackdrop == null) return;
             _modalFadingOut = false;
             _modalAnimTimer = 0f;
+            _openedFrame = Time.frameCount;
+            int cleared = Mathf.Clamp(CosmeticProgressStore.Shared.Data.highestCampaignLevelCleared, 0, CampaignEngine.TotalLevels);
+            _selectedLevelNumber = Mathf.Clamp(cleared + 1, 1, CampaignEngine.TotalLevels);
             if (_modalBackdropCg != null) _modalBackdropCg.alpha = 0f;
             if (_modalWindowRt != null) _modalWindowRt.localScale = Vector3.one * 0.90f;
             _modalBackdrop.SetActive(true);
@@ -164,6 +259,8 @@ namespace MotorBrawl.Campaign
                 if (oldPm != null) Destroy(oldPm);
             }
 
+            // F-151: Seamless retro stage curtain across the Lobby auto-setup hop
+            CampaignTransitionCurtain.ShowForStage(levelNumber);
             CampaignSession.PrepareLevel(levelNumber, pendingAutoLaunch: true);
 
             GameObject sm = GameObject.FindGameObjectWithTag("SceneManager");
@@ -397,6 +494,7 @@ namespace MotorBrawl.Campaign
             }
 
             if (_cardsGrid == null) return;
+            _levelCardObjects.Clear();
             for (int i = _cardsGrid.childCount - 1; i >= 0; i--)
                 Destroy(_cardsGrid.GetChild(i).gameObject);
 
@@ -417,11 +515,13 @@ namespace MotorBrawl.Campaign
                 bool isCleared = CampaignEngine.IsLevelCleared(def.LevelNumber, cleared);
                 BuildLevelCard(def, headerColors[i % headerColors.Length], unlocked, isCleared);
             }
+            RefreshSelectedCardHighlight();
         }
 
         private void BuildLevelCard(CampaignLevelDefinition def, Color headerCol, bool unlocked, bool isCleared)
         {
             GameObject card = new GameObject($"CampaignCard_Lv{def.LevelNumber}");
+            _levelCardObjects.Add(card);
             card.transform.SetParent(_cardsGrid, false);
             Image cardBg = card.AddComponent<Image>();
             Color bgCol = unlocked ? CartoonUITheme.CreamCard : CartoonUITheme.NavyPanelMid;

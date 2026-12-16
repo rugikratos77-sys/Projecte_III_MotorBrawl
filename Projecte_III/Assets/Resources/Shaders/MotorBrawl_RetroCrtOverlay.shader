@@ -4,10 +4,10 @@ Shader "MotorBrawl/UI/RetroCrtOverlay"
     {
         [PerRendererData] _MainTex ("Sprite Texture", 2D) = "white" {}
         _Color ("Tint", Color) = (1,1,1,1)
-        _ScanlineAlpha ("Scanline Alpha", Range(0, 0.35)) = 0.085
-        _PhosphorAlpha ("Phosphor Grid Alpha", Range(0, 0.25)) = 0.045
-        _VignetteAlpha ("Corner Vignette", Range(0, 0.55)) = 0.14
-        _NoiseAlpha ("Retro Dither Grain", Range(0, 0.12)) = 0.018
+        _ScanlineAlpha ("Scanline Alpha", Range(0, 0.35)) = 0.055
+        _PhosphorAlpha ("Phosphor Grid Alpha", Range(0, 0.25)) = 0.025
+        _VignetteAlpha ("Corner Vignette", Range(0, 0.55)) = 0.11
+        _NoiseAlpha ("Retro Dither Grain", Range(0, 0.12)) = 0.010
     }
 
     SubShader
