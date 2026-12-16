@@ -1559,3 +1559,11 @@
 - **F-157 — Sharpened Overly Blurry Title & Small Retro Typography (`CartoonUITheme.cs`, `SceneUIBeautifier.cs`)**:
   - Upgraded `MB_Jersey10_TMP` to a `96pt` `2048×2048` atlas (`12px` SDF padding), switched blurry modal/mode headlines off shredded `RubikGlitch` onto `MB_Jersey10_HD_TMP` (while keeping crisp Main Menu buttons untouched), removed synthetic `Bold | Italic` stroke smearing on `Jersey10`, and added clean tracking on small labels.
 - **Verification Results**: Visually verified all 8 live Metal GPU renders (`~/Code/MotorBrawl-feedback/f147-f157-screenshots/01..08`), `63/63` EditMode passed (`0` failures, strict EN/CA localization parity), `77/77` PlayMode passed (added `F147_To_F157_PolishControlsCampaignPuddleAndBoxes_AllVerified`; `0` failures, `MemoryBudgetPlayModeTests`: `240 -> 240` materials, `delta=0`, `541.5 -> 541.5 MB`), and macOS Universal build (`2026-12-16/MotorBrawl.app`) succeeded with `0` errors.
+
+---
+
+## Fix F-158 (`features/gemini-2026-12-04`): Restore Spatula Swing-Plane Orientation & Enemy Launch
+- **Root Cause & Fix (`Assets/scripts/Player/Modifiers/Spatula.cs`)**:
+  - `F-146`'s `SanitizeZeroPitchRoll` preserved `q.w` instead of projecting onto `(0, y, z, 0)`, which curved the Spatula sideways in mid-air and misaligned its tip away from rivals ahead of the car.
+  - Replaced it with `ProjectSpatulaPlane(q, fallback)` projecting safely onto the normalized `(0, y, z, 0)` plane with fallback protection, restored the `new Quaternion(0f, 0f, 0f, 90f)` ignition lerp target, and ensured `ActivateSpatula` resets `localPosition`, `spatulaIgnited`, and `spatulaActive` cleanly on every activation.
+- **Verification Results**: `63/63` EditMode passed (`0` failures), `78/78` PlayMode passed (added `F158_Spatula_ExtendsStraightNotCurved_AndThrowsNearbyEnemy` in `BackendHardeningPlayModeTests.cs`; `0` failures, `MemoryBudgetPlayModeTests`: `240 -> 240` materials, `delta=0`, `582.0 -> 582.0 MB`), and macOS Universal build (`2026-12-16/MotorBrawl.app`) succeeded with `0` errors.

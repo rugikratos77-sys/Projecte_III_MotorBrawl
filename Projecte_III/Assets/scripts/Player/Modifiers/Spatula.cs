@@ -13,15 +13,40 @@ public class Spatula : MonoBehaviour
     float spatulaTimer = INIT_SPATULA_TIME;
     [SerializeField] GameObject spatulaGameObject;
     Vector3 originalPos, originalScale;
+    bool _hasOriginalTransform;
     SpatulaIgnition _ignition;
     Coroutine _scaleCoroutine;
 
-    private static Quaternion SanitizeZeroPitchRoll(Quaternion q)
+    /// <summary>
+    /// F-158: Preserves the exact original Spatula swing-plane projection (0, y, z, 0) safely normalized
+    /// so the spatula extends straight ahead along the ground (never curved sideways by a nonzero w component!)
+    /// while remaining safe against degenerate zero-length quaternions.
+    /// </summary>
+    private static Quaternion ProjectSpatulaPlane(Quaternion q, Quaternion fallback)
     {
-        Quaternion res = new Quaternion(0f, q.y, q.z, q.w);
-        float magSq = res.x * res.x + res.y * res.y + res.z * res.z + res.w * res.w;
-        if (magSq < 0.00001f) return Quaternion.identity;
-        return res.normalized;
+        float magSq = q.y * q.y + q.z * q.z;
+        if (magSq < 1e-6f)
+        {
+            float fbSq = fallback.y * fallback.y + fallback.z * fallback.z;
+            if (fbSq < 1e-6f) return Quaternion.Euler(90f, 180f, 0f);
+            float fbInv = 1f / Mathf.Sqrt(fbSq);
+            return new Quaternion(0f, fallback.y * fbInv, fallback.z * fbInv, 0f);
+        }
+        float inv = 1f / Mathf.Sqrt(magSq);
+        return new Quaternion(0f, q.y * inv, q.z * inv, 0f);
+    }
+
+    private void EnsureOriginalTransform()
+    {
+        if (_hasOriginalTransform || spatulaGameObject == null) return;
+        _hasOriginalTransform = true;
+        originalPos = spatulaGameObject.transform.localPosition;
+        originalScale = spatulaGameObject.transform.localScale;
+    }
+
+    private void Awake()
+    {
+        EnsureOriginalTransform();
     }
 
     // Start is called before the first frame update
@@ -29,10 +54,9 @@ public class Spatula : MonoBehaviour
     private void Start()
     {
         if (spatulaGameObject == null) return;
+        EnsureOriginalTransform();
         _ignition = spatulaGameObject.GetComponent<SpatulaIgnition>();
         spatulaGameObject.SetActive(false);
-        originalPos = spatulaGameObject.transform.localPosition;
-        originalScale = spatulaGameObject.transform.localScale;
     }
 
     private void Update()
@@ -65,14 +89,14 @@ public class Spatula : MonoBehaviour
                 }
                 if (spatulaIgnited)
                 {
-                    spatulaGameObject.transform.rotation = Quaternion.Lerp(spatulaGameObject.transform.rotation, Quaternion.identity, Time.deltaTime * 0.075f);
-                    spatulaGameObject.transform.localRotation = SanitizeZeroPitchRoll(spatulaGameObject.transform.localRotation);
+                    spatulaGameObject.transform.rotation = Quaternion.Lerp(spatulaGameObject.transform.rotation, new Quaternion(0f, 0f, 0f, 90f), Time.deltaTime * 0.075f);
+                    spatulaGameObject.transform.localRotation = ProjectSpatulaPlane(spatulaGameObject.transform.localRotation, initPos);
                 }
             }
             else
             {
                 spatulaGameObject.transform.localRotation = Quaternion.Lerp(spatulaGameObject.transform.localRotation, initPos, Time.deltaTime * 0.75f);
-                spatulaGameObject.transform.localRotation = SanitizeZeroPitchRoll(spatulaGameObject.transform.localRotation);
+                spatulaGameObject.transform.localRotation = ProjectSpatulaPlane(spatulaGameObject.transform.localRotation, initPos);
             }
         }
     }
@@ -80,10 +104,19 @@ public class Spatula : MonoBehaviour
     public void ActivateSpatula(Quaternion direction, bool moveUmbrellaPivot)
     {
         if (spatulaGameObject == null) return;
+        EnsureOriginalTransform();
+        if (_scaleCoroutine != null)
+        {
+            StopCoroutine(_scaleCoroutine);
+            _scaleCoroutine = null;
+        }
         spatulaTimer = INIT_SPATULA_TIME;
+        spatulaIgnited = false;
+        spatulaActive = false;
+        spatulaGameObject.transform.localPosition = originalPos;
         spatulaGameObject.transform.rotation = Quaternion.identity;
         initPos = (direction.x == 0f && direction.y == 0f && direction.z == 0f && direction.w == 0f)
-            ? Quaternion.identity
+            ? Quaternion.Euler(90f, 180f, 0f)
             : direction.normalized;
 
         if (AudioManager.Instance != null)
