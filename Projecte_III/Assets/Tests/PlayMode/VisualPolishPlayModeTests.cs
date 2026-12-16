@@ -1823,9 +1823,9 @@ namespace MotorBrawl.Tests.PlayMode
                 Time.timeScale = 1f;
                 for (int f = 0; f < 10; f++) yield return null;
 
-                // F-109 / F-149: Race Mode reduces pixelation to crisp readable 540p
-                Assert.AreEqual(540f, (float)crtType.GetProperty("ActivePixelHeight", AllFlags).GetValue(null), 0.1f,
-                    "F-149: Race Mode must use reduced crisp 540p pixelation.");
+                // F-163: Race Mode uses crisp integer-scaled 360p pixelation (with vertex jitter off) so pixelation is clearly noticeable like Derby
+                Assert.AreEqual(360f, (float)crtType.GetProperty("ActivePixelHeight", AllFlags).GetValue(null), 0.1f,
+                    "F-163: Race Mode must use crisp 360p pixelation.");
                 if (capture)
                     CaptureCameraWithUI(System.IO.Path.Combine(outDir, "04_race_pixelated_original.png"));
 

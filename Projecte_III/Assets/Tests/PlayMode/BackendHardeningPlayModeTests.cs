@@ -528,14 +528,14 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.AreEqual(1f, Shader.GetGlobalFloat("_MB_DisablePsxJitter"), 0.01f,
                     "F-160: _MB_DisablePsxJitter must be 1.0 in Race Mode to eliminate visual trembling.");
 
-                // F-162: Race Mode RetroPixelatePass must match Derby Arena's exact subtle 540p pixelation profile!
+                // F-163: Race Mode RetroPixelatePass uses crisp integer-scaled 360p pixelation & 0.34 dither so pixelation is clearly noticeable!
                 Type crtType = GetGameType("MotorBrawl.Visuals.RetroCrtOverlay");
                 Material pixMat = crtType.GetMethod("GetSharedPixelateMaterial", BindingFlags.Public | BindingFlags.Static)
                     .Invoke(null, null) as Material;
-                Assert.IsNotNull(pixMat, "F-162: Shared RetroPixelatePass material must exist.");
-                Assert.AreEqual(540f, pixMat.GetFloat("_PixelHeight"), 0.1f, "F-162: Race Mode must match Derby 540p pixel height.");
-                Assert.AreEqual(36f, pixMat.GetFloat("_ColorSteps"), 0.1f, "F-162: Race Mode must match Derby 36 color steps.");
-                Assert.AreEqual(0.24f, pixMat.GetFloat("_DitherStrength"), 0.01f, "F-162: Race Mode must match Derby 0.24 dither strength.");
+                Assert.IsNotNull(pixMat, "F-163: Shared RetroPixelatePass material must exist.");
+                Assert.AreEqual(360f, pixMat.GetFloat("_PixelHeight"), 0.1f, "F-163: Race Mode must use crisp 360p pixel height.");
+                Assert.AreEqual(28f, pixMat.GetFloat("_ColorSteps"), 0.1f, "F-163: Race Mode must use 28 color steps.");
+                Assert.AreEqual(0.34f, pixMat.GetFloat("_DitherStrength"), 0.01f, "F-163: Race Mode must use 0.34 dither strength.");
 
                 // Visual deck mesh must be distinct from physics collider mesh and have ZERO coplanar top triangles inside crossover
                 GameObject deckGo = GameObject.Find("RaceCircuitDeck");

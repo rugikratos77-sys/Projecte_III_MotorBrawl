@@ -1590,3 +1590,10 @@
   - Removed the 4-tap linear blur filter in `MotorBrawl_RetroPixelatePass.shader`, restoring crisp `sampler_point_clamp` 540p virtual pixel cells across both Derby and Race Mode.
   - Aligned Race Mode's `RetroCrtOverlay.ApplyModePixelationProfile` settings identically to Derby Arena (`_PixelHeight = 540`, `_ColorSteps = 36`, `_DitherStrength = 0.24`), while keeping `_MB_DisablePsxJitter = 1f` and the carved Figure-8 crossover active so Race circuits stay crisp, subtly pixelated, tremor-free, and flicker-free.
 - **Verification Results**: Visually verified crisp renders (`~/Code/MotorBrawl-feedback/f162-race-screenshots/`), `63/63` EditMode passed (`0` failures), `81/81` PlayMode passed (added F-162 Derby-parity assertions to `BackendHardeningPlayModeTests.cs`; `0` failures, `MemoryBudgetPlayModeTests` `delta=0`), and macOS Universal build (`2026-12-16/MotorBrawl.app`) succeeded with `0` errors.
+
+---
+
+## Fix F-163 (`features/gemini-2026-12-04`): Increase Race Mode Crisp Pixelation to Noticeable 360p Retro Level
+- **Crisp Integer-Scaled 360p Race Pixelation (`RetroCrtOverlay.cs`)**:
+  - Added `RaceModePixelHeight = 360f` (`3×3` exact integer-scaled pixel blocks on 1080p, `2×2` on 720p, `4×4` on 1440p) with `28` color quantization steps and `0.34` Bayer dither strength in `RetroCrtOverlay.ApplyModePixelationProfile`, making Race Mode's retro pixelation clearly noticeable like Derby Arena while keeping `_MB_DisablePsxJitter = 1f` and the carved Figure-8 crossover active so both circuits remain tremor- and flicker-free.
+- **Verification Results**: Visually verified crisp 360p live Metal GPU renders (`~/Code/MotorBrawl-feedback/f163-race-screenshots/`), `63/63` EditMode passed (`0` failures), `81/81` PlayMode passed (`VisualPolishPlayModeTests` & `BackendHardeningPlayModeTests` updated for F-163; `0` failures, `MemoryBudgetPlayModeTests` `delta=0`), and macOS Universal build (`2026-12-16/MotorBrawl.app`) succeeded with `0` errors.
