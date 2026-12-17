@@ -132,12 +132,15 @@ namespace MotorBrawl.Tests.PlayMode
                 LocalizationManager.SetLanguage(targetLang, savePreference: false);
                 GameModeConfig.ResetToDefaults();
 
-                // Persistent Subtitle / Section Banner / TV Static / Outro overlay Canvas
+                // Persistent Subtitle / Section Banner / Brainrot Popup / Hitmarker / TV Static / Outro overlay Canvas
                 overlayCanvasObj = BuildTrailerOverlayCanvas(
                     out Component subtitleText,
                     out GameObject subtitleBg,
                     out Component bannerText,
                     out GameObject bannerBg,
+                    out GameObject memePopupBg,
+                    out Component memePopupText,
+                    out GameObject hitmarkerGo,
                     out Image flashImage,
                     out RawImage staticNoiseImg,
                     out GameObject outroRoot);
@@ -145,7 +148,7 @@ namespace MotorBrawl.Tests.PlayMode
                 ConfigureOutroLabels(outroRoot, isCa);
 
                 // =========================================================================
-                // PART 1 (0.00s - 15.00s, 900 frames): CURSED LOW-POLY 3D KITCHEN PARODY!
+                // PART 1 (0.00s - 15.00s, 900 frames): MAX BRAINROT DOPAMINE 3D KITCHEN PARODY!
                 // =========================================================================
                 SceneManager.LoadScene("Menu");
                 yield return null;
@@ -160,28 +163,65 @@ namespace MotorBrawl.Tests.PlayMode
                 CaptureCameraFrame(kitchenCam, writeFile: false);
                 CaptureCameraFrame(kitchenCam, writeFile: false);
 
-                // --- 1A (0.00s - 4.20s, 252f): Happy Family Kitchen + Mom offers dinner ---
+                // --- 1A (0.00s - 4.20s, 252f): Hyper-Dopamine Happy Family Hook + Uncanny Dinner Cube Zoom ---
                 SetSubtitle(subtitleBg, subtitleText, "");
+                SetMemePopup(memePopupBg, memePopupText, "", Color.clear, Color.white, 0f, 1f);
+                SetHitmarker(hitmarkerGo, false, 1f);
                 for (int f = 0; f < 252; f++)
                 {
                     float t = f / 60f;
-                    // Mom slides stiffly toward Kid without walking (classic cursed 2011 animation!)
-                    float slide = Mathf.Clamp01(t / 2.6f);
+                    float slide = Mathf.Clamp01(t / 2.2f);
                     rig.Mom.localPosition = Vector3.Lerp(
                         new Vector3(_isReel ? -2.35f : -3.3f, 0f, 1.4f),
                         new Vector3(-1.35f, 0f, 0.9f), slide);
-                    // Uncanny stiff head wobble while talking
-                    float talk = (f >= 24 && f <= 230) ? Mathf.Sin(t * 14f) * 8f : 0f;
-                    rig.MomHead.localRotation = Quaternion.Euler(talk, -38f, Mathf.Sin(t * 4f) * 6f);
-                    rig.KidHead.localRotation = Quaternion.Euler(0f, 6f * Mathf.Sin(t * 1.1f), 0f);
+                    // Uncanny glitch head bob + vertical squash/stretch on syllables!
+                    float talk = (f >= 24 && f <= 230) ? Mathf.Sin(t * 18f) * 11f : 0f;
+                    rig.MomHead.localRotation = Quaternion.Euler(talk, -38f, Mathf.Sin(t * 7f) * 9f);
+                    float headStretch = (f >= 24 && f <= 230) ? (1f + Mathf.Abs(Mathf.Sin(t * 18f)) * 0.14f) : 1f;
+                    rig.MomHead.localScale = new Vector3(1f / Mathf.Sqrt(headStretch), headStretch, 1f);
+                    rig.KidHead.localRotation = Quaternion.Euler(Mathf.Sin(t * 3.5f) * 4f, 8f * Mathf.Sin(t * 2.2f), 0f);
                     rig.Dad.localRotation = Quaternion.Euler(0f, 18f, 0f);
 
-                    // Awkward static wide shot with slight unsettling drift (pulled back in 9:16 Reel so all 3 characters + poster fit cleanly!)
-                    kitchenCam.transform.localPosition = _isReel
-                        ? new Vector3(0.05f + t * 0.03f, 2.55f, -7.25f + t * 0.05f)
-                        : new Vector3(-0.2f + t * 0.04f, 2.35f, -5.6f + t * 0.05f);
-                    kitchenCam.transform.LookAt(rig.Root.transform.TransformPoint(new Vector3(_isReel ? 0.05f : -0.15f, _isReel ? 1.85f : 1.55f, 0.9f)));
-                    kitchenCam.fieldOfView = _isReel ? 56f : 52f;
+                    // Bouncy brainrot hook intro popup (0.00s - 0.55s)
+                    if (f < 33)
+                    {
+                        float p = Mathf.Clamp01(f / 7f);
+                        float sc = Mathf.Lerp(1.65f, 1.0f, p * (2f - p));
+                        SetMemePopup(memePopupBg, memePopupText,
+                            isCa ? "FAMÍLIA FELIÇ 1998" : "HAPPY FAMILY 1998",
+                            new Color(0.95f, 0.16f, 0.52f, 0.96f), Color.white, -5.5f, sc);
+                    }
+                    else if (f == 33)
+                    {
+                        SetMemePopup(memePopupBg, memePopupText, "", Color.clear, Color.white, 0f, 1f);
+                    }
+
+                    // Snap-zoom gag onto the pathetic single green dinner cube ("delicious dinner"!)
+                    if (f >= 150 && f < 214)
+                    {
+                        float dp = Mathf.Clamp01((f - 150) / 8f);
+                        kitchenCam.transform.localPosition = _isReel
+                            ? new Vector3(-2.35f, 1.85f, -3.55f)
+                            : new Vector3(-2.40f, 1.80f, -2.95f);
+                        kitchenCam.transform.LookAt(rig.Root.transform.TransformPoint(new Vector3(-2.6f, 1.32f, -0.9f)));
+                        kitchenCam.transform.Rotate(0f, 0f, 6.5f);
+                        kitchenCam.fieldOfView = Mathf.Lerp(54f, _isReel ? 40f : 34f, dp);
+                        float popSc = Mathf.Lerp(1.75f, 1.0f, dp) + Mathf.Sin(t * 22f) * 0.04f;
+                        SetMemePopup(memePopupBg, memePopupText,
+                            isCa ? "SOPAR DELICIÓS??" : "DELICIOUS DINNER??",
+                            new Color(0.10f, 0.62f, 0.22f, 0.96f), new Color(1f, 0.94f, 0.18f, 1f), 6.5f, popSc);
+                    }
+                    else
+                    {
+                        if (f == 214) SetMemePopup(memePopupBg, memePopupText, "", Color.clear, Color.white, 0f, 1f);
+                        float hookZoom = f < 14 ? Mathf.Lerp(12f, 0f, f / 14f) : 0f;
+                        float midiBob = Mathf.Sin(t * 10.5f) * 1.4f;
+                        kitchenCam.transform.localPosition = _isReel
+                            ? new Vector3(0.05f + t * 0.03f, 2.55f, -7.25f + t * 0.08f)
+                            : new Vector3(-0.2f + t * 0.04f, 2.35f, -5.6f + t * 0.08f);
+                        kitchenCam.transform.LookAt(rig.Root.transform.TransformPoint(new Vector3(_isReel ? 0.05f : -0.15f, _isReel ? 1.85f : 1.55f, 0.9f)));
+                        kitchenCam.fieldOfView = (_isReel ? 56f : 52f) + hookZoom + midiBob;
+                    }
 
                     if (f == 24)
                         SetSubtitle(subtitleBg, subtitleText, isCa
@@ -191,44 +231,95 @@ namespace MotorBrawl.Tests.PlayMode
                     CaptureCameraFrame(kitchenCam, writeFile: true);
                     yield return null;
                 }
+                rig.MomHead.localScale = Vector3.one;
+                SetMemePopup(memePopupBg, memePopupText, "", Color.clear, Color.white, 0f, 1f);
 
-                // --- 1B (4.20s - 6.00s, 108f): Sudden deadpan snap zoom -> Golden Spatula ZAP -> Mom rockets into orbit! ---
+                // --- 1B (4.20s - 6.00s, 108f): TRIPLE VINE-BOOM SNAP ZOOM -> GOLDEN SPATULA HITMARKER K.O.!! ---
                 SetSubtitle(subtitleBg, subtitleText, "");
                 for (int f = 0; f < 108; f++)
                 {
                     float t = f / 60f;
                     if (f < 27)
                     {
-                        // Sudden hard close-up on Dad's unblinking glasses as he whips out the Giant Golden Spatula toward Mom (-X)!
-                        kitchenCam.transform.localPosition = _isReel
-                            ? new Vector3(0.05f, 2.20f, -3.45f)
-                            : new Vector3(0.45f, 2.28f, -1.65f);
-                        kitchenCam.transform.LookAt(rig.DadHead.position + (_isReel ? new Vector3(-0.35f, -0.35f, 0f) : Vector3.down * 0.08f));
-                        kitchenCam.fieldOfView = _isReel ? 54f : 42f;
+                        // 3 rapid-fire Vine-Boom snap zooms with alternating Dutch tilts + glowing laser eyes!
+                        int stage = f < 9 ? 0 : (f < 18 ? 1 : 2);
+                        float stageF = f - stage * 9;
+                        float tilt = stage == 0 ? -6.5f : (stage == 1 ? 8.5f : -11f);
+                        Vector3 shake = UnityEngine.Random.insideUnitSphere * (stage == 2 ? 0.08f : 0.03f);
+                        Vector3 camBase = _isReel
+                            ? (stage == 0 ? new Vector3(0.05f, 2.20f, -3.55f) : (stage == 1 ? new Vector3(0.18f, 2.24f, -3.15f) : new Vector3(0.35f, 2.30f, -2.55f)))
+                            : (stage == 0 ? new Vector3(0.45f, 2.28f, -1.95f) : (stage == 1 ? new Vector3(0.45f, 2.28f, -1.60f) : new Vector3(0.55f, 2.30f, -1.25f)));
+                        kitchenCam.transform.localPosition = camBase + shake;
+                        kitchenCam.transform.LookAt(rig.DadHead.position + (_isReel ? new Vector3(stage == 2 ? -0.10f : -0.30f, -0.22f, 0f) : Vector3.down * 0.06f));
+                        kitchenCam.transform.Rotate(0f, 0f, tilt);
+                        kitchenCam.fieldOfView = _isReel
+                            ? (stage == 0 ? 54f : (stage == 1 ? 45f : 35f))
+                            : (stage == 0 ? 44f : (stage == 1 ? 37f : 29f));
+
                         rig.Dad.localRotation = Quaternion.Euler(0f, 52f, 0f);
-                        rig.DadSpatula.SetActive(f >= 10);
-                        float swing = Mathf.Clamp01((f - 10) / 14f);
-                        rig.DadSpatula.transform.localRotation = Quaternion.Euler(Mathf.Lerp(-45f, 12f, swing), 0f, 0f);
+                        rig.DadGlowEyes.SetActive(stage >= 1);
+                        rig.DadSpatula.SetActive(stage >= 1);
+                        float swing = Mathf.Clamp01((f - 9) / 15f);
+                        rig.DadSpatula.transform.localRotation = Quaternion.Euler(Mathf.Lerp(-52f, 18f, swing), 0f, 0f);
+                        rig.DadSpatula.transform.localScale = Vector3.one * Mathf.Lerp(1.0f, 1.32f, swing);
+
+                        if (stage == 1)
+                        {
+                            float pSc = Mathf.Lerp(1.85f, 1.05f, Mathf.Clamp01(stageF / 5f));
+                            SetMemePopup(memePopupBg, memePopupText,
+                                isCa ? "ESPÀTULA!!" : "SPATULA!!",
+                                new Color(0.92f, 0.14f, 0.10f, 0.98f), new Color(1f, 0.92f, 0.12f, 1f), -8f, pSc);
+                        }
+                        else if (stage == 2)
+                        {
+                            float pSc = Mathf.Lerp(1.95f, 1.15f, Mathf.Clamp01(stageF / 5f));
+                            SetMemePopup(memePopupBg, memePopupText,
+                                isCa ? "ADÉU MARE!!" : "BYE MOM!!",
+                                new Color(1f, 0.36f, 0.02f, 0.98f), Color.white, 9.5f, pSc);
+                        }
+
+                        // Punchy deep-fried red/gold flash at the start of every Vine-Boom snap!
+                        float boomFlash = stageF < 4 ? (1f - stageF / 4f) * (stage == 2 ? 0.52f : 0.34f) : 0f;
+                        SetFlash(flashImage, new Color(1f, stage == 2 ? 0.25f : 0.72f, 0.10f, boomFlash));
+                        if (rig.MainLight != null)
+                            rig.MainLight.color = stage == 2 ? new Color(1f, 0.45f, 0.28f) : new Color(0.98f, 1f, 0.88f);
                     }
                     else
                     {
-                        // Cut back wide: FLASH + PSX EXPLOSION -> Mom spins straight up through ceiling!
+                        // MEGA DEEP-FRIED EXPLOSION + HITMARKER + VIOLENT SHAKE -> Mom rockets spinning into orbit!
                         float post = (f - 27) / 60f;
                         Vector3 wideBase = _isReel ? new Vector3(0.05f, 2.55f, -7.25f) : new Vector3(-0.1f, 2.35f, -5.6f);
-                        kitchenCam.transform.localPosition = wideBase
-                            + (post < 0.35f ? UnityEngine.Random.insideUnitSphere * (0.28f * (1f - post / 0.35f)) : Vector3.zero);
+                        float shakeMag = post < 0.50f ? (0.44f * (1f - post / 0.50f)) : 0f;
+                        kitchenCam.transform.localPosition = wideBase + (shakeMag > 0f ? UnityEngine.Random.insideUnitSphere * shakeMag : Vector3.zero);
                         kitchenCam.transform.LookAt(rig.Root.transform.TransformPoint(new Vector3(_isReel ? 0.05f : -0.15f, _isReel ? 2.10f : 1.65f, 0.9f)));
-                        kitchenCam.fieldOfView = _isReel ? 56f : 52f;
+                        if (post < 0.28f) kitchenCam.transform.Rotate(0f, 0f, Mathf.Sin(post * 65f) * 7f * (1f - post / 0.28f));
+                        float recoilFov = post < 0.22f ? Mathf.Lerp(-12f, 5f, post / 0.22f) : Mathf.Lerp(5f, 0f, Mathf.Clamp01((post - 0.22f) / 0.35f));
+                        kitchenCam.fieldOfView = (_isReel ? 56f : 52f) + recoilFov;
 
-                        // Flash alpha
-                        float flashA = post < 0.18f ? (1f - post / 0.18f) * 0.92f : 0f;
-                        SetFlash(flashImage, new Color(1f, 0.96f, 0.72f, flashA));
+                        // Deep-fried white -> blazing gold -> red flash decay
+                        float flashA = post < 0.24f ? (1f - post / 0.24f) * 0.94f : 0f;
+                        Color flashCol = post < 0.06f ? new Color(1f, 1f, 0.95f, flashA) : new Color(1f, 0.45f, 0.12f, flashA * 0.78f);
+                        SetFlash(flashImage, flashCol);
+                        SetHitmarker(hitmarkerGo, post < 0.18f, Mathf.Lerp(1.65f, 0.95f, Mathf.Clamp01(post / 0.18f)));
+                        if (rig.MainLight != null) rig.MainLight.color = new Color(0.98f, 1f, 0.88f);
 
-                        // Launch Mom spinning wildly upward out of the kitchen!
-                        rig.Mom.localPosition = new Vector3(-1.35f, post * 26f, 0.9f);
-                        rig.Mom.localRotation = Quaternion.Euler(post * 820f, post * 1140f, post * 540f);
+                        // Launch Mom spinning at absurd speed straight through the roof!
+                        rig.Mom.localPosition = new Vector3(-1.35f, post * 32f, 0.9f);
+                        rig.Mom.localRotation = Quaternion.Euler(post * 1280f, post * 1640f, post * 920f);
                         rig.ScorchMark.SetActive(true);
                         AnimateExplosionPuffs(rig.ExplosionPuffs, new Vector3(-1.35f, 1.3f, 0.9f), post);
+
+                        if (post < 0.95f)
+                        {
+                            float pSc = post < 0.12f ? Mathf.Lerp(2.1f, 1.05f, post / 0.12f) : (1.05f + Mathf.Sin(post * 24f) * 0.06f);
+                            SetMemePopup(memePopupBg, memePopupText,
+                                isCa ? "MARE: K.O.!!" : "MOM: K.O.!!",
+                                new Color(0.95f, 0.12f, 0.12f, 0.98f), new Color(1f, 0.95f, 0.18f, 1f), -7f, pSc);
+                        }
+                        else
+                        {
+                            SetMemePopup(memePopupBg, memePopupText, "", Color.clear, Color.white, 0f, 1f);
+                        }
 
                         if (f > 50) rig.DadSpatula.SetActive(false);
                     }
@@ -237,38 +328,97 @@ namespace MotorBrawl.Tests.PlayMode
                     yield return null;
                 }
                 SetFlash(flashImage, Color.clear);
+                SetHitmarker(hitmarkerGo, false, 1f);
+                SetMemePopup(memePopupBg, memePopupText, "", Color.clear, Color.white, 0f, 1f);
                 HideExplosionPuffs(rig.ExplosionPuffs);
                 rig.Mom.gameObject.SetActive(false);
+                rig.DadSpatula.transform.localScale = Vector3.one;
 
-                // --- 1C (6.00s - 7.00s, 60f): The iconic 1.0s uncomfortable deadpan silence ---
+                // --- 1C (6.00s - 7.00s, 60f): Comedic Deadpan Whiplash Silence + Creep Dutch Tilt ---
                 rig.Dad.localRotation = Quaternion.Euler(0f, 52f, 0f);
+                rig.DadGlowEyes.SetActive(true);
                 for (int f = 0; f < 60; f++)
                 {
-                    kitchenCam.transform.localPosition = _isReel ? new Vector3(0.05f, 2.55f, -7.25f) : new Vector3(-0.1f, 2.35f, -5.6f);
+                    float p = f / 60f;
+                    kitchenCam.transform.localPosition = _isReel
+                        ? Vector3.Lerp(new Vector3(0.05f, 2.55f, -7.25f), new Vector3(0.18f, 2.48f, -6.55f), p)
+                        : Vector3.Lerp(new Vector3(-0.1f, 2.35f, -5.6f), new Vector3(0.05f, 2.30f, -5.05f), p);
                     kitchenCam.transform.LookAt(rig.Root.transform.TransformPoint(new Vector3(0.05f, _isReel ? 1.85f : 1.55f, 0.9f)));
-                    kitchenCam.fieldOfView = _isReel ? 56f : 52f;
+                    kitchenCam.transform.Rotate(0f, 0f, Mathf.Lerp(0f, -4.5f, p));
+                    kitchenCam.fieldOfView = (_isReel ? 56f : 52f) - p * 4.5f;
+
+                    if (f >= 22 && f < 54)
+                    {
+                        float sp = Mathf.Clamp01((f - 22) / 5f);
+                        SetMemePopup(memePopupBg, memePopupText,
+                            isCa ? "SILENCI INCÒMODE..." : "AWKWARD SILENCE...",
+                            new Color(0.08f, 0.08f, 0.14f, 0.94f), new Color(0.95f, 0.95f, 1f, 1f), 4f, Mathf.Lerp(1.55f, 0.95f, sp));
+                    }
+                    else if (f == 54)
+                    {
+                        SetMemePopup(memePopupBg, memePopupText, "", Color.clear, Color.white, 0f, 1f);
+                    }
                     CaptureCameraFrame(kitchenCam, writeFile: true);
                     yield return null;
                 }
+                SetMemePopup(memePopupBg, memePopupText, "", Color.clear, Color.white, 0f, 1f);
 
-                // --- 1D (7.00s - 11.80s, 288f): Dad stiffly rotates toward Kid & commands him to buy MOTOR BRAWL! ---
+                // --- 1D (7.00s - 11.80s, 288f): 3x DEEP-FRIED VINE-BOOM COMMAND + BUG-EYED KID NOD! ---
                 for (int f = 0; f < 288; f++)
                 {
                     float t = f / 60f;
                     if (f < 200)
                     {
-                        // Dad rigidly pivots toward Kid/Camera (linear, zero easing!) while camera creeps closer to Dad's glasses
-                        float turn = Mathf.Clamp01(t / 0.65f);
+                        float turn = Mathf.Clamp01(t / 0.45f);
                         rig.Dad.localRotation = Quaternion.Euler(0f, Mathf.Lerp(52f, 24f, turn), 0f);
-                        float jawTalk = (f >= 6 && f <= 185) ? Mathf.Abs(Mathf.Sin(t * 15f)) * 0.08f : 0f;
-                        rig.DadMouth.localScale = new Vector3(0.36f, 0.06f + jawTalk, 0.08f);
+                        float jawTalk = (f >= 6 && f <= 185) ? Mathf.Abs(Mathf.Sin(t * 20f)) * 0.11f : 0f;
+                        rig.DadMouth.localScale = new Vector3(0.38f, 0.06f + jawTalk, 0.08f);
 
+                        // 3 escalated Vine-Boom punch stages: f=6 ("Fill meu"), f=55 ("La mare ja no hi és"), f=128 ("MOTOR BRAWL!")
+                        int punch = f < 55 ? 0 : (f < 128 ? 1 : 2);
+                        int punchStart = punch == 0 ? 6 : (punch == 1 ? 55 : 128);
+                        float sincePunch = Mathf.Max(0, f - punchStart);
                         float creep = f / 200f;
-                        kitchenCam.transform.localPosition = _isReel
-                            ? Vector3.Lerp(new Vector3(1.15f, 2.28f, -3.2f), new Vector3(1.25f, 2.32f, -1.85f), creep)
-                            : Vector3.Lerp(new Vector3(0.75f, 2.28f, -2.5f), new Vector3(1.05f, 2.32f, -1.05f), creep);
-                        kitchenCam.transform.LookAt(rig.DadHead.position + Vector3.down * 0.05f);
-                        kitchenCam.fieldOfView = _isReel ? Mathf.Lerp(54f, 44f, creep) : Mathf.Lerp(46f, 36f, creep);
+                        float punchZoomDrop = punch == 0 ? 0f : (punch == 1 ? 5.5f : 12.5f);
+                        Vector3 vibeShake = punch == 2
+                            ? UnityEngine.Random.insideUnitSphere * (0.045f + (sincePunch < 10 ? 0.06f : 0f))
+                            : (sincePunch < 8 ? UnityEngine.Random.insideUnitSphere * 0.045f : Vector3.zero);
+                        kitchenCam.transform.localPosition = (_isReel
+                            ? Vector3.Lerp(new Vector3(1.15f, 2.28f, -3.25f), new Vector3(1.25f, 2.34f, -1.75f), creep)
+                            : Vector3.Lerp(new Vector3(0.75f, 2.28f, -2.50f), new Vector3(1.05f, 2.34f, -1.00f), creep)) + vibeShake;
+                        kitchenCam.transform.LookAt(rig.DadHead.position + Vector3.down * 0.04f);
+                        float tilt = punch == 0 ? -3.5f : (punch == 1 ? 6.5f : (-9f + Mathf.Sin(t * 36f) * 3.5f));
+                        kitchenCam.transform.Rotate(0f, 0f, tilt);
+                        kitchenCam.fieldOfView = Mathf.Max(26f, (_isReel ? Mathf.Lerp(54f, 44f, creep) : Mathf.Lerp(46f, 36f, creep)) - punchZoomDrop);
+
+                        // Deep-fried red/orange lighting escalation on stage 2 ("MOTOR BRAWL!")
+                        if (rig.MainLight != null)
+                            rig.MainLight.color = punch == 2
+                                ? Color.Lerp(new Color(1f, 0.30f, 0.14f), new Color(1f, 0.85f, 0.15f), Mathf.Abs(Mathf.Sin(t * 24f)))
+                                : (punch == 1 ? new Color(1f, 0.72f, 0.62f) : new Color(0.98f, 1f, 0.88f));
+
+                        float pf = sincePunch < 6 && f >= 6 ? (1f - sincePunch / 6f) * (punch == 2 ? 0.56f : 0.30f) : 0f;
+                        SetFlash(flashImage, new Color(1f, punch == 2 ? 0.18f : 0.55f, 0.08f, pf));
+
+                        if (punch == 1 && sincePunch < 55)
+                        {
+                            SetMemePopup(memePopupBg, memePopupText,
+                                isCa ? "MARE ELIMINADA" : "MOM DELETED",
+                                new Color(0.14f, 0.06f, 0.24f, 0.96f), new Color(1f, 0.32f, 0.42f, 1f), 7f,
+                                Mathf.Lerp(1.75f, 1.0f, Mathf.Clamp01(sincePunch / 5f)));
+                        }
+                        else if (punch == 2)
+                        {
+                            SetMemePopup(memePopupBg, memePopupText,
+                                "MOTOR BRAWL!!",
+                                new Color(0.96f, 0.14f, 0.08f, 0.98f), new Color(1f, 0.94f, 0.16f, 1f),
+                                -7.5f + Mathf.Sin(t * 32f) * 3f,
+                                Mathf.Lerp(2.0f, 1.12f, Mathf.Clamp01(sincePunch / 6f)) + Mathf.Sin(t * 28f) * 0.06f);
+                        }
+                        else
+                        {
+                            SetMemePopup(memePopupBg, memePopupText, "", Color.clear, Color.white, 0f, 1f);
+                        }
 
                         if (f == 6)
                             SetSubtitle(subtitleBg, subtitleText, isCa
@@ -277,15 +427,35 @@ namespace MotorBrawl.Tests.PlayMode
                     }
                     else
                     {
-                        // Cut to Swirl-Kid dead-eyed close-up: stiff robot nod!
+                        // Snap cut to Swirl-Kid bug-eyed robot nod + Vine-Boom zoom punch!
+                        if (rig.MainLight != null) rig.MainLight.color = new Color(0.98f, 1f, 0.88f);
                         rig.DadMouth.localScale = new Vector3(0.36f, 0.06f, 0.08f);
-                        float kt = (f - 200) / 60f;
-                        float nod = Mathf.Sin(Mathf.Clamp01(kt / 0.65f) * Mathf.PI) * 18f;
+                        int kf = f - 200;
+                        float kt = kf / 60f;
+                        float nod = Mathf.Sin(Mathf.Clamp01(kt / 0.55f) * Mathf.PI) * 22f;
                         rig.KidHead.localRotation = Quaternion.Euler(nod, 0f, 0f);
+                        // Comedic brainrot head pop scale!
+                        float kPop = kf < 10 ? Mathf.Lerp(1.24f, 1.04f, kf / 10f) : 1.04f;
+                        rig.KidHead.localScale = Vector3.one * kPop;
 
-                        kitchenCam.transform.localPosition = _isReel ? new Vector3(0.05f, 1.95f, -2.65f) : new Vector3(0.05f, 1.85f, -1.85f);
+                        Vector3 kShake = kf < 7 ? UnityEngine.Random.insideUnitSphere * 0.05f : Vector3.zero;
+                        kitchenCam.transform.localPosition = (_isReel ? new Vector3(0.05f, 1.95f, -2.55f) : new Vector3(0.05f, 1.85f, -1.78f)) + kShake;
                         kitchenCam.transform.LookAt(rig.KidHead.position + Vector3.up * 0.28f);
-                        kitchenCam.fieldOfView = _isReel ? 52f : 46f;
+                        kitchenCam.transform.Rotate(0f, 0f, kf < 25 ? 5.5f : 3.5f);
+                        kitchenCam.fieldOfView = Mathf.Lerp(_isReel ? 56f : 48f, _isReel ? 43f : 37f, Mathf.Clamp01(kf / 12f));
+                        SetFlash(flashImage, kf < 5 ? new Color(1f, 0.96f, 0.6f, (1f - kf / 5f) * 0.35f) : Color.clear);
+
+                        if (kf >= 6 && kf < 68)
+                        {
+                            SetMemePopup(memePopupBg, memePopupText,
+                                "100% REAL",
+                                new Color(0.10f, 0.48f, 0.92f, 0.96f), new Color(1f, 0.94f, 0.20f, 1f), -6f,
+                                Mathf.Lerp(1.8f, 1.0f, Mathf.Clamp01((kf - 6) / 6f)));
+                        }
+                        else
+                        {
+                            SetMemePopup(memePopupBg, memePopupText, "", Color.clear, Color.white, 0f, 1f);
+                        }
 
                         if (f == 202)
                             SetSubtitle(subtitleBg, subtitleText, isCa
@@ -296,30 +466,50 @@ namespace MotorBrawl.Tests.PlayMode
                     CaptureCameraFrame(kitchenCam, writeFile: true);
                     yield return null;
                 }
+                rig.KidHead.localScale = Vector3.one;
+                SetFlash(flashImage, Color.clear);
+                SetMemePopup(memePopupBg, memePopupText, "", Color.clear, Color.white, 0f, 1f);
 
-                // --- 1E (11.80s - 15.00s, 192f): "NOW IT IS TIME TO PLAY MOTOR BRAWL!" + Descending PSX Jewel Case + Static Smash Cut ---
+                // --- 1E (11.80s - 15.00s, 192f): HEAVENLY RAVE PSX JEWEL CASE + "SOM-HI!" HYPER-ZOOM SMASH CUT! ---
                 rig.JewelCase.SetActive(true);
                 rig.DadGlowEyes.SetActive(true);
                 for (int f = 0; f < 192; f++)
                 {
                     float t = f / 60f;
-                    // Spinning PSX '98 MOTOR BRAWL CD Case descends from heaven between Dad and Kid!
-                    float drop = Mathf.Clamp01(t / 1.4f);
-                    rig.JewelCase.transform.localPosition = new Vector3(_isReel ? 0.55f : 0.65f, Mathf.Lerp(_isReel ? 6.2f : 5.4f, 2.05f, drop), -0.15f);
-                    rig.JewelCase.transform.localRotation = Quaternion.Euler(8f, t * 195f, Mathf.Sin(t * 4f) * 6f);
+                    float drop = Mathf.Clamp01(t / 1.25f);
+                    rig.JewelCase.transform.localPosition = new Vector3(_isReel ? 0.55f : 0.65f, Mathf.Lerp(_isReel ? 6.2f : 5.4f, 2.08f, drop), -0.15f);
+                    rig.JewelCase.transform.localRotation = Quaternion.Euler(8f + Mathf.Sin(t * 14f) * 8f, t * 290f, Mathf.Sin(t * 7f) * 10f);
+                    float caseScale = 1f + Mathf.Sin(t * 18f) * 0.08f;
+                    rig.JewelCase.transform.localScale = Vector3.one * caseScale;
 
                     if (f < 136)
                     {
-                        // Dramatic trembling zoom onto Dad's glowing gold eyes + floating CD case
                         float z = f / 136f;
-                        Vector3 microShake = new Vector3(Mathf.Sin(t * 48f), Mathf.Cos(t * 53f), 0f) * (0.04f * z);
+                        // Rhythmic rave strobe lighting + 3 hype zoom pumps synced to the rising swell!
+                        if (rig.MainLight != null)
+                        {
+                            float hue = (t * 1.4f) % 1f;
+                            rig.MainLight.color = Color.Lerp(Color.HSVToRGB(hue, 0.65f, 1f), new Color(1f, 0.92f, 0.45f), 0.35f);
+                            rig.MainLight.intensity = 2.8f + Mathf.Abs(Mathf.Sin(t * 16f)) * 1.2f;
+                        }
+                        float beatPump = Mathf.Pow(Mathf.Abs(Mathf.Sin(t * 6.8f)), 4f) * 5.5f;
+                        Vector3 microShake = new Vector3(Mathf.Sin(t * 58f), Mathf.Cos(t * 63f), 0f) * (0.06f * z + 0.02f);
                         kitchenCam.transform.localPosition = (_isReel
-                            ? Vector3.Lerp(new Vector3(0.85f, 2.35f, -5.1f), new Vector3(0.95f, 2.35f, -3.55f), z)
-                            : Vector3.Lerp(new Vector3(0.75f, 2.2f, -3.5f), new Vector3(0.85f, 2.25f, -2.15f), z)) + microShake;
+                            ? Vector3.Lerp(new Vector3(0.85f, 2.35f, -5.1f), new Vector3(0.95f, 2.35f, -3.45f), z)
+                            : Vector3.Lerp(new Vector3(0.75f, 2.2f, -3.5f), new Vector3(0.85f, 2.25f, -2.05f), z)) + microShake;
                         kitchenCam.transform.LookAt(rig.Root.transform.TransformPoint(new Vector3(0.95f, 2.15f, 0.55f)));
-                        kitchenCam.fieldOfView = _isReel ? Mathf.Lerp(56f, 48f, z) : Mathf.Lerp(50f, 40f, z);
-                        rig.DadMouth.localScale = new Vector3(0.42f, 0.14f + Mathf.Abs(Mathf.Sin(t * 20f)) * 0.10f, 0.08f);
+                        kitchenCam.transform.Rotate(0f, 0f, Mathf.Sin(t * 10f) * (3.5f + 4f * z));
+                        kitchenCam.fieldOfView = (_isReel ? Mathf.Lerp(56f, 45f, z) : Mathf.Lerp(50f, 37f, z)) - beatPump;
+                        rig.DadMouth.localScale = new Vector3(0.42f, 0.14f + Mathf.Abs(Mathf.Sin(t * 24f)) * 0.12f, 0.08f);
 
+                        if (f >= 40)
+                        {
+                            float ep = Mathf.Clamp01((f - 40) / 6f);
+                            SetMemePopup(memePopupBg, memePopupText,
+                                isCa ? "EDICIÓ '98!!" : "'98 EDITION!!",
+                                new Color(0.56f, 0.10f, 0.88f, 0.96f), new Color(1f, 0.94f, 0.18f, 1f),
+                                Mathf.Sin(t * 14f) * 8f, Mathf.Lerp(1.85f, 1.05f, ep) + beatPump * 0.02f);
+                        }
                         if (f == 4)
                             SetSubtitle(subtitleBg, subtitleText, isCa
                                 ? "PARE: ARA ÉS HORA DE JUGAR AL MOTOR BRAWL!"
@@ -327,19 +517,34 @@ namespace MotorBrawl.Tests.PlayMode
                     }
                     else
                     {
-                        // Quick cut to Kid raising both stiff arms straight up: "Aquí anem!" / "Here we go!" -> TV Static smash cut!
-                        rig.KidArmL.localRotation = Quaternion.Euler(-165f, 0f, 15f);
-                        rig.KidArmR.localRotation = Quaternion.Euler(-165f, 0f, -15f);
-                        kitchenCam.transform.localPosition = _isReel ? new Vector3(0.05f, 1.95f, -3.1f) : new Vector3(0.05f, 1.85f, -2.25f);
-                        kitchenCam.transform.LookAt(rig.KidHead.position + Vector3.up * 0.16f);
-                        kitchenCam.fieldOfView = _isReel ? 54f : 48f;
+                        // HYPER-ZOOM straight into Swirl-Kid raising both stiff arms: "Som-hi!" (CA) / "Here we go!" (EN) -> TV Static!
+                        rig.JewelCase.SetActive(false);
+                        if (rig.MainLight != null) { rig.MainLight.color = new Color(1f, 0.94f, 0.65f); rig.MainLight.intensity = 3.2f; }
+                        int hf = f - 136;
+                        float hp = Mathf.Clamp01(hf / 38f);
+                        rig.KidArmL.localRotation = Quaternion.Euler(-168f, 0f, 15f + Mathf.Sin(t * 40f) * 14f);
+                        rig.KidArmR.localRotation = Quaternion.Euler(-168f, 0f, -15f - Mathf.Sin(t * 40f) * 14f);
+                        Vector3 hShake = UnityEngine.Random.insideUnitSphere * (0.04f + 0.08f * hp);
+                        kitchenCam.transform.localPosition = (_isReel ? new Vector3(0.05f, 1.95f, -2.95f) : new Vector3(0.05f, 1.85f, -2.15f)) + hShake;
+                        kitchenCam.transform.LookAt(rig.KidHead.position + Vector3.up * 0.18f);
+                        kitchenCam.transform.Rotate(0f, 0f, Mathf.Sin(t * 45f) * 8f);
+                        kitchenCam.fieldOfView = Mathf.Lerp(_isReel ? 54f : 48f, _isReel ? 32f : 28f, hp);
 
                         if (f == 138)
-                            SetSubtitle(subtitleBg, subtitleText, isCa ? "NEN: Aquí anem!" : "KID: Here we go!");
+                            SetSubtitle(subtitleBg, subtitleText, isCa ? "NEN: Som-hi!" : "KID: Here we go!");
 
-                        // Last 10 frames: crisp CRT TV-static smash cut into gameplay!
-                        if (f >= 182)
+                        if (f < 182)
                         {
+                            Color pBg = (f / 4) % 2 == 0 ? new Color(1f, 0.16f, 0.10f, 0.98f) : new Color(0.10f, 0.65f, 1f, 0.98f);
+                            SetMemePopup(memePopupBg, memePopupText,
+                                isCa ? "SOM-HI!!" : "LET'S GO!!",
+                                pBg, new Color(1f, 0.96f, 0.18f, 1f), (f % 6 - 3) * 3f, 1.15f + hp * 0.30f);
+                            SetFlash(flashImage, hf < 5 ? new Color(1f, 0.96f, 0.72f, (1f - hf / 5f) * 0.55f) : Color.clear);
+                        }
+                        else
+                        {
+                            SetMemePopup(memePopupBg, memePopupText, "", Color.clear, Color.white, 0f, 1f);
+                            SetFlash(flashImage, Color.clear);
                             SetStaticNoise(staticNoiseImg, true, f);
                             SetSubtitle(subtitleBg, subtitleText, "");
                         }
@@ -350,6 +555,8 @@ namespace MotorBrawl.Tests.PlayMode
                 }
                 SetStaticNoise(staticNoiseImg, false, 0);
                 SetSubtitle(subtitleBg, subtitleText, "");
+                SetMemePopup(memePopupBg, memePopupText, "", Color.clear, Color.white, 0f, 1f);
+                SetFlash(flashImage, Color.clear);
                 DestroyKitchenStage(rig);
 
                 // =========================================================================
@@ -439,7 +646,7 @@ namespace MotorBrawl.Tests.PlayMode
                 for (int w = 0; w < 24; w++) { HideBlackFadesAndCutscene(true); yield return null; }
                 StageDerbyCenterCrash(cars);
 
-                SetBanner(bannerBg, bannerText, isCa ? "ARENA DERBY · KOs A COPS DE XAPA" : "DERBY ARENA · SMASH RING-OUTS");
+                SetBanner(bannerBg, bannerText, isCa ? "ARENA DERBY - DESTRUCCIÓ TOTAL" : "DERBY ARENA - TOTAL DESTRUCTION");
                 if (_isReel) AdaptArenaHudForReel(isRaceMode: false, bannerBg: bannerBg);
                 _reelCameraFovOverride = _isReel ? 84f : 0f;
                 _recordLiveGameplaySfx = true;
@@ -514,7 +721,7 @@ namespace MotorBrawl.Tests.PlayMode
                 StartAllCarsAiImmediately(cars, pvType, iaType);
                 for (int w = 0; w < 24; w++) { HideBlackFadesAndCutscene(true); yield return null; }
 
-                SetBanner(bannerBg, bannerText, isCa ? "MODE CARRERES · CIRCUIT EN VUIT" : "RACE MODE · FIGURE-8 CIRCUIT");
+                SetBanner(bannerBg, bannerText, isCa ? "MODE CARRERES" : "RACE MODE");
                 if (_isReel) AdaptArenaHudForReel(isRaceMode: true, bannerBg: bannerBg);
                 _reelCameraFovOverride = _isReel ? 84f : 0f;
                 _recordLiveGameplaySfx = true;
@@ -571,30 +778,31 @@ namespace MotorBrawl.Tests.PlayMode
                     new[] { "Cars_Red", "Cars_Blue", "Cars_Yellow", "Cars_Green" },
                     new[] { HatId.RoyalCrown, HatId.VikingHelmet, HatId.PropellerCap, HatId.ChampionHalo });
 
-                SetBanner(bannerBg, bannerText, isCa ? "BARRETS 3D · CAMPANYA · 4P ONLINE" : "3D HATS · CAMPAIGN · 4P ONLINE");
-                if (_isReel) AdaptLobbyForReel(bannerBg);
-                _reelCameraFovOverride = _isReel ? 68f : 0f;
+                SetBanner(bannerBg, bannerText, isCa ? "BARRETS · CAMPANYA · 4P ONLINE" : "HATS · CAMPAIGN · 4P ONLINE");
                 Component garagePm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
                 Transform[] garageCars = GetAllCars(garagePm, pmType);
                 Camera garageCam = Camera.main;
-                Vector3 garageCamBasePos = garageCam != null ? garageCam.transform.position : Vector3.zero;
-                Vector3 garagePanAxis = Vector3.right;
-                float garagePanSpan = 0f;
-                if (_isReel && garageCam != null && garageCars[0] != null && garageCars[3] != null)
+                Quaternion[] garageBaseRots = new Quaternion[4];
+                if (_isReel)
                 {
-                    Vector3 span = garageCars[3].position - garageCars[0].position;
-                    garagePanAxis = span.sqrMagnitude > 0.01f ? span.normalized : garageCam.transform.right;
-                    garagePanSpan = span.magnitude * 0.28f;
+                    AdaptLobbyForReel(bannerBg);
+                    SetupReelGarage2x2Showcase(garageCam, garageCars, garageBaseRots);
                 }
+                _reelCameraFovOverride = _isReel ? 64f : 0f;
                 _recordLiveGameplaySfx = true;
                 for (int f = 0; f < 180; f++)
                 {
                     HideBlackFadesAndCutscene(true);
-                    if (_isReel && garageCam != null && garagePanSpan > 0.01f)
+                    if (_isReel)
                     {
-                        float p = f / 179f;
-                        float eased = p * p * (3f - 2f * p);
-                        garageCam.transform.position = garageCamBasePos + garagePanAxis * Mathf.Lerp(-garagePanSpan, garagePanSpan, eased);
+                        float t = f / 60f;
+                        for (int i = 0; i < 4 && i < garageCars.Length; i++)
+                        {
+                            if (garageCars[i] == null) continue;
+                            Transform carRoot = garageCars[i].parent != null ? garageCars[i].parent : garageCars[i];
+                            float sway = Mathf.Sin(t * 2.6f + i * 1.15f) * 18f;
+                            carRoot.rotation = garageBaseRots[i] * Quaternion.Euler(0f, sway, 0f);
+                        }
                     }
                     if (f == 42)
                     {
@@ -610,9 +818,20 @@ namespace MotorBrawl.Tests.PlayMode
                             new[] { HatId.RoyalCrown, HatId.VikingHelmet, HatId.PropellerCap, HatId.ChampionHalo });
                         PlayAudioManagerSfx(audioMgrType, "ChangeCarColor4_SFX");
                     }
+                    // Crisp 5-frame arcade pop-flash when cars swap 3D hats & paint in Reel 2x2 showcase!
+                    if (_isReel && ((f >= 42 && f < 47) || (f >= 105 && f < 110)))
+                    {
+                        int df = f >= 105 ? (f - 105) : (f - 42);
+                        SetFlash(flashImage, new Color(1f, 0.96f, 0.78f, (1f - df / 5f) * 0.42f));
+                    }
+                    else
+                    {
+                        SetFlash(flashImage, Color.clear);
+                    }
                     CaptureCurrentFrame(writeFile: true);
                     yield return null;
                 }
+                SetFlash(flashImage, Color.clear);
                 _recordLiveGameplaySfx = false;
 
                 // --- 2G (38.50s - 41.50s, 180f): HERO OUTRO CARD ("MOTOR BRAWL '98 EDITION · WISHLIST NOW! ON STEAM") ---
@@ -675,74 +894,120 @@ namespace MotorBrawl.Tests.PlayMode
                     yield return null;
                 }
 
-                // 3B (42.40s - 44.50s, 126f): GIANT CROWNED MOTORBRAWL CAR SMASHES THROUGH KITCHEN WALL!
+                // 3B (42.40s - 44.50s, 126f): GIANT CROWNED MOTORBRAWL CAR SMASHES THROUGH KITCHEN WALL (IMPACT FREEZE + BRAINROT POP!)
                 stingerRig.AggressiveCar.SetActive(true);
                 for (int f = 0; f < 126; f++)
                 {
-                    float t = f / 60f;
-                    float smash = Mathf.Clamp01(t / 0.35f);
-                    // Stops menacingly inches from Dad's face (x=3.95, bumper at x=1.85 vs Dad at x=1.55) while Kid deadpans!
+                    // 5-frame impact freeze-frame right on wall burst (f = 18..22) for peak anime/brainrot impact!
+                    float simFrame = f < 18 ? f : (f < 23 ? 18f : (f - 5f));
+                    float t = simFrame / 60f;
+                    float smash = Mathf.Clamp01(t / 0.32f);
                     stingerRig.AggressiveCar.transform.localPosition = Vector3.Lerp(new Vector3(9.5f, 0.55f, 1.1f), new Vector3(3.95f, 0.55f, 1.1f), smash);
-                    stingerRig.AggressiveCar.transform.localRotation = Quaternion.Euler(Mathf.Sin(t * 28f) * 3f, -90f, 0f);
+                    stingerRig.AggressiveCar.transform.localRotation = Quaternion.Euler(Mathf.Sin(t * 32f) * 4f, -90f, 0f);
                     AnimateWallDebris(stingerRig.WallDebris, new Vector3(4.9f, 1.8f, 1.1f), t);
 
                     if (f < 42)
                     {
-                        // Wide shot of the car crashing through the wall!
-                        Vector3 shake = smash < 1f ? UnityEngine.Random.insideUnitSphere * 0.25f : Vector3.zero;
+                        float shakeMag = f < 26 ? 0.36f : Mathf.Max(0f, (1f - (f - 26) / 16f) * 0.22f);
+                        Vector3 shake = shakeMag > 0f ? UnityEngine.Random.insideUnitSphere * shakeMag : Vector3.zero;
                         sCam.transform.localPosition = (_isReel ? new Vector3(0.4f, 2.75f, -8.3f) : new Vector3(-0.3f, 2.4f, -5.8f)) + shake;
                         sCam.transform.LookAt(stingerRig.Root.transform.TransformPoint(new Vector3(_isReel ? 1.35f : 1.6f, _isReel ? 1.75f : 1.45f, 1.0f)));
-                        sCam.fieldOfView = _isReel ? 60f : 55f;
+                        sCam.transform.Rotate(0f, 0f, f < 24 ? -7.5f : Mathf.Sin(f * 0.8f) * 3f);
+                        sCam.fieldOfView = (_isReel ? 60f : 55f) - (f >= 18 && f < 25 ? 8f : 0f);
+
+                        float crashFlash = f < 6 ? (1f - f / 6f) * 0.65f : (f >= 18 && f < 24 ? (1f - (f - 18) / 6f) * 0.72f : 0f);
+                        SetFlash(flashImage, new Color(1f, 0.35f, 0.12f, crashFlash));
+                        SetMemePopup(memePopupBg, memePopupText,
+                            isCa ? "AGRESSIU!!" : "AGGRESSIVE!!",
+                            new Color(0.95f, 0.10f, 0.12f, 0.98f), new Color(1f, 0.95f, 0.18f, 1f), -8.5f,
+                            Mathf.Lerp(2.0f, 1.08f, Mathf.Clamp01(f / 6f)));
                     }
                     else
                     {
-                        // Deadpan close-up on Swirl-Kid: "El MotorBrawl és agressiu." / "The MotorBrawl is aggressive."
-                        sCam.transform.localPosition = _isReel ? new Vector3(0.05f, 1.95f, -2.65f) : new Vector3(0.05f, 1.85f, -1.85f);
+                        // Vine-boom snap close-up on Swirl-Kid with red/blue strobe headlight flashing on his face!
+                        int kf = f - 42;
+                        float kt = kf / 60f;
+                        if (stingerRig.MainLight != null)
+                            stingerRig.MainLight.color = (kf / 5) % 2 == 0 ? new Color(1f, 0.42f, 0.36f) : new Color(0.55f, 0.82f, 1f);
+                        Vector3 kShake = kf < 7 ? UnityEngine.Random.insideUnitSphere * 0.05f : Vector3.zero;
+                        sCam.transform.localPosition = (_isReel ? new Vector3(0.05f, 1.95f, -2.55f) : new Vector3(0.05f, 1.85f, -1.78f)) + kShake;
                         sCam.transform.LookAt(stingerRig.KidHead.position + Vector3.up * 0.24f);
-                        sCam.fieldOfView = _isReel ? 52f : 46f;
+                        sCam.transform.Rotate(0f, 0f, 5f);
+                        sCam.fieldOfView = Mathf.Lerp(_isReel ? 56f : 48f, _isReel ? 43f : 38f, Mathf.Clamp01(kf / 12f));
+                        SetFlash(flashImage, kf < 5 ? new Color(1f, 0.3f, 0.15f, (1f - kf / 5f) * 0.36f) : Color.clear);
+                        if (kf >= 36) SetMemePopup(memePopupBg, memePopupText, "", Color.clear, Color.white, 0f, 1f);
                         if (f == 42)
+                        {
                             SetSubtitle(subtitleBg, subtitleText, isCa
                                 ? "NEN: El MotorBrawl és agressiu."
                                 : "KID: The MotorBrawl is aggressive.");
+                            SetMemePopup(memePopupBg, memePopupText,
+                                isCa ? "100% AGRESSIU" : "100% AGGRESSIVE",
+                                new Color(0.14f, 0.06f, 0.24f, 0.96f), new Color(1f, 0.92f, 0.18f, 1f), 6.5f, 1.15f);
+                        }
                     }
 
                     CaptureCameraFrame(sCam, writeFile: true);
                     yield return null;
                 }
+                if (stingerRig.MainLight != null) stingerRig.MainLight.color = new Color(0.98f, 1f, 0.88f);
+                SetFlash(flashImage, Color.clear);
+                SetMemePopup(memePopupBg, memePopupText, "", Color.clear, Color.white, 0f, 1f);
 
-                // 3C (44.50s - 45.50s, 60f): Giant Car charges forward and yeets Dad spinning offscreen!
+                // 3C (44.50s - 45.50s, 60f): Giant Car charges forward -> HITMARKER + DEEP-FRIED FLASH -> YEETS DAD!
                 SetSubtitle(subtitleBg, subtitleText, "");
                 for (int f = 0; f < 60; f++)
                 {
                     float t = f / 60f;
-                    float ram = Mathf.Clamp01(t / 0.45f);
+                    float ram = Mathf.Clamp01(t / 0.42f);
                     // Stops menacingly inches from Kid's shoulder (x=2.35, bumper at x=+0.25 vs Kid at x=0.0) while yeeting Dad (x=1.55)!
                     stingerRig.AggressiveCar.transform.localPosition = Vector3.Lerp(new Vector3(3.95f, 0.55f, 1.1f), new Vector3(2.35f, 0.55f, 1.1f), ram);
                     if (f >= 10)
                     {
                         float dt = (f - 10) / 60f;
-                        stingerRig.Dad.localPosition = new Vector3(1.55f - dt * 16f, dt * 14f, 0.9f + dt * 5f);
-                        stingerRig.Dad.localRotation = Quaternion.Euler(dt * 900f, dt * 1200f, dt * 650f);
+                        stingerRig.Dad.localPosition = new Vector3(1.55f - dt * 19f, dt * 18f, 0.9f + dt * 5f);
+                        stingerRig.Dad.localRotation = Quaternion.Euler(dt * 1250f, dt * 1550f, dt * 920f);
                         AnimateExplosionPuffs(stingerRig.ExplosionPuffs, new Vector3(1.55f, 1.4f, 0.9f), dt);
+
+                        float df = f - 10;
+                        SetHitmarker(hitmarkerGo, df < 11, Mathf.Lerp(1.70f, 0.95f, Mathf.Clamp01(df / 11f)));
+                        float kFlash = df < 14 ? (1f - df / 14f) * 0.88f : 0f;
+                        SetFlash(flashImage, df < 4 ? new Color(1f, 1f, 0.92f, kFlash) : new Color(1f, 0.28f, 0.10f, kFlash * 0.72f));
+                        SetMemePopup(memePopupBg, memePopupText,
+                            isCa ? "PARE: K.O.!!" : "DAD: K.O.!!",
+                            new Color(0.96f, 0.10f, 0.14f, 0.98f), new Color(1f, 0.94f, 0.16f, 1f), -8f,
+                            Mathf.Lerp(2.15f, 1.08f, Mathf.Clamp01(df / 6f)));
                     }
-                    sCam.transform.localPosition = (_isReel ? new Vector3(0.25f, 2.75f, -8.3f) : new Vector3(-0.2f, 2.4f, -5.8f)) + (f < 22 ? UnityEngine.Random.insideUnitSphere * 0.22f : Vector3.zero);
+                    float sh = f >= 10 && f < 34 ? (0.42f * (1f - (f - 10) / 24f)) : (f < 10 ? 0.12f : 0f);
+                    sCam.transform.localPosition = (_isReel ? new Vector3(0.25f, 2.75f, -8.3f) : new Vector3(-0.2f, 2.4f, -5.8f)) + (sh > 0f ? UnityEngine.Random.insideUnitSphere * sh : Vector3.zero);
                     sCam.transform.LookAt(stingerRig.Root.transform.TransformPoint(new Vector3(0.6f, _isReel ? 1.85f : 1.6f, 1.0f)));
-                    sCam.fieldOfView = _isReel ? 60f : 54f;
+                    if (f >= 10 && f < 26) sCam.transform.Rotate(0f, 0f, Mathf.Sin(f * 1.4f) * 6.5f);
+                    sCam.fieldOfView = (_isReel ? 60f : 54f) - (f >= 10 && f < 18 ? 7f : 0f);
 
                     CaptureCameraFrame(sCam, writeFile: true);
                     yield return null;
                 }
+                SetHitmarker(hitmarkerGo, false, 1f);
+                SetFlash(flashImage, Color.clear);
+                SetMemePopup(memePopupBg, memePopupText, "", Color.clear, Color.white, 0f, 1f);
                 HideExplosionPuffs(stingerRig.ExplosionPuffs);
 
-                // 3D (45.50s - 48.00s, 150f): Awkward MIDI returns; Swirl-Kid stares dead-eyed at camera -> Hard cut to black!
+                // 3D (45.50s - 48.00s, 150f): Awkward MIDI returns; deadpan Swirl-Kid -> final micro-zoom punch -> Hard cut to black!
                 for (int f = 0; f < 150; f++)
                 {
                     if (f < 126)
                     {
-                        sCam.transform.localPosition = _isReel ? new Vector3(0.05f, 1.95f, -2.65f) : new Vector3(0.05f, 1.85f, -1.85f);
+                        bool finalPunch = f >= 114;
+                        float punchP = finalPunch ? Mathf.Clamp01((f - 114) / 6f) : 0f;
+                        Vector3 pShake = finalPunch ? UnityEngine.Random.insideUnitSphere * 0.045f : Vector3.zero;
+                        sCam.transform.localPosition = (_isReel ? new Vector3(0.05f, 1.95f, -2.65f) : new Vector3(0.05f, 1.85f, -1.85f)) + pShake;
                         sCam.transform.LookAt(stingerRig.KidHead.position + Vector3.up * 0.24f);
-                        sCam.fieldOfView = _isReel ? 52f : 45f;
+                        if (finalPunch) sCam.transform.Rotate(0f, 0f, -7f);
+                        sCam.fieldOfView = (_isReel ? 52f : 45f) - punchP * 11f;
                         stingerRig.KidHead.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(f * 0.08f) * 2f);
+                        if (stingerRig.MainLight != null)
+                            stingerRig.MainLight.color = (f / 14) % 2 == 0 ? new Color(1f, 0.92f, 0.72f) : new Color(1f, 0.74f, 0.62f);
+                        SetFlash(flashImage, finalPunch && f < 118 ? new Color(1f, 0.94f, 0.55f, (1f - (f - 114) / 4f) * 0.35f) : Color.clear);
                         if (f == 4)
                             SetSubtitle(subtitleBg, subtitleText, isCa
                                 ? "NEN: Un altre dia normal al MotorBrawl."
@@ -751,6 +1016,7 @@ namespace MotorBrawl.Tests.PlayMode
                     else
                     {
                         SetSubtitle(subtitleBg, subtitleText, "");
+                        SetMemePopup(memePopupBg, memePopupText, "", Color.clear, Color.white, 0f, 1f);
                         SetFlash(flashImage, Color.black);
                     }
                     CaptureCameraFrame(sCam, writeFile: true);
@@ -789,6 +1055,7 @@ namespace MotorBrawl.Tests.PlayMode
         {
             public GameObject Root;
             public Camera Cam;
+            public Light MainLight;
             public Transform Mom, MomHead;
             public Transform Dad, DadHead, DadMouth;
             public GameObject DadSpatula, DadGlowEyes;
@@ -839,6 +1106,7 @@ namespace MotorBrawl.Tests.PlayMode
             lt.range = 28f;
             lt.intensity = 2.6f;
             lt.color = new Color(0.98f, 1.0f, 0.88f, 1f);
+            rig.MainLight = lt;
 
             // Materials using MotorBrawl's authentic crusty PSX CarToonOutline shader!
             Material wallMat = MakePsxMat(new Color(0.84f, 0.82f, 0.56f, 1f), 0.18f);
@@ -1116,6 +1384,9 @@ namespace MotorBrawl.Tests.PlayMode
             out GameObject subtitleBg,
             out Component bannerText,
             out GameObject bannerBg,
+            out GameObject memePopupBg,
+            out Component memePopupText,
+            out GameObject hitmarkerGo,
             out Image flashImage,
             out RawImage staticNoiseImg,
             out GameObject outroRoot)
@@ -1253,6 +1524,57 @@ namespace MotorBrawl.Tests.PlayMode
 
             outroRoot.SetActive(false);
 
+            // 3b. F-171 Brainrot Dopamine Tilted Meme Popup Sticker + Classic MLG Hitmarker!
+            memePopupBg = new GameObject("BrainrotMemePopup", typeof(RectTransform));
+            memePopupBg.transform.SetParent(cObj.transform, false);
+            RectTransform mRt = memePopupBg.GetComponent<RectTransform>();
+            mRt.anchorMin = new Vector2(0.5f, 0.5f);
+            mRt.anchorMax = new Vector2(0.5f, 0.5f);
+            mRt.pivot = new Vector2(0.5f, 0.5f);
+            mRt.anchoredPosition = _isReel ? new Vector2(0f, 545f) : new Vector2(0f, 345f);
+            mRt.sizeDelta = _isReel ? new Vector2(820f, 126f) : new Vector2(860f, 108f);
+            Image mImg = memePopupBg.AddComponent<Image>();
+            mImg.color = new Color(0.95f, 0.12f, 0.12f, 0.96f);
+            Outline mOut = memePopupBg.AddComponent<Outline>();
+            mOut.effectColor = new Color(1f, 0.94f, 0.16f, 1f);
+            mOut.effectDistance = new Vector2(6f, -6f);
+            memePopupBg.SetActive(false);
+
+            GameObject mtGo = new GameObject("BrainrotPopupText", typeof(RectTransform));
+            mtGo.transform.SetParent(memePopupBg.transform, false);
+            RectTransform mtRt = mtGo.GetComponent<RectTransform>();
+            mtRt.anchorMin = Vector2.zero; mtRt.anchorMax = Vector2.one;
+            mtRt.offsetMin = new Vector2(18f, 8f); mtRt.offsetMax = new Vector2(-18f, -8f);
+            memePopupText = CreateRetroTmpText(mtGo, retroFont, "", _isReel ? 74f : 68f, 34f, _isReel ? 82f : 74f, Color.white, centered: true, wrap: false);
+
+            hitmarkerGo = new GameObject("BrainrotHitmarker", typeof(RectTransform));
+            hitmarkerGo.transform.SetParent(cObj.transform, false);
+            RectTransform hRt = hitmarkerGo.GetComponent<RectTransform>();
+            hRt.anchorMin = new Vector2(0.5f, 0.5f);
+            hRt.anchorMax = new Vector2(0.5f, 0.5f);
+            hRt.pivot = new Vector2(0.5f, 0.5f);
+            hRt.anchoredPosition = Vector2.zero;
+            hRt.sizeDelta = new Vector2(220f, 220f);
+            Vector2[] hmOffsets = { new Vector2(-46f, 46f), new Vector2(46f, 46f), new Vector2(-46f, -46f), new Vector2(46f, -46f) };
+            float[] hmAngles = { -45f, 45f, 45f, -45f };
+            for (int b = 0; b < 4; b++)
+            {
+                GameObject bar = new GameObject($"HmBar_{b}", typeof(RectTransform));
+                bar.transform.SetParent(hitmarkerGo.transform, false);
+                RectTransform br = bar.GetComponent<RectTransform>();
+                br.anchorMin = new Vector2(0.5f, 0.5f);
+                br.anchorMax = new Vector2(0.5f, 0.5f);
+                br.anchoredPosition = hmOffsets[b];
+                br.sizeDelta = new Vector2(72f, 14f);
+                br.localRotation = Quaternion.Euler(0f, 0f, hmAngles[b]);
+                Image bIm = bar.AddComponent<Image>();
+                bIm.color = Color.white;
+                Outline bOl = bar.AddComponent<Outline>();
+                bOl.effectColor = new Color(0.95f, 0.08f, 0.08f, 1f);
+                bOl.effectDistance = new Vector2(3f, -3f);
+            }
+            hitmarkerGo.SetActive(false);
+
             // 4. Fullscreen Flash & TV Static overlays
             GameObject flashGo = new GameObject("FlashOverlay", typeof(RectTransform));
             flashGo.transform.SetParent(cObj.transform, false);
@@ -1375,15 +1697,160 @@ namespace MotorBrawl.Tests.PlayMode
 
         private static void AdaptLobbyForReel(GameObject bannerBg)
         {
-            // Keep clean 3D Garage cars + Hats unobstructed in vertical 9:16 format
+            // Keep clean Garage cars + Hats unobstructed in vertical 9:16 format
             foreach (var c in UnityEngine.Object.FindObjectsOfType<Canvas>(false))
             {
                 if (c.gameObject.name == "MB_MemeTrailerOverlayCanvas" || c.gameObject.name == "MotorBrawlRetroCrtOverlay")
                     continue;
                 c.gameObject.SetActive(false);
             }
+            // F-171: Disable legacy 16:9 parallax-mismatched color stripe backdrop & BG start animator so background NEVER goes crazy in vertical Reel!
+            GameObject carsBg = GameObject.Find("Cars BackGrounds");
+            if (carsBg != null) carsBg.SetActive(false);
+            GameObject bgBg = GameObject.Find("Background Bg");
+            if (bgBg != null) bgBg.SetActive(false);
+            GameObject animBg = GameObject.Find("BG");
+            if (animBg != null) animBg.SetActive(false);
+
             if (bannerBg != null && bannerBg.TryGetComponent<RectTransform>(out RectTransform brt))
                 brt.anchoredPosition = new Vector2(0f, -190f);
+        }
+
+        private void SetupReelGarage2x2Showcase(Camera cam, Transform[] cars, Quaternion[] baseRots)
+        {
+            if (cam == null || cars == null || cars.Length < 4) return;
+
+            // Compute exact centroid & car spacing from existing horizontal lobby layout
+            Vector3 mid = Vector3.zero;
+            int valid = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                if (cars[i] == null) continue;
+                mid += cars[i].position;
+                valid++;
+            }
+            if (valid == 0) return;
+            mid /= valid;
+
+            float spacing = (cars[1] != null && cars[2] != null)
+                ? Mathf.Clamp(Vector3.Distance(cars[1].position, cars[2].position), 3.6f, 6.2f)
+                : 4.8f;
+
+            Vector3 camFwd = cam.transform.forward;
+            Vector3 camRight = cam.transform.right;
+            Vector3 camUp = cam.transform.up;
+            float camDist = Mathf.Clamp(Vector3.Dot(mid - cam.transform.position, camFwd), 11f, 22f);
+
+            // Lock camera rock-steady facing the 2x2 showcase center (zero pan jitter, zero parallax craziness!)
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.11f, 0.08f, 0.22f, 1f);
+            cam.transform.position = mid - camFwd * (camDist * 1.12f);
+            cam.transform.LookAt(mid, camUp);
+
+            // Full-bleed rock-solid PSX '98 retro arcade showroom backdrop (URP Unlit -> zero vertex jitter!)
+            Texture2D showroomTex = BuildArcadeShowroomTex();
+            Material backdropMat = MakeUnlitTexturedMat(showroomTex);
+            GameObject backdrop = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            backdrop.name = "MB_ReelGarageShowroomBackdrop";
+            Collider col = backdrop.GetComponent<Collider>();
+            if (col != null) UnityEngine.Object.Destroy(col);
+            backdrop.transform.position = mid + camFwd * 16f;
+            backdrop.transform.rotation = cam.transform.rotation;
+            backdrop.transform.localScale = new Vector3(42f, 76f, 1f);
+            MeshRenderer bmr = backdrop.GetComponent<MeshRenderer>();
+            if (bmr != null) bmr.sharedMaterial = backdropMat;
+
+            // Arrange all 4 cars + 3D hats cleanly in a symmetrical 2x2 vertical grid so all 4 shine huge & sharp at once!
+            Vector2[] gridOffsets =
+            {
+                new Vector2(-spacing * 0.56f,  spacing * 0.68f),
+                new Vector2( spacing * 0.56f,  spacing * 0.68f),
+                new Vector2(-spacing * 0.56f, -spacing * 0.62f),
+                new Vector2( spacing * 0.56f, -spacing * 0.62f),
+            };
+            for (int i = 0; i < 4; i++)
+            {
+                if (cars[i] == null) continue;
+                Transform carRoot = cars[i].parent != null ? cars[i].parent : cars[i];
+                Vector3 targetPos = mid + camRight * gridOffsets[i].x + camUp * gridOffsets[i].y;
+                Vector3 delta = targetPos - cars[i].position;
+                carRoot.position += delta;
+                baseRots[i] = carRoot.rotation;
+            }
+            Physics.SyncTransforms();
+        }
+
+        private Texture2D BuildArcadeShowroomTex()
+        {
+            const int w = 256;
+            const int h = 512;
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            Color32[] px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float ny = y / (float)(h - 1);
+                // Rich PSX '98 arcade showroom vertical gradient (deep indigo -> vibrant violet -> warm sunset magenta horizon)
+                Color baseCol = ny > 0.5f
+                    ? Color.Lerp(new Color(0.24f, 0.11f, 0.44f), new Color(0.08f, 0.06f, 0.20f), (ny - 0.5f) * 2f)
+                    : Color.Lerp(new Color(0.11f, 0.08f, 0.24f), new Color(0.24f, 0.11f, 0.44f), ny * 2f);
+                for (int x = 0; x < w; x++)
+                {
+                    float nx = (x / (float)(w - 1)) * 2f - 1f;
+                    // Soft spotlight glow behind the 2x2 car showcase center
+                    float dy = (ny - 0.52f) * 1.4f;
+                    float glow = Mathf.Exp(-(nx * nx * 1.2f + dy * dy * 2.2f)) * 0.22f;
+                    // Subtle static retro arcade grid (crisp, completely locked — zero motion flicker!)
+                    bool gridLine = (x % 32 == 0) || (y % 32 == 0);
+                    float gBoost = gridLine ? 0.055f : 0f;
+                    Color c = new Color(
+                        Mathf.Clamp01(baseCol.r + glow * 0.75f + gBoost * 0.8f),
+                        Mathf.Clamp01(baseCol.g + glow * 0.35f + gBoost * 0.9f),
+                        Mathf.Clamp01(baseCol.b + glow * 1.0f + gBoost * 1.2f),
+                        1f);
+                    px[y * w + x] = c;
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(false, false);
+            _ownedAssets.Add(tex);
+            return tex;
+        }
+
+        private static void SetMemePopup(GameObject bg, Component txt, string msg, Color bgCol, Color txtCol, float angleDeg, float scale)
+        {
+            bool show = !string.IsNullOrEmpty(msg);
+            if (bg != null)
+            {
+                bg.SetActive(show);
+                if (show)
+                {
+                    Image im = bg.GetComponent<Image>();
+                    if (im != null) im.color = bgCol;
+                    RectTransform rt = bg.GetComponent<RectTransform>();
+                    if (rt != null)
+                    {
+                        rt.localRotation = Quaternion.Euler(0f, 0f, angleDeg);
+                        rt.localScale = Vector3.one * scale;
+                    }
+                }
+            }
+            if (txt != null)
+            {
+                SetTmpText(txt, msg ?? "");
+                if (show) txt.GetType().GetProperty("color", AllFlags)?.SetValue(txt, txtCol);
+            }
+        }
+
+        private static void SetHitmarker(GameObject go, bool active, float scale)
+        {
+            if (go == null) return;
+            go.SetActive(active);
+            if (active && go.TryGetComponent<RectTransform>(out RectTransform rt))
+                rt.localScale = Vector3.one * scale;
         }
 
         private static void SetSubtitle(GameObject bg, Component txt, string msg)
