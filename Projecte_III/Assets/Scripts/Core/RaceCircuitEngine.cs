@@ -410,10 +410,7 @@ namespace MotorBrawl.Core
 
                 float maxAcceptable = TrackHalfWidth * 1.85f;
                 if (bestWindowIdx >= 0 && bestWindowSqr <= maxAcceptable * maxAcceptable)
-                {
-                    lateralDistance = Mathf.Sqrt(bestWindowSqr);
-                    return cache.Samples[bestWindowIdx];
-                }
+                    return RefineSampleOnAdjacentSegments(cache, bestWindowIdx, flat, out lateralDistance);
             }
 
             int bestIdx = 0;
@@ -429,8 +426,80 @@ namespace MotorBrawl.Core
                 }
             }
 
-            lateralDistance = Mathf.Sqrt(bestDistSqr);
-            return cache.Samples[bestIdx];
+            return RefineSampleOnAdjacentSegments(cache, bestIdx, flat, out lateralDistance);
+        }
+
+        private static RaceTrackSample RefineSampleOnAdjacentSegments(
+            CircuitCache cache,
+            int bestIdx,
+            Vector3 flat,
+            out float lateralDistance)
+        {
+            int n = RibbonSampleCount;
+            int prevIdx = (bestIdx - 1 + n) % n;
+            int nextIdx = (bestIdx + 1) % n;
+
+            RaceTrackSample prev = cache.Samples[prevIdx];
+            RaceTrackSample cur = cache.Samples[bestIdx];
+            RaceTrackSample next = cache.Samples[nextIdx];
+
+            Vector3 abA = cur.Position - prev.Position;
+            float lenSqA = abA.x * abA.x + abA.z * abA.z;
+            float uA = lenSqA > 1e-6f
+                ? Mathf.Clamp01(((flat.x - prev.Position.x) * abA.x + (flat.z - prev.Position.z) * abA.z) / lenSqA)
+                : 1f;
+            Vector3 ptA = new Vector3(prev.Position.x + abA.x * uA, 0f, prev.Position.z + abA.z * uA);
+            float dSqA = (flat.x - ptA.x) * (flat.x - ptA.x) + (flat.z - ptA.z) * (flat.z - ptA.z);
+
+            Vector3 abB = next.Position - cur.Position;
+            float lenSqB = abB.x * abB.x + abB.z * abB.z;
+            float uB = lenSqB > 1e-6f
+                ? Mathf.Clamp01(((flat.x - cur.Position.x) * abB.x + (flat.z - cur.Position.z) * abB.z) / lenSqB)
+                : 0f;
+            Vector3 ptB = new Vector3(cur.Position.x + abB.x * uB, 0f, cur.Position.z + abB.z * uB);
+            float dSqB = (flat.x - ptB.x) * (flat.x - ptB.x) + (flat.z - ptB.z) * (flat.z - ptB.z);
+
+            RaceTrackSample s0, s1;
+            int idx0;
+            float u;
+            Vector3 projPos;
+            if (dSqA <= dSqB)
+            {
+                s0 = prev;
+                s1 = cur;
+                idx0 = prevIdx;
+                u = uA;
+                projPos = ptA;
+                lateralDistance = Mathf.Sqrt(dSqA);
+            }
+            else
+            {
+                s0 = cur;
+                s1 = next;
+                idx0 = bestIdx;
+                u = uB;
+                projPos = ptB;
+                lateralDistance = Mathf.Sqrt(dSqB);
+            }
+
+            float wrappedProg = (idx0 + u) / n;
+            if (wrappedProg >= 1f) wrappedProg -= 1f;
+            if (wrappedProg < 0f) wrappedProg = 0f;
+
+            Vector3 fwd = Vector3.Slerp(s0.Forward, s1.Forward, u);
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 0.0001f) fwd = s0.Forward;
+            fwd.Normalize();
+            Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+
+            return new RaceTrackSample
+            {
+                Position = projPos,
+                Forward = fwd,
+                Right = right,
+                DistanceFromStart = wrappedProg * cache.TotalLength,
+                Progress01 = wrappedProg
+            };
         }
 
         /// <summary>
@@ -964,6 +1033,318 @@ namespace MotorBrawl.Core
                 float dx = worldPos.x - cp.Position.x;
                 float dz = worldPos.z - cp.Position.z;
                 return (dx * dx + dz * dz) <= (CheckpointTriggerRadius * CheckpointTriggerRadius);
+            }
+        }
+
+        // =========================================================================
+        // F-165: SERIALIZED, HYSTERESIS-STABILIZED RACE STANDINGS HUD CONTROLLER
+        // Prevents frantic ("epileptic") position swapping when cars race close
+        // together: every committed UI position change completes its full smooth
+        // glide + brief settle hold before the next position swap can begin, and
+        // tiny neck-and-neck leads must persist before swapping!
+        // =========================================================================
+        public enum StandingsHudUpdateResult
+        {
+            Unchanged = 0,
+            Initialized = 1,
+            Swapped = 2
+        }
+
+        public const float StandingsSwapTransitionDuration = 0.58f;
+        public const float StandingsPostSwapHoldDuration = 0.42f;
+        public const float StandingsSwapHysteresisProgress = 0.022f; // > Online 1/63 (~0.0159) quantization step
+        public const float StandingsCloseSwapDwellSeconds = 0.45f;
+
+        /// <summary>
+        /// Continuous anti-cheat-bounded total race progress in lap units (smooth across
+        /// both intermediate checkpoint triggers and Start/Finish wrap-around).
+        /// </summary>
+        public static float ComputeContinuousRaceProgress(RaceCarStanding s, int totalLapsTarget = TotalLaps)
+        {
+            float lapProg = s.SplineProgress01;
+            if (s.PassedCheckpoints == 0 && lapProg > 0.75f)
+                lapProg -= 1f;
+            else if (s.PassedCheckpoints >= CheckpointCount - 1 && lapProg < 0.25f)
+                lapProg += 1f;
+
+            float cpCenter = (float)s.PassedCheckpoints / CheckpointCount;
+            float minAllowed = cpCenter - 0.15f;
+            float maxAllowed = (s.PassedCheckpoints >= CheckpointCount - 1)
+                ? 1.08f
+                : (float)(s.PassedCheckpoints + 2) / CheckpointCount + 0.06f;
+
+            lapProg = Mathf.Clamp(lapProg, minAllowed, maxAllowed);
+            if (s.CompletedLaps >= totalLapsTarget)
+                return s.CompletedLaps + 1f + Mathf.Max(0f, lapProg);
+            return s.CompletedLaps + lapProg;
+        }
+
+        public class RaceStandingsHudSmoother
+        {
+            private readonly float _transitionDuration;
+            private readonly float _postSwapHoldDuration;
+            private readonly float _hysteresisProgress;
+            private readonly float _closeDwellSeconds;
+            private readonly int _totalLapsTarget;
+
+            private readonly List<RaceCarStanding> _displayed = new List<RaceCarStanding>(4);
+            private readonly int[] _candidateSlots = new int[4];
+            private readonly RaceCarStanding[] _latestBySlot = new RaceCarStanding[4];
+            private readonly bool[] _presentInRaw = new bool[4];
+            private readonly int[] _rawRankBySlot = new int[4];
+            private readonly float[] _progressBySlot = new float[4];
+            private readonly float[,] _pairAheadDwell = new float[4, 4];
+            private readonly int[] _prevRankBySlot = { -1, -1, -1, -1 };
+            private readonly int[] _curRankBySlot = { -1, -1, -1, -1 };
+
+            private bool _initialized;
+            private float _transitionTimer;
+            private float _settleHoldTimer;
+
+            public IReadOnlyList<RaceCarStanding> DisplayedStandings => _displayed;
+            public bool IsTransitioning => _transitionTimer > 0f;
+            public bool IsInSettleHold => _transitionTimer <= 0f && _settleHoldTimer > 0f;
+            public bool IsBusy => _transitionTimer > 0f || _settleHoldTimer > 0f;
+
+            public float TransitionProgress01
+            {
+                get
+                {
+                    if (_transitionTimer <= 0f || _transitionDuration <= 0.0001f) return 1f;
+                    return Mathf.Clamp01(1f - (_transitionTimer / _transitionDuration));
+                }
+            }
+
+            public int GetPreviousRank(int slotIndex) => (slotIndex >= 0 && slotIndex < 4) ? _prevRankBySlot[slotIndex] : -1;
+            public int GetCurrentRank(int slotIndex) => (slotIndex >= 0 && slotIndex < 4) ? _curRankBySlot[slotIndex] : -1;
+
+            public RaceStandingsHudSmoother(
+                float transitionDuration = StandingsSwapTransitionDuration,
+                float postSwapHoldDuration = StandingsPostSwapHoldDuration,
+                float hysteresisProgress = StandingsSwapHysteresisProgress,
+                float closeDwellSeconds = StandingsCloseSwapDwellSeconds,
+                int totalLapsTarget = TotalLaps)
+            {
+                _transitionDuration = Mathf.Max(0.05f, transitionDuration);
+                _postSwapHoldDuration = Mathf.Max(0f, postSwapHoldDuration);
+                _hysteresisProgress = Mathf.Max(0f, hysteresisProgress);
+                _closeDwellSeconds = Mathf.Max(0f, closeDwellSeconds);
+                _totalLapsTarget = Mathf.Max(1, totalLapsTarget);
+            }
+
+            public void Reset()
+            {
+                _initialized = false;
+                _transitionTimer = 0f;
+                _settleHoldTimer = 0f;
+                _displayed.Clear();
+                for (int i = 0; i < 4; i++)
+                {
+                    _prevRankBySlot[i] = -1;
+                    _curRankBySlot[i] = -1;
+                    for (int j = 0; j < 4; j++)
+                        _pairAheadDwell[i, j] = 0f;
+                }
+            }
+
+            public StandingsHudUpdateResult Update(IReadOnlyList<RaceCarStanding> rawStandings, float dt)
+            {
+                float safeDt = Mathf.Max(0f, dt);
+                for (int i = 0; i < 4; i++)
+                {
+                    _presentInRaw[i] = false;
+                    _rawRankBySlot[i] = 99;
+                    _progressBySlot[i] = -999f;
+                }
+
+                int rawCount = rawStandings != null ? Mathf.Min(rawStandings.Count, 4) : 0;
+                bool hasRaceWinner = false;
+                for (int i = 0; i < rawCount; i++)
+                {
+                    RaceCarStanding s = rawStandings[i];
+                    int slot = Mathf.Clamp(s.SlotIndex, 0, 3);
+                    if (_presentInRaw[slot]) continue;
+                    _presentInRaw[slot] = true;
+                    _latestBySlot[slot] = s;
+                    _rawRankBySlot[slot] = i;
+                    _progressBySlot[slot] = ComputeContinuousRaceProgress(s, _totalLapsTarget);
+                    if (s.Alive && s.CompletedLaps >= _totalLapsTarget)
+                        hasRaceWinner = true;
+                }
+
+                // Update pairwise continuous lead timers (independent per pair so back-of-pack noise never starves front overtakes)
+                for (int b = 0; b < 4; b++)
+                {
+                    for (int a = 0; a < 4; a++)
+                    {
+                        if (a == b || !_presentInRaw[b] || !_presentInRaw[a])
+                        {
+                            _pairAheadDwell[b, a] = 0f;
+                            continue;
+                        }
+
+                        if (_rawRankBySlot[b] < _rawRankBySlot[a])
+                            _pairAheadDwell[b, a] = Mathf.Min(10f, _pairAheadDwell[b, a] + safeDt);
+                        else
+                            _pairAheadDwell[b, a] = 0f;
+                    }
+                }
+
+                // First frame or structural change in registered slot set -> snap cleanly without sliding
+                if (!_initialized || HasRegisteredSlotSetChanged(rawCount))
+                {
+                    _displayed.Clear();
+                    for (int i = 0; i < 4; i++)
+                    {
+                        _prevRankBySlot[i] = -1;
+                        _curRankBySlot[i] = -1;
+                    }
+
+                    for (int i = 0; i < rawCount; i++)
+                    {
+                        RaceCarStanding s = rawStandings[i];
+                        int slot = Mathf.Clamp(s.SlotIndex, 0, 3);
+                        s.Rank = i + 1;
+                        _displayed.Add(s);
+                        _prevRankBySlot[slot] = i;
+                        _curRankBySlot[slot] = i;
+                    }
+
+                    _initialized = true;
+                    _transitionTimer = 0f;
+                    _settleHoldTimer = 0f;
+                    return StandingsHudUpdateResult.Initialized;
+                }
+
+                // 1. Strict serialization: if a position swap slide is currently running, let it finish completely!
+                if (_transitionTimer > 0f)
+                {
+                    _transitionTimer = Mathf.Max(0f, _transitionTimer - safeDt);
+                    if (_transitionTimer <= 0f)
+                        _settleHoldTimer = hasRaceWinner ? 0f : _postSwapHoldDuration;
+
+                    RefreshDisplayedMetadataOnly();
+                    return StandingsHudUpdateResult.Unchanged;
+                }
+
+                // 2. Post-swap settle hold: let the player's eyes read the settled positions before starting another swap!
+                if (_settleHoldTimer > 0f)
+                {
+                    _settleHoldTimer = Mathf.Max(0f, _settleHoldTimer - safeDt);
+                    if (_settleHoldTimer > 0f && !hasRaceWinner)
+                    {
+                        RefreshDisplayedMetadataOnly();
+                        return StandingsHudUpdateResult.Unchanged;
+                    }
+                }
+
+                // 3. Idle & ready: build stabilized target order via pairwise hysteresis + close-overtake dwell
+                int n = _displayed.Count;
+                for (int i = 0; i < n; i++)
+                    _candidateSlots[i] = _displayed[i].SlotIndex;
+
+                for (int pass = 0; pass < n; pass++)
+                {
+                    bool swappedAny = false;
+                    for (int k = 0; k < n - 1; k++)
+                    {
+                        int slotA = _candidateSlots[k];
+                        int slotB = _candidateSlots[k + 1];
+                        if (ShouldSwapAdjacent(slotA, slotB))
+                        {
+                            _candidateSlots[k] = slotB;
+                            _candidateSlots[k + 1] = slotA;
+                            swappedAny = true;
+                        }
+                    }
+                    if (!swappedAny) break;
+                }
+
+                bool orderChanged = false;
+                for (int i = 0; i < n; i++)
+                {
+                    if (_candidateSlots[i] != _displayed[i].SlotIndex)
+                    {
+                        orderChanged = true;
+                        break;
+                    }
+                }
+
+                if (!orderChanged)
+                {
+                    RefreshDisplayedMetadataOnly();
+                    return StandingsHudUpdateResult.Unchanged;
+                }
+
+                // Commit the new stabilized order and lock transitions until this swap animation + settle completes!
+                for (int i = 0; i < n; i++)
+                {
+                    int oldSlot = _displayed[i].SlotIndex;
+                    _prevRankBySlot[oldSlot] = i;
+                }
+
+                _displayed.Clear();
+                for (int i = 0; i < n; i++)
+                {
+                    int slot = _candidateSlots[i];
+                    RaceCarStanding s = _latestBySlot[slot];
+                    s.Rank = i + 1;
+                    _displayed.Add(s);
+                    _curRankBySlot[slot] = i;
+                }
+
+                _transitionTimer = _transitionDuration;
+                _settleHoldTimer = 0f;
+                return StandingsHudUpdateResult.Swapped;
+            }
+
+            private bool HasRegisteredSlotSetChanged(int rawCount)
+            {
+                if (_displayed.Count != rawCount) return true;
+                for (int i = 0; i < _displayed.Count; i++)
+                {
+                    int slot = _displayed[i].SlotIndex;
+                    if (slot < 0 || slot >= 4 || !_presentInRaw[slot])
+                        return true;
+                }
+                return false;
+            }
+
+            private void RefreshDisplayedMetadataOnly()
+            {
+                for (int i = 0; i < _displayed.Count; i++)
+                {
+                    int slot = _displayed[i].SlotIndex;
+                    if (slot >= 0 && slot < 4 && _presentInRaw[slot])
+                    {
+                        RaceCarStanding updated = _latestBySlot[slot];
+                        updated.Rank = i + 1;
+                        _displayed[i] = updated;
+                    }
+                }
+            }
+
+            private bool ShouldSwapAdjacent(int slotAhead, int slotBehind)
+            {
+                if (_rawRankBySlot[slotBehind] >= _rawRankBySlot[slotAhead])
+                    return false;
+
+                RaceCarStanding a = _latestBySlot[slotAhead];
+                RaceCarStanding b = _latestBySlot[slotBehind];
+
+                // Alive car always overtakes an eliminated car cleanly
+                if (!a.Alive && b.Alive) return true;
+                if (a.Alive && !b.Alive) return false;
+
+                // Race winner always overtakes unfinished cars cleanly
+                if (b.CompletedLaps >= _totalLapsTarget && a.CompletedLaps < _totalLapsTarget) return true;
+
+                // Decisive lead margin (> ~2 car lengths and > Online quantization step) swaps right away when HUD is idle
+                float leadDelta = _progressBySlot[slotBehind] - _progressBySlot[slotAhead];
+                if (leadDelta >= _hysteresisProgress) return true;
+
+                // Neck-and-neck lead must be held continuously for _closeDwellSeconds before triggering a UI swap
+                return _pairAheadDwell[slotBehind, slotAhead] >= _closeDwellSeconds;
             }
         }
     }

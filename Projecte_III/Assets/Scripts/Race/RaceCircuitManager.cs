@@ -28,6 +28,7 @@ namespace MotorBrawl.Race
         public GameObject CircuitRoot => _circuitRoot;
         public RaceMapType ActiveRaceMapType => _activeRaceMapType;
         public RaceCircuitEngine.RaceProgressTracker ProgressTracker => _tracker;
+        public RaceCircuitEngine.RaceStandingsHudSmoother StandingsSmoother => _standingsSmoother;
         public int ActiveBoxCount => CountActiveBoxes();
         public int TotalSpawnedBoxes { get; private set; }
         public Vector3 CurrentCameraFocus => _currentCameraFocus;
@@ -78,8 +79,9 @@ namespace MotorBrawl.Race
         private static readonly string[] StandingsOrdinals = { "1ST", "2ND", "3RD", "4TH" };
         private readonly bool[] _seenSlotBuffer = new bool[4];
 
-        // Race Mode Cartoon Comic HUD (F-090 / F-135: per-player persistent slow-gliding pills + F-091 fading lap banner!)
+        // Race Mode Cartoon Comic HUD (F-090 / F-135 / F-165: per-player persistent gliding pills with serialized swap lock + F-091 fading lap banner!)
         public const float StandingSlideSmoothTime = 0.42f;
+        private RaceCircuitEngine.RaceStandingsHudSmoother _standingsSmoother;
         private GameObject _hudCanvasObj;
         private GameObject _hudTopPanel;
         private TMP_Text _lapText;
@@ -89,8 +91,10 @@ namespace MotorBrawl.Race
         private readonly RectTransform[] _slotPillRects = new RectTransform[4];
         private readonly Image[] _slotPillBgs = new Image[4];
         private readonly TMP_Text[] _slotPillTexts = new TMP_Text[4];
+        private readonly float[] _slotPillStartX = new float[4];
+        private readonly float[] _slotPillStartY = new float[4];
         private readonly float[] _slotPillTargetX = new float[4];
-        private readonly float[] _slotPillVelX = new float[4];
+        private readonly float[] _slotPillArcSign = new float[4];
         private readonly int[] _slotLastRank = { -1, -1, -1, -1 };
         private readonly float[] _slotOvertakePop = new float[4];
         private readonly bool[] _slotPillInitialized = new bool[4];
@@ -144,6 +148,7 @@ namespace MotorBrawl.Race
             Instance = this;
             _activeRaceMapType = GameModeConfig.CurrentRaceMapType;
             _tracker = new RaceCircuitEngine.RaceProgressTracker(RaceCircuitEngine.TotalLaps, _activeRaceMapType);
+            _standingsSmoother = new RaceCircuitEngine.RaceStandingsHudSmoother();
 
             // Immediately stop Road Mode tile generation & camera scrolling BEFORE their Start() runs!
             GenerateNewTile gen = FindObjectOfType<GenerateNewTile>();
@@ -1489,13 +1494,24 @@ namespace MotorBrawl.Race
 
             for (int k = 0; k < 4; k++) _seenSlotBuffer[k] = false;
             float dtUnscaled = Mathf.Clamp(Time.unscaledDeltaTime, 0.0001f, 0.08f);
-            float arcSmoothY = 1f - Mathf.Exp(-5.2f * dtUnscaled);
-            int totalShown = Mathf.Clamp(standings.Count, 1, 4);
-            float startX = -((totalShown - 1) * 150f) * 0.5f;
+            if (_standingsSmoother == null)
+                _standingsSmoother = new RaceCircuitEngine.RaceStandingsHudSmoother();
 
-            for (int rankIdx = 0; rankIdx < standings.Count && rankIdx < 4; rankIdx++)
+            // F-165: Serialize Race HUD position swaps so every swap finishes its full smooth glide + settle hold
+            // before another position swap can start, and close side-by-side traffic never causes epileptic flicker!
+            RaceCircuitEngine.StandingsHudUpdateResult hudResult = _standingsSmoother.Update(standings, dtUnscaled);
+            IReadOnlyList<RaceCarStanding> displayStandings = _standingsSmoother.DisplayedStandings;
+
+            int totalShown = Mathf.Clamp(displayStandings.Count, 1, 4);
+            float startX = -((totalShown - 1) * 150f) * 0.5f;
+            bool isTransitioning = _standingsSmoother.IsTransitioning;
+            float transU = _standingsSmoother.TransitionProgress01;
+            float easedU = transU * transU * (3f - 2f * transU);
+            float arcWave = Mathf.Sin(transU * Mathf.PI);
+
+            for (int rankIdx = 0; rankIdx < displayStandings.Count && rankIdx < 4; rankIdx++)
             {
-                RaceCarStanding s = standings[rankIdx];
+                RaceCarStanding s = displayStandings[rankIdx];
                 int slotIdx = Mathf.Clamp(s.SlotIndex, 0, 3);
                 _seenSlotBuffer[slotIdx] = true;
 
@@ -1527,37 +1543,63 @@ namespace MotorBrawl.Race
                 float targetX = startX + rankIdx * 150f;
                 _slotPillTargetX[slotIdx] = targetX;
 
-                // Trigger graceful upward pop & bring pill to front when overtaking a rival!
-                if (_slotLastRank[slotIdx] >= 0 && rankIdx < _slotLastRank[slotIdx])
-                {
-                    _slotOvertakePop[slotIdx] = 1f;
-                    prt.SetAsLastSibling();
-                }
-                _slotLastRank[slotIdx] = rankIdx;
-
-                if (!_slotPillInitialized[slotIdx])
+                if (hudResult == RaceCircuitEngine.StandingsHudUpdateResult.Initialized || !_slotPillInitialized[slotIdx])
                 {
                     _slotPillInitialized[slotIdx] = true;
-                    _slotPillVelX[slotIdx] = 0f;
+                    _slotPillStartX[slotIdx] = targetX;
+                    _slotPillStartY[slotIdx] = -24f;
+                    _slotPillArcSign[slotIdx] = 0f;
+                    _slotOvertakePop[slotIdx] = 0f;
+                    _slotLastRank[slotIdx] = rankIdx;
                     prt.anchoredPosition = new Vector2(targetX, -24f);
+                    prt.localScale = Vector3.one;
+                    continue;
+                }
+
+                if (hudResult == RaceCircuitEngine.StandingsHudUpdateResult.Swapped)
+                {
+                    Vector2 curPos = prt.anchoredPosition;
+                    _slotPillStartX[slotIdx] = curPos.x;
+                    _slotPillStartY[slotIdx] = curPos.y;
+
+                    int prevRank = _standingsSmoother.GetPreviousRank(slotIdx);
+                    if (prevRank >= 0 && rankIdx < prevRank)
+                    {
+                        _slotPillArcSign[slotIdx] = 1f;
+                        _slotOvertakePop[slotIdx] = 1f;
+                        prt.SetAsLastSibling();
+                    }
+                    else if (prevRank >= 0 && rankIdx > prevRank)
+                    {
+                        _slotPillArcSign[slotIdx] = -0.65f;
+                        _slotOvertakePop[slotIdx] = 0f;
+                    }
+                    else
+                    {
+                        _slotPillArcSign[slotIdx] = 0f;
+                        _slotOvertakePop[slotIdx] = 0f;
+                    }
+                    _slotLastRank[slotIdx] = rankIdx;
+                }
+
+                if (isTransitioning)
+                {
+                    float nextX = Mathf.Lerp(_slotPillStartX[slotIdx], targetX, easedU);
+                    float baseY = Mathf.Lerp(_slotPillStartY[slotIdx], -24f, easedU);
+                    float nextY = baseY + arcWave * 8.5f * _slotPillArcSign[slotIdx];
+                    prt.anchoredPosition = new Vector2(nextX, nextY);
                 }
                 else
                 {
-                    // F-135: Slow, critically-damped SmoothDamp glide (~1.0s full rank swap) so overtakes read clearly!
-                    Vector2 cur = prt.anchoredPosition;
-                    float vel = _slotPillVelX[slotIdx];
-                    float nextX = Mathf.SmoothDamp(cur.x, targetX, ref vel, StandingSlideSmoothTime, 620f, dtUnscaled);
-                    _slotPillVelX[slotIdx] = vel;
-                    float distFrac = Mathf.Clamp01(Mathf.Abs(targetX - nextX) / 145f);
-                    // Smooth vertical arc lift while passing another pill so crossing pills stay visually distinct!
-                    float desiredY = -24f + (rankIdx < 2 ? 1f : -1f) * distFrac * 8.5f;
-                    float nextY = Mathf.Lerp(cur.y, desiredY, arcSmoothY);
-                    prt.anchoredPosition = new Vector2(nextX, nextY);
+                    prt.anchoredPosition = new Vector2(targetX, -24f);
+                    _slotPillStartX[slotIdx] = targetX;
+                    _slotPillStartY[slotIdx] = -24f;
+                    _slotPillArcSign[slotIdx] = 0f;
                 }
 
                 if (_slotOvertakePop[slotIdx] > 0f)
                 {
-                    _slotOvertakePop[slotIdx] = Mathf.Max(0f, _slotOvertakePop[slotIdx] - dtUnscaled * 1.15f);
+                    _slotOvertakePop[slotIdx] = Mathf.Max(0f, _slotOvertakePop[slotIdx] - (dtUnscaled / RaceCircuitEngine.StandingsSwapTransitionDuration));
                     float popScale = 1f + Mathf.Sin(_slotOvertakePop[slotIdx] * Mathf.PI) * 0.13f;
                     prt.localScale = Vector3.one * popScale;
                 }

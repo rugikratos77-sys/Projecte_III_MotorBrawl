@@ -653,6 +653,142 @@ namespace MotorBrawl.Tests.PlayMode
             }
         }
 
+        [UnityTest]
+        public IEnumerator F165_RaceModeHud_WaitsForPositionTransitionBeforeNextSwap_AndNeverFlickersCloseCars()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.ResetToDefaults();
+                GameModeConfig.CurrentMode = MatchMode.RaceMode;
+                GameModeConfig.CurrentRaceMapType = RaceMapType.CoastalCircuit;
+                GameModeConfig.AiPlayerCount = 1; // 2 racers (P1 + P2)
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+                Assert.IsNotNull(pmObj);
+                var pmComp = pmObj.GetComponent(pmType);
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pmComp, 2);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = tutType != null ? UnityEngine.Object.FindObjectOfType(tutType, true) as Component : null;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags)?.Invoke(tut, null);
+                Time.timeScale = 1f;
+
+                var raceMgrType = GetGameType("MotorBrawl.Race.RaceCircuitManager");
+                var raceMgr = UnityEngine.Object.FindObjectOfType(raceMgrType) as Component;
+                Assert.IsNotNull(raceMgr, "RaceCircuitManager must exist.");
+
+                var getPlayer = pmType.GetMethod("GetPlayer", AllFlags);
+                Transform car0 = getPlayer.Invoke(pmComp, new object[] { 0 }) as Transform;
+                Transform car1 = getPlayer.Invoke(pmComp, new object[] { 1 }) as Transform;
+                Assert.IsNotNull(car0);
+                Assert.IsNotNull(car1);
+
+                // Freeze car physics so we control exact track positions deterministically
+                var rb0 = car0.GetComponent<Rigidbody>();
+                var rb1 = car1.GetComponent<Rigidbody>();
+                if (rb0 != null) rb0.isKinematic = true;
+                if (rb1 != null) rb1.isKinematic = true;
+
+                // Place both cars cleanly near CP 1 (P1 slightly ahead of P2) and let HUD initialize
+                RaceTrackSample sLead = RaceCircuitEngine.SampleAtProgress(0.140f, RaceMapType.CoastalCircuit);
+                RaceTrackSample sTrail = RaceCircuitEngine.SampleAtProgress(0.136f, RaceMapType.CoastalCircuit);
+                car0.position = sLead.Position + Vector3.up * 1.2f;
+                car1.position = sTrail.Position + Vector3.up * 1.2f;
+                yield return null;
+                yield return null;
+
+                var smoother = raceMgrType.GetProperty("StandingsSmoother", AllFlags).GetValue(raceMgr)
+                    as RaceCircuitEngine.RaceStandingsHudSmoother;
+                Assert.IsNotNull(smoother, "F-165: RaceCircuitManager must expose StandingsSmoother.");
+                var slotPills = raceMgrType.GetField("_slotPillRects", AllFlags).GetValue(raceMgr) as RectTransform[];
+                Assert.IsNotNull(slotPills);
+
+                // Wait out any initial settle if startup grid triggered a swap before our freeze
+                float waitGuard = 0f;
+                while (smoother.IsBusy && waitGuard < 2.0f)
+                {
+                    car0.position = sLead.Position + Vector3.up * 1.2f;
+                    car1.position = sTrail.Position + Vector3.up * 1.2f;
+                    yield return null;
+                    waitGuard += Time.unscaledDeltaTime;
+                }
+                Assert.AreEqual(0, smoother.DisplayedStandings[0].SlotIndex, "P1 should start settled in 1ST.");
+                float p0InitialX = slotPills[0].anchoredPosition.x;
+                float p1InitialX = slotPills[1].anchoredPosition.x;
+
+                // 1. Neck-and-neck flickering: alternate tiny 0.003 leads every 3 frames for 24 frames -> ZERO swaps or pill jitter!
+                RaceTrackSample sCloseA = RaceCircuitEngine.SampleAtProgress(0.142f, RaceMapType.CoastalCircuit);
+                RaceTrackSample sCloseB = RaceCircuitEngine.SampleAtProgress(0.139f, RaceMapType.CoastalCircuit);
+                for (int f = 0; f < 24; f++)
+                {
+                    bool flip = (f / 3) % 2 == 1;
+                    car0.position = (flip ? sCloseB : sCloseA).Position + Vector3.up * 1.2f;
+                    car1.position = (flip ? sCloseA : sCloseB).Position + Vector3.up * 1.2f;
+                    yield return null;
+                    Assert.AreEqual(0, smoother.DisplayedStandings[0].SlotIndex,
+                        "F-165: Rapid close side-by-side trading must NOT flicker the displayed rank order.");
+                    Assert.AreEqual(p0InitialX, slotPills[0].anchoredPosition.x, 0.5f,
+                        "F-165: P1 pill must remain rock-steady during neck-and-neck noise.");
+                    Assert.AreEqual(p1InitialX, slotPills[1].anchoredPosition.x, 0.5f,
+                        "F-165: P2 pill must remain rock-steady during neck-and-neck noise.");
+                }
+
+                // 2. Decisive overtake by P2 -> triggers serialized glide; immediate counter-overtake by P1 MUST wait!
+                RaceCheckpoint[] cps = RaceCircuitEngine.GetCheckpoints(RaceMapType.CoastalCircuit);
+                car1.position = cps[1].Position + Vector3.up * 1.2f; // Trigger CP1 cleanly
+                yield return null;
+                car1.position = cps[2].Position + Vector3.up * 1.2f; // Pull decisively ahead to CP2!
+                yield return null;
+
+                Assert.AreEqual(1, smoother.DisplayedStandings[0].SlotIndex, "Decisive overtake by P2 must commit cleanly.");
+                Assert.IsTrue(smoother.IsTransitioning, "P2 overtake must enter serialized glide transition.");
+
+                // Immediately jump P1 FAR ahead of P2 (CP1 -> CP2 -> CP3) while the first swap is STILL sliding!
+                car0.position = cps[1].Position + Vector3.up * 1.2f;
+                yield return null;
+                car0.position = cps[2].Position + Vector3.up * 1.2f;
+                yield return null;
+                car0.position = cps[3].Position + Vector3.up * 1.2f;
+                yield return null;
+
+                Assert.AreEqual(1, smoother.DisplayedStandings[0].SlotIndex,
+                    "F-165: While first position swap is still sliding/settling, HUD MUST NOT interrupt it with P1's counter-overtake!");
+
+                // Wait for the first glide + post-swap settle hold to finish, verifying P1 takes 1ST cleanly right after!
+                float elapsed = 0f;
+                bool swappedToP1 = false;
+                while (elapsed < 3.5f)
+                {
+                    yield return null;
+                    elapsed += Time.unscaledDeltaTime;
+                    if (smoother.DisplayedStandings[0].SlotIndex == 0)
+                    {
+                        swappedToP1 = true;
+                        break;
+                    }
+                }
+                Assert.IsTrue(swappedToP1, "F-165: After the first position change completes & settles, HUD must cleanly update to P1 in 1ST.");
+                Assert.GreaterOrEqual(elapsed, 0.70f,
+                    $"F-165: Second position swap must wait for first glide+settle before updating (elapsed={elapsed:F2}s).");
+            }
+            finally
+            {
+                GameModeConfig.ResetToDefaults();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
         private static void CaptureCamera(string path)
         {
             var cam = Camera.main;

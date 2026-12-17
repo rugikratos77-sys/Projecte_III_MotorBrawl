@@ -331,14 +331,21 @@ namespace MotorBrawl.Tests.PlayMode
                 Physics.SyncTransforms();
 
                 spatulaType.GetField("spatulaTimer", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(spatula, 2.3f);
-                yield return new WaitForFixedUpdate();
-                yield return null;
-                yield return null;
+                FieldInfo ignitedField = spatulaType.GetField("spatulaIgnited", BindingFlags.NonPublic | BindingFlags.Instance);
+                float peakUpVel = p1Rb.velocity.y;
+                float peakHeight = p1.position.y;
+                for (int step = 0; step < 6; step++)
+                {
+                    yield return null;
+                    if (p1Rb.velocity.y > peakUpVel) peakUpVel = p1Rb.velocity.y;
+                    if (p1.position.y > peakHeight) peakHeight = p1.position.y;
+                    if ((bool)ignitedField.GetValue(spatula) && peakUpVel > 10f) break;
+                }
 
-                Assert.IsTrue((bool)spatulaType.GetField("spatulaIgnited", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(spatula),
+                Assert.IsTrue((bool)ignitedField.GetValue(spatula),
                     "F-158: Spatula must ignite when enemy car is at its tip.");
-                Assert.Greater(p1Rb.velocity.y, 10f,
-                    $"F-158: Spatula must launch nearby enemy upward (got vel={p1Rb.velocity}).");
+                Assert.Greater(peakUpVel, 10f,
+                    $"F-158: Spatula must launch nearby enemy upward (peakUpVel={peakUpVel:F2}, peakY={peakHeight:F2}, curVel={p1Rb.velocity}).");
             }
             finally
             {

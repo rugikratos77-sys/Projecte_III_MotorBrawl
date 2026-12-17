@@ -255,24 +255,25 @@ namespace MotorBrawl.Visuals
                 if (sBorder != null) sBorder.SetAsLastSibling();
                 stampObj.transform.SetAsFirstSibling();
 
-                // F-155: Non-interactive retro background stamp tucked cleanly in bottom-left away from the title!
+                // F-155 / F-166: Non-interactive retro background stamp tucked in bottom-left with playful wobble rotation
+                // and generous center-pivot inset so none of its 4 rotated/pulsed corners can ever clip off-screen!
                 GameObject stickerObj = new GameObject("MB_CursedSticker", typeof(RectTransform));
                 stickerObj.transform.SetParent(titleObj.transform.parent, false);
                 RectTransform stRt = stickerObj.GetComponent<RectTransform>();
                 stRt.anchorMin = new Vector2(0f, 0f);
                 stRt.anchorMax = new Vector2(0f, 0f);
-                stRt.pivot = new Vector2(0f, 0f);
-                stRt.anchoredPosition = new Vector2(24f, 16f);
-                stRt.sizeDelta = new Vector2(364f, 38f);
-                stRt.localRotation = Quaternion.Euler(0f, 0f, -1.5f);
+                stRt.pivot = new Vector2(0.5f, 0.5f);
+                stRt.anchoredPosition = new Vector2(230f, 82f);
+                stRt.sizeDelta = new Vector2(364f, 42f);
+                stRt.localRotation = Quaternion.Euler(0f, 0f, -5.5f);
                 Image stBg = stickerObj.AddComponent<Image>();
                 CartoonUITheme.StyleComicBox(
                     stBg,
-                    new Color(0.96f, 0.88f, 0.14f, 0.80f),
+                    new Color(0.96f, 0.88f, 0.14f, 0.88f),
                     pill: false,
                     shadowOffsetY: 0f,
                     addInkBorder: true,
-                    borderColor: new Color(0.82f, 0.14f, 0.42f, 0.85f));
+                    borderColor: new Color(0.82f, 0.14f, 0.42f, 0.90f));
                 stBg.raycastTarget = false;
 
                 TextMeshProUGUI stTxt = CartoonUITheme.CreateComicText(
@@ -284,6 +285,12 @@ namespace MotorBrawl.Visuals
                 Transform stBorder = stickerObj.transform.Find("MB_ComicBorder");
                 if (stBorder != null) stBorder.SetAsLastSibling();
                 stickerObj.transform.SetAsFirstSibling();
+
+                CursedUiWobble stWob = stickerObj.AddComponent<CursedUiWobble>();
+                stWob.BaseAngleZ = -5.5f;
+                stWob.WobbleDegrees = 2.6f;
+                stWob.WobbleSpeed = 3.2f;
+                stWob.PulseAmount = 0.035f;
             }
         }
 

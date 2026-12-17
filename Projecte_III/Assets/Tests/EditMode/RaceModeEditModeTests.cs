@@ -469,5 +469,111 @@ namespace MotorBrawl.Tests.EditMode
             Assert.IsFalse(GameModeConfig.IsRandomMatchEnabled);
             CampaignSession.ResetForTests();
         }
+
+        [Test]
+        public void F165_RaceStandingsHudSmoother_SerializesTransitions_SuppressesNeckAndNeckFlicker_AndInterpolatesProjection()
+        {
+            // 1. Sub-segment continuous projection produces strictly monotonic progress between adjacent samples (no 3m jumps!)
+            RaceTrackSample[] samples = RaceCircuitEngine.GetCenterlineSamples(RaceMapType.CoastalCircuit);
+            Vector3 pA = Vector3.Lerp(samples[10].Position, samples[11].Position, 0.25f);
+            Vector3 pB = Vector3.Lerp(samples[10].Position, samples[11].Position, 0.75f);
+            RaceTrackSample projA = RaceCircuitEngine.ProjectPosition(pA, samples[10].Progress01, out _, RaceMapType.CoastalCircuit);
+            RaceTrackSample projB = RaceCircuitEngine.ProjectPosition(pB, samples[10].Progress01, out _, RaceMapType.CoastalCircuit);
+            Assert.Greater(projB.Progress01, projA.Progress01 + 0.001f,
+                "F-165: ProjectPosition must interpolate smoothly within a segment instead of quantizing to discrete samples.");
+
+            // 2. Continuous progress has zero step jump across checkpoint triggers or Start/Finish wrap-around
+            float beforeStartLine = RaceCircuitEngine.ComputeContinuousRaceProgress(new RaceCarStanding
+            {
+                SlotIndex = 0, CompletedLaps = 0, PassedCheckpoints = RaceCircuitEngine.CheckpointCount - 1, SplineProgress01 = 0.985f, Alive = true
+            });
+            float afterStartLine = RaceCircuitEngine.ComputeContinuousRaceProgress(new RaceCarStanding
+            {
+                SlotIndex = 0, CompletedLaps = 1, PassedCheckpoints = 0, SplineProgress01 = 0.985f, Alive = true
+            });
+            Assert.AreEqual(beforeStartLine, afterStartLine, 0.0001f,
+                "F-165: Continuous race progress must be seamless across Start/Finish trigger.");
+
+            var smoother = new RaceCircuitEngine.RaceStandingsHudSmoother();
+
+            List<RaceCarStanding> MakeTwo(float p0, float p1, int l0 = 0, int l1 = 0, int cp0 = 1, int cp1 = 1, bool a0 = true, bool a1 = true)
+            {
+                var list = new List<RaceCarStanding>
+                {
+                    new RaceCarStanding { SlotIndex = 0, CompletedLaps = l0, PassedCheckpoints = cp0, SplineProgress01 = p0, Alive = a0 },
+                    new RaceCarStanding { SlotIndex = 1, CompletedLaps = l1, PassedCheckpoints = cp1, SplineProgress01 = p1, Alive = a1 }
+                };
+                list.Sort((x, y) =>
+                {
+                    if (x.Alive != y.Alive) return x.Alive ? -1 : 1;
+                    float px = RaceCircuitEngine.ComputeContinuousRaceProgress(x);
+                    float py = RaceCircuitEngine.ComputeContinuousRaceProgress(y);
+                    return py.CompareTo(px);
+                });
+                for (int i = 0; i < list.Count; i++) { var s = list[i]; s.Rank = i + 1; list[i] = s; }
+                return list;
+            }
+
+            // Initialize settled to [P1, P2]
+            Assert.AreEqual(RaceCircuitEngine.StandingsHudUpdateResult.Initialized,
+                smoother.Update(MakeTwo(0.200f, 0.195f), 0.016f));
+            Assert.AreEqual(0, smoother.DisplayedStandings[0].SlotIndex);
+            Assert.IsFalse(smoother.IsBusy);
+
+            // 3. Neck-and-neck rapid oscillation (trading 0.004 lead every 0.08s for 3.0s) must cause ZERO UI swaps!
+            int flickerSwaps = 0;
+            for (int step = 0; step < 180; step++)
+            {
+                bool flip = (step / 5) % 2 == 1;
+                var raw = flip ? MakeTwo(0.210f, 0.214f) : MakeTwo(0.214f, 0.210f);
+                if (smoother.Update(raw, 1f / 60f) == RaceCircuitEngine.StandingsHudUpdateResult.Swapped)
+                    flickerSwaps++;
+            }
+            Assert.AreEqual(0, flickerSwaps, "F-165: Rapid close side-by-side nose trading must produce ZERO epileptic UI swaps.");
+            Assert.AreEqual(0, smoother.DisplayedStandings[0].SlotIndex);
+
+            // 4. Close sustained overtake (tiny 0.005 lead held continuously >= CloseSwapDwellSeconds) swaps calmly ONCE!
+            bool swappedClose = false;
+            for (int step = 0; step < 35; step++)
+            {
+                var res = smoother.Update(MakeTwo(0.250f, 0.255f), 0.02f);
+                if (res == RaceCircuitEngine.StandingsHudUpdateResult.Swapped)
+                {
+                    swappedClose = true;
+                    break;
+                }
+            }
+            Assert.IsTrue(swappedClose, "F-165: Sustained close lead must eventually commit cleanly.");
+            Assert.AreEqual(1, smoother.DisplayedStandings[0].SlotIndex, "Slot 1 should now be displayed 1ST.");
+            Assert.IsTrue(smoother.IsTransitioning, "Swap must enter serialized transition lock.");
+
+            // 5. STRICT SERIALIZATION: Even if Slot 0 immediately jumps way ahead (+0.15) mid-transition,
+            // HUD MUST wait for the active slide AND post-swap settle hold to finish before updating again!
+            float halfTransition = RaceCircuitEngine.StandingsSwapTransitionDuration * 0.5f;
+            Assert.AreEqual(RaceCircuitEngine.StandingsHudUpdateResult.Unchanged,
+                smoother.Update(MakeTwo(0.450f, 0.260f, l0: 1, cp0: 2), halfTransition));
+            Assert.IsTrue(smoother.IsTransitioning, "Must still be finishing the first position swap.");
+            Assert.AreEqual(1, smoother.DisplayedStandings[0].SlotIndex, "Displayed order MUST stay frozen until first swap finishes.");
+            // Lap metadata on frozen slots still updates live without shifting ranks!
+            Assert.AreEqual(1, smoother.DisplayedStandings[1].CompletedLaps, "Lap metadata should stay live during transition.");
+
+            // Finish slide -> enters post-swap settle hold (still locked!)
+            Assert.AreEqual(RaceCircuitEngine.StandingsHudUpdateResult.Unchanged,
+                smoother.Update(MakeTwo(0.450f, 0.260f, l0: 1, cp0: 2), halfTransition + 0.02f));
+            Assert.IsFalse(smoother.IsTransitioning);
+            Assert.IsTrue(smoother.IsInSettleHold, "Should hold settled positions briefly before starting the next swap.");
+            Assert.AreEqual(1, smoother.DisplayedStandings[0].SlotIndex);
+
+            // Still inside settle hold -> remains frozen
+            Assert.AreEqual(RaceCircuitEngine.StandingsHudUpdateResult.Unchanged,
+                smoother.Update(MakeTwo(0.450f, 0.260f, l0: 1, cp0: 2), RaceCircuitEngine.StandingsPostSwapHoldDuration * 0.5f));
+            Assert.AreEqual(1, smoother.DisplayedStandings[0].SlotIndex);
+
+            // Once settle hold finishes -> NOW commits the next position swap cleanly!
+            Assert.AreEqual(RaceCircuitEngine.StandingsHudUpdateResult.Swapped,
+                smoother.Update(MakeTwo(0.450f, 0.260f, l0: 1, cp0: 2), RaceCircuitEngine.StandingsPostSwapHoldDuration * 0.6f));
+            Assert.AreEqual(0, smoother.DisplayedStandings[0].SlotIndex, "After slide + settle hold, Slot 0 must cleanly swap back into 1ST.");
+            Assert.IsTrue(smoother.IsTransitioning);
+        }
     }
 }

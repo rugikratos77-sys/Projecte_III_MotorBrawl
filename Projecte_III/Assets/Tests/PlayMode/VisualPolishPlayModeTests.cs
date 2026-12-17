@@ -2169,6 +2169,30 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.Less(stickerObj.transform.GetSiblingIndex(), titleObj.transform.GetSiblingIndex(),
                     "F-155: '98 Edition sticker must be behind the title in the background layer.");
 
+                // F-166: Sticker must rotate via CursedUiWobble AND stay 100% inside the Canvas at worst-case tilt + pulse scale!
+                var wobbleType = GetGameType("MotorBrawl.Visuals.CursedUiWobble");
+                Assert.IsNotNull(wobbleType);
+                Component stWob = stickerObj.GetComponent(wobbleType);
+                Assert.IsNotNull(stWob, "F-166: '98 Edition sticker must have CursedUiWobble rotation restored.");
+                float baseAngle = (float)wobbleType.GetField("BaseAngleZ", AllFlags).GetValue(stWob);
+                float wobDeg = (float)wobbleType.GetField("WobbleDegrees", AllFlags).GetValue(stWob);
+                float pulseAmt = (float)wobbleType.GetField("PulseAmount", AllFlags).GetValue(stWob);
+                Assert.GreaterOrEqual(Mathf.Abs(baseAngle), 4.0f, "F-166: Sticker must keep its playful tilted angle.");
+                Assert.GreaterOrEqual(wobDeg, 2.0f, "F-166: Sticker must actively rock/rotate.");
+
+                RectTransform parentCanvasRt = stRt.parent as RectTransform;
+                Assert.IsNotNull(parentCanvasRt);
+                float maxTiltRad = (Mathf.Abs(baseAngle) + wobDeg) * Mathf.Deg2Rad;
+                float maxScale = 1f + pulseAmt;
+                float halfW = stRt.sizeDelta.x * 0.5f * maxScale;
+                float halfH = stRt.sizeDelta.y * 0.5f * maxScale;
+                float rotHalfW = halfW * Mathf.Cos(maxTiltRad) + halfH * Mathf.Sin(maxTiltRad);
+                float rotHalfH = halfW * Mathf.Sin(maxTiltRad) + halfH * Mathf.Cos(maxTiltRad);
+                Assert.GreaterOrEqual(stRt.anchoredPosition.x - rotHalfW, 12f,
+                    "F-166: Rotated '98 Edition sticker left corners must stay safely inside the left screen edge.");
+                Assert.GreaterOrEqual(stRt.anchoredPosition.y - rotHalfH, 12f,
+                    "F-166: Rotated '98 Edition sticker bottom corners must stay safely above the bottom screen edge.");
+
                 if (capture)
                     CaptureCameraWithUI(System.IO.Path.Combine(outDir, "01_f147_f155_menu_clean.png"));
 
