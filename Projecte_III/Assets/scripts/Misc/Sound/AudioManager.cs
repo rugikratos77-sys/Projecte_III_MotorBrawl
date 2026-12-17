@@ -22,6 +22,8 @@ public class AudioManager : MonoBehaviour
     // F-110 / F-111: Diagnostic hooks verifying non-null retro SFX/OST playback cleanly
     public string LastPlayedSfxName { get; private set; }
     public AudioClip LastPlayedSfxClip { get; private set; }
+    // F-167: Zero-overhead telemetry hook (null during normal gameplay) for frame-accurate SFX capture/testing.
+    public static event System.Action<string, AudioClip, float, float> OnSfxPlayed;
 
     private static AudioManager instance = null;
     public static AudioManager Instance
@@ -235,6 +237,7 @@ public class AudioManager : MonoBehaviour
         float desiredPitch = (safeCustomPitch <= 0f) ? clipPitch : safeCustomPitch;
         if (float.IsNaN(desiredPitch) || float.IsInfinity(desiredPitch)) desiredPitch = 1.0f;
         desiredPitch = Mathf.Clamp(desiredPitch, 0.5f, 2.0f);
+        OnSfxPlayed?.Invoke(_audioName, clip, normalizedScale, desiredPitch);
 
         if (Mathf.Approximately(desiredPitch, 1.0f))
         {
@@ -303,8 +306,10 @@ public class AudioManager : MonoBehaviour
         if (_usePrefabData)
         {
             float normalizedScale = Mathf.Clamp(clipVol, NormalizedSfxMinVolume, NormalizedSfxMaxVolume);
+            float clampedPitch = Mathf.Clamp(clipPitch, 0.5f, 2.0f);
+            OnSfxPlayed?.Invoke(_audioName, clip, normalizedScale, clampedPitch);
             _audioSource.volume = 1.0f;
-            _audioSource.pitch = Mathf.Clamp(clipPitch, 0.5f, 2.0f);
+            _audioSource.pitch = clampedPitch;
             _audioSource.PlayOneShot(clip, normalizedScale);
         }
         else
@@ -313,7 +318,9 @@ public class AudioManager : MonoBehaviour
             float clampedScale = _audioSource.volume > 0.0001f
                 ? Mathf.Clamp(_audioSource.volume, NormalizedSfxMinVolume, NormalizedSfxMaxVolume) / _audioSource.volume
                 : 0f;
-            _audioSource.PlayOneShot(clip, Mathf.Clamp01(clampedScale));
+            float clampedVol = Mathf.Clamp01(clampedScale);
+            OnSfxPlayed?.Invoke(_audioName, clip, clampedVol, Mathf.Clamp(_audioSource.pitch, 0.5f, 2.0f));
+            _audioSource.PlayOneShot(clip, clampedVol);
         }
     }
 

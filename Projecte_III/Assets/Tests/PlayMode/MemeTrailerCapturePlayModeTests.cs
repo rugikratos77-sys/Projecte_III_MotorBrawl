@@ -29,7 +29,28 @@ namespace MotorBrawl.Tests.PlayMode
         private Texture2D _tex;
         private int _frameIndex;
         private string _framesDir;
+        private bool _recordLiveGameplaySfx;
+        private readonly List<CapturedSfxEvent> _sfxEvents = new List<CapturedSfxEvent>(256);
         private readonly List<UnityEngine.Object> _ownedAssets = new List<UnityEngine.Object>();
+
+        private struct CapturedSfxEvent
+        {
+            public int Frame;
+            public string SfxKey;
+            public string ClipName;
+            public float Volume;
+            public float Pitch;
+        }
+
+        private static readonly string[] PsxSfxExportKeys =
+        {
+            "ExplodingBarrel_SFX", "Hit_SFX", "Boost_SFX", "CountdownNumbers_SFX",
+            "CountdownEnd_SFX", "Engine_Ignition_SFX 1", "Engine_Ignition_SFX 2",
+            "JumpSpring_SFX", "JumpFall_SFX", "ModifierBox_SFX", "OilPuddle_SFX",
+            "PaintGun_SFX", "Plunger_SFX", "Plunger_Arrived_SFX", "Umbrella_SFX",
+            "Fall_SFX", "PlayerEliminated_SFX", "Respawn_SFX", "ChangeCarColor1_SFX",
+            "Hover_SFX", "Click_SFX", "Bird_SFX"
+        };
 
         private static Type GetGameType(string typeName)
         {
@@ -55,7 +76,33 @@ namespace MotorBrawl.Tests.PlayMode
             _framesDir = Path.Combine(outDir, langEnv, "frames");
             if (Directory.Exists(_framesDir)) Directory.Delete(_framesDir, true);
             Directory.CreateDirectory(_framesDir);
+            string sfxBankDir = Path.Combine(outDir, langEnv, "sfx_bank");
+            if (Directory.Exists(sfxBankDir)) Directory.Delete(sfxBankDir, true);
+            Directory.CreateDirectory(sfxBankDir);
+            string sfxEventsPath = Path.Combine(outDir, langEnv, "sfx_events.json");
             _frameIndex = 0;
+            _recordLiveGameplaySfx = false;
+            _sfxEvents.Clear();
+
+            // F-167: Export all 22 authentic MotorBrawl '98 Edition PSX SFX clips directly from PsxRetroAudioSynthesizer
+            ExportPsxSfxBank(sfxBankDir);
+
+            // Subscribe to live AudioManager.OnSfxPlayed so every gameplay SFX is timestamped to its EXACT captured frame!
+            Type audioMgrType = GetGameType("AudioManager");
+            EventInfo onSfxEvt = audioMgrType?.GetEvent("OnSfxPlayed", AllFlags);
+            Action<string, AudioClip, float, float> sfxHandler = (sfxKey, clip, vol, pitch) =>
+            {
+                if (!_recordLiveGameplaySfx || clip == null) return;
+                _sfxEvents.Add(new CapturedSfxEvent
+                {
+                    Frame = _frameIndex,
+                    SfxKey = sfxKey ?? "",
+                    ClipName = clip.name ?? "",
+                    Volume = vol,
+                    Pitch = pitch
+                });
+            };
+            onSfxEvt?.AddEventHandler(null, sfxHandler);
 
             _rt = new RenderTexture(CaptureWidth, CaptureHeight, 24)
             {
@@ -298,9 +345,12 @@ namespace MotorBrawl.Tests.PlayMode
                 yield return null;
                 yield return null;
                 yield return null;
+                HideBlackFadesAndCutscene(false);
                 SetBanner(bannerBg, bannerText, "");
+                _recordLiveGameplaySfx = false;
                 for (int f = 0; f < 150; f++)
                 {
+                    HideBlackFadesAndCutscene(false);
                     if (f < 8) SetFlash(flashImage, new Color(1f, 0.92f, 0.65f, (1f - f / 8f) * 0.7f));
                     else SetFlash(flashImage, Color.clear);
                     CaptureCurrentFrame(writeFile: true);
@@ -327,6 +377,7 @@ namespace MotorBrawl.Tests.PlayMode
                 for (int w = 0; w < 100; w++) { HideBlackFadesAndCutscene(true); yield return null; }
 
                 SetBanner(bannerBg, bannerText, isCa ? "MODE CARRETERA · CAOS A 200 KM/H" : "ROAD MODE · HIGH-SPEED BRAWL");
+                _recordLiveGameplaySfx = true;
                 for (int f = 0; f < 240; f++)
                 {
                     HideBlackFadesAndCutscene(true);
@@ -339,6 +390,7 @@ namespace MotorBrawl.Tests.PlayMode
                     CaptureCurrentFrame(writeFile: true);
                     yield return null;
                 }
+                _recordLiveGameplaySfx = false;
 
                 // --- 2C (21.50s - 25.50s, 240f): DERBY ARENA SMASH KOs & BOX FRENZY! ---
                 CleanupPlayersManagers();
@@ -365,6 +417,7 @@ namespace MotorBrawl.Tests.PlayMode
                 StageDerbyCenterCrash(cars);
 
                 SetBanner(bannerBg, bannerText, isCa ? "ARENA DERBY · KOs A COPS DE XAPA" : "DERBY ARENA · SMASH RING-OUTS");
+                _recordLiveGameplaySfx = true;
                 for (int f = 0; f < 240; f++)
                 {
                     HideBlackFadesAndCutscene(true);
@@ -377,6 +430,7 @@ namespace MotorBrawl.Tests.PlayMode
                     CaptureCurrentFrame(writeFile: true);
                     yield return null;
                 }
+                _recordLiveGameplaySfx = false;
 
                 // --- 2D (25.50s - 29.50s, 240f): TOILET ARENA FLUSHING VORTEX! ---
                 CleanupPlayersManagers();
@@ -400,6 +454,7 @@ namespace MotorBrawl.Tests.PlayMode
                 for (int w = 0; w < 30; w++) { HideBlackFadesAndCutscene(true); yield return null; }
 
                 SetBanner(bannerBg, bannerText, isCa ? "ARENA VÀTER · NO CAIGUIS PEL FORAT!" : "TOILET ARENA · DON'T GET FLUSHED!");
+                _recordLiveGameplaySfx = true;
                 for (int f = 0; f < 240; f++)
                 {
                     HideBlackFadesAndCutscene(true);
@@ -409,6 +464,7 @@ namespace MotorBrawl.Tests.PlayMode
                     CaptureCurrentFrame(writeFile: true);
                     yield return null;
                 }
+                _recordLiveGameplaySfx = false;
 
                 // --- 2E-1 (29.50s - 32.50s, 180f): RACE MODE — CONSTRUCTION YARD FIGURE-8 (CRISP 360p, ZERO FLICKER!) ---
                 CleanupPlayersManagers();
@@ -432,6 +488,7 @@ namespace MotorBrawl.Tests.PlayMode
                 for (int w = 0; w < 24; w++) { HideBlackFadesAndCutscene(true); yield return null; }
 
                 SetBanner(bannerBg, bannerText, isCa ? "MODE CARRERES · CIRCUIT EN VUIT" : "RACE MODE · FIGURE-8 CIRCUIT");
+                _recordLiveGameplaySfx = true;
                 for (int f = 0; f < 180; f++)
                 {
                     HideBlackFadesAndCutscene(true);
@@ -440,6 +497,7 @@ namespace MotorBrawl.Tests.PlayMode
                     CaptureCurrentFrame(writeFile: true);
                     yield return null;
                 }
+                _recordLiveGameplaySfx = false;
 
                 // --- 2E-2 (32.50s - 35.50s, 180f): RACE MODE — COASTAL CIRCUIT (CRISP 360p!) ---
                 CleanupPlayersManagers();
@@ -463,6 +521,7 @@ namespace MotorBrawl.Tests.PlayMode
                 for (int w = 0; w < 24; w++) { HideBlackFadesAndCutscene(true); yield return null; }
 
                 SetBanner(bannerBg, bannerText, isCa ? "3 VOLTES O KO TOTAL!" : "3 LAPS OR TOTAL KO!");
+                _recordLiveGameplaySfx = true;
                 for (int f = 0; f < 180; f++)
                 {
                     HideBlackFadesAndCutscene(true);
@@ -471,6 +530,7 @@ namespace MotorBrawl.Tests.PlayMode
                     CaptureCurrentFrame(writeFile: true);
                     yield return null;
                 }
+                _recordLiveGameplaySfx = false;
 
                 // --- 2F (35.50s - 38.50s, 180f): GARAGE 3D HATS & 4P LOCAL/ONLINE SHOWCASE ---
                 CleanupPlayersManagers();
@@ -481,12 +541,30 @@ namespace MotorBrawl.Tests.PlayMode
                     new[] { HatId.RoyalCrown, HatId.VikingHelmet, HatId.PropellerCap, HatId.ChampionHalo });
 
                 SetBanner(bannerBg, bannerText, isCa ? "BARRETS 3D · CAMPANYA · 4P ONLINE" : "3D HATS · CAMPAIGN · 4P ONLINE");
+                Component garagePm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                Transform[] garageCars = GetAllCars(garagePm, pmType);
+                _recordLiveGameplaySfx = true;
                 for (int f = 0; f < 180; f++)
                 {
                     HideBlackFadesAndCutscene(true);
+                    if (f == 42)
+                    {
+                        ApplyCarsStyle(garageCars,
+                            new[] { "Cars_Orange", "Cars_Violet", "Cars_Turquoise", "Cars_Red" },
+                            new[] { HatId.TopHat, HatId.RoyalCrown, HatId.TrafficCone, HatId.VikingHelmet });
+                        PlayAudioManagerSfx(audioMgrType, "ChangeCarColor2_SFX");
+                    }
+                    else if (f == 105)
+                    {
+                        ApplyCarsStyle(garageCars,
+                            new[] { "Cars_Red", "Cars_Blue", "Cars_Yellow", "Cars_Green" },
+                            new[] { HatId.RoyalCrown, HatId.VikingHelmet, HatId.PropellerCap, HatId.ChampionHalo });
+                        PlayAudioManagerSfx(audioMgrType, "ChangeCarColor4_SFX");
+                    }
                     CaptureCurrentFrame(writeFile: true);
                     yield return null;
                 }
+                _recordLiveGameplaySfx = false;
 
                 // --- 2G (38.50s - 41.50s, 180f): HERO OUTRO CARD ("MOTOR BRAWL '98 EDITION · COMPRA'L ARA!") ---
                 SetBanner(bannerBg, bannerText, "");
@@ -627,10 +705,13 @@ namespace MotorBrawl.Tests.PlayMode
                 }
 
                 DestroyKitchenStage(stingerRig);
-                Debug.Log($"[MemeTrailerCapture] Done ({langEnv}): {_frameIndex} frames written to {_framesDir}");
+                WriteSfxEventsJson(sfxEventsPath, _sfxEvents);
+                Debug.Log($"[MemeTrailerCapture] Done ({langEnv}): {_frameIndex} frames + {_sfxEvents.Count} real SFX events written to {_framesDir}");
             }
             finally
             {
+                _recordLiveGameplaySfx = false;
+                onSfxEvt?.RemoveEventHandler(null, sfxHandler);
                 Time.captureFramerate = 0;
                 Time.fixedDeltaTime = savedFixedDelta;
                 Time.timeScale = 1f;
@@ -1453,6 +1534,87 @@ namespace MotorBrawl.Tests.PlayMode
                 string path = Path.Combine(_framesDir, $"frame_{_frameIndex:D5}.jpg");
                 File.WriteAllBytes(path, _tex.EncodeToJPG(95));
             }
+        }
+
+        private static void PlayAudioManagerSfx(Type audioMgrType, string sfxKey)
+        {
+            if (audioMgrType == null) return;
+            object inst = audioMgrType.GetProperty("Instance", AllFlags)?.GetValue(null);
+            if (inst == null) return;
+            audioMgrType.GetMethod("Play_SFX", new[] { typeof(string), typeof(float) })
+                ?.Invoke(inst, new object[] { sfxKey, -1f });
+        }
+
+        private static void ExportPsxSfxBank(string bankDir)
+        {
+            Type synthType = GetGameType("MotorBrawl.Audio.PsxRetroAudioSynthesizer");
+            if (synthType == null) return;
+            MethodInfo tryGet = synthType.GetMethod("TryGetRetroSfx", AllFlags);
+            if (tryGet == null) return;
+
+            var exported = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < PsxSfxExportKeys.Length; i++)
+            {
+                object[] args = { PsxSfxExportKeys[i], null, 0f, 1f };
+                bool ok = (bool)tryGet.Invoke(null, args);
+                if (!ok || !(args[1] is AudioClip clip) || string.IsNullOrEmpty(clip.name)) continue;
+                if (!exported.Add(clip.name)) continue;
+
+                string wavPath = Path.Combine(bankDir, clip.name + ".wav");
+                WriteAudioClipToWav(clip, wavPath);
+            }
+        }
+
+        private static void WriteAudioClipToWav(AudioClip clip, string path)
+        {
+            int samples = clip.samples;
+            int channels = Mathf.Max(1, clip.channels);
+            int freq = clip.frequency;
+            float[] data = new float[samples * channels];
+            clip.GetData(data, 0);
+
+            int dataBytes = data.Length * 2;
+            using (var fs = new FileStream(path, FileMode.Create, FileAccess.Write))
+            using (var bw = new BinaryWriter(fs))
+            {
+                bw.Write(System.Text.Encoding.ASCII.GetBytes("RIFF"));
+                bw.Write(36 + dataBytes);
+                bw.Write(System.Text.Encoding.ASCII.GetBytes("WAVE"));
+                bw.Write(System.Text.Encoding.ASCII.GetBytes("fmt "));
+                bw.Write(16);
+                bw.Write((short)1); // PCM
+                bw.Write((short)channels);
+                bw.Write(freq);
+                bw.Write(freq * channels * 2);
+                bw.Write((short)(channels * 2));
+                bw.Write((short)16);
+                bw.Write(System.Text.Encoding.ASCII.GetBytes("data"));
+                bw.Write(dataBytes);
+                for (int i = 0; i < data.Length; i++)
+                {
+                    float clamped = Mathf.Clamp(data[i], -1f, 1f);
+                    bw.Write((short)Mathf.RoundToInt(clamped * 32767f));
+                }
+            }
+        }
+
+        private static void WriteSfxEventsJson(string path, List<CapturedSfxEvent> events)
+        {
+            var sb = new System.Text.StringBuilder(events.Count * 96 + 16);
+            sb.AppendLine("[");
+            for (int i = 0; i < events.Count; i++)
+            {
+                CapturedSfxEvent e = events[i];
+                string safeKey = (e.SfxKey ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"");
+                string safeClip = (e.ClipName ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"");
+                string volStr = float.IsFinite(e.Volume) ? e.Volume.ToString("F4", System.Globalization.CultureInfo.InvariantCulture) : "0.1800";
+                string pitchStr = float.IsFinite(e.Pitch) ? e.Pitch.ToString("F4", System.Globalization.CultureInfo.InvariantCulture) : "1.0000";
+                sb.AppendFormat(System.Globalization.CultureInfo.InvariantCulture,
+                    "  {{\"frame\": {0}, \"key\": \"{1}\", \"clip\": \"{2}\", \"volume\": {3}, \"pitch\": {4}}}{5}\n",
+                    e.Frame, safeKey, safeClip, volStr, pitchStr, (i + 1 < events.Count) ? "," : "");
+            }
+            sb.AppendLine("]");
+            File.WriteAllText(path, sb.ToString());
         }
     }
 }

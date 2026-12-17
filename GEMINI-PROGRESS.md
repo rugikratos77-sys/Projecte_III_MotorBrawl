@@ -1618,3 +1618,12 @@
 - **Test Hardening (`BackendHardeningPlayModeTests.cs`)**:
   - Updated `F158_Spatula_ExtendsStraightNotCurved_AndThrowsNearbyEnemy` to track peak upward launch velocity across frames so slow headless physics frames cannot flake on post-launch gravity decay.
 - **Verification Results**: `64/64` EditMode passed (added `F165` smoother & continuous projection tests; `0` failures), `83/83` PlayMode passed (added `F165` live HUD serialization/anti-flicker test and `F166` wobble + screen-bounds clearance assertions; `MemoryBudgetPlayModeTests`: `234 -> 234` materials, `delta=0`, `555.2 -> 555.2 MB`), and macOS Universal build (`2026-12-17/MotorBrawl.app`) succeeded with `0` errors.
+
+---
+
+## Fix F-167 (`features/gemini-2026-12-04`): Regenerated Trailers With Frame-Synced Authentic MotorBrawl SFX & Clean Outro (CA & EN)
+- **Frame-Accurate In-Game SFX Telemetry & Authentic PSX Sound Mix (`AudioManager.cs`, `MemeTrailerCapturePlayModeTests.cs`, `Trailers/MotorBrawl_Meme_Trailer_CA.mp4`, `Trailers/MotorBrawl_Meme_Trailer_EN.mp4`)**:
+  - Added optional zero-overhead `AudioManager.OnSfxPlayed` event hook (`null` in normal gameplay) and updated `MemeTrailerCapturePlayModeTests.cs` to export all 22 `PsxRetroAudioSynthesizer` SFX WAV clips (`sfx_bank/`) plus record every live gameplay SFX event (`sfx_events.json`) stamped to its exact captured 60 fps video frame across Road Mode, Derby Arena, Toilet Arena, Race Mode Figure-8 & Coastal, and 3D Hats Garage.
+  - Replaced mismatched legacy bomb-whistle SFX and removed the incoherent ending `FireworksEffect.wav` ("petards") from the Hero Outro completely, replacing it with authentic `Psx98_CountdownGo_SFX` + `Psx98_Ignition2_SFX` arcade slam, real `waterEffectSound` scoped strictly to Toilet Arena, synced kitchen & aggressive-car stinger PSX SFX (`UmbrellaWhoosh`, `Explosion`, `JumpSpring`, `PlayerKO`, `Ignition`, `CarHit`, `Boost`, `FallWhistle`), and clean silence cut on the ending black frames.
+  - Re-captured fresh 1080p60 footage showcasing F-165 & F-166 updates and mastered 48 kHz stereo AAC + H.264 High Profile MP4s (`MotorBrawl_Meme_Trailer_CA.mp4`: `36.99 MB`, `MotorBrawl_Meme_Trailer_EN.mp4`: `36.79 MB`, `48.00s` each).
+- **Verification Results**: `64/64` EditMode passed (`0` failures), `83/83` PlayMode passed (`MemoryBudgetPlayModeTests`: `233 -> 233` materials, `delta=0`, `557.6 -> 557.6 MB`), macOS Universal build (`2026-12-17/MotorBrawl.app`) succeeded with `0` errors, and visually/loudness-verified both regenerated MP4s.
