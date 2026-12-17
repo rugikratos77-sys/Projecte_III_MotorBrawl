@@ -21,10 +21,12 @@ namespace MotorBrawl.Tests.PlayMode
     public class MemeTrailerCapturePlayModeTests
     {
         private const BindingFlags AllFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
-        private const int CaptureWidth = 1920;
-        private const int CaptureHeight = 1080;
         private const int CaptureFps = 60;
 
+        private int _capWidth = 1920;
+        private int _capHeight = 1080;
+        private bool _isReel;
+        private float _reelCameraFovOverride;
         private RenderTexture _rt;
         private Texture2D _tex;
         private int _frameIndex;
@@ -73,6 +75,12 @@ namespace MotorBrawl.Tests.PlayMode
             bool isCa = langEnv == "ca";
             GameLanguage targetLang = isCa ? GameLanguage.Catalan : GameLanguage.English;
 
+            string fmtEnv = (Environment.GetEnvironmentVariable("MOTORBRAWL_TRAILER_FORMAT") ?? "16x9").Trim().ToLowerInvariant();
+            _isReel = fmtEnv == "reel" || fmtEnv == "9x16" || fmtEnv == "vertical";
+            _capWidth = _isReel ? 1080 : 1920;
+            _capHeight = _isReel ? 1920 : 1080;
+            _reelCameraFovOverride = 0f;
+
             _framesDir = Path.Combine(outDir, langEnv, "frames");
             if (Directory.Exists(_framesDir)) Directory.Delete(_framesDir, true);
             Directory.CreateDirectory(_framesDir);
@@ -104,13 +112,13 @@ namespace MotorBrawl.Tests.PlayMode
             };
             onSfxEvt?.AddEventHandler(null, sfxHandler);
 
-            _rt = new RenderTexture(CaptureWidth, CaptureHeight, 24)
+            _rt = new RenderTexture(_capWidth, _capHeight, 24)
             {
                 antiAliasing = 4,
                 filterMode = FilterMode.Bilinear
             };
             _rt.Create();
-            _tex = new Texture2D(CaptureWidth, CaptureHeight, TextureFormat.RGB24, false);
+            _tex = new Texture2D(_capWidth, _capHeight, TextureFormat.RGB24, false);
 
             float savedFixedDelta = Time.fixedDeltaTime;
             LogAssert.ignoreFailingMessages = true;
@@ -159,17 +167,21 @@ namespace MotorBrawl.Tests.PlayMode
                     float t = f / 60f;
                     // Mom slides stiffly toward Kid without walking (classic cursed 2011 animation!)
                     float slide = Mathf.Clamp01(t / 2.6f);
-                    rig.Mom.localPosition = Vector3.Lerp(new Vector3(-3.3f, 0f, 1.4f), new Vector3(-1.35f, 0f, 0.9f), slide);
+                    rig.Mom.localPosition = Vector3.Lerp(
+                        new Vector3(_isReel ? -2.35f : -3.3f, 0f, 1.4f),
+                        new Vector3(-1.35f, 0f, 0.9f), slide);
                     // Uncanny stiff head wobble while talking
                     float talk = (f >= 24 && f <= 230) ? Mathf.Sin(t * 14f) * 8f : 0f;
                     rig.MomHead.localRotation = Quaternion.Euler(talk, -38f, Mathf.Sin(t * 4f) * 6f);
                     rig.KidHead.localRotation = Quaternion.Euler(0f, 6f * Mathf.Sin(t * 1.1f), 0f);
                     rig.Dad.localRotation = Quaternion.Euler(0f, 18f, 0f);
 
-                    // Awkward static wide shot with slight unsettling drift
-                    kitchenCam.transform.localPosition = new Vector3(-0.2f + t * 0.04f, 2.35f, -5.6f + t * 0.05f);
-                    kitchenCam.transform.LookAt(rig.Root.transform.TransformPoint(new Vector3(-0.15f, 1.55f, 0.9f)));
-                    kitchenCam.fieldOfView = 52f;
+                    // Awkward static wide shot with slight unsettling drift (pulled back in 9:16 Reel so all 3 characters + poster fit cleanly!)
+                    kitchenCam.transform.localPosition = _isReel
+                        ? new Vector3(0.05f + t * 0.03f, 2.55f, -7.25f + t * 0.05f)
+                        : new Vector3(-0.2f + t * 0.04f, 2.35f, -5.6f + t * 0.05f);
+                    kitchenCam.transform.LookAt(rig.Root.transform.TransformPoint(new Vector3(_isReel ? 0.05f : -0.15f, _isReel ? 1.85f : 1.55f, 0.9f)));
+                    kitchenCam.fieldOfView = _isReel ? 56f : 52f;
 
                     if (f == 24)
                         SetSubtitle(subtitleBg, subtitleText, isCa
@@ -188,9 +200,11 @@ namespace MotorBrawl.Tests.PlayMode
                     if (f < 27)
                     {
                         // Sudden hard close-up on Dad's unblinking glasses as he whips out the Giant Golden Spatula toward Mom (-X)!
-                        kitchenCam.transform.localPosition = new Vector3(0.45f, 2.28f, -1.65f);
-                        kitchenCam.transform.LookAt(rig.DadHead.position + Vector3.down * 0.08f);
-                        kitchenCam.fieldOfView = 42f;
+                        kitchenCam.transform.localPosition = _isReel
+                            ? new Vector3(0.05f, 2.20f, -3.45f)
+                            : new Vector3(0.45f, 2.28f, -1.65f);
+                        kitchenCam.transform.LookAt(rig.DadHead.position + (_isReel ? new Vector3(-0.35f, -0.35f, 0f) : Vector3.down * 0.08f));
+                        kitchenCam.fieldOfView = _isReel ? 54f : 42f;
                         rig.Dad.localRotation = Quaternion.Euler(0f, 52f, 0f);
                         rig.DadSpatula.SetActive(f >= 10);
                         float swing = Mathf.Clamp01((f - 10) / 14f);
@@ -200,10 +214,11 @@ namespace MotorBrawl.Tests.PlayMode
                     {
                         // Cut back wide: FLASH + PSX EXPLOSION -> Mom spins straight up through ceiling!
                         float post = (f - 27) / 60f;
-                        kitchenCam.transform.localPosition = new Vector3(-0.1f, 2.35f, -5.6f)
+                        Vector3 wideBase = _isReel ? new Vector3(0.05f, 2.55f, -7.25f) : new Vector3(-0.1f, 2.35f, -5.6f);
+                        kitchenCam.transform.localPosition = wideBase
                             + (post < 0.35f ? UnityEngine.Random.insideUnitSphere * (0.28f * (1f - post / 0.35f)) : Vector3.zero);
-                        kitchenCam.transform.LookAt(rig.Root.transform.TransformPoint(new Vector3(-0.15f, 1.65f, 0.9f)));
-                        kitchenCam.fieldOfView = 52f;
+                        kitchenCam.transform.LookAt(rig.Root.transform.TransformPoint(new Vector3(_isReel ? 0.05f : -0.15f, _isReel ? 2.10f : 1.65f, 0.9f)));
+                        kitchenCam.fieldOfView = _isReel ? 56f : 52f;
 
                         // Flash alpha
                         float flashA = post < 0.18f ? (1f - post / 0.18f) * 0.92f : 0f;
@@ -229,9 +244,9 @@ namespace MotorBrawl.Tests.PlayMode
                 rig.Dad.localRotation = Quaternion.Euler(0f, 52f, 0f);
                 for (int f = 0; f < 60; f++)
                 {
-                    kitchenCam.transform.localPosition = new Vector3(-0.1f, 2.35f, -5.6f);
-                    kitchenCam.transform.LookAt(rig.Root.transform.TransformPoint(new Vector3(0.05f, 1.55f, 0.9f)));
-                    kitchenCam.fieldOfView = 52f;
+                    kitchenCam.transform.localPosition = _isReel ? new Vector3(0.05f, 2.55f, -7.25f) : new Vector3(-0.1f, 2.35f, -5.6f);
+                    kitchenCam.transform.LookAt(rig.Root.transform.TransformPoint(new Vector3(0.05f, _isReel ? 1.85f : 1.55f, 0.9f)));
+                    kitchenCam.fieldOfView = _isReel ? 56f : 52f;
                     CaptureCameraFrame(kitchenCam, writeFile: true);
                     yield return null;
                 }
@@ -249,9 +264,11 @@ namespace MotorBrawl.Tests.PlayMode
                         rig.DadMouth.localScale = new Vector3(0.36f, 0.06f + jawTalk, 0.08f);
 
                         float creep = f / 200f;
-                        kitchenCam.transform.localPosition = Vector3.Lerp(new Vector3(0.75f, 2.28f, -2.5f), new Vector3(1.05f, 2.32f, -1.05f), creep);
+                        kitchenCam.transform.localPosition = _isReel
+                            ? Vector3.Lerp(new Vector3(1.15f, 2.28f, -3.2f), new Vector3(1.25f, 2.32f, -1.85f), creep)
+                            : Vector3.Lerp(new Vector3(0.75f, 2.28f, -2.5f), new Vector3(1.05f, 2.32f, -1.05f), creep);
                         kitchenCam.transform.LookAt(rig.DadHead.position + Vector3.down * 0.05f);
-                        kitchenCam.fieldOfView = Mathf.Lerp(46f, 36f, creep);
+                        kitchenCam.fieldOfView = _isReel ? Mathf.Lerp(54f, 44f, creep) : Mathf.Lerp(46f, 36f, creep);
 
                         if (f == 6)
                             SetSubtitle(subtitleBg, subtitleText, isCa
@@ -266,9 +283,9 @@ namespace MotorBrawl.Tests.PlayMode
                         float nod = Mathf.Sin(Mathf.Clamp01(kt / 0.65f) * Mathf.PI) * 18f;
                         rig.KidHead.localRotation = Quaternion.Euler(nod, 0f, 0f);
 
-                        kitchenCam.transform.localPosition = new Vector3(0.05f, 1.85f, -1.85f);
-                        kitchenCam.transform.LookAt(rig.KidHead.position + Vector3.up * 0.22f);
-                        kitchenCam.fieldOfView = 46f;
+                        kitchenCam.transform.localPosition = _isReel ? new Vector3(0.05f, 1.95f, -2.65f) : new Vector3(0.05f, 1.85f, -1.85f);
+                        kitchenCam.transform.LookAt(rig.KidHead.position + Vector3.up * 0.28f);
+                        kitchenCam.fieldOfView = _isReel ? 52f : 46f;
 
                         if (f == 202)
                             SetSubtitle(subtitleBg, subtitleText, isCa
@@ -288,7 +305,7 @@ namespace MotorBrawl.Tests.PlayMode
                     float t = f / 60f;
                     // Spinning PSX '98 MOTOR BRAWL CD Case descends from heaven between Dad and Kid!
                     float drop = Mathf.Clamp01(t / 1.4f);
-                    rig.JewelCase.transform.localPosition = new Vector3(0.65f, Mathf.Lerp(5.4f, 2.05f, drop), -0.15f);
+                    rig.JewelCase.transform.localPosition = new Vector3(_isReel ? 0.55f : 0.65f, Mathf.Lerp(_isReel ? 6.2f : 5.4f, 2.05f, drop), -0.15f);
                     rig.JewelCase.transform.localRotation = Quaternion.Euler(8f, t * 195f, Mathf.Sin(t * 4f) * 6f);
 
                     if (f < 136)
@@ -296,9 +313,11 @@ namespace MotorBrawl.Tests.PlayMode
                         // Dramatic trembling zoom onto Dad's glowing gold eyes + floating CD case
                         float z = f / 136f;
                         Vector3 microShake = new Vector3(Mathf.Sin(t * 48f), Mathf.Cos(t * 53f), 0f) * (0.04f * z);
-                        kitchenCam.transform.localPosition = Vector3.Lerp(new Vector3(0.75f, 2.2f, -3.5f), new Vector3(0.85f, 2.25f, -2.15f), z) + microShake;
+                        kitchenCam.transform.localPosition = (_isReel
+                            ? Vector3.Lerp(new Vector3(0.85f, 2.35f, -5.1f), new Vector3(0.95f, 2.35f, -3.55f), z)
+                            : Vector3.Lerp(new Vector3(0.75f, 2.2f, -3.5f), new Vector3(0.85f, 2.25f, -2.15f), z)) + microShake;
                         kitchenCam.transform.LookAt(rig.Root.transform.TransformPoint(new Vector3(0.95f, 2.15f, 0.55f)));
-                        kitchenCam.fieldOfView = Mathf.Lerp(50f, 40f, z);
+                        kitchenCam.fieldOfView = _isReel ? Mathf.Lerp(56f, 48f, z) : Mathf.Lerp(50f, 40f, z);
                         rig.DadMouth.localScale = new Vector3(0.42f, 0.14f + Mathf.Abs(Mathf.Sin(t * 20f)) * 0.10f, 0.08f);
 
                         if (f == 4)
@@ -311,9 +330,9 @@ namespace MotorBrawl.Tests.PlayMode
                         // Quick cut to Kid raising both stiff arms straight up: "Aquí anem!" / "Here we go!" -> TV Static smash cut!
                         rig.KidArmL.localRotation = Quaternion.Euler(-165f, 0f, 15f);
                         rig.KidArmR.localRotation = Quaternion.Euler(-165f, 0f, -15f);
-                        kitchenCam.transform.localPosition = new Vector3(0.05f, 1.85f, -2.25f);
-                        kitchenCam.transform.LookAt(rig.KidHead.position + Vector3.up * 0.12f);
-                        kitchenCam.fieldOfView = 48f;
+                        kitchenCam.transform.localPosition = _isReel ? new Vector3(0.05f, 1.95f, -3.1f) : new Vector3(0.05f, 1.85f, -2.25f);
+                        kitchenCam.transform.LookAt(rig.KidHead.position + Vector3.up * 0.16f);
+                        kitchenCam.fieldOfView = _isReel ? 54f : 48f;
 
                         if (f == 138)
                             SetSubtitle(subtitleBg, subtitleText, isCa ? "NEN: Aquí anem!" : "KID: Here we go!");
@@ -346,6 +365,8 @@ namespace MotorBrawl.Tests.PlayMode
                 yield return null;
                 yield return null;
                 HideBlackFadesAndCutscene(false);
+                if (_isReel) AdaptMainMenuForReel();
+                _reelCameraFovOverride = _isReel ? 76f : 0f;
                 SetBanner(bannerBg, bannerText, "");
                 _recordLiveGameplaySfx = false;
                 for (int f = 0; f < 150; f++)
@@ -377,6 +398,8 @@ namespace MotorBrawl.Tests.PlayMode
                 for (int w = 0; w < 100; w++) { HideBlackFadesAndCutscene(true); yield return null; }
 
                 SetBanner(bannerBg, bannerText, isCa ? "MODE CARRETERA · CAOS A 200 KM/H" : "ROAD MODE · HIGH-SPEED BRAWL");
+                if (_isReel) AdaptArenaHudForReel(isRaceMode: false, bannerBg: bannerBg);
+                _reelCameraFovOverride = _isReel ? 76f : 0f;
                 _recordLiveGameplaySfx = true;
                 for (int f = 0; f < 240; f++)
                 {
@@ -417,6 +440,8 @@ namespace MotorBrawl.Tests.PlayMode
                 StageDerbyCenterCrash(cars);
 
                 SetBanner(bannerBg, bannerText, isCa ? "ARENA DERBY · KOs A COPS DE XAPA" : "DERBY ARENA · SMASH RING-OUTS");
+                if (_isReel) AdaptArenaHudForReel(isRaceMode: false, bannerBg: bannerBg);
+                _reelCameraFovOverride = _isReel ? 84f : 0f;
                 _recordLiveGameplaySfx = true;
                 for (int f = 0; f < 240; f++)
                 {
@@ -454,6 +479,8 @@ namespace MotorBrawl.Tests.PlayMode
                 for (int w = 0; w < 30; w++) { HideBlackFadesAndCutscene(true); yield return null; }
 
                 SetBanner(bannerBg, bannerText, isCa ? "ARENA VÀTER · NO CAIGUIS PEL FORAT!" : "TOILET ARENA · DON'T GET FLUSHED!");
+                if (_isReel) AdaptArenaHudForReel(isRaceMode: false, bannerBg: bannerBg);
+                _reelCameraFovOverride = _isReel ? 84f : 0f;
                 _recordLiveGameplaySfx = true;
                 for (int f = 0; f < 240; f++)
                 {
@@ -488,6 +515,8 @@ namespace MotorBrawl.Tests.PlayMode
                 for (int w = 0; w < 24; w++) { HideBlackFadesAndCutscene(true); yield return null; }
 
                 SetBanner(bannerBg, bannerText, isCa ? "MODE CARRERES · CIRCUIT EN VUIT" : "RACE MODE · FIGURE-8 CIRCUIT");
+                if (_isReel) AdaptArenaHudForReel(isRaceMode: true, bannerBg: bannerBg);
+                _reelCameraFovOverride = _isReel ? 84f : 0f;
                 _recordLiveGameplaySfx = true;
                 for (int f = 0; f < 180; f++)
                 {
@@ -521,6 +550,8 @@ namespace MotorBrawl.Tests.PlayMode
                 for (int w = 0; w < 24; w++) { HideBlackFadesAndCutscene(true); yield return null; }
 
                 SetBanner(bannerBg, bannerText, isCa ? "3 VOLTES O KO TOTAL!" : "3 LAPS OR TOTAL KO!");
+                if (_isReel) AdaptArenaHudForReel(isRaceMode: true, bannerBg: bannerBg);
+                _reelCameraFovOverride = _isReel ? 84f : 0f;
                 _recordLiveGameplaySfx = true;
                 for (int f = 0; f < 180; f++)
                 {
@@ -541,12 +572,30 @@ namespace MotorBrawl.Tests.PlayMode
                     new[] { HatId.RoyalCrown, HatId.VikingHelmet, HatId.PropellerCap, HatId.ChampionHalo });
 
                 SetBanner(bannerBg, bannerText, isCa ? "BARRETS 3D · CAMPANYA · 4P ONLINE" : "3D HATS · CAMPAIGN · 4P ONLINE");
+                if (_isReel) AdaptLobbyForReel(bannerBg);
+                _reelCameraFovOverride = _isReel ? 68f : 0f;
                 Component garagePm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
                 Transform[] garageCars = GetAllCars(garagePm, pmType);
+                Camera garageCam = Camera.main;
+                Vector3 garageCamBasePos = garageCam != null ? garageCam.transform.position : Vector3.zero;
+                Vector3 garagePanAxis = Vector3.right;
+                float garagePanSpan = 0f;
+                if (_isReel && garageCam != null && garageCars[0] != null && garageCars[3] != null)
+                {
+                    Vector3 span = garageCars[3].position - garageCars[0].position;
+                    garagePanAxis = span.sqrMagnitude > 0.01f ? span.normalized : garageCam.transform.right;
+                    garagePanSpan = span.magnitude * 0.28f;
+                }
                 _recordLiveGameplaySfx = true;
                 for (int f = 0; f < 180; f++)
                 {
                     HideBlackFadesAndCutscene(true);
+                    if (_isReel && garageCam != null && garagePanSpan > 0.01f)
+                    {
+                        float p = f / 179f;
+                        float eased = p * p * (3f - 2f * p);
+                        garageCam.transform.position = garageCamBasePos + garagePanAxis * Mathf.Lerp(-garagePanSpan, garagePanSpan, eased);
+                    }
                     if (f == 42)
                     {
                         ApplyCarsStyle(garageCars,
@@ -566,11 +615,13 @@ namespace MotorBrawl.Tests.PlayMode
                 }
                 _recordLiveGameplaySfx = false;
 
-                // --- 2G (38.50s - 41.50s, 180f): HERO OUTRO CARD ("MOTOR BRAWL '98 EDITION · COMPRA'L ARA!") ---
+                // --- 2G (38.50s - 41.50s, 180f): HERO OUTRO CARD ("MOTOR BRAWL '98 EDITION · WISHLIST NOW! ON STEAM") ---
                 SetBanner(bannerBg, bannerText, "");
+                _reelCameraFovOverride = _isReel ? 74f : 0f;
                 SceneManager.LoadScene("Menu");
                 yield return null;
                 yield return null;
+                HideBlackFadesAndCutscene(false);
                 // Hide Menu UI canvases so ONLY the scrolling 3D highway shows behind our clean Hero Outro card!
                 foreach (var c in UnityEngine.Object.FindObjectsOfType<Canvas>(false))
                 {
@@ -602,6 +653,7 @@ namespace MotorBrawl.Tests.PlayMode
                 // =========================================================================
                 // PART 3 (41.50s - 48.00s, 390 frames): "THE MOTORBRAWL IS AGGRESSIVE" STINGER!
                 // =========================================================================
+                _reelCameraFovOverride = 0f;
                 DisableMenuUiAndWorldForKitchen();
                 Shader.SetGlobalFloat("_MB_DisablePsxJitter", 0f);
                 KitchenRig stingerRig = BuildCursedKitchenStage();
@@ -616,9 +668,9 @@ namespace MotorBrawl.Tests.PlayMode
                 stingerRig.Dad.localRotation = Quaternion.Euler(0f, 15f, 0f);
                 for (int f = 0; f < 54; f++)
                 {
-                    sCam.transform.localPosition = new Vector3(-0.2f, 2.35f, -5.6f);
-                    sCam.transform.LookAt(stingerRig.Root.transform.TransformPoint(new Vector3(0.4f, 1.55f, 0.9f)));
-                    sCam.fieldOfView = 52f;
+                    sCam.transform.localPosition = _isReel ? new Vector3(0.55f, 2.55f, -7.25f) : new Vector3(-0.2f, 2.35f, -5.6f);
+                    sCam.transform.LookAt(stingerRig.Root.transform.TransformPoint(new Vector3(_isReel ? 0.65f : 0.4f, _isReel ? 1.85f : 1.55f, 0.9f)));
+                    sCam.fieldOfView = _isReel ? 56f : 52f;
                     CaptureCameraFrame(sCam, writeFile: true);
                     yield return null;
                 }
@@ -638,16 +690,16 @@ namespace MotorBrawl.Tests.PlayMode
                     {
                         // Wide shot of the car crashing through the wall!
                         Vector3 shake = smash < 1f ? UnityEngine.Random.insideUnitSphere * 0.25f : Vector3.zero;
-                        sCam.transform.localPosition = new Vector3(-0.3f, 2.4f, -5.8f) + shake;
-                        sCam.transform.LookAt(stingerRig.Root.transform.TransformPoint(new Vector3(1.6f, 1.45f, 1.0f)));
-                        sCam.fieldOfView = 55f;
+                        sCam.transform.localPosition = (_isReel ? new Vector3(0.4f, 2.75f, -8.3f) : new Vector3(-0.3f, 2.4f, -5.8f)) + shake;
+                        sCam.transform.LookAt(stingerRig.Root.transform.TransformPoint(new Vector3(_isReel ? 1.35f : 1.6f, _isReel ? 1.75f : 1.45f, 1.0f)));
+                        sCam.fieldOfView = _isReel ? 60f : 55f;
                     }
                     else
                     {
                         // Deadpan close-up on Swirl-Kid: "El MotorBrawl és agressiu." / "The MotorBrawl is aggressive."
-                        sCam.transform.localPosition = new Vector3(0.05f, 1.85f, -1.85f);
-                        sCam.transform.LookAt(stingerRig.KidHead.position + Vector3.up * 0.20f);
-                        sCam.fieldOfView = 46f;
+                        sCam.transform.localPosition = _isReel ? new Vector3(0.05f, 1.95f, -2.65f) : new Vector3(0.05f, 1.85f, -1.85f);
+                        sCam.transform.LookAt(stingerRig.KidHead.position + Vector3.up * 0.24f);
+                        sCam.fieldOfView = _isReel ? 52f : 46f;
                         if (f == 42)
                             SetSubtitle(subtitleBg, subtitleText, isCa
                                 ? "NEN: El MotorBrawl és agressiu."
@@ -664,7 +716,8 @@ namespace MotorBrawl.Tests.PlayMode
                 {
                     float t = f / 60f;
                     float ram = Mathf.Clamp01(t / 0.45f);
-                    stingerRig.AggressiveCar.transform.localPosition = Vector3.Lerp(new Vector3(3.95f, 0.55f, 1.1f), new Vector3(0.95f, 0.55f, 1.1f), ram);
+                    // Stops menacingly inches from Kid's shoulder (x=2.35, bumper at x=+0.25 vs Kid at x=0.0) while yeeting Dad (x=1.55)!
+                    stingerRig.AggressiveCar.transform.localPosition = Vector3.Lerp(new Vector3(3.95f, 0.55f, 1.1f), new Vector3(2.35f, 0.55f, 1.1f), ram);
                     if (f >= 10)
                     {
                         float dt = (f - 10) / 60f;
@@ -672,9 +725,9 @@ namespace MotorBrawl.Tests.PlayMode
                         stingerRig.Dad.localRotation = Quaternion.Euler(dt * 900f, dt * 1200f, dt * 650f);
                         AnimateExplosionPuffs(stingerRig.ExplosionPuffs, new Vector3(1.55f, 1.4f, 0.9f), dt);
                     }
-                    sCam.transform.localPosition = new Vector3(-0.2f, 2.4f, -5.8f) + (f < 22 ? UnityEngine.Random.insideUnitSphere * 0.22f : Vector3.zero);
-                    sCam.transform.LookAt(stingerRig.Root.transform.TransformPoint(new Vector3(0.6f, 1.6f, 1.0f)));
-                    sCam.fieldOfView = 54f;
+                    sCam.transform.localPosition = (_isReel ? new Vector3(0.25f, 2.75f, -8.3f) : new Vector3(-0.2f, 2.4f, -5.8f)) + (f < 22 ? UnityEngine.Random.insideUnitSphere * 0.22f : Vector3.zero);
+                    sCam.transform.LookAt(stingerRig.Root.transform.TransformPoint(new Vector3(0.6f, _isReel ? 1.85f : 1.6f, 1.0f)));
+                    sCam.fieldOfView = _isReel ? 60f : 54f;
 
                     CaptureCameraFrame(sCam, writeFile: true);
                     yield return null;
@@ -686,9 +739,9 @@ namespace MotorBrawl.Tests.PlayMode
                 {
                     if (f < 126)
                     {
-                        sCam.transform.localPosition = new Vector3(0.05f, 1.85f, -1.85f);
-                        sCam.transform.LookAt(stingerRig.KidHead.position + Vector3.up * 0.20f);
-                        sCam.fieldOfView = 45f;
+                        sCam.transform.localPosition = _isReel ? new Vector3(0.05f, 1.95f, -2.65f) : new Vector3(0.05f, 1.85f, -1.85f);
+                        sCam.transform.LookAt(stingerRig.KidHead.position + Vector3.up * 0.24f);
+                        sCam.fieldOfView = _isReel ? 52f : 45f;
                         stingerRig.KidHead.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(f * 0.08f) * 2f);
                         if (f == 4)
                             SetSubtitle(subtitleBg, subtitleText, isCa
@@ -798,14 +851,18 @@ namespace MotorBrawl.Tests.PlayMode
             Material goldMat = MakePsxMat(new Color(1.0f, 0.82f, 0.12f, 1f), 0.08f);
             Material whiteMat = MakePsxMat(new Color(0.97f, 0.97f, 0.96f, 1f), 0.04f);
 
-            // Garish checkerboard kitchen linoleum floor
+            // Garish checkerboard kitchen linoleum floor (expanded room height/size in 9:16 Reel so wide portrait shots never see outside!)
             Texture2D checkerTex = BuildCheckerTex(new Color32(226, 224, 198, 255), new Color32(106, 128, 92, 255));
-            Material floorMat = MakeTexturedMat(checkerTex, new Vector2(6f, 6f));
-            MakePrim(PrimitiveType.Cube, "Floor", r, new Vector3(0f, -0.2f, 0f), new Vector3(14f, 0.4f, 14f), floorMat);
-            MakePrim(PrimitiveType.Cube, "Ceiling", r, new Vector3(0f, 5.2f, 0f), new Vector3(14f, 0.4f, 14f), wallMat);
-            MakePrim(PrimitiveType.Cube, "BackWall", r, new Vector3(0f, 2.5f, 4.2f), new Vector3(14f, 5.4f, 0.4f), wallMat);
-            MakePrim(PrimitiveType.Cube, "LeftWall", r, new Vector3(-5.8f, 2.5f, 0f), new Vector3(0.4f, 5.4f, 14f), wallMat);
-            MakePrim(PrimitiveType.Cube, "RightWall", r, new Vector3(5.8f, 2.5f, 0f), new Vector3(0.4f, 5.4f, 14f), wallMat);
+            Material floorMat = MakeTexturedMat(checkerTex, new Vector2(8f, 8f));
+            float roomSize = _isReel ? 24f : 14f;
+            float wallH = _isReel ? 11.4f : 5.4f;
+            float wallMidY = _isReel ? 5.5f : 2.5f;
+            float ceilY = _isReel ? 11.2f : 5.2f;
+            MakePrim(PrimitiveType.Cube, "Floor", r, new Vector3(0f, -0.2f, 0f), new Vector3(roomSize, 0.4f, roomSize), floorMat);
+            MakePrim(PrimitiveType.Cube, "Ceiling", r, new Vector3(0f, ceilY, 0f), new Vector3(roomSize, 0.4f, roomSize), wallMat);
+            MakePrim(PrimitiveType.Cube, "BackWall", r, new Vector3(0f, wallMidY, 4.2f), new Vector3(roomSize, wallH, 0.4f), wallMat);
+            MakePrim(PrimitiveType.Cube, "LeftWall", r, new Vector3(-5.8f, wallMidY, 0f), new Vector3(0.4f, wallH, roomSize), wallMat);
+            MakePrim(PrimitiveType.Cube, "RightWall", r, new Vector3(5.8f, wallMidY, 0f), new Vector3(0.4f, wallH, roomSize), wallMat);
 
             // Retro kitchen counters, stove, fridge, table, CRT TV & crooked MotorBrawl '98 wall poster!
             MakePrim(PrimitiveType.Cube, "Counter", r, new Vector3(-2.4f, 0.65f, 3.3f), new Vector3(6.2f, 1.3f, 1.2f), cabinetMat);
@@ -1069,23 +1126,29 @@ namespace MotorBrawl.Tests.PlayMode
             canvas.sortingOrder = 1200;
             CanvasScaler scaler = cObj.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.referenceResolution = new Vector2(_capWidth, _capHeight);
             scaler.matchWidthOrHeight = 0.5f;
 
             object retroFont = GetGameType("MotorBrawl.Visuals.CartoonUITheme")
                 ?.GetMethod("GetHighResCountdownFont", AllFlags)?.Invoke(null, null);
 
-            // 1. Subtitle bar at bottom-center (classic bold yellow retro subtitles with dark backdrop)
+            // 1. Subtitle bar (Reel: centered safely above the 360px bottom IG/TikTok caption zone; 16:9: bottom-center)
             subtitleBg = new GameObject("SubtitleBg", typeof(RectTransform));
             subtitleBg.transform.SetParent(cObj.transform, false);
             RectTransform srt = subtitleBg.GetComponent<RectTransform>();
             srt.anchorMin = new Vector2(0.5f, 0f);
             srt.anchorMax = new Vector2(0.5f, 0f);
             srt.pivot = new Vector2(0.5f, 0f);
-            srt.anchoredPosition = new Vector2(0f, 44f);
-            srt.sizeDelta = new Vector2(1660f, 92f);
+            srt.anchoredPosition = _isReel ? new Vector2(0f, 385f) : new Vector2(0f, 44f);
+            srt.sizeDelta = _isReel ? new Vector2(960f, 152f) : new Vector2(1660f, 92f);
             Image sImg = subtitleBg.AddComponent<Image>();
-            sImg.color = new Color(0.04f, 0.04f, 0.08f, 0.86f);
+            sImg.color = new Color(0.04f, 0.04f, 0.08f, 0.88f);
+            if (_isReel)
+            {
+                Outline sOut = subtitleBg.AddComponent<Outline>();
+                sOut.effectColor = new Color(1f, 0.86f, 0.18f, 0.9f);
+                sOut.effectDistance = new Vector2(3f, -3f);
+            }
             subtitleBg.SetActive(false);
 
             GameObject stGo = new GameObject("SubtitleText", typeof(RectTransform));
@@ -1093,21 +1156,32 @@ namespace MotorBrawl.Tests.PlayMode
             RectTransform stRt = stGo.GetComponent<RectTransform>();
             stRt.anchorMin = Vector2.zero;
             stRt.anchorMax = Vector2.one;
-            stRt.offsetMin = new Vector2(24f, 6f);
-            stRt.offsetMax = new Vector2(-24f, -6f);
-            subtitleText = CreateRetroTmpText(stGo, retroFont, "", 46f, 28f, 48f, new Color(1f, 0.92f, 0.22f, 1f), centered: true);
+            stRt.offsetMin = new Vector2(26f, 10f);
+            stRt.offsetMax = new Vector2(-26f, -10f);
+            subtitleText = CreateRetroTmpText(stGo, retroFont, "", _isReel ? 48f : 46f, _isReel ? 30f : 28f, _isReel ? 52f : 48f, new Color(1f, 0.92f, 0.22f, 1f), centered: true, wrap: _isReel);
 
-            // 2. Gameplay section title banner at bottom-left
+            // 2. Gameplay section title banner (Reel: top-center safe zone below IG header; 16:9: bottom-left)
             bannerBg = new GameObject("BannerBg", typeof(RectTransform));
             bannerBg.transform.SetParent(cObj.transform, false);
             RectTransform brt = bannerBg.GetComponent<RectTransform>();
-            brt.anchorMin = new Vector2(0f, 0f);
-            brt.anchorMax = new Vector2(0f, 0f);
-            brt.pivot = new Vector2(0f, 0f);
-            brt.anchoredPosition = new Vector2(44f, 38f);
-            brt.sizeDelta = new Vector2(900f, 76f);
+            if (_isReel)
+            {
+                brt.anchorMin = new Vector2(0.5f, 1f);
+                brt.anchorMax = new Vector2(0.5f, 1f);
+                brt.pivot = new Vector2(0.5f, 1f);
+                brt.anchoredPosition = new Vector2(0f, -190f);
+                brt.sizeDelta = new Vector2(920f, 88f);
+            }
+            else
+            {
+                brt.anchorMin = new Vector2(0f, 0f);
+                brt.anchorMax = new Vector2(0f, 0f);
+                brt.pivot = new Vector2(0f, 0f);
+                brt.anchoredPosition = new Vector2(44f, 38f);
+                brt.sizeDelta = new Vector2(900f, 76f);
+            }
             Image bImg = bannerBg.AddComponent<Image>();
-            bImg.color = new Color(0.08f, 0.06f, 0.16f, 0.90f);
+            bImg.color = new Color(0.08f, 0.06f, 0.16f, 0.92f);
             Outline bOut = bannerBg.AddComponent<Outline>();
             bOut.effectColor = new Color(1f, 0.82f, 0.16f, 1f);
             bOut.effectDistance = new Vector2(4f, -4f);
@@ -1118,11 +1192,11 @@ namespace MotorBrawl.Tests.PlayMode
             RectTransform btRt = btGo.GetComponent<RectTransform>();
             btRt.anchorMin = Vector2.zero;
             btRt.anchorMax = Vector2.one;
-            btRt.offsetMin = new Vector2(22f, 4f);
-            btRt.offsetMax = new Vector2(-22f, -4f);
-            bannerText = CreateRetroTmpText(btGo, retroFont, "", 44f, 26f, 46f, Color.white, centered: false);
+            btRt.offsetMin = new Vector2(22f, 6f);
+            btRt.offsetMax = new Vector2(-22f, -6f);
+            bannerText = CreateRetroTmpText(btGo, retroFont, "", _isReel ? 46f : 44f, 26f, _isReel ? 48f : 46f, Color.white, centered: _isReel, wrap: false);
 
-            // 3. Hero Outro Card (2G)
+            // 3. Hero Outro Card (2G) — Steam Wishlist CTA in both CA & EN!
             outroRoot = new GameObject("HeroOutroRoot", typeof(RectTransform));
             outroRoot.transform.SetParent(cObj.transform, false);
             RectTransform ort = outroRoot.GetComponent<RectTransform>();
@@ -1134,8 +1208,9 @@ namespace MotorBrawl.Tests.PlayMode
             GameObject logoGo = new GameObject("HeroLogo", typeof(RectTransform));
             logoGo.transform.SetParent(outroRoot.transform, false);
             RectTransform lrt = logoGo.GetComponent<RectTransform>();
-            lrt.anchorMin = new Vector2(0.5f, 0.64f); lrt.anchorMax = new Vector2(0.5f, 0.64f);
-            lrt.sizeDelta = new Vector2(1280f, 260f);
+            lrt.anchorMin = new Vector2(0.5f, _isReel ? 0.72f : 0.64f);
+            lrt.anchorMax = new Vector2(0.5f, _isReel ? 0.72f : 0.64f);
+            lrt.sizeDelta = _isReel ? new Vector2(960f, 195f) : new Vector2(1280f, 260f);
             RawImage logoRaw = logoGo.AddComponent<RawImage>();
             Texture2D titleTex = LoadTitleTexture();
             if (titleTex != null) logoRaw.texture = titleTex;
@@ -1143,34 +1218,38 @@ namespace MotorBrawl.Tests.PlayMode
             GameObject badgeGo = new GameObject("EditionBadge", typeof(RectTransform));
             badgeGo.transform.SetParent(outroRoot.transform, false);
             RectTransform edRt = badgeGo.GetComponent<RectTransform>();
-            edRt.anchorMin = new Vector2(0.5f, 0.45f); edRt.anchorMax = new Vector2(0.5f, 0.45f);
-            edRt.sizeDelta = new Vector2(780f, 64f);
-            CreateRetroTmpText(badgeGo, retroFont, ">> 100% REAL '98 EDITION <<", 48f, 32f, 48f, new Color(1f, 0.84f, 0.18f, 1f), centered: true);
+            edRt.anchorMin = new Vector2(0.5f, _isReel ? 0.60f : 0.45f);
+            edRt.anchorMax = new Vector2(0.5f, _isReel ? 0.60f : 0.45f);
+            edRt.sizeDelta = _isReel ? new Vector2(880f, 68f) : new Vector2(780f, 64f);
+            CreateRetroTmpText(badgeGo, retroFont, ">> 100% REAL '98 EDITION <<", _isReel ? 50f : 48f, 30f, 52f, new Color(1f, 0.84f, 0.18f, 1f), centered: true);
 
             GameObject ctaGo = new GameObject("CtaPill", typeof(RectTransform));
             ctaGo.transform.SetParent(outroRoot.transform, false);
             RectTransform crt = ctaGo.GetComponent<RectTransform>();
-            crt.anchorMin = new Vector2(0.5f, 0.30f); crt.anchorMax = new Vector2(0.5f, 0.30f);
-            crt.sizeDelta = new Vector2(740f, 108f);
+            crt.anchorMin = new Vector2(0.5f, _isReel ? 0.46f : 0.30f);
+            crt.anchorMax = new Vector2(0.5f, _isReel ? 0.46f : 0.30f);
+            crt.sizeDelta = _isReel ? new Vector2(920f, 180f) : new Vector2(1240f, 124f);
             Image ctaImg = ctaGo.AddComponent<Image>();
-            ctaImg.color = new Color(0.16f, 0.80f, 0.36f, 1f);
+            // Iconic Steam Blue + Gold arcade border for Wishlist CTA!
+            ctaImg.color = new Color(0.11f, 0.47f, 0.84f, 1f);
             Outline ctaOut = ctaGo.AddComponent<Outline>();
             ctaOut.effectColor = new Color(1f, 0.88f, 0.22f, 1f);
-            ctaOut.effectDistance = new Vector2(5f, -5f);
+            ctaOut.effectDistance = new Vector2(6f, -6f);
 
             GameObject ctaTxtGo = new GameObject("CtaLabel", typeof(RectTransform));
             ctaTxtGo.transform.SetParent(ctaGo.transform, false);
             RectTransform ctlRt = ctaTxtGo.GetComponent<RectTransform>();
             ctlRt.anchorMin = Vector2.zero; ctlRt.anchorMax = Vector2.one;
-            ctlRt.offsetMin = Vector2.zero; ctlRt.offsetMax = Vector2.zero;
-            CreateRetroTmpText(ctaTxtGo, retroFont, "", 62f, 36f, 62f, Color.white, centered: true);
+            ctlRt.offsetMin = new Vector2(24f, 10f); ctlRt.offsetMax = new Vector2(-24f, -10f);
+            CreateRetroTmpText(ctaTxtGo, retroFont, "", _isReel ? 60f : 58f, 30f, _isReel ? 64f : 60f, Color.white, centered: true, wrap: _isReel);
 
             GameObject subGo = new GameObject("FeaturesStrip", typeof(RectTransform));
             subGo.transform.SetParent(outroRoot.transform, false);
             RectTransform fRt = subGo.GetComponent<RectTransform>();
-            fRt.anchorMin = new Vector2(0.5f, 0.16f); fRt.anchorMax = new Vector2(0.5f, 0.16f);
-            fRt.sizeDelta = new Vector2(1600f, 58f);
-            CreateRetroTmpText(subGo, retroFont, "", 36f, 22f, 36f, new Color(0.92f, 0.94f, 1f, 1f), centered: true);
+            fRt.anchorMin = new Vector2(0.5f, _isReel ? 0.31f : 0.16f);
+            fRt.anchorMax = new Vector2(0.5f, _isReel ? 0.31f : 0.16f);
+            fRt.sizeDelta = _isReel ? new Vector2(920f, 118f) : new Vector2(1600f, 58f);
+            CreateRetroTmpText(subGo, retroFont, "", _isReel ? 40f : 36f, 22f, _isReel ? 42f : 36f, new Color(0.92f, 0.94f, 1f, 1f), centered: true, wrap: _isReel);
 
             outroRoot.SetActive(false);
 
@@ -1195,7 +1274,7 @@ namespace MotorBrawl.Tests.PlayMode
             return cObj;
         }
 
-        private static Component CreateRetroTmpText(GameObject go, object fontAsset, string text, float size, float minSize, float maxSize, Color color, bool centered)
+        private static Component CreateRetroTmpText(GameObject go, object fontAsset, string text, float size, float minSize, float maxSize, Color color, bool centered, bool wrap = false)
         {
             Type tmpType = GetGameType("TMPro.TextMeshProUGUI");
             if (tmpType == null) return null;
@@ -1206,6 +1285,7 @@ namespace MotorBrawl.Tests.PlayMode
             tmpType.GetProperty("enableAutoSizing", AllFlags)?.SetValue(c, true);
             tmpType.GetProperty("fontSizeMin", AllFlags)?.SetValue(c, minSize);
             tmpType.GetProperty("fontSizeMax", AllFlags)?.SetValue(c, maxSize);
+            tmpType.GetProperty("enableWordWrapping", AllFlags)?.SetValue(c, wrap);
             tmpType.GetProperty("color", AllFlags)?.SetValue(c, color);
             tmpType.GetProperty("raycastTarget", AllFlags)?.SetValue(c, false);
             Type alignType = GetGameType("TMPro.TextAlignmentOptions");
@@ -1223,16 +1303,87 @@ namespace MotorBrawl.Tests.PlayMode
             tmp.GetType().GetProperty("text", AllFlags)?.SetValue(tmp, text ?? "");
         }
 
-        private static void ConfigureOutroLabels(GameObject outroRoot, bool isCa)
+        private void ConfigureOutroLabels(GameObject outroRoot, bool isCa)
         {
             Type tmpType = GetGameType("TMPro.TextMeshProUGUI");
             if (tmpType == null) return;
             Component cta = outroRoot.transform.Find("CtaPill/CtaLabel")?.GetComponent(tmpType);
-            SetTmpText(cta, isCa ? "COMPRA EL MOTOR BRAWL!" : "BUY MOTOR BRAWL NOW!");
+            // F-170: Exact localized Steam Wishlist CTA across both Reel (9:16) & 16:9!
+            string ctaText = isCa
+                ? (_isReel ? "AFEGEIX-LO A LA LLISTA\nDE DESITJOS DE STEAM!" : "AFEGEIX-LO A LA LLISTA DE DESITJOS DE STEAM!")
+                : (_isReel ? "WISHLIST NOW!\nON STEAM" : "WISHLIST NOW! ON STEAM");
+            SetTmpText(cta, ctaText);
+
             Component feat = outroRoot.transform.Find("FeaturesStrip")?.GetComponent(tmpType);
             SetTmpText(feat, isCa
-                ? "4P LOCAL I ONLINE  ·  CARRETERA  ·  DERBY  ·  VÀTER  ·  CARRERES  ·  CAMPANYA"
-                : "4P LOCAL & ONLINE  ·  ROAD  ·  DERBY  ·  TOILET  ·  RACE  ·  CAMPAIGN");
+                ? (_isReel
+                    ? "4P LOCAL I ONLINE · CARRETERA · DERBY\nVÀTER · CARRERES · CAMPANYA"
+                    : "4P LOCAL I ONLINE  ·  CARRETERA  ·  DERBY  ·  VÀTER  ·  CARRERES  ·  CAMPANYA")
+                : (_isReel
+                    ? "4P LOCAL & ONLINE · ROAD · DERBY\nTOILET · RACE · CAMPAIGN"
+                    : "4P LOCAL & ONLINE  ·  ROAD  ·  DERBY  ·  TOILET  ·  RACE  ·  CAMPAIGN"));
+        }
+
+        private static void AdaptMainMenuForReel()
+        {
+            GameObject title = GameObject.Find("gameTitle BgImage");
+            if (title != null && title.TryGetComponent<RectTransform>(out RectTransform trt))
+            {
+                trt.sizeDelta = new Vector2(960f, 194f);
+                trt.anchoredPosition = new Vector2(0f, 600f);
+            }
+
+            GameObject btns = GameObject.Find("MainMenuButtons");
+            if (btns != null && btns.TryGetComponent<RectTransform>(out RectTransform brt))
+            {
+                brt.localScale = new Vector3(1.18f, 1.18f, 1f);
+                brt.anchoredPosition = new Vector2(0f, 95f);
+            }
+
+            GameObject sticker = GameObject.Find("MB_CursedSticker");
+            if (sticker != null && sticker.TryGetComponent<RectTransform>(out RectTransform stRt))
+                stRt.anchoredPosition = new Vector2(230f, 415f);
+
+            GameObject stamp = GameObject.Find("MB_BootlegStamp");
+            if (stamp != null && stamp.TryGetComponent<RectTransform>(out RectTransform spRt))
+            {
+                spRt.anchoredPosition = new Vector2(-30f, 375f);
+                spRt.sizeDelta = new Vector2(410f, 36f);
+            }
+        }
+
+        private static void AdaptArenaHudForReel(bool isRaceMode, GameObject bannerBg)
+        {
+            // Hide wide right-edge 16:9 player cards so vertical Reel gameplay stays 100% unobstructed
+            // while keeping OverheadPlayerTagHUD (P1..P4 arrows), RaceHudCanvas, and HotPotatoBombVisual active!
+            GameObject hud = GameObject.Find("HUD");
+            if (hud != null) hud.SetActive(false);
+
+            if (isRaceMode)
+            {
+                GameObject raceBar = GameObject.Find("RaceTopBar");
+                if (raceBar != null && raceBar.TryGetComponent<RectTransform>(out RectTransform rrt))
+                {
+                    rrt.anchoredPosition = new Vector2(0f, -185f);
+                    rrt.localScale = new Vector3(1.30f, 1.30f, 1f);
+                }
+            }
+
+            if (bannerBg != null && bannerBg.TryGetComponent<RectTransform>(out RectTransform brt))
+                brt.anchoredPosition = new Vector2(0f, isRaceMode ? -348f : -190f);
+        }
+
+        private static void AdaptLobbyForReel(GameObject bannerBg)
+        {
+            // Keep clean 3D Garage cars + Hats unobstructed in vertical 9:16 format
+            foreach (var c in UnityEngine.Object.FindObjectsOfType<Canvas>(false))
+            {
+                if (c.gameObject.name == "MB_MemeTrailerOverlayCanvas" || c.gameObject.name == "MotorBrawlRetroCrtOverlay")
+                    continue;
+                c.gameObject.SetActive(false);
+            }
+            if (bannerBg != null && bannerBg.TryGetComponent<RectTransform>(out RectTransform brt))
+                brt.anchoredPosition = new Vector2(0f, -190f);
         }
 
         private static void SetSubtitle(GameObject bg, Component txt, string msg)
@@ -1497,7 +1648,10 @@ namespace MotorBrawl.Tests.PlayMode
             // MapWarningInstance) against the exact 16:9 RT camera matrix & 1920x1080 canvas rect so P1..P4 overhead arrows
             // sit pixel-for-pixel above every car identically to live 1080p gameplay!
             RenderTexture prev = cam.targetTexture;
+            float prevFov = cam.fieldOfView;
             cam.targetTexture = _rt;
+            if (_isReel && _reelCameraFovOverride > 1f)
+                cam.fieldOfView = _reelCameraFovOverride;
             cam.ResetAspect();
 
             var canvases = UnityEngine.Object.FindObjectsOfType<Canvas>(false);
@@ -1520,9 +1674,10 @@ namespace MotorBrawl.Tests.PlayMode
 
             cam.Render();
             RenderTexture.active = _rt;
-            _tex.ReadPixels(new Rect(0, 0, CaptureWidth, CaptureHeight), 0, 0);
+            _tex.ReadPixels(new Rect(0, 0, _capWidth, _capHeight), 0, 0);
             _tex.Apply(false, false);
             cam.targetTexture = prev;
+            cam.fieldOfView = prevFov;
             cam.ResetAspect();
             RenderTexture.active = null;
 
@@ -1548,6 +1703,14 @@ namespace MotorBrawl.Tests.PlayMode
 
         private static void SyncWorldProjectedHudsForCamera(Camera cam)
         {
+            Type locBridgeType = GetGameType("MotorBrawl.Visuals.LocalizationUIBridge");
+            if (locBridgeType != null)
+            {
+                object locInst = locBridgeType.GetProperty("Instance", AllFlags)?.GetValue(null);
+                if (locInst != null)
+                    locBridgeType.GetMethod("LateUpdate", AllFlags)?.Invoke(locInst, null);
+            }
+
             Type tagHudType = GetGameType("MotorBrawl.Visuals.OverheadPlayerTagHUD");
             if (tagHudType != null)
             {
