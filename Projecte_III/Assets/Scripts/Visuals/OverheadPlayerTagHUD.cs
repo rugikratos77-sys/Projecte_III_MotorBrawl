@@ -293,11 +293,28 @@ namespace MotorBrawl.Visuals
                 RefreshSlotColors();
             }
 
-            bool hideUi = SceneUIBeautifier.IsBlockingArenaModalOpen();
             if (_cachedCamera == null || !_cachedCamera.isActiveAndEnabled)
                 _cachedCamera = Camera.main;
 
-            if (hideUi || _cachedCamera == null || _playersManager == null || _playersManager.players == null || _canvasRect == null)
+            RefreshPositionsForCamera(_cachedCamera);
+        }
+
+        /// <summary>
+        /// F-168: Projects every active overhead P1..P4 tag against the exact given camera & current canvas rect
+        /// so offscreen 16:9 RenderTexture captures (trailers/screenshots) match live 1080p gameplay pixel-for-pixel.
+        /// </summary>
+        public void RefreshPositionsForCamera(Camera targetCam)
+        {
+            if (!GameModeConfig.IsDerbyArena)
+            {
+                HideAll();
+                return;
+            }
+
+            bool hideUi = SceneUIBeautifier.IsBlockingArenaModalOpen();
+            Camera cam = targetCam != null ? targetCam : (_cachedCamera != null && _cachedCamera.isActiveAndEnabled ? _cachedCamera : Camera.main);
+
+            if (hideUi || cam == null || _playersManager == null || _playersManager.players == null || _canvasRect == null)
             {
                 HideAll();
                 return;
@@ -336,7 +353,7 @@ namespace MotorBrawl.Visuals
                 }
 
                 Vector3 worldAnchor = car.position + Vector3.up * TagAnchorWorldHeight;
-                Vector3 vp = _cachedCamera.WorldToViewportPoint(worldAnchor);
+                Vector3 vp = cam.WorldToViewportPoint(worldAnchor);
                 if (vp.z <= 0.2f || vp.x < -0.05f || vp.x > 1.05f || vp.y < -0.05f || vp.y > 1.05f)
                 {
                     if (_tagRoots[i].gameObject.activeSelf) _tagRoots[i].gameObject.SetActive(false);

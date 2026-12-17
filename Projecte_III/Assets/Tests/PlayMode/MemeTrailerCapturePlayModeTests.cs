@@ -1492,6 +1492,14 @@ namespace MotorBrawl.Tests.PlayMode
         {
             if (cam == null) return;
 
+            // F-168: Bind the 1920x1080 RenderTexture & reset camera aspect FIRST, then switch ScreenSpaceOverlay
+            // canvases to ScreenSpaceCamera and re-project world-to-UI HUD elements (OverheadPlayerTagHUD, HotPotatoBombVisual,
+            // MapWarningInstance) against the exact 16:9 RT camera matrix & 1920x1080 canvas rect so P1..P4 overhead arrows
+            // sit pixel-for-pixel above every car identically to live 1080p gameplay!
+            RenderTexture prev = cam.targetTexture;
+            cam.targetTexture = _rt;
+            cam.ResetAspect();
+
             var canvases = UnityEngine.Object.FindObjectsOfType<Canvas>(false);
             var saved = new List<(Canvas c, RenderMode mode, Camera worldCam, float planeDist)>(canvases.Length);
             for (int i = 0; i < canvases.Length; i++)
@@ -1507,13 +1515,15 @@ namespace MotorBrawl.Tests.PlayMode
             }
             Canvas.ForceUpdateCanvases();
 
-            RenderTexture prev = cam.targetTexture;
-            cam.targetTexture = _rt;
+            SyncWorldProjectedHudsForCamera(cam);
+            Canvas.ForceUpdateCanvases();
+
             cam.Render();
             RenderTexture.active = _rt;
             _tex.ReadPixels(new Rect(0, 0, CaptureWidth, CaptureHeight), 0, 0);
             _tex.Apply(false, false);
             cam.targetTexture = prev;
+            cam.ResetAspect();
             RenderTexture.active = null;
 
             for (int i = 0; i < saved.Count; i++)
@@ -1533,6 +1543,28 @@ namespace MotorBrawl.Tests.PlayMode
                 _frameIndex++;
                 string path = Path.Combine(_framesDir, $"frame_{_frameIndex:D5}.jpg");
                 File.WriteAllBytes(path, _tex.EncodeToJPG(95));
+            }
+        }
+
+        private static void SyncWorldProjectedHudsForCamera(Camera cam)
+        {
+            Type tagHudType = GetGameType("MotorBrawl.Visuals.OverheadPlayerTagHUD");
+            if (tagHudType != null)
+            {
+                object tagHud = tagHudType.GetProperty("Instance", AllFlags)?.GetValue(null);
+                if (tagHud != null)
+                    tagHudType.GetMethod("RefreshPositionsForCamera", AllFlags)?.Invoke(tagHud, new object[] { cam });
+            }
+
+            Type bombVisType = GetGameType("MotorBrawl.HotPotato.HotPotatoBombVisual");
+            if (bombVisType != null)
+            {
+                MethodInfo upd = bombVisType.GetMethod("UpdateScreenSpaceBadgePosition", AllFlags);
+                if (upd != null)
+                {
+                    foreach (var comp in UnityEngine.Object.FindObjectsOfType(bombVisType, false))
+                        if (comp != null) upd.Invoke(comp, null);
+                }
             }
         }
 
