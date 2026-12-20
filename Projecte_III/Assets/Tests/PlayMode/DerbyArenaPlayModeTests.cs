@@ -1421,6 +1421,8 @@ namespace MotorBrawl.Tests.PlayMode
                     // Wait ONLY ~0.35s (well inside the old broken 2.6s dead window!) — Spatula MUST throw P1 immediately!
                     float peakUpVel = 0f;
                     float peakOutVel = 0f;
+                    float minZVel = 0f;
+                    float maxZVel = 0f;
                     float elapsed = 0f;
                     while (elapsed < 0.40f)
                     {
@@ -1429,10 +1431,20 @@ namespace MotorBrawl.Tests.PlayMode
                         if (rb1.velocity.y > peakUpVel) peakUpVel = rb1.velocity.y;
                         float h = new Vector2(rb1.velocity.x, rb1.velocity.z).magnitude;
                         if (h > peakOutVel) peakOutVel = h;
+                        if (rb1.velocity.z < minZVel) minZVel = rb1.velocity.z;
+                        if (rb1.velocity.z > maxZVel) maxZVel = rb1.velocity.z;
                     }
 
                     Assert.Greater(peakUpVel, 12.0f, $"F-181 ({map}): Spatula MUST launch nearby rival upward immediately (peakUp={peakUpVel:F1} m/s)!");
-                    Assert.Greater(peakOutVel, 8.0f, $"F-181 ({map}): Spatula MUST launch nearby rival outward cleanly (peakOut={peakOutVel:F1} m/s)!");
+                    Assert.Greater(peakOutVel, 8.0f, $"F-181 ({map}): Spatula MUST launch nearby rival horizontally cleanly (peakOut={peakOutVel:F1} m/s)!");
+                    if (map == ArenaMapType.Road)
+                    {
+                        Assert.Less(minZVel, -8.0f, $"F-182 (Road): Spatula MUST fling rival BACKWARD along -Z (minZ={minZVel:F1} m/s)!");
+                    }
+                    else
+                    {
+                        Assert.Greater(maxZVel, 15.0f, $"F-030 (Derby): Spatula MUST keep flinging rival outward along +Z (maxZ={maxZVel:F1} m/s)!");
+                    }
                 }
             }
             finally

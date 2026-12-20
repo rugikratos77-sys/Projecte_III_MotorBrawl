@@ -1717,3 +1717,10 @@
   - Removed the legacy `2.6s` dead window (`spatulaTimer <= 2.4f`) so Spatula arms immediately after its `0.08s` pop-in across Road, Derby, Toilet, and Race modes, with a `0.65s` re-arm cooldown and a true upward pancake-flip visual animation inside the exact `(0, y, z, 0)` vertical swing plane.
   - Upgraded `SpatulaIgnition` (`IsRivalInSpatulaZone`) to check planar distance along the full blade segment and front-bumper scoop cone (not just the far tip point), and gave Road Mode Spatula an unmistakable upward (`22 m/s`) + outward (`16.5 m/s`) tumble launch with `0.65s` knockback stun + SFX so ground grip/`SpeedRegulation` can never cancel the throw.
 - **Verification Results**: Ear-verified `Psx98_Podium_OST.wav` end-to-end; `69/69` EditMode passed (added `F179` intercept & orbit-breaker tests, `0` failures), `89/89` PlayMode passed (added `F178` Podium OST switch check, `F180` Derby Dash impact test, and `F181` Road + Derby immediate Spatula throw test; `MemoryBudgetPlayModeTests`: `234 -> 234` materials, `delta=0`, `518.1 -> 518.1 MB`), and macOS Universal build (`2026-12-20/MotorBrawl.app`) succeeded with `0` errors.
+
+---
+
+## Fix F-182 (`feature/tournamentMode`): Road Mode Spatula Backward Flip Direction
+- **Road Mode Backward Throw (`SpatulaIgnition.cs`, `DerbyArenaPlayModeTests.cs`)**:
+  - Updated Road Mode Spatula (`!isDerby`) in `SpatulaIgnition.ThrowPlayer()` to flip hit rivals cleanly **up (`22.0 m/s`) and backward (`16.5 m/s` along `-roadForward` / `-caster.forward`)** over the caster toward the scrolling camera's rear elimination zone while preserving the crisp pancake-flip arc, tumble spin, `0.65s` stun, immediate activation, and leaving Derby/Toilet/Race outward launch untouched.
+- **Verification Results**: `69/69` EditMode passed (`0` failures), `89/89` PlayMode passed (updated `F181`/`F182` PlayMode assertions verifying Road backward `-Z` velocity & Derby outward `+Z` velocity; `MemoryBudgetPlayModeTests`: `234 -> 234` materials, `delta=0`, `572.5 -> 572.5 MB`), and macOS Universal build (`2026-12-21/MotorBrawl.app`) succeeded with `0` errors.

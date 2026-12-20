@@ -128,12 +128,25 @@ public class SpatulaIgnition : MonoBehaviour
                 }
                 else
                 {
-                    // F-181: Road Mode Spatula delivers a crisp, unmistakable upward + outward pancake flip
-                    // with brief flight stun so ground grip/SpeedRegulation cannot cancel the throw!
+                    // F-181 / F-182: Road Mode Spatula flips rivals UP and BACKWARD over the caster toward
+                    // the scrolling camera's rear kill zone while preserving the crisp pancake-flip arc & tumble!
+                    Vector3 backwardDir = -originT.forward;
+                    GameObject camTarget = GameObject.FindGameObjectWithTag("CameraObjective");
+                    if (camTarget != null)
+                    {
+                        Vector3 roadBack = -camTarget.transform.forward;
+                        roadBack.y = 0f;
+                        if (roadBack.sqrMagnitude > 0.001f)
+                            backwardDir = roadBack.normalized;
+                    }
+                    backwardDir.y = 0f;
+                    if (backwardDir.sqrMagnitude < 0.001f) backwardDir = Vector3.back;
+                    backwardDir.Normalize();
+
                     otherRb.velocity = new Vector3(
-                        flingDir.x * 16.5f,
+                        backwardDir.x * 16.5f,
                         Mathf.Max(JUMPSPEED * 8.8f, 22.0f),
-                        flingDir.z * 16.5f);
+                        backwardDir.z * 16.5f);
                     otherRb.angularVelocity += new Vector3(
                         Random.Range(-6f, 6f),
                         Random.Range(-8f, 8f),
