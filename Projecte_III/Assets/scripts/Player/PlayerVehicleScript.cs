@@ -114,6 +114,28 @@ public class PlayerVehicleScript : MonoBehaviour
     public float DerbyKnockbackStunRemaining => _derbyKnockbackStunTimer;
     public Vector3 PreCollisionVelocity { get; private set; }
 
+    // F-185: Tracks active/recent Plunger hook caster so a yanked rival slamming into the shooter
+    // in Derby/Toilet Arena never Smash-launches the shooter off the cliff!
+    private int _plungerHookedBySlot = -1;
+    private float _plungerHookedUntilTime = -10f;
+
+    public void MarkPlungerHookedBy(int shooterSlot, float graceDuration = 0.45f)
+    {
+        _plungerHookedBySlot = shooterSlot;
+        _plungerHookedUntilTime = Time.time + Mathf.Max(0.1f, graceDuration);
+    }
+
+    public bool IsRecentlyPlungerHookedBy(int shooterSlot)
+    {
+        return _plungerHookedBySlot == shooterSlot && Time.time <= _plungerHookedUntilTime;
+    }
+
+    public void ClearPlungerHook()
+    {
+        _plungerHookedBySlot = -1;
+        _plungerHookedUntilTime = -10f;
+    }
+
     private float _oilSlipTimer;
     private float _oilSpinDirection = 1f;
     private bool _isPuddleSlip;
@@ -366,6 +388,7 @@ public class PlayerVehicleScript : MonoBehaviour
         _isPuddleSlip = false;
         _paintSlowTimer = 0f;
         _derbyKnockbackStunTimer = 0f;
+        ClearPlungerHook();
         targetFloorTorque = -1f;
         targetCarTorque = -1f;
         reinitTorqueTimer = -1f;

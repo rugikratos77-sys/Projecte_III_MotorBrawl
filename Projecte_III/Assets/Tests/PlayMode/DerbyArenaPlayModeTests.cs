@@ -1453,5 +1453,99 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator F185_DerbyPlunger_YanksAndWhipsRival_WithoutKamikazeLaunchingShooter()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
+                GameModeConfig.AiPlayerCount = 1;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pvType = GetGameType("PlayerVehicleScript");
+                var plungerThrowType = GetGameType("PlayerThrowPlunger");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 2);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+
+                Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                Transform p1 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 1 });
+                Component pv0 = p0.GetComponent(pvType);
+                Component pv1 = p1.GetComponent(pvType);
+                Rigidbody rb0 = p0.GetComponent<Rigidbody>();
+                Rigidbody rb1 = p1.GetComponent<Rigidbody>();
+
+                pvType.GetField("raceStarted", AllFlags).SetValue(pv0, true);
+                pvType.GetField("timerStartRace", AllFlags).SetValue(pv0, -1f);
+                pvType.GetField("startAcceleration", AllFlags).SetValue(pv0, true);
+                pvType.GetField("raceStarted", AllFlags).SetValue(pv1, true);
+                pvType.GetField("timerStartRace", AllFlags).SetValue(pv1, -1f);
+                pvType.GetField("startAcceleration", AllFlags).SetValue(pv1, true);
+                pvType.GetField("iaEnabled", AllFlags).SetValue(pv0, false);
+                pvType.GetField("iaEnabled", AllFlags).SetValue(pv1, false);
+
+                // Place shooter P0 near center and target rival P1 9m ahead (+Z)
+                p0.position = new Vector3(0f, 1.0f, -2f);
+                p0.rotation = Quaternion.identity;
+                rb0.position = p0.position;
+                rb0.rotation = p0.rotation;
+                rb0.velocity = Vector3.zero;
+                rb0.angularVelocity = Vector3.zero;
+
+                p1.position = new Vector3(0f, 1.0f, 7f);
+                p1.rotation = Quaternion.identity;
+                rb1.position = p1.position;
+                rb1.rotation = p1.rotation;
+                rb1.velocity = Vector3.zero;
+                rb1.angularVelocity = Vector3.zero;
+                Physics.SyncTransforms();
+
+                Component plungerThrow = p0.GetComponent(plungerThrowType);
+                Assert.IsNotNull(plungerThrow);
+                plungerThrowType.GetField("hasPlunger", AllFlags).SetValue(plungerThrow, true);
+                plungerThrowType.GetMethod("Activate", AllFlags).Invoke(plungerThrow, new object[] { Vector3.forward });
+
+                // Let plunger fly, hook P1, yank P1 straight into P0 at ~20 m/s, and resolve the collision!
+                float shooterPeakSpeed = 0f;
+                float shooterMaxY = p0.position.y;
+                float victimPeakSpeed = 0f;
+                for (int f = 0; f < 55; f++)
+                {
+                    yield return new WaitForFixedUpdate();
+                    float sH = new Vector2(rb0.velocity.x, rb0.velocity.z).magnitude;
+                    float vH = new Vector2(rb1.velocity.x, rb1.velocity.z).magnitude;
+                    if (sH > shooterPeakSpeed) shooterPeakSpeed = sH;
+                    if (vH > victimPeakSpeed) victimPeakSpeed = vH;
+                    if (p0.position.y > shooterMaxY) shooterMaxY = p0.position.y;
+                }
+
+                float shooterFinalDist = DerbyArenaEngine.DistanceFromCenterXZ(p0.position, Vector3.zero);
+                Assert.Greater(victimPeakSpeed, 14f, $"F-185: Plunger must still strongly yank & whip the hooked rival (victimPeak={victimPeakSpeed:F1} m/s).");
+                Assert.Less(shooterPeakSpeed, 9.0f, $"F-185: Yanked rival colliding with shooter must NOT kamikaze-launch the shooter (shooterPeak={shooterPeakSpeed:F1} m/s)!");
+                Assert.Less(shooterMaxY, 3.0f, $"F-185: Plunger shooter must NOT be launched skyward (shooterMaxY={shooterMaxY:F2}m)!");
+                Assert.Less(shooterFinalDist, 14.0f, $"F-185: Plunger shooter must remain safely planted near where they fired (r={shooterFinalDist:F1}m)!");
+            }
+            finally
+            {
+                GameModeConfig.ResetToDefaults();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }

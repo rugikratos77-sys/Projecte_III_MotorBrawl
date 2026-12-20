@@ -1733,3 +1733,11 @@
 - **F-184 — Supercharged Arena Dash Rival Launch With Impact-Only Attacker Braking (`VehicleTriggerAndCollisionEvents.cs`, `BoostModifierScript.cs`, `DerbyArenaPlayModeTests.cs`)**:
   - Boosted Derby/Toilet Arena Dash impact knockback on the struck rival to `46..54 m/s` outward + `15.5 m/s` upward arc + `1.05s` flight stun + tumble spin + amplified sparks & camera shake, while keeping the attacker planted ONLY upon colliding with another car (`CancelDashOnImpact(2.2f)`, zero self-launch/stun) with no edge auto-brake so missing a Dash off the arena edge still drops naturally.
 - **Verification Results**: `69/69` EditMode passed (`0` failures), `89/89` PlayMode passed (`F183` outward Road Spatula + `F184` `> 38 m/s` Arena Dash rival launch & `< 6 m/s` attacker stop; `MemoryBudgetPlayModeTests`: `234 -> 234` materials, `delta=0`, `539.7 -> 539.7 MB`), and macOS Universal build (`2026-12-21/MotorBrawl.app`) succeeded with `0` errors.
+
+---
+
+## Fix F-185 (`feature/tournamentMode`): Anti-Kamikaze Plunger Whip-Deflect & Safe Anchor Guard in Derby/Toilet Arena
+- **Arena Plunger Anti-Kamikaze Protection (`plungerInstance.cs`, `PlayerVehicleScript.cs`, `VehicleTriggerAndCollisionEvents.cs`, `DerbyArenaPlayModeTests.cs`)**:
+  - Tagged hooked rivals with `MarkPlungerHookedBy(playerNum)` so a rival yanked toward the shooter at `~20 m/s` in Derby/Toilet Arena triggers a clean whip-deflect launch (`28 m/s` outward + `9.0 m/s` upward pop + `0.65s` stun + sparks/shake/SFX) right on arrival (`<= 3.8m`) and keeps a multi-collider protection window on `OnCollisionEnter`, preventing the hooked rival from Smash-launching the Plunger shooter off the arena (`<= 3.0 m/s` shooter clamp, zero self-launch/stun).
+  - Retracted non-car Plunger shots cleanly when they hit the outer cliff rim (`>= 0.78 * radius`) or Toilet Bowl rim so missed shots never kamikaze-reel the shooter into the void or toilet drain.
+- **Verification Results**: `69/69` EditMode passed (`0` failures), `90/90` PlayMode passed (added `F185_DerbyPlunger_YanksAndWhipsRival_WithoutKamikazeLaunchingShooter`; `MemoryBudgetPlayModeTests`: `232 -> 232` materials, `delta=0`, `559.0 -> 559.0 MB`), and macOS Universal build (`2026-12-21/MotorBrawl.app`) succeeded with `0` errors.

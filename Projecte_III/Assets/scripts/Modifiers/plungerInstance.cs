@@ -177,31 +177,94 @@ public class plungerInstance : MonoBehaviour
                         {
                             toShooter.Normalize();
                             if (_otherPv != null && isDerby)
+                            {
                                 _otherPv.ApplyDerbyKnockbackStun(0.16f);
-                            _otherRb.velocity = new Vector3(toShooter.x * yankSpeed, _otherRb.velocity.y, toShooter.z * yankSpeed);
+                                // F-185: Tag hooked rival so their high-speed yank never kamikaze-launches the shooter on collision!
+                                _otherPv.MarkPlungerHookedBy(playerNum, 0.65f);
+                            }
+
+                            // F-185: In Derby/Toilet Arena, trigger the whip-deflect cleanly right as the yanked rival
+                            // reaches the shooter (<= 3.8f) BEFORE a 20 m/s PhysX bumper ram can kick the shooter backward!
+                            if (isDerby && !MotorBrawl.Race.RaceCircuitManager.IsRaceActive && distToShooter <= 3.8f)
+                            {
+                                Vector3 whipDir = -toShooter;
+                                Vector3 shooterFwd = new Vector3(playerShotPlunger.transform.forward.x, 0f, playerShotPlunger.transform.forward.z);
+                                if (shooterFwd.sqrMagnitude > 0.01f)
+                                    whipDir = Vector3.Slerp(whipDir, shooterFwd.normalized, 0.35f).normalized;
+
+                                _otherRb.velocity = new Vector3(whipDir.x * 28f, 9.0f, whipDir.z * 28f);
+                                _otherRb.angularVelocity += new Vector3(Random.Range(-6f, 6f), Random.Range(-10f, 10f), Random.Range(-6f, 6f));
+                                if (_otherPv != null)
+                                    _otherPv.ApplyDerbyKnockbackStun(0.65f);
+
+                                if (_shooterRb == null) _shooterRb = playerShotPlunger.GetComponent<Rigidbody>();
+                                if (_shooterRb != null && !_shooterRb.isKinematic)
+                                {
+                                    Vector3 sH = new Vector3(_shooterRb.velocity.x, 0f, _shooterRb.velocity.z);
+                                    if (sH.magnitude > 3.0f && sH.sqrMagnitude > 0.0001f)
+                                        sH = sH.normalized * 3.0f;
+                                    _shooterRb.velocity = new Vector3(sH.x, Mathf.Min(0f, _shooterRb.velocity.y), sH.z);
+                                    _shooterRb.angularVelocity = Vector3.zero;
+                                }
+
+                                MotorBrawl.Derby.DerbyArenaManager.TriggerCameraShake(0.95f, 0.24f);
+                                MotorBrawl.Derby.DerbyArenaManager.SpawnDerbySparkBurst(
+                                    (playerShotPlunger.transform.position + otherQuad.transform.position) * 0.5f + Vector3.up * 0.9f,
+                                    MotorBrawl.Visuals.CartoonUITheme.SunGold,
+                                    MotorBrawl.Visuals.CartoonUITheme.HotOrange,
+                                    28, 14f);
+                                if (AudioManager.Instance != null)
+                                    AudioManager.Instance.Play_SFX("Hit_SFX", 1.18f);
+
+                                destroyPlunger = true;
+                            }
+                            else
+                            {
+                                _otherRb.velocity = new Vector3(toShooter.x * yankSpeed, _otherRb.velocity.y, toShooter.z * yankSpeed);
+                            }
                         }
                     }
 
-                    if (distToShooter <= 2.6f || distToShooter >= maxTetherRange + 8f)
+                    if (!destroyPlunger && (distToShooter <= 3.0f || distToShooter >= maxTetherRange + 8f))
                         destroyPlunger = true;
                 }
             }
             else if (distToShooter > 4.0f && !collisionTag.Equals("ground") && !collisionTag.Equals("Road"))
             {
-                if (_shooterRb == null && playerShotPlunger != null)
-                    _shooterRb = playerShotPlunger.GetComponent<Rigidbody>();
-                if (_shooterRb != null && !_shooterRb.isKinematic)
+                // F-185: In Derby/Toilet Arena, never kamikaze-reel the shooter into the cliff rim or Toilet bowl!
+                bool unsafeDerbyAnchor = false;
+                if (isDerby && !MotorBrawl.Race.RaceCircuitManager.IsRaceActive && MotorBrawl.Derby.DerbyArenaManager.Instance != null)
                 {
-                    Vector3 toAnchor = transform.position - playerShotPlunger.transform.position;
-                    toAnchor.y = 0f;
-                    if (toAnchor.sqrMagnitude > 0.01f)
+                    var derby = MotorBrawl.Derby.DerbyArenaManager.Instance;
+                    float anchorRadius = DerbyArenaEngine.DistanceFromCenterXZ(transform.position, derby.ArenaCenter);
+                    if (anchorRadius >= derby.ArenaRadius * 0.78f)
+                        unsafeDerbyAnchor = true;
+                    else if (derby.IsToiletArena
+                        && ToiletArenaEngine.DistanceToToiletXZ(transform.position, derby.ArenaCenter) <= ToiletArenaEngine.BowlRimRadius + 3.2f)
+                        unsafeDerbyAnchor = true;
+                }
+
+                if (unsafeDerbyAnchor)
+                {
+                    destroyPlunger = true;
+                }
+                else
+                {
+                    if (_shooterRb == null && playerShotPlunger != null)
+                        _shooterRb = playerShotPlunger.GetComponent<Rigidbody>();
+                    if (_shooterRb != null && !_shooterRb.isKinematic)
                     {
-                        toAnchor.Normalize();
-                        float pullBoost = isDerby ? 14f : 10f;
-                        _shooterRb.velocity = new Vector3(
-                            Mathf.Lerp(_shooterRb.velocity.x, toAnchor.x * pullBoost, Time.deltaTime * 6f),
-                            _shooterRb.velocity.y,
-                            Mathf.Lerp(_shooterRb.velocity.z, toAnchor.z * pullBoost, Time.deltaTime * 6f));
+                        Vector3 toAnchor = transform.position - playerShotPlunger.transform.position;
+                        toAnchor.y = 0f;
+                        if (toAnchor.sqrMagnitude > 0.01f)
+                        {
+                            toAnchor.Normalize();
+                            float pullBoost = isDerby ? 14f : 10f;
+                            _shooterRb.velocity = new Vector3(
+                                Mathf.Lerp(_shooterRb.velocity.x, toAnchor.x * pullBoost, Time.deltaTime * 6f),
+                                _shooterRb.velocity.y,
+                                Mathf.Lerp(_shooterRb.velocity.z, toAnchor.z * pullBoost, Time.deltaTime * 6f));
+                        }
                     }
                 }
             }
@@ -292,6 +355,8 @@ public class plungerInstance : MonoBehaviour
             _otherRb = rival.vehicleRB != null ? rival.vehicleRB : rival.GetComponent<Rigidbody>();
             _restoredOtherSpeed = false;
             collisionTag = "PlayerVehicle";
+            if (GameModeConfig.IsDerbyArena)
+                _otherPv.MarkPlungerHookedBy(playerNum, 0.55f);
         }
 
         if (body != null && !body.isKinematic)

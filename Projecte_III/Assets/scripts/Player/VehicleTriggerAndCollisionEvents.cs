@@ -667,11 +667,59 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
                     bool isRaceBump = MotorBrawl.Race.RaceCircuitManager.IsRaceActive;
                     bool aDashing = player.dash;
                     bool bDashing = otherPlayer.dash;
+                    bool bHookedByA = !isRaceBump && otherPlayer.IsRecentlyPlungerHookedBy(player.playerNum);
+                    bool aHookedByB = !isRaceBump && player.IsRecentlyPlungerHookedBy(otherPlayer.playerNum);
 
+                    // F-185: Arena Plunger anti-kamikaze protection — when a rival yanked at 20 m/s by our Plunger
+                    // slams into the shooter in Derby/Toilet Arena, NEVER let their yank speed Smash-launch the shooter!
+                    // Keep the shooter firmly planted and whip-deflect the hooked rival away instead.
+                    if (!isRaceBump && (bHookedByA != aHookedByB) && !aDashing && !bDashing)
+                    {
+                        _lastDerbySmashTime[victimSlot] = Time.time;
+
+                        PlayerVehicleScript shooter = bHookedByA ? player : otherPlayer;
+                        PlayerVehicleScript hookedVictim = bHookedByA ? otherPlayer : player;
+                        // Keep a short 0.25s protection tail across multi-collider PhysX contacts so secondary contacts
+                        // on the same slam never fall through to normal Smash knockback against the shooter!
+                        hookedVictim.MarkPlungerHookedBy(shooter.playerNum, 0.25f);
+
+                        // Whip-launch the hooked rival past/away from the shooter (continuing past shooter or angled outward!)
+                        Vector3 whipDir = hookedVictim.transform.position - shooter.transform.position;
+                        whipDir.y = 0f;
+                        if (whipDir.sqrMagnitude < 0.01f) whipDir = shooter.transform.forward;
+                        whipDir.Normalize();
+                        // Bias cleanly toward the shooter's facing/side so the victim whips off cleanly without hitting the shooter again
+                        Vector3 shooterFwd = new Vector3(shooter.transform.forward.x, 0f, shooter.transform.forward.z);
+                        if (shooterFwd.sqrMagnitude > 0.01f)
+                            whipDir = Vector3.Slerp(whipDir, shooterFwd.normalized, 0.35f).normalized;
+
+                        Vector3 whipLaunch = new Vector3(whipDir.x * 28f, 8.5f, whipDir.z * 28f);
+                        ApplyDerbySmashToCar(hookedVictim, whipLaunch, 0.62f, ((shooter.playerNum + hookedVictim.playerNum) % 2 == 0) ? 1f : -1f);
+
+                        // Plant the Plunger shooter firmly on the arena deck (zero self-launch, zero stun!)
+                        shooter.ClearDerbyKnockbackStun();
+                        if (shooter.vehicleRB != null && !shooter.vehicleRB.isKinematic)
+                        {
+                            Vector3 sHoriz = new Vector3(shooter.vehicleRB.velocity.x, 0f, shooter.vehicleRB.velocity.z);
+                            if (sHoriz.magnitude > 3.0f && sHoriz.sqrMagnitude > 0.0001f)
+                                sHoriz = sHoriz.normalized * 3.0f;
+                            shooter.vehicleRB.velocity = new Vector3(sHoriz.x, Mathf.Min(0f, shooter.vehicleRB.velocity.y), sHoriz.z);
+                            shooter.vehicleRB.angularVelocity = Vector3.zero;
+                        }
+
+                        MotorBrawl.Derby.DerbyArenaManager.TriggerCameraShake(0.95f, 0.24f);
+                        MotorBrawl.Derby.DerbyArenaManager.SpawnDerbySparkBurst(
+                            (shooter.transform.position + hookedVictim.transform.position) * 0.5f + Vector3.up * 0.9f,
+                            MotorBrawl.Visuals.CartoonUITheme.SunGold,
+                            MotorBrawl.Visuals.CartoonUITheme.HotOrange,
+                            28, 14f);
+                        if (AudioManager.Instance != null)
+                            AudioManager.Instance.Play_SFX("Hit_SFX", 1.18f);
+                    }
                     // F-180: Arena Dash impact protection — when a dashing car slams a rival in Derby/Toilet Arena,
                     // ONLY the struck rival launches violently! The dashing attacker gets zero self-knockback/stun,
                     // restores drag immediately, and brakes cleanly on the arena deck with instant steering control!
-                    if (!isRaceBump && (aDashing || bDashing))
+                    else if (!isRaceBump && (aDashing || bDashing))
                     {
                         _lastDerbySmashTime[victimSlot] = Time.time;
 
