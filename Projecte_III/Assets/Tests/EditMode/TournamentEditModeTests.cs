@@ -215,5 +215,47 @@ namespace MotorBrawl.Tests.EditMode
             Assert.IsFalse(TournamentSession.IsActive);
             CampaignSession.ResetForTests();
         }
+
+        [Test]
+        public void F175_PreviousStandingsAndRankChangeDeltas_TrackExactBeforeAndAfterOrder()
+        {
+            var eng = new TournamentEngine(
+                totalRounds: 4,
+                cupPreset: TournamentCupPreset.AllModesGrandPrix,
+                activeSlots: new[] { true, true, true, true },
+                isCpu: new[] { false, true, true, true },
+                names: new[] { "P1", "CPU 2", "CPU 3", "CPU 4" });
+
+            // Round 1: P1 1st (10), CPU2 2nd (6), CPU3 3rd (3), CPU4 4th (1)
+            eng.RecordRoundPlacements(new[] { 0, 1, 2, 3 });
+            eng.AdvanceToNextRound(out _);
+
+            // Round 2: Huge comeback! CPU4 wins 1st (+10 -> 11 pts!), CPU3 2nd (+6 -> 9 pts), CPU2 3rd (+3 -> 9 pts), P1 4th (+1 -> 11 pts)
+            eng.RecordRoundPlacements(new[] { 3, 2, 1, 0 });
+            TournamentStandingEntry[] s = eng.GetRankedStandings();
+
+            // CPU4 jumped from 4th -> 1st (11 pts, most recent round win breaks tie with P1!)
+            Assert.AreEqual(3, s[0].SlotIndex);
+            Assert.AreEqual(1, s[0].Rank);
+            Assert.AreEqual(4, s[0].PreviousRank, "CPU4 was 4th before Round 2.");
+            Assert.AreEqual(1, s[0].PreviousPoints, "CPU4 had 1 pt before Round 2.");
+            Assert.AreEqual(11, s[0].Points);
+            Assert.AreEqual(+3, s[0].RankChange, "CPU4 climbed +3 positions!");
+
+            // P1 dropped from 1st -> 2nd
+            Assert.AreEqual(0, s[1].SlotIndex);
+            Assert.AreEqual(2, s[1].Rank);
+            Assert.AreEqual(1, s[1].PreviousRank, "P1 was 1st before Round 2.");
+            Assert.AreEqual(10, s[1].PreviousPoints);
+            Assert.AreEqual(-1, s[1].RankChange, "P1 dropped -1 position!");
+
+            // Network round-trip reconstructs previous points & pre-round ranks cleanly
+            TournamentEngine restored = TournamentEngine.FromNetworkPacket(
+                OnlineTournamentSyncPacket.Deserialize(eng.BuildNetworkPacket().Serialize()));
+            var rs = restored.GetRankedStandings();
+            Assert.AreEqual(4, rs[0].PreviousRank);
+            Assert.AreEqual(1, rs[0].PreviousPoints);
+            Assert.AreEqual(+3, rs[0].RankChange);
+        }
     }
 }

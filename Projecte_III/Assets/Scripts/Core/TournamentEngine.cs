@@ -50,7 +50,9 @@ namespace MotorBrawl.Core
     {
         public int SlotIndex;
         public int Rank;                // 1..4 (1-based overall Cup rank)
+        public int PreviousRank;        // 1..4 (1-based overall Cup rank BEFORE the most recent round)
         public int Points;              // Cumulative Mario Kart Grand Prix points
+        public int PreviousPoints;      // Cumulative points BEFORE the most recent round
         public int LastRoundDelta;      // Points earned in the most recent round (+10/+6/+3/+1)
         public int LastRoundPlacement;  // 1..4 placement in the most recent round (0 if none yet)
         public int RoundWins;           // Number of 1st-place round finishes
@@ -60,6 +62,7 @@ namespace MotorBrawl.Core
         public int ColorIndex;
         public HatId Hat;
 
+        public int RankChange => PreviousRank > 0 ? (PreviousRank - Rank) : 0;
         public bool WinsCup => Rank == 1;
         public bool IsOnPodium => Rank >= 1 && Rank <= 3;
         public bool IsOffPodium => Rank >= 4;
@@ -103,6 +106,8 @@ namespace MotorBrawl.Core
         private readonly int[] _colorIndices = new int[MaxPlayers];
         private readonly HatId[] _hats = new HatId[MaxPlayers];
         private readonly int[] _points = new int[MaxPlayers];
+        private readonly int[] _previousPoints = new int[MaxPlayers];
+        private readonly int[] _previousRanks = new int[MaxPlayers];
         private readonly int[] _lastRoundDelta = new int[MaxPlayers];
         private readonly int[] _lastRoundPlacement = new int[MaxPlayers];
         private readonly int[] _roundWins = new int[MaxPlayers];
@@ -344,6 +349,13 @@ namespace MotorBrawl.Core
                 for (int i = 0; i < MaxPlayers; i++)
                     _activeSlots[i] = true;
             }
+
+            int initRank = 1;
+            for (int i = 0; i < MaxPlayers; i++)
+            {
+                if (_activeSlots[i])
+                    _previousRanks[i] = initRank++;
+            }
         }
 
         public bool IsSlotActive(int slotIndex) =>
@@ -428,6 +440,16 @@ namespace MotorBrawl.Core
         {
             if (IsFinished) return true;
 
+            // F-175: Snapshot pre-round ranks and points BEFORE applying this round's scores so the
+            // Mario Kart post-round scoreboard animates from exact previous standings -> count-up -> row swaps!
+            TournamentStandingEntry[] preStandings = GetRankedStandings();
+            for (int i = 0; i < preStandings.Length; i++)
+            {
+                int slot = preStandings[i].SlotIndex;
+                _previousRanks[slot] = preStandings[i].Rank;
+                _previousPoints[slot] = preStandings[i].Points;
+            }
+
             int winnerSlot = (orderedSlots != null && orderedSlots.Count > 0) ? orderedSlots[0] : 0;
             int[] resolved = ResolveRoundOrder(winnerSlot, orderedSlots);
 
@@ -501,7 +523,9 @@ namespace MotorBrawl.Core
                 list.Add(new TournamentStandingEntry
                 {
                     SlotIndex = i,
+                    PreviousRank = _previousRanks[i],
                     Points = _points[i],
+                    PreviousPoints = _previousPoints[i],
                     LastRoundDelta = _lastRoundDelta[i],
                     LastRoundPlacement = _lastRoundPlacement[i],
                     RoundWins = _roundWins[i],
@@ -620,10 +644,26 @@ namespace MotorBrawl.Core
             {
                 engine._points[i] = pkt.Points[i];
                 engine._lastRoundDelta[i] = pkt.LastRoundDelta[i];
+                engine._previousPoints[i] = Mathf.Max(0, pkt.Points[i] - pkt.LastRoundDelta[i]);
                 engine._lastRoundPlacement[i] = pkt.LastRoundPlacement[i];
                 engine._roundWins[i] = pkt.RoundWins[i];
                 engine._lastWinRound[i] = pkt.LastWinRound[i];
             }
+            // Reconstruct deterministic pre-round ranks for Online Clients so Mario Kart row-swap animations mirror Host!
+            var prevOrder = new List<int>(MaxPlayers);
+            for (int i = 0; i < MaxPlayers; i++)
+            {
+                if (engine._activeSlots[i]) prevOrder.Add(i);
+            }
+            prevOrder.Sort((a, b) =>
+            {
+                int cmp = engine._previousPoints[b].CompareTo(engine._previousPoints[a]);
+                if (cmp != 0) return cmp;
+                cmp = engine._isCpu[a].CompareTo(engine._isCpu[b]);
+                return cmp != 0 ? cmp : a.CompareTo(b);
+            });
+            for (int r = 0; r < prevOrder.Count; r++)
+                engine._previousRanks[prevOrder[r]] = r + 1;
             return engine;
         }
     }

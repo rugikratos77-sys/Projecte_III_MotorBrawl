@@ -1633,6 +1633,30 @@
     {
       "key": "MODE: TOURNAMENT",
       "value": "MODE: TORNEIG"
+    },
+    {
+      "key": "PREVIOUS STANDINGS",
+      "value": "CLASSIFICACIÓ ANTERIOR"
+    },
+    {
+      "key": "ROUND POINTS!",
+      "value": "PUNTS DE LA RONDA!"
+    },
+    {
+      "key": "UPDATING STANDINGS...",
+      "value": "ACTUALITZANT POSICIONS..."
+    },
+    {
+      "key": "FINAL STANDINGS",
+      "value": "CLASSIFICACIÓ FINAL"
+    },
+    {
+      "key": "3D CUP PODIUM  >",
+      "value": "PÒDIUM 3D COPA  >"
+    },
+    {
+      "key": "READY FOR THE 3D GOLDEN CUP PODIUM!",
+      "value": "PREPARAT PEL PÒDIUM 3D DE LA COPA D'OR!"
     }
   ]
 }

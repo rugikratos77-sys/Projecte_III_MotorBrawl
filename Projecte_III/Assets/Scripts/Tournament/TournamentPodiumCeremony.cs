@@ -13,16 +13,31 @@ using UnityEngine.UI;
 namespace MotorBrawl.Tournament
 {
     /// <summary>
-    /// F-173: Mario Kart-style 3D Grand Prix Cup Podium Ceremony.
-    /// - 1st Place stands on the tallest Gold center podium step and wins the sculpted spinning 3D Golden Cup.
-    /// - 2nd Place stands on the Silver left podium step; 3rd Place stands on the Bronze right podium step.
-    /// - 4th Place stands explicitly OFF the podium on the ground to the side with a sulking droop & cartoon smoke puffs.
-    /// - Displays the complete Final Points List (1st..4th) and supports mouse, keyboard, gamepad, and Online Host sync.
-    /// - Tracks and destroys every runtime Material, Mesh, Texture2D, and GameObject in OnDestroy() (0 leaked materials).
+    /// F-173 / F-176: Mario Kart 64-inspired animated 3D Grand Prix Cup Podium Ceremony.
+    /// - Uses pristine factory Vehicle Set 1 prefab visuals (so wheels NEVER detach or copy crashed suspension poses!).
+    /// - Act 1 (0.0-2.2s): Smooth fade-in; 1st, 2nd & 3rd drive onto their platforms and the 3 podium pillars rise in fanfare!
+    /// - Act 2 (2.2-3.7s): 4th Place drives in late from off-screen, skids to a comedic halt OFF the podium on ground level with hood smoke!
+    /// - Act 3 (3.7-5.4s): Sweeping camera zoom onto 1st Place as the sculpted 3D Golden Cup descends + 3D sky fireworks & confetti erupt!
+    /// - Act 4 (5.4s+): Wide hero shot showing 1st+Cup, 2nd, 3rd on podium and 4th off podium, with Final Points Strip & Action Bar!
+    /// - Zero leaked GPU assets: every owned Material, Mesh, Texture2D, and GameObject is destroyed in OnDestroy().
     /// </summary>
     public sealed class TournamentPodiumCeremony : MonoBehaviour
     {
         public static readonly Vector3 StageOrigin = new Vector3(0f, 340f, 0f);
+
+        public const float Act1PodiumRiseEnd = 2.20f;
+        public const float Act2FourthGagEnd = 3.70f;
+        public const float Act3CupRevealEnd = 5.40f;
+        public const float Act4HeroSettledTime = 6.10f;
+
+        private static readonly Vector3[] PodiumStepCenters =
+        {
+            new Vector3(-1.3f, 0f, 0f), // 1ST (Center Gold)
+            new Vector3(-6.0f, 0f, 0f), // 2ND (Left Silver)
+            new Vector3(+3.4f, 0f, 0f), // 3RD (Right Bronze)
+        };
+        private static readonly float[] PodiumTargetHeights = { 3.00f, 2.00f, 1.15f };
+        private static readonly Vector3 FourthGroundPos = new Vector3(8.65f, 0f, 0.70f);
 
         private TournamentStandingEntry[] _standings;
         private Action _onNewTournament;
@@ -33,22 +48,30 @@ namespace MotorBrawl.Tournament
         private GameObject _stageRoot;
         private Camera _podiumCamera;
         private GameObject _canvasObj;
-        private CanvasGroup _uiCg;
+        private Image _fadeCurtain;
+        private CanvasGroup _topBannerCg;
+        private CanvasGroup _bottomUiCg;
+        private RectTransform _bottomStripRt;
+        private RectTransform _bottomButtonsRt;
 
         private Transform _goldenCupRoot;
         private Transform _cupHaloRing;
         private readonly List<Transform> _cupOrbitStars = new List<Transform>();
-        private readonly Transform[] _carVisualRoots = new Transform[4];
-        private readonly Vector3[] _carBaseLocalPos = new Vector3[4];
-        private readonly Quaternion[] _carBaseLocalRot = new Quaternion[4];
+
         private readonly GameObject[] _podiumStepObjs = new GameObject[3];
+        private readonly Transform[] _carVisualRoots = new Transform[4];
+        private readonly List<Transform>[] _carWheelSpinners = new List<Transform>[4];
+        private readonly Transform[] _carNameBadges = new Transform[4];
         private GameObject _fourthOffPodiumPad;
+        private Transform _fourthFloorPlaqueRt;
 
         private RectTransform _sunburstRt;
         private RectTransform _championBannerRt;
         private readonly List<ConfettiPiece> _confetti = new List<ConfettiPiece>();
         private readonly List<SmokePuffPiece> _fourthSmokePuffs = new List<SmokePuffPiece>();
+        private readonly List<FireworkBurst> _fireworks = new List<FireworkBurst>();
         private Transform _fourthSmokeEmitter;
+        private AudioSource _ceremonyAudio;
 
         private readonly List<Button> _navButtons = new List<Button>();
         private readonly List<Image> _navButtonBgs = new List<Image>();
@@ -66,6 +89,11 @@ namespace MotorBrawl.Tournament
 
         private float _elapsed;
         private bool _initialized;
+        private bool _skipRestoreOnDestroy;
+        private bool _didSecondSuppressPass;
+        private bool _playedRiseChime3, _playedRiseChime2, _playedRiseChime1;
+        private bool _playedFourthBonkSfx;
+        private bool _playedCupFanfare;
 
         private struct ConfettiPiece
         {
@@ -84,6 +112,16 @@ namespace MotorBrawl.Tournament
             public Vector3 Drift;
         }
 
+        private sealed class FireworkBurst
+        {
+            public Transform Root;
+            public Transform[] Sparks;
+            public Vector3[] Dirs;
+            public Vector3 Center;
+            public float CyclePeriod;
+            public float PhaseOffset;
+        }
+
         public Camera PodiumCamera => _podiumCamera;
         public GameObject StageRoot => _stageRoot;
         public Transform GoldenCupTransform => _goldenCupRoot;
@@ -91,6 +129,21 @@ namespace MotorBrawl.Tournament
         public GameObject FourthOffPodiumPad => _fourthOffPodiumPad;
         public Transform[] CarVisualRoots => _carVisualRoots;
         public TournamentStandingEntry[] Standings => _standings;
+        public bool IsCeremonyIntroComplete => _elapsed >= Act4HeroSettledTime;
+
+        public void SuppressRestoreOnDestroy()
+        {
+            _skipRestoreOnDestroy = true;
+        }
+
+        public void SkipCeremonyIntro()
+        {
+            if (!_initialized) return;
+            _elapsed = Act4HeroSettledTime + 0.15f;
+            _playedRiseChime3 = _playedRiseChime2 = _playedRiseChime1 = true;
+            _playedFourthBonkSfx = true;
+            EvaluateCeremony(_elapsed, 0.016f, playAudio: false);
+        }
 
         public void Show(
             TournamentStandingEntry[] standings,
@@ -108,24 +161,26 @@ namespace MotorBrawl.Tournament
             _actionTriggered = false;
             _inputUnlockTime = Time.unscaledTime + 0.55f;
 
+            _ceremonyAudio = gameObject.AddComponent<AudioSource>();
+            _ceremonyAudio.spatialBlend = 0f;
+            _ceremonyAudio.ignoreListenerPause = true;
+
             SuppressGameplayOverlays();
             Build3DPodiumStage();
             BuildCeremonyOverlayUI();
-            PlayFanfare();
             _initialized = true;
+            EvaluateCeremony(0f, 0f, playAudio: false);
         }
 
-        private bool _skipRestoreOnDestroy;
-        private bool _didSecondSuppressPass;
-
-        public void SuppressRestoreOnDestroy()
+        private void PlayCeremonyClip(AudioClip clip, float volume = 0.68f, float pitch = 1f)
         {
-            _skipRestoreOnDestroy = true;
+            if (clip == null || _ceremonyAudio == null) return;
+            _ceremonyAudio.pitch = Mathf.Clamp(pitch, 0.5f, 2.0f);
+            _ceremonyAudio.PlayOneShot(clip, volume);
         }
 
         private void SuppressGameplayOverlays()
         {
-            // Hide ALL live arena HUD canvases while the 3D Podium owns the screen
             Canvas[] allCanvases = FindObjectsOfType<Canvas>(true);
             for (int i = 0; i < allCanvases.Length; i++)
             {
@@ -134,6 +189,7 @@ namespace MotorBrawl.Tournament
                 string n = c.gameObject.name;
                 if (n.IndexOf("Chat", StringComparison.OrdinalIgnoreCase) >= 0) continue;
                 if (n.IndexOf("RetroCrt", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                if (n.IndexOf("TransitionFade", StringComparison.OrdinalIgnoreCase) >= 0) continue;
                 if (c.enabled)
                 {
                     c.enabled = false;
@@ -142,7 +198,6 @@ namespace MotorBrawl.Tournament
                 }
             }
 
-            // Pause legacy scene cameras so only our crisp dedicated Podium URP camera renders
             Camera[] allCams = FindObjectsOfType<Camera>(false);
             for (int i = 0; i < allCams.Length; i++)
             {
@@ -172,17 +227,6 @@ namespace MotorBrawl.Tournament
                     _disabledSceneCameras[i].enabled = true;
             }
             _disabledSceneCameras.Clear();
-        }
-
-        private void PlayFanfare()
-        {
-            AudioClip clip = CampaignResultAssets.GrandVictoryFanfareClip;
-            if (clip == null) return;
-            AudioSource src = gameObject.AddComponent<AudioSource>();
-            src.spatialBlend = 0f;
-            src.ignoreListenerPause = true;
-            src.volume = 0.72f;
-            src.PlayOneShot(clip);
         }
 
         private Material CreateOwnedMaterial(Color color, bool unlit = false, float smoothness = 0.45f, float metallic = 0f, Texture2D mainTex = null, float outlinePixels = 2.0f)
@@ -274,9 +318,9 @@ namespace MotorBrawl.Tournament
             const int h = 256;
             Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
             tex.wrapMode = TextureWrapMode.Clamp;
-            Color bottom = new Color(0.98f, 0.62f, 0.28f, 1f); // Warm Mediterranean sunset horizon
-            Color mid = new Color(0.28f, 0.36f, 0.78f, 1f);    // Arcade twilight cobalt
-            Color top = new Color(0.08f, 0.05f, 0.24f, 1f);    // Deep trophy-night indigo
+            Color bottom = new Color(0.98f, 0.62f, 0.28f, 1f);
+            Color mid = new Color(0.28f, 0.36f, 0.78f, 1f);
+            Color top = new Color(0.08f, 0.05f, 0.24f, 1f);
             Color[] px = new Color[w * h];
             for (int y = 0; y < h; y++)
             {
@@ -326,12 +370,10 @@ namespace MotorBrawl.Tournament
             _stageRoot = new GameObject("TournamentPodiumStage");
             _stageRoot.transform.position = StageOrigin;
 
-            // Dedicated URP camera framed so 2nd (left), 1st+Cup (center), 3rd (right), AND 4th off-podium (far right ground)
-            // all read clearly inside the 16:9 frame between top Champion Ribbon and bottom Points Strip!
             GameObject camObj = new GameObject("TournamentPodiumCamera");
             camObj.transform.SetParent(_stageRoot.transform, false);
-            camObj.transform.localPosition = new Vector3(1.1f, 5.4f, -19.2f);
-            camObj.transform.LookAt(StageOrigin + new Vector3(1.1f, 2.5f, 0.2f), Vector3.up);
+            camObj.transform.localPosition = new Vector3(-6.5f, 4.2f, -15.5f);
+            camObj.transform.LookAt(StageOrigin + new Vector3(-1.3f, 2.2f, 0f), Vector3.up);
             _podiumCamera = camObj.AddComponent<Camera>();
             _podiumCamera.depth = 50f;
             _podiumCamera.fieldOfView = 38f;
@@ -340,7 +382,6 @@ namespace MotorBrawl.Tournament
             _podiumCamera.clearFlags = CameraClearFlags.SolidColor;
             _podiumCamera.backgroundColor = new Color(0.11f, 0.14f, 0.34f, 1f);
 
-            // Key warm sun light + cool rim light + golden champion overhead light
             GameObject keyObj = new GameObject("PodiumKeyLight");
             keyObj.transform.SetParent(_stageRoot.transform, false);
             keyObj.transform.localRotation = Quaternion.Euler(36f, -24f, 0f);
@@ -367,12 +408,10 @@ namespace MotorBrawl.Tournament
             champLight.range = 24f;
             champLight.intensity = 6.5f;
 
-            // Festive sunset-to-midnight sky backdrop panel behind stage
             Texture2D skyTex = CreateSkyGradientTexture();
             Material skyMat = CreateOwnedMaterial(Color.white, unlit: true, mainTex: skyTex);
             CreateBox(_stageRoot.transform, "SkyBackdrop", new Vector3(1.1f, 12f, 24f), new Vector3(68f, 38f, 0.2f), skyMat);
 
-            // Main Grand Prix checkered tarmac stage floor + golden trim apron
             Texture2D floorChecker = CreateCheckerTexture(
                 new Color(0.24f, 0.26f, 0.34f, 1f),
                 new Color(0.32f, 0.35f, 0.44f, 1f),
@@ -385,35 +424,19 @@ namespace MotorBrawl.Tournament
             Material redCarpetMat = CreateOwnedMaterial(new Color(0.86f, 0.14f, 0.22f, 1f), smoothness: 0.25f, outlinePixels: 1.4f);
             Material navyTrimMat = CreateOwnedMaterial(new Color(0.14f, 0.12f, 0.32f, 1f), smoothness: 0.35f, outlinePixels: 1.5f);
 
-            // Front Grand Prix red carpet & checkered rim strip
             CreateBox(_stageRoot.transform, "FrontCarpet", new Vector3(-1.3f, 0.015f, -4.4f), new Vector3(14.8f, 0.03f, 3.6f), redCarpetMat);
             CreateBox(_stageRoot.transform, "StageFrontTrim", new Vector3(1.1f, -0.02f, -13.4f), new Vector3(36.2f, 0.25f, 0.45f), goldTrimMat);
 
-            // Iconic Checkered Grand Prix Victory Arch spanning behind the 3-step podium!
             BuildGrandPrixArch(_stageRoot.transform, goldTrimMat, navyTrimMat);
+            BuildSkyFireworks(_stageRoot.transform);
 
-            // -----------------------------------------------------------------
-            // 3-TIER MARIO KART PODIUM BLOCKS:
-            //   1ST (Center, Gold,   height = 3.00m)  at x = -1.3f
-            //   2ND (Left,   Silver, height = 2.00m)  at x = -6.0f
-            //   3RD (Right,  Bronze, height = 1.15m)  at x = +3.4f
-            // 4TH PLACE (EXPLICITLY OFF THE PODIUM ON GROUND FLOOR!):
-            //   4TH (Far Right, ground y = 0.00m!)    at x = +8.6f, z = +0.7f
-            // -----------------------------------------------------------------
             Material goldStepMat   = CreateOwnedMaterial(new Color(1.00f, 0.81f, 0.16f, 1f), smoothness: 0.82f, metallic: 0.55f);
             Material silverStepMat = CreateOwnedMaterial(new Color(0.80f, 0.85f, 0.93f, 1f), smoothness: 0.76f, metallic: 0.45f);
             Material bronzeStepMat = CreateOwnedMaterial(new Color(0.84f, 0.49f, 0.22f, 1f), smoothness: 0.72f, metallic: 0.40f);
             Material whiteTrimMat  = CreateOwnedMaterial(new Color(0.98f, 0.96f, 0.86f, 1f), smoothness: 0.45f, outlinePixels: 1.4f);
             Material fourthPadMat  = CreateLitMaterial(new Color(0.16f, 0.17f, 0.23f, 1f), smoothness: 0.12f, metallic: 0.0f);
 
-            Vector3[] stepCenters =
-            {
-                new Vector3(-1.3f, 0f, 0f), // 1ST
-                new Vector3(-6.0f, 0f, 0f), // 2ND
-                new Vector3(+3.4f, 0f, 0f), // 3RD
-            };
-            float[] stepHeights = { 3.00f, 2.00f, 1.15f };
-            float[] stepWidths  = { 4.55f, 4.35f, 4.35f };
+            float[] stepWidths = { 4.55f, 4.35f, 4.35f };
             Material[] stepMats = { goldStepMat, silverStepMat, bronzeStepMat };
             string[] rankKeys   = { "word.ord_1", "word.ord_2", "word.ord_3" };
             string[] rankFallback = { "1ST", "2ND", "3RD" };
@@ -426,22 +449,19 @@ namespace MotorBrawl.Tournament
 
             for (int r = 0; r < 3; r++)
             {
-                float h = stepHeights[r];
+                float h = PodiumTargetHeights[r];
                 float w = stepWidths[r];
                 GameObject stepRoot = new GameObject($"PodiumStep_{r + 1}");
                 stepRoot.transform.SetParent(_stageRoot.transform, false);
-                stepRoot.transform.localPosition = stepCenters[r];
+                // Starts sunk below floor and rises smoothly during Act 1!
+                stepRoot.transform.localPosition = new Vector3(PodiumStepCenters[r].x, -h + 0.12f, PodiumStepCenters[r].z);
                 _podiumStepObjs[r] = stepRoot;
 
-                // Main podium pillar
                 CreateBox(stepRoot.transform, "Pillar", new Vector3(0f, h * 0.5f, 0f), new Vector3(w, h, 4.5f), stepMats[r]);
-                // Crown rim cap & carpet top
                 CreateBox(stepRoot.transform, "TopLip", new Vector3(0f, h - 0.10f, 0f), new Vector3(w + 0.24f, 0.20f, 4.74f), whiteTrimMat);
                 CreateBox(stepRoot.transform, "TopCarpet", new Vector3(0f, h + 0.02f, 0f), new Vector3(w - 0.15f, 0.04f, 4.35f), r == 0 ? redCarpetMat : navyTrimMat);
-                // Base plinth
                 CreateBox(stepRoot.transform, "BasePlinth", new Vector3(0f, 0.12f, 0f), new Vector3(w + 0.20f, 0.24f, 4.70f), navyTrimMat);
 
-                // Bold high-contrast dark medallion plate + glowing gold/silver/bronze rank text ("1ST" / "2ND" / "3RD")
                 float plaqueY = r == 2 ? 0.62f : Mathf.Max(0.75f, h * 0.52f);
                 float plateH = r == 2 ? 0.72f : 1.05f;
                 CreateBox(stepRoot.transform, $"PlaqueFrame_{r + 1}", new Vector3(0f, plaqueY, -2.28f), new Vector3(2.45f, plateH, 0.12f), navyTrimMat);
@@ -459,13 +479,12 @@ namespace MotorBrawl.Tournament
             // 4TH PLACE: EXPLICITLY OFF THE PODIUM ON THE GROUND TO THE RIGHT!
             GameObject fourthSpot = new GameObject("OffPodiumSpot_4th");
             fourthSpot.transform.SetParent(_stageRoot.transform, false);
-            fourthSpot.transform.localPosition = new Vector3(8.65f, 0f, 0.70f);
+            fourthSpot.transform.localPosition = FourthGroundPos;
             _fourthOffPodiumPad = fourthSpot;
 
-            // Flat dark chalk floor outline (height 0.03m — unmistakably ground level, NOT a podium block!)
             CreateBox(fourthSpot.transform, "GroundMat", new Vector3(0f, 0.015f, 0f), new Vector3(4.1f, 0.03f, 4.3f), fourthPadMat);
             string fourthOrd = LocalizationManager.Get("word.ord_4", "4TH");
-            CreateWorldPlaque(
+            GameObject fourthPlaque = CreateWorldPlaque(
                 fourthSpot.transform,
                 "FloorPlaque_4th",
                 new Vector3(0f, 0.06f, -2.55f),
@@ -473,12 +492,12 @@ namespace MotorBrawl.Tournament
                 fourthOrd,
                 9.5f,
                 CartoonUITheme.SoftSlate);
+            _fourthFloorPlaqueRt = fourthPlaque.transform;
 
-            // Spawn the real MotorBrawl cars on 1st, 2nd, 3rd (podium) and 4th (OFF the podium on ground!)
-            SpawnPodiumCars(stepCenters, stepHeights, fourthSpot.transform.localPosition);
+            SpawnPodiumCars();
 
-            // Sculpted 3D Golden Grand Prix Cup hovering & spinning cleanly between 1st Place roof and top Banner!
-            BuildSculptedGoldenCup(_stageRoot.transform, new Vector3(stepCenters[0].x, stepHeights[0] + 3.05f, stepCenters[0].z));
+            // Sculpted 3D Golden Grand Prix Cup (descends dramatically in Act 3 above 1st Place!)
+            BuildSculptedGoldenCup(_stageRoot.transform, new Vector3(PodiumStepCenters[0].x, PodiumTargetHeights[0] + 10.5f, -0.35f));
         }
 
         private void BuildGrandPrixArch(Transform parent, Material goldMat, Material navyMat)
@@ -491,17 +510,14 @@ namespace MotorBrawl.Tournament
             Material bannerMat = CreateOwnedMaterial(Color.white, unlit: true, mainTex: bannerChecker);
             bannerMat.mainTextureScale = new Vector2(4f, 1f);
 
-            // Left & right pillars (tall enough so the checkered crossbar frames cleanly above the Golden Cup!)
             CreateBox(arch.transform, "LeftPillar", new Vector3(-8.4f, 4.9f, 0f), new Vector3(1.1f, 9.8f, 1.1f), navyMat);
             CreateBox(arch.transform, "RightPillar", new Vector3(+8.4f, 4.9f, 0f), new Vector3(1.1f, 9.8f, 1.1f), navyMat);
             CreateBox(arch.transform, "LeftCap", new Vector3(-8.4f, 10.0f, 0f), new Vector3(1.5f, 0.5f, 1.5f), goldMat);
             CreateBox(arch.transform, "RightCap", new Vector3(+8.4f, 10.0f, 0f), new Vector3(1.5f, 0.5f, 1.5f), goldMat);
 
-            // Overhead checkered crossbar
             CreateBox(arch.transform, "CrossbarFrame", new Vector3(0f, 9.5f, 0f), new Vector3(18.0f, 1.75f, 0.9f), goldMat);
             CreateBox(arch.transform, "CheckeredBanner", new Vector3(0f, 9.5f, -0.48f), new Vector3(16.6f, 1.25f, 0.12f), bannerMat);
 
-            // Festive bunting flags under the arch
             Color[] flagColors =
             {
                 CartoonUITheme.SunGold,
@@ -529,6 +545,59 @@ namespace MotorBrawl.Tournament
             }
         }
 
+        private void BuildSkyFireworks(Transform parent)
+        {
+            Color[] burstColors =
+            {
+                CartoonUITheme.SunGold,
+                CartoonUITheme.CoralRed,
+                CartoonUITheme.ArcadeBlue,
+                CartoonUITheme.Emerald,
+                CartoonUITheme.RoyalPurple
+            };
+            Vector3[] centers =
+            {
+                new Vector3(-9.8f, 9.6f, 10.5f),
+                new Vector3(+9.4f, 9.8f, 10.8f),
+                new Vector3(-4.2f, 11.4f, 11.2f),
+                new Vector3(+4.2f, 11.0f, 11.0f),
+                new Vector3(+12.4f, 8.2f, 10.2f),
+            };
+
+            var rng = new System.Random(19961214);
+            for (int b = 0; b < centers.Length; b++)
+            {
+                Material sparkMat = CreateOwnedMaterial(burstColors[b % burstColors.Length], unlit: true);
+                GameObject root = new GameObject($"FireworkBurst_{b}");
+                root.transform.SetParent(parent, false);
+                root.transform.localPosition = centers[b];
+
+                const int sparkCount = 16;
+                Transform[] sparks = new Transform[sparkCount];
+                Vector3[] dirs = new Vector3[sparkCount];
+                for (int s = 0; s < sparkCount; s++)
+                {
+                    float az = (s / (float)sparkCount) * Mathf.PI * 2f + (float)rng.NextDouble() * 0.25f;
+                    float el = (float)(rng.NextDouble() * 1.15 - 0.35);
+                    dirs[s] = new Vector3(Mathf.Cos(az) * Mathf.Cos(el), Mathf.Sin(el), Mathf.Sin(az) * Mathf.Cos(el)).normalized
+                        * (2.4f + (float)rng.NextDouble() * 1.5f);
+                    GameObject sp = CreateBox(root.transform, $"Spark_{s}", Vector3.zero, Vector3.one * 0.45f, sparkMat, Quaternion.Euler(45f, s * 25f, 45f));
+                    sp.transform.localScale = Vector3.zero;
+                    sparks[s] = sp.transform;
+                }
+
+                _fireworks.Add(new FireworkBurst
+                {
+                    Root = root.transform,
+                    Sparks = sparks,
+                    Dirs = dirs,
+                    Center = centers[b],
+                    CyclePeriod = 1.95f + b * 0.22f,
+                    PhaseOffset = b * 0.45f
+                });
+            }
+        }
+
         private void BuildSculptedGoldenCup(Transform parent, Vector3 localPos)
         {
             GameObject cupRoot = new GameObject("GoldenGrandPrixCup");
@@ -542,7 +611,6 @@ namespace MotorBrawl.Tournament
             Material darkBase = CreateOwnedMaterial(new Color(0.14f, 0.08f, 0.05f, 1f), smoothness: 0.55f, metallic: 0.2f, outlinePixels: 1.8f);
             Material glowStarMat = CreateOwnedMaterial(new Color(1.00f, 0.97f, 0.58f, 1f), unlit: true);
 
-            // Smooth lathe trophy profile (base -> fluted stem -> wide flared chalice bowl!)
             Mesh cupMesh = BuildLocalLatheMesh("GoldenCupChalice", new[]
             {
                 new Vector2(0.58f, -0.78f),
@@ -568,11 +636,9 @@ namespace MotorBrawl.Tournament
             chalice.AddComponent<MeshFilter>().sharedMesh = cupMesh;
             chalice.AddComponent<MeshRenderer>().sharedMaterial = brightGold;
 
-            // Pedestal wood/marble plinth beneath the golden cup
             CreateCylinder(cupRoot.transform, "CupPedestal", new Vector3(0f, -0.92f, 0f), new Vector3(1.36f, 0.16f, 1.36f), darkBase);
             CreateCylinder(cupRoot.transform, "CupPedestalGoldBand", new Vector3(0f, -0.80f, 0f), new Vector3(1.24f, 0.05f, 1.24f), warmGold);
 
-            // Twin curved classic Grand Prix ear handles (left & right)
             for (int side = -1; side <= 1; side += 2)
             {
                 GameObject handleRoot = new GameObject(side < 0 ? "HandleLeft" : "HandleRight");
@@ -597,14 +663,12 @@ namespace MotorBrawl.Tournament
                 }
             }
 
-            // Star crest on the front of the Golden Cup
             GameObject crest = new GameObject("CupFrontStar");
             crest.transform.SetParent(cupRoot.transform, false);
             crest.transform.localPosition = new Vector3(0f, 0.74f, -0.84f);
             CreateBox(crest.transform, "StarA", Vector3.zero, new Vector3(0.36f, 0.36f, 0.10f), glowStarMat, Quaternion.Euler(0f, 0f, 0f));
             CreateBox(crest.transform, "StarB", Vector3.zero, new Vector3(0.36f, 0.36f, 0.10f), glowStarMat, Quaternion.Euler(0f, 0f, 45f));
 
-            // Orbiting mini golden stars around the trophy!
             GameObject halo = new GameObject("CupOrbitHalo");
             halo.transform.SetParent(cupRoot.transform, false);
             halo.transform.localPosition = new Vector3(0f, 0.65f, 0f);
@@ -660,7 +724,6 @@ namespace MotorBrawl.Tournament
                 }
             }
 
-            // Cap bottom center
             int botCenter = rings * vertsPerRing;
             verts[botCenter] = new Vector3(0f, profile[0].y, 0f);
             uvs[botCenter] = new Vector2(0.5f, 0f);
@@ -671,7 +734,6 @@ namespace MotorBrawl.Tournament
                 tris.Add(s + 1);
             }
 
-            // Cap interior bowl bottom
             int topCenter = botCenter + 1;
             int lastRing = (rings - 1) * vertsPerRing;
             verts[topCenter] = new Vector3(0f, profile[rings - 1].y, 0f);
@@ -692,11 +754,11 @@ namespace MotorBrawl.Tournament
             return mesh;
         }
 
-        private void SpawnPodiumCars(Vector3[] stepCenters, float[] stepHeights, Vector3 fourthLocalPos)
+        private void SpawnPodiumCars()
         {
-            PlayersManager pm = null;
-            GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
-            if (pmObj != null) pm = pmObj.GetComponent<PlayersManager>();
+            // F-176: Load the pristine factory Vehicle Set 1 prefab so EVERY car on the podium has
+            // factory-aligned wheels inside its wheel arches (never copying crashed/detached runtime wheel poses!).
+            GameObject pristineVehiclePrefab = Resources.Load<GameObject>("Prefabs/Player/Vehicle Set 1");
 
             int count = Mathf.Min(4, _standings.Length);
             for (int i = 0; i < count; i++)
@@ -704,141 +766,153 @@ namespace MotorBrawl.Tournament
                 TournamentStandingEntry entry = _standings[i];
                 bool isOffPodium = entry.IsOffPodium || i >= 3;
 
-                Vector3 basePos;
-                Quaternion baseRot;
-                if (!isOffPodium)
-                {
-                    basePos = new Vector3(stepCenters[i].x, stepHeights[i] + 0.04f, stepCenters[i].z);
-                    float yaw = i == 0 ? 180f : (i == 1 ? 162f : 198f);
-                    baseRot = Quaternion.Euler(0f, yaw, 0f);
-                }
-                else
-                {
-                    // 4th place parked OFF the podium on the ground, angled slightly away & nose-drooped!
-                    basePos = new Vector3(fourthLocalPos.x, 0.04f, fourthLocalPos.z);
-                    baseRot = Quaternion.Euler(6.5f, 212f, -3.5f);
-                }
-
                 GameObject carSlot = new GameObject($"PodiumCar_Rank{entry.Rank}_Slot{entry.SlotIndex}");
                 carSlot.transform.SetParent(_stageRoot.transform, false);
-                carSlot.transform.localPosition = basePos;
-                carSlot.transform.localRotation = baseRot;
+                carSlot.transform.localPosition = Vector3.zero;
+                carSlot.transform.localRotation = Quaternion.identity;
 
-                Transform sourceCar = pm != null ? pm.GetPlayer(entry.SlotIndex) : null;
-                bool clonedReal = TryBuildClonedCarVisual(carSlot.transform, sourceCar, entry);
-                if (!clonedReal)
+                _carWheelSpinners[i] = new List<Transform>(4);
+
+                bool builtFactory = TryBuildPristinePrefabCarVisual(carSlot.transform, pristineVehiclePrefab, entry, _carWheelSpinners[i]);
+                if (!builtFactory)
                 {
-                    BuildFallbackKartVisual(carSlot.transform, entry);
+                    BuildFallbackKartVisual(carSlot.transform, entry, _carWheelSpinners[i]);
                 }
 
                 _carVisualRoots[i] = carSlot.transform;
-                _carBaseLocalPos[i] = basePos;
-                _carBaseLocalRot[i] = baseRot;
 
-                // World-space floating name badge right over 2nd, 3rd, and 4th (1st has the Golden Cup above + top Champion Banner!)
+                // World-space player name badge placed cleanly right above any equipped 3D hat (zero hat/windshield overlap!)
                 if (i >= 1)
                 {
-                    CreateWorldPlaque(
+                    float badgeY = entry.Hat != HatId.None ? 3.35f : 2.65f;
+                    GameObject badge = CreateWorldPlaque(
                         carSlot.transform,
                         $"CarNameBadge_{i}",
-                        new Vector3(0f, 3.05f, 0f),
-                        Quaternion.Inverse(baseRot),
+                        new Vector3(0f, badgeY, 0f),
+                        Quaternion.identity,
                         entry.DisplayName,
-                        7.0f,
+                        7.2f,
                         OnlineCarColorUtility.GetSwatchColor(entry.ColorIndex));
+                    _carNameBadges[i] = badge.transform;
                 }
 
-                // 4th place sulking defeat smoke puff emitter!
+                // 4th place sulking defeat smoke puff emitter rising directly out of the front engine hood (-Z)!
                 if (isOffPodium)
                 {
                     GameObject emitter = new GameObject("FourthDefeatSmokeEmitter");
                     emitter.transform.SetParent(carSlot.transform, false);
-                    emitter.transform.localPosition = new Vector3(0f, 1.35f, 1.35f);
+                    emitter.transform.localPosition = new Vector3(0f, 1.15f, -1.25f);
                     _fourthSmokeEmitter = emitter.transform;
                     SpawnFourthSmokePuffs();
                 }
             }
         }
 
-        private bool TryBuildClonedCarVisual(Transform targetParent, Transform sourceCar, TournamentStandingEntry entry)
+        private bool TryBuildPristinePrefabCarVisual(
+            Transform targetParent,
+            GameObject vehiclePrefab,
+            TournamentStandingEntry entry,
+            List<Transform> wheelSpinnersOut)
         {
-            if (sourceCar == null) return false;
-            Transform srcChasis = sourceCar.Find("vehicleChasis");
-            if (srcChasis == null) return false;
+            if (vehiclePrefab == null) return false;
 
-            // Clone chassis visual cleanly
-            GameObject clonedChasis = Instantiate(srcChasis.gameObject, targetParent);
-            clonedChasis.name = "vehicleChasis";
-            clonedChasis.SetActive(true);
-            clonedChasis.transform.localPosition = srcChasis.localPosition;
-            clonedChasis.transform.localRotation = srcChasis.localRotation;
-            clonedChasis.transform.localScale = srcChasis.localScale;
-            StripRuntimeComponents(clonedChasis);
+            // Instantiate the pristine prefab at origin so chassis + wheels share exact factory alignment!
+            GameObject prefabInst = Instantiate(vehiclePrefab);
+            prefabInst.SetActive(false);
 
-            // Hide legacy roof PlayerNumText so it doesn't clutter the trophy close-up
-            Transform roofTxt = clonedChasis.transform.Find("PlayerNumText");
-            if (roofTxt != null) roofTxt.gameObject.SetActive(false);
-
-            // Rename & remove any cloned hat mount BEFORE CarHatAttachment.EnsureMountPoint() searches by name
-            // (Unity's Destroy() is deferred to end-of-frame, so renaming prevents attaching the new hat to the dying mount!)
-            Transform oldMount = clonedChasis.transform.Find("CosmeticHatMount");
-            if (oldMount != null)
+            Transform logicChild = prefabInst.transform.Find("VehicleLogic1");
+            Transform srcChasis = logicChild != null ? logicChild.Find("vehicleChasis") : null;
+            Transform srcWheels = prefabInst.transform.Find("Wheels Models");
+            if (srcChasis == null)
             {
-                oldMount.name = "_RemovedOldHatMount";
-                oldMount.SetParent(null);
-                Destroy(oldMount.gameObject);
+                Destroy(prefabInst);
+                return false;
             }
 
-            // Clone sibling visual wheels rig if present
-            if (sourceCar.parent != null && sourceCar.parent.childCount > 1)
+            // Parent both vehicleChasis AND Wheels Models under a clean visual root at identity
+            GameObject visualRoot = new GameObject("FactoryCarVisual");
+            visualRoot.transform.SetParent(targetParent, false);
+            visualRoot.transform.localPosition = Vector3.zero;
+            visualRoot.transform.localRotation = Quaternion.identity;
+
+            // Preserve exact factory local offset relative to prefab root!
+            Vector3 chasisPos = prefabInst.transform.InverseTransformPoint(srcChasis.position);
+            Quaternion chasisRot = Quaternion.Inverse(prefabInst.transform.rotation) * srcChasis.rotation;
+            Vector3 chasisScale = srcChasis.lossyScale;
+
+            srcChasis.SetParent(visualRoot.transform, false);
+            srcChasis.localPosition = chasisPos;
+            srcChasis.localRotation = chasisRot;
+            srcChasis.localScale = chasisScale;
+            srcChasis.name = "vehicleChasis";
+            StripRuntimeComponents(srcChasis.gameObject);
+
+            Transform roofTxt = srcChasis.Find("PlayerNumText");
+            if (roofTxt != null) roofTxt.gameObject.SetActive(false);
+
+            if (srcWheels != null)
             {
-                Transform srcWheels = sourceCar.parent.GetChild(1);
-                if (srcWheels != null && srcWheels != sourceCar)
+                Vector3 wheelsPos = prefabInst.transform.InverseTransformPoint(srcWheels.position);
+                Quaternion wheelsRot = Quaternion.Inverse(prefabInst.transform.rotation) * srcWheels.rotation;
+                Vector3 wheelsScale = srcWheels.lossyScale;
+
+                srcWheels.SetParent(visualRoot.transform, false);
+                srcWheels.localPosition = wheelsPos;
+                srcWheels.localRotation = wheelsRot;
+                srcWheels.localScale = wheelsScale;
+                srcWheels.name = "wheelsModels";
+                StripRuntimeComponents(srcWheels.gameObject);
+
+                Transform wheelsGroup = srcWheels.childCount > 0 ? srcWheels.GetChild(0) : srcWheels;
+                for (int w = 0; w < wheelsGroup.childCount; w++)
                 {
-                    GameObject clonedWheels = Instantiate(srcWheels.gameObject, targetParent);
-                    clonedWheels.name = "wheelsModels";
-                    clonedWheels.SetActive(true);
-                    clonedWheels.transform.localPosition = Vector3.zero;
-                    clonedWheels.transform.localRotation = Quaternion.identity;
-                    clonedWheels.transform.localScale = srcWheels.localScale;
-                    StripRuntimeComponents(clonedWheels);
+                    Transform wt = wheelsGroup.GetChild(w);
+                    if (wt != null) wheelSpinnersOut.Add(wt);
                 }
             }
 
+            // Destroy leftover VehicleLogic1 / Colliders / Particle systems from temporary prefab wrapper
+            Destroy(prefabInst);
+
             // Apply exact player paint material
             Material paintMat = OnlineCarColorUtility.GetDisplayMaterial(entry.ColorIndex, applyToonIfEnabled: true);
-            if (paintMat != null && clonedChasis.transform.childCount > 0)
+            if (paintMat != null && srcChasis.childCount > 0)
             {
-                MeshRenderer bodyMr = clonedChasis.transform.GetChild(0).GetComponent<MeshRenderer>();
+                MeshRenderer bodyMr = srcChasis.GetChild(0).GetComponent<MeshRenderer>();
                 if (bodyMr != null) bodyMr.sharedMaterial = paintMat;
             }
 
-            // Measure world-space bottom of cloned meshes and lift so tires rest flush on podium top (y = 0)
-            Renderer[] rends = targetParent.GetComponentsInChildren<Renderer>(true);
-            float minY = float.MaxValue;
-            float maxSpan = 0f;
+            // Center horizontally & rest tire bottoms flush at y = 0 inside targetParent!
+            Renderer[] rends = visualRoot.GetComponentsInChildren<Renderer>(true);
+            Bounds combined = default;
+            bool hasBounds = false;
             for (int r = 0; r < rends.Length; r++)
             {
                 if (rends[r] == null || !rends[r].enabled) continue;
-                Bounds b = rends[r].bounds;
-                if (b.min.y < minY) minY = b.min.y;
-                float span = Mathf.Max(b.size.x, b.size.z);
-                if (span > maxSpan) maxSpan = span;
+                if (!hasBounds)
+                {
+                    combined = rends[r].bounds;
+                    hasBounds = true;
+                }
+                else
+                {
+                    combined.Encapsulate(rends[r].bounds);
+                }
             }
 
-            float targetScale = (maxSpan > 0.25f) ? Mathf.Clamp(3.15f / maxSpan, 0.45f, 1.35f) : 0.85f;
-            float liftY = minY < float.MaxValue ? (targetParent.position.y - minY) : 0.55f;
-            for (int c = 0; c < targetParent.childCount; c++)
+            if (hasBounds)
             {
-                Transform ch = targetParent.GetChild(c);
-                ch.localPosition += new Vector3(0f, liftY, 0f);
+                float maxSpan = Mathf.Max(combined.size.x, combined.size.z);
+                float targetScale = maxSpan > 0.25f ? Mathf.Clamp(3.15f / maxSpan, 0.45f, 1.35f) : 0.85f;
+                Vector3 localBottomCenter = targetParent.InverseTransformPoint(new Vector3(combined.center.x, combined.min.y, combined.center.z));
+                visualRoot.transform.localPosition = -localBottomCenter * targetScale;
+                visualRoot.transform.localScale = Vector3.one * targetScale;
             }
-            targetParent.localScale = Vector3.one * targetScale;
 
-            // Equip exact 3D hat on top of the cloned car!
+            // Mount exact 3D hat cleanly on top of the factory roof!
             if (entry.Hat != HatId.None)
             {
-                CarHatAttachment hat = targetParent.gameObject.AddComponent<CarHatAttachment>();
+                CarHatAttachment hat = visualRoot.AddComponent<CarHatAttachment>();
                 hat.EquipHat(entry.Hat);
             }
 
@@ -863,7 +937,7 @@ namespace MotorBrawl.Tournament
             }
         }
 
-        private void BuildFallbackKartVisual(Transform parent, TournamentStandingEntry entry)
+        private void BuildFallbackKartVisual(Transform parent, TournamentStandingEntry entry, List<Transform> wheelSpinnersOut)
         {
             Color bodyCol = OnlineCarColorUtility.GetSwatchColor(entry.ColorIndex);
             Material bodyMat = CreateOwnedMaterial(bodyCol, smoothness: 0.58f);
@@ -874,9 +948,9 @@ namespace MotorBrawl.Tournament
             GameObject chasis = new GameObject("vehicleChasis");
             chasis.transform.SetParent(parent, false);
             CreateBox(chasis.transform, "Body", new Vector3(0f, 0.68f, 0f), new Vector3(1.85f, 0.72f, 3.15f), bodyMat);
-            CreateBox(chasis.transform, "Cabin", new Vector3(0f, 1.24f, -0.18f), new Vector3(1.42f, 0.62f, 1.52f), cabinMat);
-            CreateBox(chasis.transform, "HeadlightL", new Vector3(-0.56f, 0.72f, 1.59f), new Vector3(0.36f, 0.22f, 0.08f), lampMat);
-            CreateBox(chasis.transform, "HeadlightR", new Vector3(+0.56f, 0.72f, 1.59f), new Vector3(0.36f, 0.22f, 0.08f), lampMat);
+            CreateBox(chasis.transform, "Cabin", new Vector3(0f, 1.24f, +0.18f), new Vector3(1.42f, 0.62f, 1.52f), cabinMat);
+            CreateBox(chasis.transform, "HeadlightL", new Vector3(-0.56f, 0.72f, -1.59f), new Vector3(0.36f, 0.22f, 0.08f), lampMat);
+            CreateBox(chasis.transform, "HeadlightR", new Vector3(+0.56f, 0.72f, -1.59f), new Vector3(0.36f, 0.22f, 0.08f), lampMat);
 
             Vector3[] wheelOffsets =
             {
@@ -887,7 +961,8 @@ namespace MotorBrawl.Tournament
             };
             for (int w = 0; w < wheelOffsets.Length; w++)
             {
-                CreateCylinder(parent, $"Wheel_{w}", wheelOffsets[w], new Vector3(0.76f, 0.24f, 0.76f), tireMat, Quaternion.Euler(0f, 0f, 90f));
+                GameObject wh = CreateCylinder(parent, $"Wheel_{w}", wheelOffsets[w], new Vector3(0.76f, 0.24f, 0.76f), tireMat, Quaternion.Euler(0f, 0f, 90f));
+                wheelSpinnersOut.Add(wh.transform);
             }
 
             if (entry.Hat != HatId.None)
@@ -909,6 +984,7 @@ namespace MotorBrawl.Tournament
                 if (col != null) Destroy(col);
                 puff.transform.SetParent(_fourthSmokeEmitter, false);
                 puff.GetComponent<MeshRenderer>().sharedMaterial = smokeMat;
+                puff.transform.localScale = Vector3.zero;
                 _fourthSmokePuffs.Add(new SmokePuffPiece
                 {
                     Tr = puff.transform,
@@ -919,7 +995,7 @@ namespace MotorBrawl.Tournament
             }
         }
 
-        private void CreateWorldPlaque(Transform parent, string name, Vector3 localPos, Quaternion localRot, string text, float fontSize, Color color)
+        private GameObject CreateWorldPlaque(Transform parent, string name, Vector3 localPos, Quaternion localRot, string text, float fontSize, Color color)
         {
             GameObject go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -935,8 +1011,9 @@ namespace MotorBrawl.Tournament
             tmp.enableWordWrapping = false;
             TMP_FontAsset font = CartoonUITheme.GetCartoonFont();
             if (font != null) tmp.font = font;
-            tmp.outlineWidth = 0.25f;
+            tmp.outlineWidth = 0.28f;
             tmp.outlineColor = CartoonUITheme.InkNavy;
+            return go;
         }
 
         private void BuildCeremonyOverlayUI()
@@ -952,13 +1029,8 @@ namespace MotorBrawl.Tournament
             scaler.matchWidthOrHeight = 0.5f;
             _canvasObj.AddComponent<GraphicRaycaster>();
 
-            _uiCg = _canvasObj.AddComponent<CanvasGroup>();
-            _uiCg.alpha = 0f;
-
-            // Celebratory animated confetti layer behind top/bottom banners
             BuildConfettiShower(_canvasObj.transform);
 
-            // Top Champion Ribbon + Golden Cup subtitle (compact so center 3D Podium & Cup stay 100% clear!)
             string champName = _standings.Length > 0 ? _standings[0].DisplayName : "P1";
             Color champColor = _standings.Length > 0
                 ? OnlineCarColorUtility.GetSwatchColor(_standings[0].ColorIndex)
@@ -972,8 +1044,9 @@ namespace MotorBrawl.Tournament
             _championBannerRt.pivot = new Vector2(0.5f, 1f);
             _championBannerRt.anchoredPosition = new Vector2(0f, -14f);
             _championBannerRt.sizeDelta = new Vector2(880f, 118f);
+            _topBannerCg = topGroup.AddComponent<CanvasGroup>();
+            _topBannerCg.alpha = 0f;
 
-            // Rotating sunburst behind champion banner
             GameObject sunObj = new GameObject("ChampionSunburst", typeof(RectTransform));
             sunObj.transform.SetParent(topGroup.transform, false);
             _sunburstRt = sunObj.GetComponent<RectTransform>();
@@ -1006,7 +1079,6 @@ namespace MotorBrawl.Tournament
             titleTxt.fontSizeMin = 22f;
             titleTxt.fontSizeMax = 38f;
 
-            // Golden Cup sub-pill
             GameObject subPill = new GameObject("GoldenCupSubtitle", typeof(RectTransform));
             subPill.transform.SetParent(topGroup.transform, false);
             RectTransform spRt = subPill.GetComponent<RectTransform>();
@@ -1028,11 +1100,31 @@ namespace MotorBrawl.Tournament
             subTxt.fontSizeMin = 15f;
             subTxt.fontSizeMax = 22f;
 
-            // Bottom Final Points List Strip (4 ranked cards: 1ST Gold+Cup, 2ND Silver, 3RD Bronze, 4TH Off-Podium!)
-            BuildFinalStandingsStrip(_canvasObj.transform);
+            // Bottom group (Final Points Strip + Action Buttons — slides in smoothly during Act 4!)
+            GameObject bottomRoot = new GameObject("BottomCeremonyUI", typeof(RectTransform));
+            bottomRoot.transform.SetParent(_canvasObj.transform, false);
+            RectTransform brRt = bottomRoot.GetComponent<RectTransform>();
+            brRt.anchorMin = Vector2.zero;
+            brRt.anchorMax = Vector2.one;
+            brRt.offsetMin = Vector2.zero;
+            brRt.offsetMax = Vector2.zero;
+            _bottomUiCg = bottomRoot.AddComponent<CanvasGroup>();
+            _bottomUiCg.alpha = 0f;
 
-            // Bottom Action Bar
-            BuildBottomActionBar(_canvasObj.transform);
+            BuildFinalStandingsStrip(bottomRoot.transform);
+            BuildBottomActionBar(bottomRoot.transform);
+
+            // Smooth cinematic fade-in curtain from black (F-176: zero abrupt snap into the podium!)
+            GameObject curtain = new GameObject("PodiumFadeCurtain", typeof(RectTransform));
+            curtain.transform.SetParent(_canvasObj.transform, false);
+            RectTransform ctRt = curtain.GetComponent<RectTransform>();
+            ctRt.anchorMin = Vector2.zero;
+            ctRt.anchorMax = Vector2.one;
+            ctRt.offsetMin = Vector2.zero;
+            ctRt.offsetMax = Vector2.zero;
+            _fadeCurtain = curtain.AddComponent<Image>();
+            _fadeCurtain.color = Color.black;
+            _fadeCurtain.raycastTarget = false;
         }
 
         private void BuildConfettiShower(Transform parent)
@@ -1047,7 +1139,7 @@ namespace MotorBrawl.Tournament
                 CartoonUITheme.RoyalPurple
             };
             var rng = new System.Random(19980420);
-            for (int i = 0; i < 34; i++)
+            for (int i = 0; i < 36; i++)
             {
                 GameObject c = new GameObject($"Confetti_{i}", typeof(RectTransform));
                 c.transform.SetParent(parent, false);
@@ -1062,6 +1154,7 @@ namespace MotorBrawl.Tournament
 
                 Vector2 pos = new Vector2((float)(rng.NextDouble() * 1900.0 - 950.0), (float)(rng.NextDouble() * 1160.0 - 540.0));
                 rt.anchoredPosition = pos;
+                rt.localScale = Vector3.zero;
                 _confetti.Add(new ConfettiPiece
                 {
                     Rt = rt,
@@ -1077,12 +1170,12 @@ namespace MotorBrawl.Tournament
         {
             GameObject strip = new GameObject("FinalPointsStrip", typeof(RectTransform));
             strip.transform.SetParent(parent, false);
-            RectTransform stRt = strip.GetComponent<RectTransform>();
-            stRt.anchorMin = new Vector2(0.5f, 0f);
-            stRt.anchorMax = new Vector2(0.5f, 0f);
-            stRt.pivot = new Vector2(0.5f, 0f);
-            stRt.anchoredPosition = new Vector2(0f, 92f);
-            stRt.sizeDelta = new Vector2(1580f, 128f);
+            _bottomStripRt = strip.GetComponent<RectTransform>();
+            _bottomStripRt.anchorMin = new Vector2(0.5f, 0f);
+            _bottomStripRt.anchorMax = new Vector2(0.5f, 0f);
+            _bottomStripRt.pivot = new Vector2(0.5f, 0f);
+            _bottomStripRt.anchoredPosition = new Vector2(0f, 92f);
+            _bottomStripRt.sizeDelta = new Vector2(1580f, 128f);
 
             int count = Mathf.Min(4, _standings.Length);
             if (count <= 0) return;
@@ -1126,7 +1219,6 @@ namespace MotorBrawl.Tournament
                     : (isFourth ? new Color(0.10f, 0.08f, 0.16f, 0.92f) : CartoonUITheme.NavyPanel);
                 CartoonUITheme.StyleComicBox(cBg, panelCol, pill: false, shadowOffsetY: -6f, addInkBorder: true, borderColor: rankBorderColors[Mathf.Clamp(i, 0, 3)]);
 
-                // Rank medal pill on left
                 GameObject medal = new GameObject("RankMedal", typeof(RectTransform));
                 medal.transform.SetParent(card.transform, false);
                 RectTransform mRt = medal.GetComponent<RectTransform>();
@@ -1142,7 +1234,6 @@ namespace MotorBrawl.Tournament
                     Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
                     ordLabel, 26f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, bold: true, addShadow: false);
 
-                // Player car swatch bar
                 GameObject sw = new GameObject("ColorSwatch", typeof(RectTransform));
                 sw.transform.SetParent(card.transform, false);
                 RectTransform swRt = sw.GetComponent<RectTransform>();
@@ -1155,7 +1246,6 @@ namespace MotorBrawl.Tournament
                 swImg.color = OnlineCarColorUtility.GetSwatchColor(e.ColorIndex);
                 swImg.raycastTarget = false;
 
-                // Player name
                 TextMeshProUGUI nameTxt = CartoonUITheme.CreateComicText(
                     "PlayerName", card.transform,
                     new Vector2(0f, 0.5f), new Vector2(1f, 1f),
@@ -1166,7 +1256,6 @@ namespace MotorBrawl.Tournament
                 nameTxt.fontSizeMin = 15f;
                 nameTxt.fontSizeMax = 25f;
 
-                // Bottom role/status tag ("GOLDEN CUP" for 1st, "OFF PODIUM" for 4th, or "+6 LAST" for 2nd/3rd)
                 string badgeText;
                 Color badgeCol;
                 if (isFirst)
@@ -1197,7 +1286,6 @@ namespace MotorBrawl.Tournament
                 statusTxt.fontSizeMin = 12f;
                 statusTxt.fontSizeMax = 16.5f;
 
-                // Total Cup Points on right
                 TextMeshProUGUI ptsTxt = CartoonUITheme.CreateComicText(
                     "TotalPoints", card.transform,
                     new Vector2(1f, 0f), new Vector2(1f, 1f),
@@ -1213,6 +1301,15 @@ namespace MotorBrawl.Tournament
 
         private void BuildBottomActionBar(Transform parent)
         {
+            GameObject bar = new GameObject("BottomButtonsBar", typeof(RectTransform));
+            bar.transform.SetParent(parent, false);
+            _bottomButtonsRt = bar.GetComponent<RectTransform>();
+            _bottomButtonsRt.anchorMin = new Vector2(0.5f, 0f);
+            _bottomButtonsRt.anchorMax = new Vector2(0.5f, 0f);
+            _bottomButtonsRt.pivot = new Vector2(0.5f, 0f);
+            _bottomButtonsRt.anchoredPosition = new Vector2(0f, 20f);
+            _bottomButtonsRt.sizeDelta = new Vector2(1100f, 64f);
+
             _navButtons.Clear();
             _navButtonBgs.Clear();
             _navBaseColors.Clear();
@@ -1220,14 +1317,13 @@ namespace MotorBrawl.Tournament
 
             if (_isOnlineClient)
             {
-                // Online Client: Host controls next Cup / Lobby return; Client can leave cleanly to Menu
                 GameObject waitPill = new GameObject("WaitingForHostPill", typeof(RectTransform));
-                waitPill.transform.SetParent(parent, false);
+                waitPill.transform.SetParent(bar.transform, false);
                 RectTransform wRt = waitPill.GetComponent<RectTransform>();
                 wRt.anchorMin = new Vector2(0.5f, 0f);
                 wRt.anchorMax = new Vector2(0.5f, 0f);
                 wRt.pivot = new Vector2(0.5f, 0f);
-                wRt.anchoredPosition = new Vector2(-150f, 20f);
+                wRt.anchoredPosition = new Vector2(-150f, 0f);
                 wRt.sizeDelta = new Vector2(420f, 54f);
                 Image wBg = waitPill.AddComponent<Image>();
                 CartoonUITheme.StyleComicBox(wBg, CartoonUITheme.NavyPanel, pill: true, shadowOffsetY: -4f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
@@ -1237,24 +1333,24 @@ namespace MotorBrawl.Tournament
                     TextAlignmentOptions.Center, bold: true, addShadow: false);
 
                 AddNavButton(
-                    parent, "PodiumMainMenuBtn", new Vector2(210f, 20f), new Vector2(260f, 54f),
+                    bar.transform, "PodiumMainMenuBtn", new Vector2(210f, 0f), new Vector2(260f, 54f),
                     CartoonUITheme.CoralRed, LocalizationManager.TranslateText("MAIN MENU"), Color.white,
                     () => TriggerAction(_onMainMenu));
             }
             else
             {
                 AddNavButton(
-                    parent, "PodiumNewTournamentBtn", new Vector2(-330f, 20f), new Vector2(310f, 56f),
+                    bar.transform, "PodiumNewTournamentBtn", new Vector2(-330f, 0f), new Vector2(310f, 56f),
                     CartoonUITheme.Emerald, LocalizationManager.TranslateText("NEW TOURNAMENT"), CartoonUITheme.InkNavy,
                     () => TriggerAction(_onNewTournament));
 
                 AddNavButton(
-                    parent, "PodiumLobbyBtn", new Vector2(0f, 20f), new Vector2(290f, 56f),
+                    bar.transform, "PodiumLobbyBtn", new Vector2(0f, 0f), new Vector2(290f, 56f),
                     CartoonUITheme.ArcadeBlue, LocalizationManager.TranslateText("BACK TO LOBBY"), CartoonUITheme.InkNavy,
                     () => TriggerAction(_onBackToLobby));
 
                 AddNavButton(
-                    parent, "PodiumMainMenuBtn", new Vector2(320f, 20f), new Vector2(270f, 56f),
+                    bar.transform, "PodiumMainMenuBtn", new Vector2(320f, 0f), new Vector2(270f, 56f),
                     CartoonUITheme.CoralRed, LocalizationManager.TranslateText("MAIN MENU"), Color.white,
                     () => TriggerAction(_onMainMenu));
             }
@@ -1331,92 +1427,320 @@ namespace MotorBrawl.Tournament
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             _elapsed += dt;
 
-            // Smooth intro fade-in & camera sweep settling on all 4 cars + Golden Cup
-            if (_uiCg != null)
-                _uiCg.alpha = Mathf.Clamp01(_elapsed / 0.35f);
+            EvaluateCeremony(_elapsed, dt, playAudio: true);
+            HandleNavigationInput();
+        }
 
-            if (_podiumCamera != null)
+        private void EvaluateCeremony(float t, float dt, bool playAudio)
+        {
+            // Smooth black fade-in reveal (0.00 -> 0.45s)
+            if (_fadeCurtain != null)
             {
-                float introT = Mathf.Clamp01(_elapsed / 1.0f);
-                float ease = 1f - Mathf.Pow(1f - introT, 3f);
-                float swayX = Mathf.Sin(_elapsed * 0.55f) * 0.65f * ease;
-                float swayY = Mathf.Sin(_elapsed * 0.85f) * 0.14f * ease;
-                Vector3 startCam = new Vector3(1.1f, 3.2f, -24.5f);
-                Vector3 heroCam = new Vector3(1.1f + swayX, 5.15f + swayY, -19.2f);
-                _podiumCamera.transform.localPosition = Vector3.Lerp(startCam, heroCam, ease);
-                _podiumCamera.transform.LookAt(StageOrigin + new Vector3(1.1f, 2.35f, 0.2f), Vector3.up);
+                float fadeA = 1f - Mathf.Clamp01(t / 0.45f);
+                _fadeCurtain.color = new Color(0f, 0f, 0f, fadeA);
             }
 
-            // Sculpted Golden Cup triumphant descent + hover + spin + orbiting stars (100% visible below Top Banner & above 1st Car!)
+            // -----------------------------------------------------------------
+            // ACT 1 (0.00 - 2.20s): 1st/2nd/3rd cars drive in + hydraulic podium pillars rise!
+            // -----------------------------------------------------------------
+            float driveU = Mathf.Clamp01(t / 1.15f);
+            float driveEase = 1f - Mathf.Pow(1f - driveU, 3f);
+
+            float rise3 = Mathf.Clamp01((t - 1.10f) / 0.50f);
+            float rise2 = Mathf.Clamp01((t - 1.32f) / 0.55f);
+            float rise1 = Mathf.Clamp01((t - 1.55f) / 0.65f);
+            float[] rises = { rise1, rise2, rise3 };
+
+            if (playAudio)
+            {
+                if (!_playedRiseChime3 && rise3 > 0.02f) { _playedRiseChime3 = true; PlayCeremonyClip(CampaignResultAssets.StarPopClip, 0.55f, 0.90f); }
+                if (!_playedRiseChime2 && rise2 > 0.02f) { _playedRiseChime2 = true; PlayCeremonyClip(CampaignResultAssets.StarPopClip, 0.60f, 1.08f); }
+                if (!_playedRiseChime1 && rise1 > 0.02f) { _playedRiseChime1 = true; PlayCeremonyClip(CampaignResultAssets.StarPopClip, 0.68f, 1.28f); }
+            }
+
+            float[] currentStepTopY = new float[3];
+            for (int r = 0; r < 3; r++)
+            {
+                float u = rises[r];
+                float ease = 1f - Mathf.Pow(1f - u, 3f);
+                float overshoot = u > 0f && u < 1f ? Mathf.Sin(u * Mathf.PI) * 0.14f : 0f;
+                float h = PodiumTargetHeights[r];
+                float currentTopY = Mathf.Lerp(0.12f, h, ease) + overshoot;
+                currentStepTopY[r] = currentTopY;
+                if (_podiumStepObjs[r] != null)
+                {
+                    _podiumStepObjs[r].transform.localPosition = new Vector3(
+                        PodiumStepCenters[r].x,
+                        currentTopY - h,
+                        PodiumStepCenters[r].z);
+                }
+            }
+
+            // Position & animate 1st, 2nd, 3rd cars driving FORWARD out from under the Checkered Grand Prix Arch
+            // onto their rising podiums! Vehicle Set 1 front grille/headlights face local -Z (toward camera at yaw = 0°):
+            // 1st faces straight forward (0°), 2nd angles inward from left (-22°), 3rd angles inward from right (+22°).
+            float[] targetYaws = { 0f, -22f, +22f };
+            for (int i = 0; i < 3; i++)
+            {
+                Transform car = _carVisualRoots[i];
+                if (car == null) continue;
+
+                float startZ = +7.2f;
+                float curZ = Mathf.Lerp(startZ, PodiumStepCenters[i].z, driveEase);
+                // Smoothly turn into hero 3/4 showcase stance as the car rolls onto its podium pad!
+                float spinU = Mathf.Clamp01((t - 0.65f) / 0.50f);
+                float spinEase = spinU * spinU * (3f - 2f * spinU);
+                float curYaw = Mathf.Lerp(0f, targetYaws[i], spinEase);
+
+                float celebrationY = 0f;
+                float celebrationRoll = 0f;
+                if (t > Act1PodiumRiseEnd)
+                {
+                    float celT = t - Act1PodiumRiseEnd;
+                    if (i == 0)
+                    {
+                        float hopAmp = t >= Act2FourthGagEnd ? 0.28f : 0.14f;
+                        celebrationY = Mathf.Abs(Mathf.Sin(celT * 4.5f)) * hopAmp;
+                        celebrationRoll = Mathf.Sin(celT * 4.5f) * 4.8f;
+                    }
+                    else
+                    {
+                        celebrationY = Mathf.Abs(Mathf.Sin(celT * 3.1f + i * 1.1f)) * 0.11f;
+                    }
+                }
+
+                car.localPosition = new Vector3(PodiumStepCenters[i].x, currentStepTopY[i] + 0.04f + celebrationY, curZ);
+                car.localRotation = Quaternion.Euler(0f, curYaw, celebrationRoll);
+
+                // Spin wheels forward (-Z) while driving in!
+                if (driveU < 0.98f && _carWheelSpinners[i] != null)
+                {
+                    float spinDelta = -520f * dt * (1f - driveU * 0.6f);
+                    for (int w = 0; w < _carWheelSpinners[i].Count; w++)
+                        if (_carWheelSpinners[i][w] != null)
+                            _carWheelSpinners[i][w].Rotate(Vector3.right, spinDelta, Space.Self);
+                }
+            }
+
+            // -----------------------------------------------------------------
+            // ACT 2 (2.20 - 3.70s): Iconic Mario Kart 64 4th-Place Late Arrival OFF the Podium!
+            // -----------------------------------------------------------------
+            Transform car4 = _carVisualRoots[3];
+            if (car4 != null)
+            {
+                float fourthDriveU = Mathf.Clamp01((t - Act1PodiumRiseEnd) / 0.92f);
+                float fourthEase = 1f - Mathf.Pow(1f - fourthDriveU, 3f);
+                float startX = 21.0f;
+                float curX = Mathf.Lerp(startX, FourthGroundPos.x, fourthEase);
+
+                float bonkU = Mathf.Clamp01((t - (Act1PodiumRiseEnd + 0.92f)) / 0.42f);
+                float bonkBounce = bonkU > 0f && bonkU < 1f ? Mathf.Sin(bonkU * Mathf.PI) * 0.48f : 0f;
+                // Drives left (-X = yaw +90°), then skids to face camera-left (+30°) with drooping front nose (-6.5°)!
+                float curYaw = Mathf.Lerp(90f, 30f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - (Act1PodiumRiseEnd + 0.72f)) / 0.48f)));
+                float droopPitch = Mathf.Lerp(0f, -6.5f, bonkU);
+                float droopRoll = Mathf.Lerp(0f, 3.5f, bonkU);
+                float sigh = bonkU >= 1f ? Mathf.Sin(t * 1.6f) * 2.0f : 0f;
+
+                if (playAudio && !_playedFourthBonkSfx && fourthDriveU >= 0.96f)
+                {
+                    _playedFourthBonkSfx = true;
+                    if (AudioManager.Instance != null)
+                        AudioManager.Instance.Play_SFX("Hover_SFX", 0.65f);
+                }
+
+                car4.localPosition = new Vector3(curX, 0.04f + bonkBounce, FourthGroundPos.z);
+                car4.localRotation = Quaternion.Euler(droopPitch + sigh, curYaw, droopRoll);
+
+                if (fourthDriveU > 0.01f && fourthDriveU < 0.96f && _carWheelSpinners[3] != null)
+                {
+                    for (int w = 0; w < _carWheelSpinners[3].Count; w++)
+                        if (_carWheelSpinners[3][w] != null)
+                            _carWheelSpinners[3][w].Rotate(Vector3.right, -560f * dt, Space.Self);
+                }
+
+                // 4th floor plaque slams down once 4th place stops off-podium!
+                if (_fourthFloorPlaqueRt != null)
+                {
+                    float plaqueScale = bonkU > 0f ? Mathf.Lerp(0.1f, 1.0f, 1f - Mathf.Pow(1f - bonkU, 3f)) : 0f;
+                    _fourthFloorPlaqueRt.localScale = Vector3.one * plaqueScale;
+                }
+
+                // Cartoon defeat smoke puffs start rising right after 4th place bonks to a halt!
+                bool showSmoke = bonkU >= 0.45f;
+                for (int i = 0; i < _fourthSmokePuffs.Count; i++)
+                {
+                    SmokePuffPiece p = _fourthSmokePuffs[i];
+                    if (p.Tr == null) continue;
+                    if (!showSmoke)
+                    {
+                        p.Tr.localScale = Vector3.zero;
+                        continue;
+                    }
+                    p.Age += dt;
+                    if (p.Age >= p.Life) p.Age -= p.Life;
+                    float u = Mathf.Clamp01(p.Age / p.Life);
+                    p.Tr.localPosition = p.Drift * u;
+                    float sc = Mathf.Sin(u * Mathf.PI) * 0.34f;
+                    p.Tr.localScale = Vector3.one * Mathf.Max(0.01f, sc);
+                    _fourthSmokePuffs[i] = p;
+                }
+            }
+
+            // Keep world-space name badges always cleanly facing the camera!
+            if (_podiumCamera != null)
+            {
+                Quaternion camRot = _podiumCamera.transform.rotation;
+                for (int i = 1; i < _carNameBadges.Length; i++)
+                {
+                    if (_carNameBadges[i] != null)
+                        _carNameBadges[i].rotation = camRot;
+                }
+            }
+
+            // -----------------------------------------------------------------
+            // ACT 3 (3.70 - 5.40s): Sculpted Golden Cup Descends + Fanfare + 3D Sky Fireworks + Confetti!
+            // -----------------------------------------------------------------
+            float cupDropU = Mathf.Clamp01((t - Act2FourthGagEnd) / 1.05f);
+            if (playAudio && !_playedCupFanfare && cupDropU > 0.02f)
+            {
+                _playedCupFanfare = true;
+                PlayCeremonyClip(CampaignResultAssets.GrandVictoryFanfareClip, 0.74f, 1.0f);
+            }
+
             if (_goldenCupRoot != null)
             {
-                float dropT = Mathf.Clamp01(_elapsed / 0.85f);
-                float dropEase = 1f - Mathf.Pow(1f - dropT, 3f);
-                float targetY = 3.00f + 3.05f;
-                float hover = Mathf.Sin(_elapsed * 2.8f) * 0.11f * dropEase;
-                _goldenCupRoot.localPosition = new Vector3(-1.3f, Mathf.Lerp(targetY + 4.2f, targetY, dropEase) + hover, -0.35f);
-                _goldenCupRoot.localRotation = Quaternion.Euler(0f, _elapsed * 52f, Mathf.Sin(_elapsed * 2.1f) * 4.5f);
+                float dropEase = 1f - Mathf.Pow(1f - cupDropU, 3f);
+                float targetY = PodiumTargetHeights[0] + 3.28f;
+                float hover = cupDropU >= 1f ? Mathf.Sin((t - Act2FourthGagEnd) * 2.8f) * 0.11f : 0f;
+                _goldenCupRoot.localPosition = new Vector3(
+                    PodiumStepCenters[0].x,
+                    Mathf.Lerp(targetY + 8.5f, targetY, dropEase) + hover,
+                    -0.35f);
+                _goldenCupRoot.localRotation = Quaternion.Euler(0f, t * 56f, Mathf.Sin(t * 2.1f) * 4.5f);
+                _goldenCupRoot.localScale = Vector3.one * (0.84f * Mathf.Clamp01(cupDropU * 2.5f));
             }
 
             if (_cupHaloRing != null)
                 _cupHaloRing.Rotate(Vector3.up, -85f * dt, Space.Self);
 
             for (int k = 0; k < _cupOrbitStars.Count; k++)
-            {
                 if (_cupOrbitStars[k] != null)
                     _cupOrbitStars[k].Rotate(new Vector3(70f, 110f, 50f) * dt, Space.Self);
+
+            // 3D Sky Fireworks explode continuously from Act 3 onward!
+            bool fireworksActive = t >= Act2FourthGagEnd;
+            for (int b = 0; b < _fireworks.Count; b++)
+            {
+                FireworkBurst fw = _fireworks[b];
+                if (!fireworksActive)
+                {
+                    for (int s = 0; s < fw.Sparks.Length; s++)
+                        if (fw.Sparks[s] != null) fw.Sparks[s].localScale = Vector3.zero;
+                    continue;
+                }
+
+                float localT = ((t - Act2FourthGagEnd) + fw.PhaseOffset) % fw.CyclePeriod;
+                float burstU = Mathf.Clamp01(localT / 1.35f);
+                float burstEase = 1f - Mathf.Pow(1f - burstU, 2.2f);
+                float sparkScale = burstU < 0.80f
+                    ? Mathf.Lerp(0.62f, 0.26f, burstU / 0.80f)
+                    : Mathf.Lerp(0.26f, 0f, (burstU - 0.80f) / 0.20f);
+                float gravityDrop = burstU * burstU * 1.15f;
+
+                for (int s = 0; s < fw.Sparks.Length; s++)
+                {
+                    Transform sp = fw.Sparks[s];
+                    if (sp == null) continue;
+                    sp.localPosition = fw.Dirs[s] * burstEase + Vector3.down * gravityDrop;
+                    sp.localScale = Vector3.one * Mathf.Max(0f, sparkScale);
+                    sp.Rotate(new Vector3(120f, 180f, 90f) * dt, Space.Self);
+                }
             }
 
-            // Lively car animations: 1st hops joyfully, 2nd & 3rd bounce happily, 4th sulks off-podium!
-            for (int i = 0; i < _carVisualRoots.Length; i++)
+            // -----------------------------------------------------------------
+            // SWEEPING MARIO KART 64 CRANE CAMERA CHOREOGRAPHY ACROSS ACTS 1 -> 4!
+            // -----------------------------------------------------------------
+            if (_podiumCamera != null)
             {
-                Transform car = _carVisualRoots[i];
-                if (car == null) continue;
-                if (i == 0)
+                Vector3 camPos;
+                Vector3 lookTarget;
+
+                Vector3 act1StartPos = new Vector3(-8.5f, 3.6f, -15.0f);
+                Vector3 act1EndPos   = new Vector3(-0.6f, 4.6f, -15.8f);
+                Vector3 act2Pos      = new Vector3(+7.8f, 3.4f, -12.6f);
+                Vector3 act3ZoomPos  = new Vector3(-1.3f, 5.4f, -11.4f);
+                Vector3 heroPos      = new Vector3(1.1f, 5.15f, -19.2f);
+
+                Vector3 act1Look     = new Vector3(-1.3f, 2.2f, 0f);
+                Vector3 act2Look     = new Vector3(+7.8f, 1.3f, 0.6f);
+                Vector3 act3Look     = new Vector3(-1.3f, 4.1f, -0.2f);
+                Vector3 heroLook     = new Vector3(1.1f, 2.35f, 0.2f);
+
+                if (t < Act1PodiumRiseEnd)
                 {
-                    float hop = Mathf.Abs(Mathf.Sin(_elapsed * 4.4f)) * 0.26f;
-                    float tilt = Mathf.Sin(_elapsed * 4.4f) * 4.5f;
-                    car.localPosition = _carBaseLocalPos[i] + new Vector3(0f, hop, 0f);
-                    car.localRotation = _carBaseLocalRot[i] * Quaternion.Euler(0f, 0f, tilt);
+                    float u = Mathf.SmoothStep(0f, 1f, t / Act1PodiumRiseEnd);
+                    camPos = Vector3.Lerp(act1StartPos, act1EndPos, u);
+                    lookTarget = act1Look;
                 }
-                else if (i == 1 || i == 2)
+                else if (t < Act2FourthGagEnd)
                 {
-                    float bob = Mathf.Abs(Mathf.Sin(_elapsed * 3.1f + i * 1.1f)) * 0.11f;
-                    car.localPosition = _carBaseLocalPos[i] + new Vector3(0f, bob, 0f);
+                    float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - Act1PodiumRiseEnd) / 0.70f));
+                    camPos = Vector3.Lerp(act1EndPos, act2Pos, u);
+                    lookTarget = Vector3.Lerp(act1Look, act2Look, u);
+                }
+                else if (t < Act3CupRevealEnd)
+                {
+                    float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - Act2FourthGagEnd) / 0.85f));
+                    camPos = Vector3.Lerp(act2Pos, act3ZoomPos, u);
+                    lookTarget = Vector3.Lerp(act2Look, act3Look, u);
                 }
                 else
                 {
-                    // 4th place off-podium sulking droop
-                    float sigh = Mathf.Sin(_elapsed * 1.6f) * 2.2f;
-                    car.localPosition = _carBaseLocalPos[i];
-                    car.localRotation = _carBaseLocalRot[i] * Quaternion.Euler(sigh, 0f, 0f);
+                    float pullU = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - Act3CupRevealEnd) / (Act4HeroSettledTime - Act3CupRevealEnd)));
+                    float swayX = Mathf.Sin(t * 0.55f) * 0.55f * pullU;
+                    float swayY = Mathf.Sin(t * 0.85f) * 0.12f * pullU;
+                    camPos = Vector3.Lerp(act3ZoomPos, heroPos + new Vector3(swayX, swayY, 0f), pullU);
+                    lookTarget = Vector3.Lerp(act3Look, heroLook, pullU);
                 }
+
+                _podiumCamera.transform.localPosition = camPos;
+                _podiumCamera.transform.LookAt(StageOrigin + lookTarget, Vector3.up);
             }
 
-            // 4th-place cartoon defeat smoke puffs rising slowly from its hood
-            for (int i = 0; i < _fourthSmokePuffs.Count; i++)
+            // Top Champion Ribbon pops in during Act 3 as the Golden Cup arrives!
+            if (_topBannerCg != null && _championBannerRt != null)
             {
-                SmokePuffPiece p = _fourthSmokePuffs[i];
-                if (p.Tr == null) continue;
-                p.Age += dt;
-                if (p.Age >= p.Life) p.Age -= p.Life;
-                float u = Mathf.Clamp01(p.Age / p.Life);
-                p.Tr.localPosition = p.Drift * u;
-                float sc = Mathf.Sin(u * Mathf.PI) * 0.34f;
-                p.Tr.localScale = Vector3.one * Mathf.Max(0.01f, sc);
-                _fourthSmokePuffs[i] = p;
+                float topU = Mathf.Clamp01((t - (Act2FourthGagEnd + 0.35f)) / 0.42f);
+                float topEase = 1f - Mathf.Pow(1f - topU, 3f);
+                _topBannerCg.alpha = topEase;
+                _championBannerRt.anchoredPosition = new Vector2(0f, Mathf.Lerp(90f, -14f, topEase));
             }
 
-            // Sunburst rotation + falling confetti
+            // Bottom Final Points Strip & Action Buttons slide cleanly up in Act 4!
+            if (_bottomUiCg != null && _bottomStripRt != null && _bottomButtonsRt != null)
+            {
+                float botU = Mathf.Clamp01((t - Act3CupRevealEnd) / 0.55f);
+                float botEase = 1f - Mathf.Pow(1f - botU, 3f);
+                _bottomUiCg.alpha = botEase;
+                _bottomUiCg.interactable = botU >= 0.45f;
+                _bottomUiCg.blocksRaycasts = botU >= 0.45f;
+                _bottomStripRt.anchoredPosition = new Vector2(0f, Mathf.Lerp(-80f, 92f, botEase));
+                _bottomButtonsRt.anchoredPosition = new Vector2(0f, Mathf.Lerp(-70f, 20f, botEase));
+            }
+
             if (_sunburstRt != null)
                 _sunburstRt.Rotate(0f, 0f, -26f * dt);
 
+            // Confetti bursts cleanly once Act 3 Cup reveal starts!
+            float confettiScale = Mathf.Clamp01((t - Act2FourthGagEnd) / 0.35f);
             for (int i = 0; i < _confetti.Count; i++)
             {
                 ConfettiPiece c = _confetti[i];
                 if (c.Rt == null) continue;
+                c.Rt.localScale = Vector3.one * confettiScale;
+                if (confettiScale <= 0f) continue;
                 c.Pos += c.Vel * dt;
-                c.Pos.x += Mathf.Sin(_elapsed * 2.6f + c.Phase) * 26f * dt;
+                c.Pos.x += Mathf.Sin(t * 2.6f + c.Phase) * 26f * dt;
                 if (c.Pos.y < -590f)
                 {
                     c.Pos.y = 590f;
@@ -1426,8 +1750,6 @@ namespace MotorBrawl.Tournament
                 c.Rt.Rotate(0f, 0f, c.Spin * dt);
                 _confetti[i] = c;
             }
-
-            HandleNavigationInput();
         }
 
         private void HandleNavigationInput()
@@ -1467,6 +1789,13 @@ namespace MotorBrawl.Tournament
             _prevRight = rightHeld;
             _prevAccept = acceptHeld;
             _prevDecline = declineHeld;
+
+            if (!IsCeremonyIntroComplete)
+            {
+                if (acceptPressed)
+                    SkipCeremonyIntro();
+                return;
+            }
 
             if (leftPressed && _navButtons.Count > 1)
             {

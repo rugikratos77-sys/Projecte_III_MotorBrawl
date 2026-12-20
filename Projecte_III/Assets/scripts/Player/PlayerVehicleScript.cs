@@ -69,6 +69,21 @@ public class PlayerVehicleScript : MonoBehaviour
     [HideInInspector] public bool raceStarted = false;
     private bool startAcceleration;
     private float startTurboTimer = -1;
+    private bool _hasCountdownGridAnchor;
+    private Vector3 _countdownAnchorPos;
+    private Quaternion _countdownAnchorRot = Quaternion.identity;
+
+    public void SetCountdownGridAnchor(Vector3 pos, Quaternion rot)
+    {
+        _countdownAnchorPos = pos;
+        _countdownAnchorRot = rot;
+        _hasCountdownGridAnchor = true;
+    }
+
+    public void ClearCountdownGridAnchor()
+    {
+        _hasCountdownGridAnchor = false;
+    }
 
     public readonly MotorBrawl.Core.StartBoostEngine StartBoost = new MotorBrawl.Core.StartBoostEngine();
     private MotorBrawl.Player.RoadStartBoostFeedback _startBoostFeedback;
@@ -289,6 +304,7 @@ public class PlayerVehicleScript : MonoBehaviour
         StopAllCoroutines();
 
         iaComponent = GetComponent<IA>();
+        if (iaComponent != null) iaComponent.ResetForNewRound();
 
         events = GetComponent<VehicleTriggerAndCollisionEvents>();
 
@@ -333,6 +349,12 @@ public class PlayerVehicleScript : MonoBehaviour
         lifes = 3;
         timerStartRace = CountdownLaunchSeconds + 0.70f;
         raceStarted = false;
+        startAcceleration = false;
+        startTurboTimer = -1f;
+        vehicleReversed = false;
+        timerReversed = 0f;
+        dash = false;
+        dashCollided = false;
         StartBoost.Reset();
         if (_startBoostFeedback != null) _startBoostFeedback.HideImmediate();
         _oilSlipTimer = 0f;
@@ -389,6 +411,8 @@ public class PlayerVehicleScript : MonoBehaviour
                     _isFrontWheelCollider[i] = wc.transform.localPosition.z > 0f
                         || wc.name.IndexOf("Front", StringComparison.OrdinalIgnoreCase) >= 0;
                     wc.steerAngle = 0f;
+                    wc.motorTorque = 0f;
+                    wc.brakeTorque = 0f;
                     WheelFrictionCurve side = wc.sidewaysFriction;
                     side.stiffness = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyWheelSidewaysStiffness : 1f;
                     wc.sidewaysFriction = side;
@@ -535,6 +559,13 @@ public class PlayerVehicleScript : MonoBehaviour
             return;
 
         //------Movement------
+        bool inArenaSceneNow = IsInArenaScene();
+        if (!inArenaSceneNow)
+        {
+            if (_startBoostFeedback != null) _startBoostFeedback.HideImmediate();
+            return;
+        }
+
         bool isParsec = iaComponent != null && iaComponent.parsecEnabled;
         if (raceStarted && !iaEnabled && !isParsec)
         {
@@ -549,8 +580,9 @@ public class PlayerVehicleScript : MonoBehaviour
         }
         else if (!raceStarted && timerStartRace <= 0)
         {
-            bool inArenaScene = IsInArenaScene();
+            bool inArenaScene = inArenaSceneNow;
             raceStarted = true;
+            _hasCountdownGridAnchor = false;
             if (inArenaScene && !MotorBrawl.Core.GameModeConfig.IsDerbyArenaMapOnly && !iaEnabled)
             {
                 if (smokeBoostParticlesStart != null) smokeBoostParticlesStart.Stop();
@@ -603,20 +635,55 @@ public class PlayerVehicleScript : MonoBehaviour
                 if (smokeBoostParticlesStart != null) smokeBoostParticlesStart.Stop();
             }
         }
-        else if (!raceStarted && (touchingGround || MotorBrawl.Race.RaceCircuitManager.IsRaceActive))
+        else if (!raceStarted)
         {
-            timerStartRace -= Time.fixedDeltaTime;
+            bool canTickCountdown = touchingGround || MotorBrawl.Race.RaceCircuitManager.IsRaceActive || _hasCountdownGridAnchor;
+            if (canTickCountdown)
+                timerStartRace -= Time.fixedDeltaTime;
+
+            var onlineNetCountdown = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            bool isOnlineClientCountdown = onlineNetCountdown != null && onlineNetCountdown.IsOnlineSessionActive && onlineNetCountdown.IsClientOnly;
+
             if (vehicleRB != null && !vehicleRB.isKinematic)
             {
-                if (touchingGround)
+                vehicleRB.angularVelocity = Vector3.zero;
+                if (touchingGround && vehicleRB.velocity.y > -20f)
                     vehicleRB.velocity = Vector3.zero;
                 else
-                    vehicleRB.velocity = new Vector3(0f, vehicleRB.velocity.y, 0f);
+                    vehicleRB.velocity = new Vector3(0f, Mathf.Min(0f, vehicleRB.velocity.y), 0f);
+
+                // F-177: Hold exact horizontal grid lane & upright spawn heading during 3-2-1 countdown
+                // so suspension settling, neighbor touches, or multi-round reloads can NEVER push or twist a car off-grid!
+                // If an external system/test intentionally teleports the car far away or off a cliff, release the anchor cleanly.
+                if (_hasCountdownGridAnchor && !isOnlineClientCountdown)
+                {
+                    float dxA = vehicleRB.position.x - _countdownAnchorPos.x;
+                    float dzA = vehicleRB.position.z - _countdownAnchorPos.z;
+                    bool stillNearGrid = (dxA * dxA + dzA * dzA) <= 16f
+                        && vehicleRB.position.y > -4.0f
+                        && vehicleRB.velocity.y > -20f;
+                    if (!stillNearGrid)
+                    {
+                        _hasCountdownGridAnchor = false;
+                    }
+                    else
+                    {
+                        float holdY = Mathf.Clamp(vehicleRB.position.y, _countdownAnchorPos.y - 1.5f, _countdownAnchorPos.y + 0.5f);
+                        Vector3 lockedPos = new Vector3(_countdownAnchorPos.x, holdY, _countdownAnchorPos.z);
+                        if ((vehicleRB.position - lockedPos).sqrMagnitude > 0.0004f || Quaternion.Angle(vehicleRB.rotation, _countdownAnchorRot) > 0.25f)
+                        {
+                            vehicleRB.position = lockedPos;
+                            vehicleRB.rotation = _countdownAnchorRot;
+                            transform.position = lockedPos;
+                            transform.rotation = _countdownAnchorRot;
+                        }
+                    }
+                }
             }
 
             // F-032 / F-035: Road Mode Mario-Kart-style 3-2-1 countdown engine-heat start turbo + live feedback gauge
             // Strictly active in ProceduralMapSceneTest only (never in Current Building Scene / Player Selector lobby!)
-            bool inArenaScene = IsInArenaScene();
+            bool inArenaScene = inArenaSceneNow;
             if (!inArenaScene)
             {
                 if (_startBoostFeedback != null) _startBoostFeedback.HideImmediate();

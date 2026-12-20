@@ -24,6 +24,7 @@ public class ChangeColor : MonoBehaviour
     Button lastButton = null;
     Coroutine _lerpCoroutine;
     bool _claimedSlot;
+    bool _initialColorAssigned;
     bool gradient = false;
     int randomSFX;
 
@@ -64,6 +65,22 @@ public class ChangeColor : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
+        EnsureColorAssignedNow();
+    }
+
+    /// <summary>
+    /// F-174: Synchronously assigns an unused distinct Lobby car color (safe to call immediately after
+    /// enabling ChangeColor on an AI bot slot before Tournament or Arena scene transition captures roster colors).
+    /// </summary>
+    public void EnsureColorAssignedNow()
+    {
+        if (_initialColorAssigned && currentColor != null)
+        {
+            ApplySelectedMaterial();
+            return;
+        }
+        _initialColorAssigned = true;
+
         EnsureColorListLoaded(false);
         playerInputs = GetComponent<PlayerMenuInputsPressed>();
 
@@ -114,6 +131,7 @@ public class ChangeColor : MonoBehaviour
     private void OnDisable()
     {
         ReleaseClaimedSlot();
+        _initialColorAssigned = false;
         if (_lerpCoroutine != null)
         {
             StopCoroutine(_lerpCoroutine);
@@ -124,7 +142,16 @@ public class ChangeColor : MonoBehaviour
     private void ApplySelectedMaterial()
     {
         if (currentColor == null) return;
-        if (player != null) player.DefaultMaterial = currentColor;
+        if (player != null)
+        {
+            player.DefaultMaterial = currentColor;
+            Transform pt = player.transform;
+            if (pt.childCount > 0 && pt.GetChild(0).childCount > 0)
+            {
+                MeshRenderer mr = pt.GetChild(0).GetChild(0).GetComponent<MeshRenderer>();
+                if (mr != null) mr.sharedMaterial = currentColor;
+            }
+        }
         Color _curr = UseGradientMaterials.GetColor(currentColor.name);
         if (backgroundColor != null)
             backgroundColor.color = new Color(_curr.r, _curr.g, _curr.b, 0.45f);

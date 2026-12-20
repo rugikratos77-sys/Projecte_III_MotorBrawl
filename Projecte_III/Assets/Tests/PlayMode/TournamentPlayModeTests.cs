@@ -300,10 +300,12 @@ namespace MotorBrawl.Tests.PlayMode
                 if (winnerUi != null)
                     Assert.IsFalse(winnerUi.activeSelf, "Legacy WinnerUI must be suppressed during Tournament.");
 
-                yield return WaitForUnscaledSeconds(0.85f);
+                yield return WaitForUnscaledSeconds(3.65f);
+                Assert.IsTrue((bool)trmType.GetProperty("IsStandingsAnimationComplete", AllFlags).GetValue(trm),
+                    "F-175: 4-stage Mario Kart standings animation must complete cleanly.");
                 CaptureCameraWithOverlaysIfRequested(Camera.main, "tournament_standings_en.png");
 
-                // --- ROUND 2 (verifies eliminated cars from Round 1 re-enable cleanly!) ---
+                // --- ROUND 2 (verifies eliminated cars from Round 1 re-enable cleanly + F-175 row swap animation!) ---
                 Component round1Trm = trm;
                 trmType.GetMethod("StartNextRound", AllFlags).Invoke(trm, null);
                 yield return WaitForTournamentRuntimeReload(round1Trm, trmType);
@@ -331,7 +333,30 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.AreEqual(2, eng.GetScore(3));
                 Assert.IsTrue((bool)trmType.GetProperty("IsShowingStandingsModal", AllFlags).GetValue(trm));
 
-                // --- ROUND 3 (FINAL ROUND -> 3D CUP PODIUM CEREMONY!) ---
+                // F-175: Verify Stage 1 starts in PREVIOUS rank order (P1 above CPU2), then Stage 4 swaps CPU2 above P1!
+                MethodInfo getRowRtMi = trmType.GetMethod("GetStandingsRowRect", AllFlags);
+                RectTransform p1Row = getRowRtMi.Invoke(trm, new object[] { 0 }) as RectTransform;
+                RectTransform cpu2Row = getRowRtMi.Invoke(trm, new object[] { 1 }) as RectTransform;
+                Assert.IsNotNull(p1Row);
+                Assert.IsNotNull(cpu2Row);
+
+                yield return WaitForUnscaledSeconds(0.32f);
+                Assert.Greater(p1Row.anchoredPosition.y, cpu2Row.anchoredPosition.y,
+                    "F-175 Stage 1: P1 (previous 1st) must start positioned ABOVE CPU 2 (previous 2nd)!");
+                CaptureCameraWithOverlaysIfRequested(Camera.main, "f175_stage1_before.png");
+
+                // Mid-Stage-4 live row swap screenshot!
+                yield return WaitForUnscaledSeconds(2.65f);
+                CaptureCameraWithOverlaysIfRequested(Camera.main, "f175_stage4_midswap.png");
+
+                // Wait for Stage 4 completion -> CPU 2 MUST have glided smoothly ABOVE P1 into 1st!
+                yield return WaitForUnscaledSeconds(0.85f);
+                Assert.IsTrue((bool)trmType.GetProperty("IsStandingsAnimationComplete", AllFlags).GetValue(trm));
+                Assert.Greater(cpu2Row.anchoredPosition.y, p1Row.anchoredPosition.y,
+                    "F-175 Stage 4: CPU 2 must physically glide ABOVE P1 into 1ST place after overtaking!");
+                CaptureCameraWithOverlaysIfRequested(Camera.main, "f175_stage4_after.png");
+
+                // --- ROUND 3 (FINAL ROUND -> ANIMATED FINAL STANDINGS -> 3D CUP PODIUM CEREMONY!) ---
                 Component round2Trm = trm;
                 trmType.GetMethod("StartNextRound", AllFlags).Invoke(trm, null);
                 yield return WaitForTournamentRuntimeReload(round2Trm, trmType);
@@ -349,8 +374,16 @@ namespace MotorBrawl.Tests.PlayMode
                 yield return null;
 
                 Assert.IsTrue(eng.IsFinished, "Tournament must be marked finished after Round 3.");
+                Assert.IsTrue((bool)trmType.GetProperty("IsShowingStandingsModal", AllFlags).GetValue(trm),
+                    "F-175: Final round must play the animated Final Standings before opening the 3D Cup Podium.");
+
+                // Fast-forward final standings and trigger the real F-176 smooth fade transition into the 3D Cup Podium!
+                trmType.GetMethod("SkipStandingsAnimation", AllFlags).Invoke(trm, null);
+                trmType.GetMethod("OpenFinalPodium", AllFlags).Invoke(trm, null);
+                yield return WaitForUnscaledSeconds(0.65f);
+
                 Assert.IsTrue((bool)trmType.GetProperty("IsShowingPodium", AllFlags).GetValue(trm),
-                    "Final 3D Cup Podium Ceremony must open after final round.");
+                    "Final 3D Cup Podium Ceremony must open smoothly after fade transition.");
                 Component podium = trmType.GetProperty("ActivePodium", AllFlags).GetValue(trm) as Component;
                 Assert.IsNotNull(podium);
 
@@ -366,14 +399,53 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.AreEqual(4, carRoots.Length);
                 for (int i = 0; i < 4; i++) Assert.IsNotNull(carRoots[i], $"Podium car {i + 1} must be spawned.");
 
-                // Let intro camera & cup descent settle before geometry assertions & Metal screenshot!
-                yield return WaitForUnscaledSeconds(1.25f);
+                // F-176: Verify Act 1 starts with podium rising (not yet settled) and capture Act 2 / Act 3 / Act 4 renders!
+                Assert.IsFalse((bool)podiumType.GetProperty("IsCeremonyIntroComplete", AllFlags).GetValue(podium),
+                    "F-176: Podium ceremony must animate through its multi-act intro.");
 
+                if (!string.IsNullOrWhiteSpace(ShotsDir))
+                {
+                    yield return WaitForUnscaledSeconds(3.15f);
+                    CaptureCameraWithOverlaysIfRequested(podCam, "f176_podium_act2_fourth.png");
+                    yield return WaitForUnscaledSeconds(1.55f);
+                    CaptureCameraWithOverlaysIfRequested(podCam, "f176_podium_act3_cup.png");
+                }
+
+                // Settle cleanly to Act 4 hero framing for strict geometry & wheel-alignment checks!
+                podiumType.GetMethod("SkipCeremonyIntro", AllFlags).Invoke(podium, null);
+                yield return null;
+                yield return null;
+
+                Assert.IsTrue((bool)podiumType.GetProperty("IsCeremonyIntroComplete", AllFlags).GetValue(podium));
                 Assert.Greater(carRoots[0].localPosition.y, carRoots[1].localPosition.y + 0.5f, "1st place car must stand higher than 2nd place.");
                 Assert.Greater(carRoots[1].localPosition.y, carRoots[2].localPosition.y + 0.5f, "2nd place car must stand higher than 3rd place.");
                 Assert.Greater(carRoots[2].localPosition.y, 0.9f, "3rd place car must stand ON the bronze podium step.");
                 Assert.Less(carRoots[3].localPosition.y, 0.25f, "4th place car MUST stand on ground level OFF the podium!");
                 Assert.Greater(carRoots[3].localPosition.x - carRoots[2].localPosition.x, 4.0f, "4th place car must be clearly separated off the podium to the side!");
+
+                // F-176: Verify ZERO detached wheels AND front grilles facing camera (-forward in Vehicle Set 1) on all 4 podium cars!
+                for (int i = 0; i < 4; i++)
+                {
+                    Transform carRoot = carRoots[i];
+                    Vector3 toCam = (podCam.transform.position - carRoot.position);
+                    toCam.y = 0f;
+                    toCam.Normalize();
+                    Vector3 frontDir = -carRoot.forward;
+                    frontDir.y = 0f;
+                    frontDir.Normalize();
+                    Assert.Greater(Vector3.Dot(frontDir, toCam), 0.50f,
+                        $"F-176: Podium car {i + 1} front grille (-Z) must face toward the podium camera!");
+
+                    Renderer[] rends = carRoot.GetComponentsInChildren<Renderer>(false);
+                    for (int r = 0; r < rends.Length; r++)
+                    {
+                        if (rends[r] == null || rends[r].name.StartsWith("DefeatSmoke_") || rends[r].name.StartsWith("CarNameBadge_"))
+                            continue;
+                        float distFromCar = Vector3.Distance(rends[r].bounds.center, carRoot.position + Vector3.up * 1.0f);
+                        Assert.Less(distFromCar, 3.0f,
+                            $"F-176: Part '{rends[r].name}' on podium car {i + 1} must stay tightly attached to the car (dist={distFromCar:F2}m)!");
+                    }
+                }
 
                 Assert.AreEqual(carRoots[0].localPosition.x, cupTr.localPosition.x, 0.2f, "Golden Cup must be centered over 1st place!");
                 Assert.Greater(cupTr.localPosition.y, carRoots[0].localPosition.y + 2.0f, "Golden Cup must hover clearly above 1st place car!");
@@ -384,8 +456,11 @@ namespace MotorBrawl.Tests.PlayMode
                 {
                     LocalizationManager.SetLanguage(GameLanguage.Catalan);
                     trmType.GetMethod("ShowPostRoundPresentation", AllFlags).Invoke(trm, new object[] { eng, false, true });
-                    yield return WaitForUnscaledSeconds(1.25f);
+                    yield return null;
                     podium = trmType.GetProperty("ActivePodium", AllFlags).GetValue(trm) as Component;
+                    podiumType.GetMethod("SkipCeremonyIntro", AllFlags).Invoke(podium, null);
+                    yield return null;
+                    yield return null;
                     podCam = podiumType.GetProperty("PodiumCamera", AllFlags).GetValue(podium) as Camera;
                     CaptureCameraWithOverlaysIfRequested(podCam, "tournament_podium_ca.png");
                 }
@@ -397,6 +472,217 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.AreEqual("Menu", SceneManager.GetActiveScene().name);
                 Assert.IsFalse(TournamentSession.IsActive, "Exiting tournament to Menu must clear TournamentSession.");
                 Assert.IsNull(UnityEngine.Object.FindObjectOfType(podiumType), "Podium must be destroyed cleanly on Menu load.");
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator F174_TournamentCpuCars_ReceiveDistinctVibrantColors_AndRoundPillClearsStartBoostGauge()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.SelectTournamentMode();
+                GameModeConfig.TournamentRoundCount = 3;
+                GameModeConfig.CurrentTournamentCup = TournamentCupPreset.AllModesGrandPrix;
+                GameModeConfig.AiPlayerCount = 3;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+                Assert.IsNotNull(pmObj);
+                Type pmType = GetGameType("PlayersManager");
+                Component pm = pmObj.GetComponent(pmType);
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                Type colorUtilType = GetGameType("MotorBrawl.Online.OnlineCarColorUtility");
+                Type pvType = GetGameType("PlayerVehicleScript");
+                Type bootType = GetGameType("MotorBrawl.Tournament.TournamentBootstrap");
+                MethodInfo getPlayerMi = pmType.GetMethod("GetPlayer", AllFlags);
+                MethodInfo applyColorMi = colorUtilType.GetMethod("ApplyColorToCar", AllFlags);
+                MethodInfo resolveColorMi = colorUtilType.GetMethod("ResolveCarColorIndex", AllFlags);
+
+                // Reproduce Xavi's exact F-174 bug: P1 is Yellow (11), while CPU bots P2/P3/P4 ALL start as default Blue (0)!
+                for (int i = 0; i < 4; i++)
+                {
+                    Transform car = getPlayerMi.Invoke(pm, new object[] { i }) as Transform;
+                    Assert.IsNotNull(car);
+                    if (car.parent != null) car.parent.gameObject.SetActive(true);
+                    car.gameObject.SetActive(true);
+                    Component pv = car.GetComponent(pvType);
+                    if (pv != null) pvType.GetField("iaEnabled", AllFlags).SetValue(pv, i > 0);
+                    applyColorMi.Invoke(null, new object[] { car, i == 0 ? 11 : 0, true, false, null });
+                }
+
+                TournamentEngine eng = bootType.GetMethod("CaptureRosterAndStartTournament", AllFlags)
+                    .Invoke(null, new object[] { pm, false }) as TournamentEngine;
+                Assert.IsNotNull(eng);
+
+                // P1 must preserve Yellow (11), and ALL 4 cars must have 4 strictly distinct vibrant colors!
+                Assert.AreEqual(11, eng.GetSlotColorIndex(0), "Human P1 must preserve chosen Yellow color.");
+                var uniqueEngineColors = new HashSet<int>();
+                for (int i = 0; i < 4; i++)
+                    uniqueEngineColors.Add(eng.GetSlotColorIndex(i));
+                Assert.AreEqual(4, uniqueEngineColors.Count, "F-174: All 4 Tournament cars (human + 3 CPUs) MUST have 4 distinct colors!");
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return null;
+
+                // Dismiss tutorial so Road Mode starting grid + HUD are clearly visible
+                Type tutType = GetGameType("TutorialWindow");
+                Component tut = tutType != null ? UnityEngine.Object.FindObjectOfType(tutType, true) as Component : null;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags)?.Invoke(tut, null);
+                yield return null;
+
+                var uniqueLiveColors = new HashSet<int>();
+                for (int i = 0; i < 4; i++)
+                {
+                    Transform car = getPlayerMi.Invoke(pm, new object[] { i }) as Transform;
+                    int resolved = (int)resolveColorMi.Invoke(null, new object[] { car });
+                    uniqueLiveColors.Add(resolved);
+                }
+                Assert.AreEqual(4, uniqueLiveColors.Count, "F-174: Live arena cars MUST render in 4 distinct colors (never 3 blue CPUs)!");
+
+                GameObject roundPill = GameObject.Find("TournamentRoundPill");
+                Assert.IsNotNull(roundPill, "TournamentRoundPill must exist during gameplay.");
+                RectTransform pillRt = roundPill.GetComponent<RectTransform>();
+                Assert.AreEqual(0f, pillRt.anchorMin.x, 0.01f, "TournamentRoundPill must anchor top-left (x=0).");
+                Assert.AreEqual(1f, pillRt.anchorMin.y, 0.01f, "TournamentRoundPill must anchor top-left (y=1), clear of bottom HOLD GAS! gauge.");
+
+                CaptureCameraWithOverlaysIfRequested(Camera.main, "f174_road_distinct_colors.png");
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator F177_TournamentMultiRoundSpawn_LocksAllCarsStraightOnGrid_DespiteDirtyAiAndExitCameraState()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.SelectTournamentMode();
+                GameModeConfig.TournamentRoundCount = 3;
+                GameModeConfig.CurrentTournamentCup = TournamentCupPreset.RoadCup;
+                GameModeConfig.AiPlayerCount = 3;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+                Assert.IsNotNull(pmObj);
+                Type pmType = GetGameType("PlayersManager");
+                Component pm = pmObj.GetComponent(pmType);
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                Type pvType = GetGameType("PlayerVehicleScript");
+                Type iaType = GetGameType("IA");
+                Type vtceType = GetGameType("VehicleTriggerAndCollisionEvents");
+                Type bootType = GetGameType("MotorBrawl.Tournament.TournamentBootstrap");
+                Type initType = GetGameType("InitPlayerManager");
+                MethodInfo getPlayerMi = pmType.GetMethod("GetPlayer", AllFlags);
+
+                for (int i = 0; i < 4; i++)
+                {
+                    Transform car = getPlayerMi.Invoke(pm, new object[] { i }) as Transform;
+                    Assert.IsNotNull(car);
+                    if (car.parent != null)
+                    {
+                        car.parent.gameObject.SetActive(true);
+                        car.parent.localScale = Vector3.one * 0.8f; // simulate Lobby scale
+                    }
+                    car.gameObject.SetActive(true);
+                    Component pv = car.GetComponent(pvType);
+                    if (pv != null)
+                    {
+                        pvType.GetField("iaEnabled", AllFlags).SetValue(pv, i > 0);
+                        pvType.GetField("raceStarted", AllFlags).SetValue(pv, true);
+                        pvType.GetField("timerStartRace", AllFlags).SetValue(pv, -5f);
+                        pvType.GetField("vehicleReversed", AllFlags).SetValue(pv, true);
+                    }
+                    // Simulate dirty previous-round AI state (enableMovement + stuck-reverse) & exitCamera flag!
+                    Component ia = car.GetComponent(iaType);
+                    if (ia != null)
+                    {
+                        iaType.GetField("enableMovement", AllFlags).SetValue(ia, true);
+                        iaType.GetField("stuckTimer", AllFlags).SetValue(ia, 2.0f);
+                        iaType.GetField("unstuckReverseTimer", AllFlags).SetValue(ia, 0.45f);
+                    }
+                    Component ev = car.GetComponent(vtceType);
+                    if (ev != null)
+                    {
+                        vtceType.GetField("exitCamera", AllFlags).SetValue(ev, true);
+                    }
+                    Rigidbody rb = car.GetComponent<Rigidbody>();
+                    if (rb != null)
+                    {
+                        rb.constraints = RigidbodyConstraints.FreezeAll;
+                        rb.useGravity = false;
+                    }
+                }
+
+                TournamentEngine eng = bootType.GetMethod("CaptureRosterAndStartTournament", AllFlags)
+                    .Invoke(null, new object[] { pm, false }) as TournamentEngine;
+                Assert.IsNotNull(eng);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return null;
+
+                // Dismiss tutorial so live 3-2-1 countdown physics run for 1.5s!
+                Type tutType = GetGameType("TutorialWindow");
+                Component tut = tutType != null ? UnityEngine.Object.FindObjectOfType(tutType, true) as Component : null;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags)?.Invoke(tut, null);
+
+                yield return new WaitForSeconds(1.5f);
+
+                GameObject initObj = GameObject.FindGameObjectWithTag("InitPos");
+                Assert.IsNotNull(initObj);
+                Component initMgr = initObj.GetComponent(initType);
+                MethodInfo getInitPosMi = initType.GetMethod("GetInitPos", AllFlags);
+
+                for (int i = 0; i < 4; i++)
+                {
+                    Transform car = getPlayerMi.Invoke(pm, new object[] { i }) as Transform;
+                    Assert.IsNotNull(car);
+                    Transform expectedPose = getInitPosMi.Invoke(initMgr, new object[] { i }) as Transform;
+                    Assert.IsNotNull(expectedPose);
+
+                    float dx = Mathf.Abs(car.position.x - expectedPose.position.x);
+                    float dz = Mathf.Abs(car.position.z - expectedPose.position.z);
+                    float yawDelta = Quaternion.Angle(car.rotation, initMgr.transform.rotation);
+
+                    Assert.Less(dx, 0.35f, $"F-177: Car {i + 1} drifted off X lane during countdown (dx={dx:F2}m)!");
+                    Assert.Less(dz, 0.35f, $"F-177: Car {i + 1} reversed/drifted off Z grid during countdown (dz={dz:F2}m)!");
+                    Assert.Less(yawDelta, 3.0f, $"F-177: Car {i + 1} twisted off straight heading during countdown (yaw={yawDelta:F1}deg)!");
+
+                    if (car.parent != null)
+                        Assert.AreEqual(1f, car.parent.localScale.x, 0.01f, $"F-177: Car {i + 1} parent scale must reset from Lobby 0.8 to 1.0!");
+
+                    Component pv = car.GetComponent(pvType);
+                    Assert.AreEqual(3, (int)pvType.GetField("lifes", AllFlags).GetValue(pv),
+                        $"F-177: Car {i + 1} must retain all 3 lives (no spurious exitCamera respawn during countdown)!");
+
+                    if (i > 0)
+                    {
+                        Component ia = car.GetComponent(iaType);
+                        Assert.IsFalse((bool)iaType.GetField("enableMovement", AllFlags).GetValue(ia),
+                            $"F-177: CPU {i + 1} IA.enableMovement MUST stay false during 3-2-1 countdown!");
+                    }
+                }
+
+                CaptureCameraWithOverlaysIfRequested(Camera.main, "f177_road_grid_countdown.png");
             }
             finally
             {

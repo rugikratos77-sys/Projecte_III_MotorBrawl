@@ -824,8 +824,10 @@ namespace MotorBrawl.Race
 
                 if (car.parent != null)
                 {
+                    car.parent.localScale = Vector3.one;
                     car.parent.position = spawnPos;
                     car.parent.rotation = spawnRot;
+                    car.localScale = Vector3.one;
                     car.localPosition = Vector3.zero;
                     car.localRotation = Quaternion.identity;
 
@@ -834,6 +836,7 @@ namespace MotorBrawl.Race
                         Transform wheelsRoot = car.parent.GetChild(1);
                         wheelsRoot.localPosition = Vector3.zero;
                         wheelsRoot.localRotation = Quaternion.identity;
+                        wheelsRoot.localScale = Vector3.one;
                     }
                 }
                 car.position = spawnPos;
@@ -844,12 +847,18 @@ namespace MotorBrawl.Race
                 {
                     if (!rb.isKinematic)
                     {
+                        rb.constraints = RigidbodyConstraints.None;
+                        rb.useGravity = true;
                         rb.velocity = Vector3.zero;
                         rb.angularVelocity = Vector3.zero;
                     }
                     rb.position = spawnPos;
                     rb.rotation = spawnRot;
                 }
+
+                PlayerVehicleScript pv = car.GetComponent<PlayerVehicleScript>();
+                if (pv != null)
+                    pv.SetCountdownGridAnchor(spawnPos, spawnRot);
             }
 
             Physics.SyncTransforms();

@@ -1633,6 +1633,30 @@
     {
       "key": "MODE: TOURNAMENT",
       "value": "MODE: TOURNAMENT"
+    },
+    {
+      "key": "PREVIOUS STANDINGS",
+      "value": "PREVIOUS STANDINGS"
+    },
+    {
+      "key": "ROUND POINTS!",
+      "value": "ROUND POINTS!"
+    },
+    {
+      "key": "UPDATING STANDINGS...",
+      "value": "UPDATING STANDINGS..."
+    },
+    {
+      "key": "FINAL STANDINGS",
+      "value": "FINAL STANDINGS"
+    },
+    {
+      "key": "3D CUP PODIUM  >",
+      "value": "3D CUP PODIUM  >"
+    },
+    {
+      "key": "READY FOR THE 3D GOLDEN CUP PODIUM!",
+      "value": "READY FOR THE 3D GOLDEN CUP PODIUM!"
     }
   ]
 }

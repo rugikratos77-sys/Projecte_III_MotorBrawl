@@ -87,6 +87,10 @@ namespace MotorBrawl.Tournament
             else if (pm != null && pm.players != null && pm.players.Length > 0)
             {
                 int count = Mathf.Clamp(pm.numOfPlayers, 1, Mathf.Min(TournamentEngine.MaxPlayers, pm.players.Length));
+                var usedColors = new System.Collections.Generic.HashSet<int>();
+                int paletteCount = OnlineCarColorUtility.Count;
+
+                // Pass 1: capture every human player's exact chosen color & hat first so CPUs never steal human colors
                 for (int i = 0; i < TournamentEngine.MaxPlayers; i++)
                 {
                     Transform p = i < pm.players.Length ? pm.GetPlayer(i) : null;
@@ -97,7 +101,13 @@ namespace MotorBrawl.Tournament
                     bool isBot = pv != null ? pv.iaEnabled : (i > 0);
                     cpu[i] = isBot;
                     names[i] = isBot ? $"CPU {i + 1}" : $"P{i + 1}";
-                    colors[i] = p != null ? OnlineCarColorUtility.ResolveCarColorIndex(p) : fallbackColors[i];
+
+                    if (!isBot && isSlotActive)
+                    {
+                        int humanColor = OnlineCarColorUtility.WrapIndex(OnlineCarColorUtility.ResolveCarColorIndex(p));
+                        colors[i] = humanColor;
+                        usedColors.Add(humanColor);
+                    }
 
                     CarHatAttachment hat = p != null ? p.GetComponent<CarHatAttachment>() : null;
                     if (hat != null && hat.CurrentHat != HatId.None)
@@ -106,6 +116,28 @@ namespace MotorBrawl.Tournament
                         hats[i] = CosmeticProgressStore.Shared.GetEquippedHat(i);
                     else
                         hats[i] = HatId.None;
+                }
+
+                // Pass 2 (F-174): guarantee every CPU bot gets a distinct vibrant color that never collides
+                // with human players or defaults all CPUs to Cars_Blue (index 0)!
+                for (int i = 0; i < TournamentEngine.MaxPlayers; i++)
+                {
+                    if (!cpu[i]) continue;
+                    Transform p = i < pm.players.Length ? pm.GetPlayer(i) : null;
+                    int candidate = p != null ? OnlineCarColorUtility.WrapIndex(OnlineCarColorUtility.ResolveCarColorIndex(p)) : fallbackColors[i];
+
+                    bool hasExplicitUniqueCarPaint = HasExplicitCarPaintMaterial(p) && !usedColors.Contains(candidate);
+                    if (!hasExplicitUniqueCarPaint)
+                    {
+                        candidate = PickUnusedVibrantColor(usedColors, paletteCount, fallbackColors[i]);
+                    }
+
+                    colors[i] = candidate;
+                    usedColors.Add(candidate);
+                    if (active[i] && p != null)
+                    {
+                        OnlineCarColorUtility.ApplyColorToCar(p, candidate, applyToonIfEnabled: true);
+                    }
                 }
             }
             else
@@ -124,6 +156,38 @@ namespace MotorBrawl.Tournament
                 GameModeConfig.TournamentRoundCount,
                 GameModeConfig.CurrentTournamentCup,
                 active, cpu, names, colors, hats);
+        }
+
+        private static bool HasExplicitCarPaintMaterial(Transform carTransform)
+        {
+            if (carTransform == null) return false;
+            VehicleTriggerAndCollisionEvents ev = carTransform.GetComponent<VehicleTriggerAndCollisionEvents>();
+            if (ev != null && ev.DefaultMaterial != null
+                && ev.DefaultMaterial.name.StartsWith("Cars_", System.StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            return false;
+        }
+
+        private static int PickUnusedVibrantColor(
+            System.Collections.Generic.HashSet<int> usedColors,
+            int paletteCount,
+            int fallbackIdx)
+        {
+            int[] vibrantOrder = OnlineLobbyState.VibrantColorPreferenceOrder;
+            for (int k = 0; k < vibrantOrder.Length; k++)
+            {
+                int pref = vibrantOrder[k];
+                if (pref < paletteCount && !usedColors.Contains(pref))
+                    return pref;
+            }
+            for (int c = 0; c < paletteCount; c++)
+            {
+                if (!usedColors.Contains(c))
+                    return c;
+            }
+            return OnlineCarColorUtility.WrapIndex(fallbackIdx);
         }
 
         /// <summary>
@@ -151,6 +215,8 @@ namespace MotorBrawl.Tournament
 
                 bool slotActive = engine.IsSlotActive(i);
                 GameObject slotRoot = p.parent != null ? p.parent.gameObject : p.gameObject;
+                slotRoot.transform.localScale = Vector3.one;
+                p.localScale = Vector3.one;
                 slotRoot.SetActive(slotActive);
                 p.gameObject.SetActive(slotActive);
                 if (!slotActive) continue;
@@ -164,6 +230,7 @@ namespace MotorBrawl.Tournament
                     {
                         rb.isKinematic = false;
                         rb.useGravity = true;
+                        rb.constraints = RigidbodyConstraints.None;
                         rb.velocity = Vector3.zero;
                         rb.angularVelocity = Vector3.zero;
                     }
@@ -174,20 +241,31 @@ namespace MotorBrawl.Tournament
                         pv.enabled = true;
                         pv.iaEnabled = engine.IsSlotCpu(i);
                         pv.lifes = 3;
+                        pv.raceStarted = false;
+                        pv.timerStartRace = PlayerVehicleScript.CountdownLaunchSeconds + 0.70f;
+                        pv.vehicleReversed = false;
+                        pv.timerReversed = 0f;
+                        pv.dash = false;
+                        pv.dashCollided = false;
                     }
+
+                    IA ia = p.GetComponent<IA>();
+                    if (ia != null)
+                        ia.ResetForNewRound();
 
                     VehicleTriggerAndCollisionEvents ev = p.GetComponent<VehicleTriggerAndCollisionEvents>();
                     if (ev != null)
                     {
                         ev.enabled = true;
-                        ev.inmunity = false;
-                        ev.infiniteLifes = false;
-                        ev.StopGhost = true;
+                        ev.ResetForNewRound();
                     }
 
                     RandomModifierGet rmg = p.GetComponent<RandomModifierGet>();
                     if (rmg != null)
+                    {
                         rmg.enabled = true;
+                        rmg.ResetModifiers();
+                    }
                 }
 
                 OnlineCarColorUtility.ApplyColorToCar(p, engine.GetSlotColorIndex(i), applyToonIfEnabled: true);

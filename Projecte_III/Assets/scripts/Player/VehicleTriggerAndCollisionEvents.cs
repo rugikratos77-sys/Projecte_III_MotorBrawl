@@ -84,7 +84,7 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
     }
     internal void Init()
     {
-        timerRespawn = 10;
+        ResetForNewRound();
         GameObject camObj = GameObject.FindGameObjectWithTag("CameraObjective");
         if (camObj != null) centerRespawn = camObj.transform;
 
@@ -96,6 +96,54 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
         respawnPosition = new Vector3(0, 0, 0);
         respawnRotation = new Vector3(0, 0, 0);
         respawnVelocity = new Vector3(0, 0, 0);
+    }
+
+    /// <summary>
+    /// F-177: Clears all stale death/ghost/camera-exit state across consecutive Tournament rounds
+    /// so a car eliminated by exitCamera in Round 1 never immediately respawns off-grid in Round 2.
+    /// </summary>
+    public void ResetForNewRound()
+    {
+        StopAllCoroutines();
+        timerRespawn = 10;
+        exitCamera = false;
+        inmunity = false;
+        infiniteLifes = false;
+        ghostTextureEnabled = false;
+        reduceSpeed = false;
+        applyingForce = false;
+        stopGhost = true;
+        playerHud = null;
+        playersHUDManager = null;
+
+        SetLayerRecursively(transform, 3);
+        if (carRender == null && transform.childCount > 0 && transform.GetChild(0).childCount > 0)
+            carRender = transform.GetChild(0).GetChild(0).GetComponent<MeshRenderer>();
+        if (carRender != null && defaultMat != null)
+            carRender.sharedMaterial = defaultMat;
+
+        Transform chasis = transform.Find("vehicleChasis");
+        if (chasis != null)
+        {
+            for (int i = 0; i < chasis.childCount; i++)
+            {
+                DecalDefaultScript child = chasis.GetChild(i).GetComponent<DecalDefaultScript>();
+                if (child != null) child.DestroyDecal();
+            }
+        }
+        Transform wheelsFather = transform.Find("Wheels Colliders");
+        if (wheelsFather != null)
+        {
+            for (int i = 0; i < wheelsFather.childCount; i++)
+            {
+                Transform currWheel = wheelsFather.GetChild(i);
+                for (int j = 0; j < currWheel.childCount; j++)
+                {
+                    DecalDefaultScript child = currWheel.GetChild(j).GetComponent<DecalDefaultScript>();
+                    if (child != null) child.DestroyDecal();
+                }
+            }
+        }
     }
 
     void SetLayerRecursively(Transform _obj, int layer)
@@ -159,6 +207,15 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
         if (MotorBrawl.Derby.DerbyArenaManager.IsCarBeingFlushed(transform))
         {
             return;
+        }
+
+        // F-177: Clear spurious countdown exit-camera/flip flags while cars sit on the 3-2-1 starting grid
+        // (while still allowing genuine cliff/abyss fall respawns if a car drops below FallDeathHeightY).
+        if (!player.raceStarted)
+        {
+            exitCamera = false;
+            player.vehicleReversed = false;
+            player.timerReversed = 0f;
         }
 
         if (player.vehicleReversed)
@@ -552,11 +609,11 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
 
         if (!MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive && !MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
         {
-            if (other.CompareTag("CamLimit") && other.name.Equals("Backward"))
+            if (player.raceStarted && other.CompareTag("CamLimit") && other.name.Equals("Backward"))
             {
                 exitCamera = true;
             }
-            if (other.CompareTag("TopCollider") && player.vehicleRB != null && !player.vehicleRB.isKinematic)
+            if (player.raceStarted && other.CompareTag("TopCollider") && player.vehicleRB != null && !player.vehicleRB.isKinematic)
                 player.vehicleRB.velocity += transform.TransformDirection(Vector3.back * Time.deltaTime * 5);
         }
 

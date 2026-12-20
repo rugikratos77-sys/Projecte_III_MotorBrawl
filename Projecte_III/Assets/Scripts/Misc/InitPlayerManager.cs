@@ -102,10 +102,12 @@ public class InitPlayerManager : MonoBehaviour
 
             if (currPlayer.parent != null)
             {
+                currPlayer.parent.localScale = Vector3.one;
                 currPlayer.parent.position = spawnPos;
                 currPlayer.parent.rotation = spawnRot;
             }
 
+            currPlayer.localScale = Vector3.one;
             currPlayer.localPosition = Vector3.zero;
             currPlayer.localRotation = Quaternion.identity;
             currPlayer.position = spawnPos;
@@ -116,6 +118,8 @@ public class InitPlayerManager : MonoBehaviour
             {
                 if (!rb.isKinematic)
                 {
+                    rb.constraints = RigidbodyConstraints.None;
+                    rb.useGravity = true;
                     rb.velocity = Vector3.zero;
                     rb.angularVelocity = Vector3.zero;
                 }
@@ -123,12 +127,17 @@ public class InitPlayerManager : MonoBehaviour
                 rb.rotation = spawnRot;
             }
 
+            PlayerVehicleScript pv = currPlayer.GetComponent<PlayerVehicleScript>();
+            if (pv != null)
+                pv.SetCountdownGridAnchor(spawnPos, spawnRot);
+
             // Keep sibling wheels visual root aligned with the car at spawn
             if (currPlayer.parent != null && currPlayer.parent.childCount > 1)
             {
                 Transform wheelsRoot = currPlayer.parent.GetChild(1);
                 wheelsRoot.localPosition = Vector3.zero;
                 wheelsRoot.localRotation = Quaternion.identity;
+                wheelsRoot.localScale = Vector3.one;
             }
         }
 

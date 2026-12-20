@@ -63,12 +63,43 @@ public class IA : MonoBehaviour
         laneBiasOffset = LaneOffsets[Mathf.Abs(playerNum) % LaneOffsets.Length];
     }
 
+    public void ResetForNewRound()
+    {
+        enableMovement = false;
+        forward = false;
+        backward = false;
+        left = false;
+        right = false;
+        aiSteer = 0f;
+        aiThrottle = 0f;
+        stuckTimer = 0f;
+        unstuckReverseTimer = 0f;
+        itemEvalTimer = 0.4f;
+        pickupScanTimer = 0f;
+        cachedPickupTarget = null;
+        target = null;
+        cameraNav = null;
+        initialTurbo = PlayerVehicleScript.InitialTurbo.NONE;
+    }
+
     // Update is called once per frame
     void FixedUpdate()
     {
         if (vehicleScript == null) return;
         if (MotorBrawl.Derby.DerbyArenaManager.IsCarBeingFlushed(transform))
             return;
+
+        Scene activeScene = SceneManager.GetActiveScene();
+        if (activeScene.handle != _cachedTargetSceneHandle)
+        {
+            _cachedTargetSceneHandle = activeScene.handle;
+            _cachedInBuildingScene = activeScene.name == "Current Building Scene" || !activeScene.name.Contains("ProceduralMap");
+        }
+        if (_cachedInBuildingScene)
+        {
+            enableMovement = false;
+            return;
+        }
 
         if (playersManager == null)
         {
@@ -78,13 +109,7 @@ public class IA : MonoBehaviour
 
         if (vehicleScript.iaEnabled)
         {
-            Scene activeScene = SceneManager.GetActiveScene();
-            if (activeScene.handle != _cachedTargetSceneHandle)
-            {
-                _cachedTargetSceneHandle = activeScene.handle;
-                _cachedInBuildingScene = activeScene.name == "Current Building Scene";
-            }
-            if (target == null && !_cachedInBuildingScene)
+            if (target == null)
             {
                 GameObject targetObj = GameObject.Find("Target");
                 if (targetObj != null)
@@ -94,7 +119,16 @@ public class IA : MonoBehaviour
                 }
             }
 
-            if (!enableMovement && vehicleScript.timerStartRace <= 0)
+            // F-177: Never allow CPU bots to move, steer, or run stuck-reverse before GO!
+            if (!vehicleScript.raceStarted || vehicleScript.timerStartRace > 0f)
+            {
+                enableMovement = false;
+                stuckTimer = 0f;
+                unstuckReverseTimer = 0f;
+                return;
+            }
+
+            if (!enableMovement)
             {
                 enableMovement = true;
                 vehicleScript.SetInitialTurbo(initialTurbo);
@@ -111,7 +145,7 @@ public class IA : MonoBehaviour
             useAnalogAiControl = false;
             ParsecInputsDetect();
 
-            if (vehicleScript.timerStartRace <= 0)
+            if (vehicleScript.raceStarted && vehicleScript.timerStartRace <= 0f)
                 IAMovement();
         }
     }

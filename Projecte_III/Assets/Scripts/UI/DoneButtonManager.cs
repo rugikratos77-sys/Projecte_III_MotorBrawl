@@ -143,7 +143,11 @@ public class DoneButtonManager : MonoBehaviour
                 if (changeColorManager != null && i < changeColorManager.childCount)
                 {
                     ChangeColor cc = changeColorManager.GetChild(i).GetComponent<ChangeColor>();
-                    if (cc != null) cc.enabled = true;
+                    if (cc != null)
+                    {
+                        cc.enabled = true;
+                        cc.EnsureColorAssignedNow();
+                    }
                 }
                 if (pv != null) pv.iaEnabled = true;
 

@@ -15,31 +15,62 @@ using UnityEngine.UI;
 namespace MotorBrawl.Tournament
 {
     /// <summary>
-    /// F-173: In-arena orchestrator for Mario Kart-style Tournament Mode.
-    /// - Shows a compact bottom-center Tournament round & leader pill during gameplay.
+    /// F-173 / F-174 / F-175: In-arena orchestrator for Mario Kart-style Tournament Mode.
+    /// - Shows a compact top-left Tournament round & leader pill during gameplay (100% clear of HOLD GAS! & PlayersHUD).
     /// - Tracks real 1st..4th finishing order across ALL modes (Deathmatch eliminations, Crown Rush scores, Race Mode laps).
     /// - Intercepts RoundManager.OnRoundFinished, suppresses legacy WinnerUI, awards Mario Kart placement points
-    ///   (1st +10, 2nd +6, 3rd +3, 4th +1), and displays the animated Post-Round Points List or the Final 3D Cup Podium Ceremony.
+    ///   (1st +10, 2nd +6, 3rd +3, 4th +1), and plays a full 4-stage choreographed Mario Kart standings animation:
+    ///   Stage 1 (Before standings) -> Stage 2 (Staggered +10/+6/+3/+1 pop-ins + chimes) ->
+    ///   Stage 3 (Tick-by-tick score count-up + animated progress bars + ticks) ->
+    ///   Stage 4 (Physical vertical row swaps + medal flip + up/down rank arrows + leader glow),
+    ///   leading cleanly into the Next Round or the Final 3D Golden Cup Podium Ceremony.
     /// </summary>
     public sealed class TournamentRuntimeManager : MonoBehaviour
     {
         public static TournamentRuntimeManager Instance { get; private set; }
+
+        // 4-Stage Mario Kart Standings Choreography Timeline (seconds, unscaled)
+        public const float Stage1BeforeEnd = 0.65f;
+        public const float Stage2BonusEnd = 1.48f;
+        public const float Stage3CountUpEnd = 2.55f;
+        public const float Stage4ReorderEnd = 3.45f;
+
+        private const float RowStartY = -162f;
+        private const float RowHeight = 82f;
+        private const float RowGap = 12f;
 
         private readonly List<int> _eliminationOrder = new List<int>(4);
         private bool _roundHandled;
         private bool _transitioning;
         private bool _frozeTimeScale;
 
-        // Compact in-round HUD pill
+        // Compact in-round HUD pill (top-left)
         private GameObject _hudCanvasObj;
         private TextMeshProUGUI _hudPillText;
 
-        // Between-round Mario Kart Points List modal
+        // 4-Stage Animated Mario Kart Points List modal
         private GameObject _standingsCanvasObj;
         private CanvasGroup _standingsCg;
         private RectTransform _standingsCardRt;
+        private TextMeshProUGUI _stageBannerText;
+        private Image _stageBannerBorder;
+        private RectTransform _stageBannerRt;
+        private RectTransform _nextPreviewRt;
+        private CanvasGroup _nextPreviewCg;
+        private AudioSource _uiAudioSource;
+
         private float _standingsAnimTime;
-        private readonly List<AnimatedScoreRow> _animatedRows = new List<AnimatedScoreRow>();
+        private bool _isFinalRoundStandings;
+        private bool _isOnlineClientModal;
+        private string _winnerBannerString;
+        private Color _winnerBannerColor;
+        private string _previousStandingsString;
+        private string _updatingStandingsString;
+        private int _lastStageAnnounced = -1;
+        private bool _playedSwapCompleteSfx;
+        private float _lastTickSfxTime = -10f;
+
+        private readonly List<AnimatedStandingsRow> _animatedRows = new List<AnimatedStandingsRow>();
         private readonly List<Button> _modalButtons = new List<Button>();
         private readonly List<Image> _modalButtonBgs = new List<Image>();
         private readonly List<Color> _modalBaseColors = new List<Color>();
@@ -48,18 +79,47 @@ namespace MotorBrawl.Tournament
         private bool _prevLeft, _prevRight, _prevUp, _prevDown, _prevAccept, _prevDecline;
 
         private TournamentPodiumCeremony _podiumCeremony;
+        private GameObject _podiumTransitionCanvas;
+        private Coroutine _podiumFadeCoroutine;
 
-        private struct AnimatedScoreRow
+        private sealed class AnimatedStandingsRow
         {
-            public TextMeshProUGUI TotalText;
+            public TournamentStandingEntry Entry;
+            public RectTransform RowRt;
+            public Image RowBg;
+            public Image RowBorder;
+            public RectTransform MedalRt;
+            public Image MedalBg;
+            public TextMeshProUGUI MedalText;
             public RectTransform DeltaBadgeRt;
-            public int FromPoints;
-            public int ToPoints;
+            public TextMeshProUGUI DeltaText;
+            public TextMeshProUGUI TotalText;
+            public RectTransform TotalTextRt;
+            public RectTransform ProgressFillRt;
+            public RectTransform RankChangePillRt;
+            public Image RankChangePillBg;
+            public TextMeshProUGUI RankChangeText;
+
+            public float StartY;
+            public float TargetY;
+            public float StartFill01;
+            public float TargetFill01;
+            public int DisplayedPoints;
             public string PtsSuffix;
-            public int RowIndex;
+            public Color OldMedalColor;
+            public Color NewMedalColor;
+            public string OldOrdLabel;
+            public string NewOrdLabel;
+            public Color CarColor;
+            public float BonusAppearDelay;
+            public bool PlayedBonusPopSfx;
+            public bool FlippedMedal;
+            public bool PunchedTotal;
         }
 
         public bool IsShowingStandingsModal => _standingsCanvasObj != null && _standingsCanvasObj.activeSelf;
+        public bool IsStandingsAnimationComplete => _standingsAnimTime >= Stage4ReorderEnd;
+        public float StandingsAnimationTime => _standingsAnimTime;
         public bool IsShowingPodium => _podiumCeremony != null;
         public TournamentPodiumCeremony ActivePodium => _podiumCeremony;
 
@@ -120,7 +180,27 @@ namespace MotorBrawl.Tournament
             }
             if (_hudCanvasObj != null) Destroy(_hudCanvasObj);
             if (_standingsCanvasObj != null) Destroy(_standingsCanvasObj);
+            if (_podiumTransitionCanvas != null) Destroy(_podiumTransitionCanvas);
             if (_podiumCeremony != null) Destroy(_podiumCeremony.gameObject);
+        }
+
+        private AudioSource EnsureUiAudioSource()
+        {
+            if (_uiAudioSource == null)
+            {
+                _uiAudioSource = gameObject.AddComponent<AudioSource>();
+                _uiAudioSource.spatialBlend = 0f;
+                _uiAudioSource.ignoreListenerPause = true;
+            }
+            return _uiAudioSource;
+        }
+
+        private void PlayUiClip(AudioClip clip, float volume = 0.65f, float pitch = 1f)
+        {
+            if (clip == null) return;
+            AudioSource src = EnsureUiAudioSource();
+            src.pitch = Mathf.Clamp(pitch, 0.5f, 2.0f);
+            src.PlayOneShot(clip, volume);
         }
 
         private void RefreshSlotVisualsFromLiveCars()
@@ -129,20 +209,36 @@ namespace MotorBrawl.Tournament
             if (engine == null) return;
 
             GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
-            if (pmObj == null) return;
-            PlayersManager pm = pmObj.GetComponent<PlayersManager>();
-            if (pm == null || pm.players == null) return;
+            PlayersManager pm = pmObj != null ? pmObj.GetComponent<PlayersManager>() : null;
 
-            int maxSlots = Mathf.Min(TournamentEngine.MaxPlayers, pm.players.Length);
+            GameObject hudObj = GameObject.Find("HUD");
+            PlayersHUDManager hudMgr = hudObj != null ? hudObj.GetComponentInChildren<PlayersHUDManager>(true) : null;
+
+            int maxSlots = pm != null && pm.players != null
+                ? Mathf.Min(TournamentEngine.MaxPlayers, pm.players.Length)
+                : TournamentEngine.MaxPlayers;
+
             for (int i = 0; i < maxSlots; i++)
             {
                 if (!engine.IsSlotActive(i)) continue;
-                Transform p = pm.GetPlayer(i);
-                if (p == null) continue;
-                int colIdx = OnlineCarColorUtility.ResolveCarColorIndex(p);
-                var hat = p.GetComponent<MotorBrawl.Cosmetics.CarHatAttachment>();
-                HatId hatId = hat != null ? hat.CurrentHat : engine.GetSlotHat(i);
-                engine.UpdateSlotVisuals(i, colIdx, hatId);
+                int slotColor = engine.GetSlotColorIndex(i);
+                if (pm != null)
+                {
+                    Transform p = pm.GetPlayer(i);
+                    if (p != null)
+                    {
+                        OnlineCarColorUtility.ApplyColorToCar(p, slotColor, applyToonIfEnabled: true);
+                        var hat = p.GetComponent<MotorBrawl.Cosmetics.CarHatAttachment>();
+                        if (hat != null && hat.CurrentHat != HatId.None)
+                            engine.UpdateSlotVisuals(i, slotColor, hat.CurrentHat);
+                    }
+                }
+                if (hudMgr != null)
+                {
+                    PlayersHUD pHud = hudMgr.GetPlayerHUD(i);
+                    if (pHud != null)
+                        pHud.ApplyPlayerColor(OnlineCarColorUtility.GetSwatchColor(slotColor));
+                }
             }
         }
 
@@ -169,14 +265,16 @@ namespace MotorBrawl.Tournament
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
 
+            // F-174: Dock Tournament round pill cleanly in top-left corner so it NEVER overlaps
+            // bottom-center HOLD GAS! start-boost gauge, top-center Race/Crown bars, or right-side PlayersHUD!
             GameObject pill = new GameObject("TournamentRoundPill", typeof(RectTransform));
             pill.transform.SetParent(_hudCanvasObj.transform, false);
             RectTransform rt = pill.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.5f, 0f);
-            rt.anchorMax = new Vector2(0.5f, 0f);
-            rt.pivot = new Vector2(0.5f, 0f);
-            rt.anchoredPosition = new Vector2(0f, 14f);
-            rt.sizeDelta = new Vector2(560f, 40f);
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.anchoredPosition = new Vector2(18f, -16f);
+            rt.sizeDelta = new Vector2(460f, 42f);
 
             Image bg = pill.AddComponent<Image>();
             bg.raycastTarget = false;
@@ -221,7 +319,6 @@ namespace MotorBrawl.Tournament
 
             SuppressLegacyWinnerUI();
 
-            // Online Client waits for Host's authoritative MsgTournamentState packet (which arrives milliseconds after RoundFinished)
             if (isOnlineClient)
             {
                 FreezeLiveVehicles(freezeTimeScale: false);
@@ -240,7 +337,9 @@ namespace MotorBrawl.Tournament
                 onlineNet.HostBroadcastTournamentState(engine.BuildNetworkPacket());
             }
 
-            ShowPostRoundPresentation(engine, isOnlineClient: false, showPodium: finishedCup);
+            // F-175: Always show the 4-stage Mario Kart animated standings first (including Final Round so
+            // players watch the decisive final points & position swaps before launching the 3D Golden Cup Podium!).
+            BuildBetweenRoundPointsModal(engine, isOnlineClient: false, isFinalRound: finishedCup);
         }
 
         private void HandleNetworkTournamentState(OnlineTournamentSyncPacket pkt)
@@ -258,16 +357,17 @@ namespace MotorBrawl.Tournament
                 _roundHandled = true;
                 SuppressLegacyWinnerUI();
                 FreezeLiveVehicles(freezeTimeScale: false);
-                ShowPostRoundPresentation(engine, isOnlineClient: true, showPodium: engine.Phase == TournamentPhase.FinalPodium);
+                if (engine.Phase == TournamentPhase.FinalPodium && IsShowingStandingsModal && _isFinalRoundStandings)
+                {
+                    ShowFinal3DPodium(engine, isOnlineClient: true);
+                }
+                else
+                {
+                    BuildBetweenRoundPointsModal(engine, isOnlineClient: true, isFinalRound: engine.Phase == TournamentPhase.FinalPodium);
+                }
             }
         }
 
-        /// <summary>
-        /// Computes true 1st..4th finishing order for the exact mode just played:
-        /// - Race Mode: exact lap + spline progress tracker order.
-        /// - Crown Rush: final Crown Rush score descending (steals tiebreak).
-        /// - Deathmatch (Road / Derby / Toilet): survivor 1st, then remaining lives desc, then reverse elimination order!
-        /// </summary>
         private int[] ComputeRealRoundPlacements(int winnerSlot, TournamentEngine engine)
         {
             var hints = new List<int>(TournamentEngine.MaxPlayers);
@@ -294,8 +394,6 @@ namespace MotorBrawl.Tournament
                 return engine.ResolveRoundOrder(winnerSlot, hints);
             }
 
-            // Deathmatch (Road, Derby Arena, Toilet Arena):
-            // 1) Winner first; 2) Any other still-alive cars sorted by remaining lives desc; 3) Eliminated cars in REVERSE elimination order (last out = 2nd, first out = 4th!)
             var stillAlive = new List<(int slot, int lives)>();
             GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
             PlayersManager pm = pmObj != null ? pmObj.GetComponent<PlayersManager>() : null;
@@ -390,10 +488,6 @@ namespace MotorBrawl.Tournament
             }
         }
 
-        /// <summary>
-        /// Public entry point (also used directly by PlayMode tests) to render either the
-        /// Between-Round Mario Kart Points List or the Final 3D Cup Podium Ceremony.
-        /// </summary>
         public void ShowPostRoundPresentation(TournamentEngine engine, bool isOnlineClient, bool showPodium)
         {
             if (engine == null) return;
@@ -410,11 +504,107 @@ namespace MotorBrawl.Tournament
             }
             else
             {
-                BuildBetweenRoundPointsModal(engine, isOnlineClient);
+                BuildBetweenRoundPointsModal(engine, isOnlineClient, isFinalRound: engine.IsFinished);
             }
         }
 
-        private void BuildBetweenRoundPointsModal(TournamentEngine engine, bool isOnlineClient)
+        public void OpenFinalPodium()
+        {
+            OpenFinalPodiumInternal(immediate: false);
+        }
+
+        public void OpenFinalPodiumImmediate()
+        {
+            OpenFinalPodiumInternal(immediate: true);
+        }
+
+        private void OpenFinalPodiumInternal(bool immediate)
+        {
+            TournamentEngine engine = TournamentSession.ActiveEngine;
+            if (engine == null || _podiumFadeCoroutine != null) return;
+
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.Play_SFX("Click_SFX");
+
+            var onlineNet = OnlineMultiplayerManager.Instance;
+            if (onlineNet != null && onlineNet.IsOnlineSessionActive && onlineNet.IsHost)
+            {
+                onlineNet.HostBroadcastTournamentState(engine.BuildNetworkPacket());
+            }
+
+            if (immediate)
+            {
+                ShowPostRoundPresentation(engine, isOnlineClient: _isOnlineClientModal, showPodium: true);
+                return;
+            }
+
+            _podiumFadeCoroutine = StartCoroutine(SmoothTransitionToPodiumCoroutine(engine, _isOnlineClientModal));
+        }
+
+        private System.Collections.IEnumerator SmoothTransitionToPodiumCoroutine(TournamentEngine engine, bool isOnlineClient)
+        {
+            // F-176: Smooth 0.42s fade-to-black curtain from Final Standings into the 3D Cup Podium (zero abrupt cut!)
+            _podiumTransitionCanvas = new GameObject("TournamentTransitionFadeCanvas");
+            Canvas c = _podiumTransitionCanvas.AddComponent<Canvas>();
+            c.renderMode = RenderMode.ScreenSpaceOverlay;
+            c.sortingOrder = 160;
+
+            GameObject curtain = new GameObject("FadeCurtain", typeof(RectTransform));
+            curtain.transform.SetParent(_podiumTransitionCanvas.transform, false);
+            RectTransform rt = curtain.GetComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            Image img = curtain.AddComponent<Image>();
+            img.color = new Color(0f, 0f, 0f, 0f);
+
+            const float fadeOutDur = 0.42f;
+            float elapsed = 0f;
+            while (elapsed < fadeOutDur)
+            {
+                elapsed += Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+                float u = Mathf.Clamp01(elapsed / fadeOutDur);
+                img.color = new Color(0f, 0f, 0f, u * u);
+                yield return null;
+            }
+            img.color = Color.black;
+
+            ShowPostRoundPresentation(engine, isOnlineClient: isOnlineClient, showPodium: true);
+            yield return null;
+
+            // Podium has its own matching fade-in curtain starting at alpha=1, so destroy the transition cover cleanly!
+            if (_podiumTransitionCanvas != null)
+            {
+                Destroy(_podiumTransitionCanvas);
+                _podiumTransitionCanvas = null;
+            }
+            _podiumFadeCoroutine = null;
+        }
+
+        public void SkipStandingsAnimation()
+        {
+            if (!IsShowingStandingsModal) return;
+            _standingsAnimTime = Stage4ReorderEnd + 0.05f;
+            EvaluateStandingsAnimation(_standingsAnimTime, playAudio: false);
+        }
+
+        public RectTransform GetStandingsRowRect(int slotIndex)
+        {
+            for (int i = 0; i < _animatedRows.Count; i++)
+            {
+                if (_animatedRows[i].Entry.SlotIndex == slotIndex)
+                    return _animatedRows[i].RowRt;
+            }
+            return null;
+        }
+
+        private static float GetRowYForRankIndex(int zeroBasedRankIndex)
+        {
+            return RowStartY - zeroBasedRankIndex * (RowHeight + RowGap);
+        }
+
+        private void BuildBetweenRoundPointsModal(TournamentEngine engine, bool isOnlineClient, bool isFinalRound)
         {
             if (_standingsCanvasObj != null)
                 Destroy(_standingsCanvasObj);
@@ -425,18 +615,12 @@ namespace MotorBrawl.Tournament
             _modalBaseColors.Clear();
             _selectedModalBtnIdx = 0;
             _standingsAnimTime = 0f;
+            _isFinalRoundStandings = isFinalRound;
+            _isOnlineClientModal = isOnlineClient;
+            _lastStageAnnounced = -1;
+            _playedSwapCompleteSfx = false;
+            _lastTickSfxTime = -10f;
             _modalInputUnlockTime = Time.unscaledTime + 0.45f;
-
-            // Play upbeat round victory chime
-            AudioClip clip = CampaignResultAssets.VictoryFanfareClip;
-            if (clip != null)
-            {
-                AudioSource src = gameObject.AddComponent<AudioSource>();
-                src.spatialBlend = 0f;
-                src.ignoreListenerPause = true;
-                src.volume = 0.65f;
-                src.PlayOneShot(clip);
-            }
 
             _standingsCanvasObj = new GameObject("TournamentStandingsCanvas");
             Canvas canvas = _standingsCanvasObj.AddComponent<Canvas>();
@@ -452,7 +636,6 @@ namespace MotorBrawl.Tournament
             _standingsCg = _standingsCanvasObj.AddComponent<CanvasGroup>();
             _standingsCg.alpha = 0f;
 
-            // Dimmed backdrop
             GameObject backdrop = new GameObject("Backdrop", typeof(RectTransform));
             backdrop.transform.SetParent(_standingsCanvasObj.transform, false);
             RectTransform bdRt = backdrop.GetComponent<RectTransform>();
@@ -461,16 +644,15 @@ namespace MotorBrawl.Tournament
             bdRt.offsetMin = Vector2.zero;
             bdRt.offsetMax = Vector2.zero;
             Image bdImg = backdrop.AddComponent<Image>();
-            bdImg.color = new Color(0.04f, 0.03f, 0.12f, 0.84f);
+            bdImg.color = new Color(0.04f, 0.03f, 0.12f, 0.86f);
 
-            // Main Mario Kart Grand Prix Standings Window
             GameObject card = new GameObject("TournamentPointsCard", typeof(RectTransform));
             card.transform.SetParent(_standingsCanvasObj.transform, false);
             _standingsCardRt = card.GetComponent<RectTransform>();
             _standingsCardRt.anchorMin = new Vector2(0.5f, 0.5f);
             _standingsCardRt.anchorMax = new Vector2(0.5f, 0.5f);
             _standingsCardRt.pivot = new Vector2(0.5f, 0.5f);
-            _standingsCardRt.sizeDelta = new Vector2(1120f, 760f);
+            _standingsCardRt.sizeDelta = new Vector2(1140f, 768f);
             Image cardBg = card.AddComponent<Image>();
             CartoonUITheme.StyleComicBox(cardBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -12f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
 
@@ -482,11 +664,13 @@ namespace MotorBrawl.Tournament
             ribRt.anchorMax = new Vector2(0.5f, 1f);
             ribRt.pivot = new Vector2(0.5f, 0.5f);
             ribRt.anchoredPosition = new Vector2(0f, 4f);
-            ribRt.sizeDelta = new Vector2(680f, 64f);
+            ribRt.sizeDelta = new Vector2(720f, 64f);
             Image ribBg = ribbon.AddComponent<Image>();
             CartoonUITheme.StyleComicBox(ribBg, CartoonUITheme.SunGold, pill: true, shadowOffsetY: -5f, addInkBorder: true);
 
-            string tourneyWord = LocalizationManager.TranslateText("TOURNAMENT");
+            string tourneyWord = isFinalRound
+                ? LocalizationManager.TranslateText("FINAL STANDINGS")
+                : LocalizationManager.TranslateText("TOURNAMENT");
             string roundWord = LocalizationManager.TranslateText("ROUND");
             int completed = Mathf.Clamp(engine.CompletedRounds, 1, engine.TotalRounds);
             TextMeshProUGUI hdrTxt = CartoonUITheme.CreateComicText(
@@ -499,60 +683,78 @@ namespace MotorBrawl.Tournament
             hdrTxt.fontSizeMin = 20f;
             hdrTxt.fontSizeMax = 31f;
 
-            // Round Winner Callout Strip
+            // Dynamic Phase / Round Winner Callout Banner (updates across Stages 1 -> 2 -> 3 -> 4!)
             int winSlot = Mathf.Clamp(engine.LastRoundWinnerSlot, 0, TournamentEngine.MaxPlayers - 1);
             string winName = engine.GetSlotName(winSlot);
             int winPts = TournamentEngine.GetPointsForPlacement(1);
             string ptsWord = LocalizationManager.TranslateText("PTS");
             string roundWinPrefix = LocalizationManager.TranslateText("ROUND WINNER");
 
+            _previousStandingsString = LocalizationManager.TranslateText("PREVIOUS STANDINGS");
+            _updatingStandingsString = LocalizationManager.TranslateText("UPDATING STANDINGS...");
+            _winnerBannerString = $"{roundWinPrefix}:  {winName}   (+{winPts} {ptsWord}!)";
+            _winnerBannerColor = OnlineCarColorUtility.GetSwatchColor(engine.GetSlotColorIndex(winSlot));
+
             GameObject winStrip = new GameObject("RoundWinnerBanner", typeof(RectTransform));
             winStrip.transform.SetParent(card.transform, false);
-            RectTransform wsRt = winStrip.GetComponent<RectTransform>();
-            wsRt.anchorMin = new Vector2(0.5f, 1f);
-            wsRt.anchorMax = new Vector2(0.5f, 1f);
-            wsRt.pivot = new Vector2(0.5f, 1f);
-            wsRt.anchoredPosition = new Vector2(0f, -48f);
-            wsRt.sizeDelta = new Vector2(980f, 56f);
+            _stageBannerRt = winStrip.GetComponent<RectTransform>();
+            _stageBannerRt.anchorMin = new Vector2(0.5f, 1f);
+            _stageBannerRt.anchorMax = new Vector2(0.5f, 1f);
+            _stageBannerRt.pivot = new Vector2(0.5f, 0.5f);
+            _stageBannerRt.anchoredPosition = new Vector2(0f, -76f);
+            _stageBannerRt.sizeDelta = new Vector2(1000f, 54f);
             Image wsBg = winStrip.AddComponent<Image>();
-            Color winCarCol = OnlineCarColorUtility.GetSwatchColor(engine.GetSlotColorIndex(winSlot));
-            CartoonUITheme.StyleComicBox(wsBg, CartoonUITheme.NavyDeep, pill: true, shadowOffsetY: -4f, addInkBorder: true, borderColor: winCarCol);
+            CartoonUITheme.StyleComicBox(wsBg, CartoonUITheme.NavyDeep, pill: true, shadowOffsetY: -4f, addInkBorder: true, borderColor: CartoonUITheme.SoftSlate);
+            Transform wsBorderT = winStrip.transform.Find("MB_ComicBorder");
+            if (wsBorderT != null) _stageBannerBorder = wsBorderT.GetComponent<Image>();
 
-            TextMeshProUGUI winTxt = CartoonUITheme.CreateComicText(
+            _stageBannerText = CartoonUITheme.CreateComicText(
                 "RoundWinnerText", winStrip.transform,
                 Vector2.zero, Vector2.one, new Vector2(24f, 0f), new Vector2(-24f, 0f),
-                $"{roundWinPrefix}:  {winName}   (+{winPts} {ptsWord}!)",
+                _previousStandingsString,
                 25f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, bold: true, addShadow: true);
-            winTxt.enableWordWrapping = false;
-            winTxt.enableAutoSizing = true;
-            winTxt.fontSizeMin = 17f;
-            winTxt.fontSizeMax = 25f;
+            _stageBannerText.enableWordWrapping = false;
+            _stageBannerText.enableAutoSizing = true;
+            _stageBannerText.fontSizeMin = 17f;
+            _stageBannerText.fontSizeMax = 25f;
 
-            // Column headers for the Mario Kart Points List
+            // Column headers
             GameObject colHdr = new GameObject("TableHeader", typeof(RectTransform));
             colHdr.transform.SetParent(card.transform, false);
             RectTransform chRt = colHdr.GetComponent<RectTransform>();
             chRt.anchorMin = new Vector2(0.5f, 1f);
             chRt.anchorMax = new Vector2(0.5f, 1f);
             chRt.pivot = new Vector2(0.5f, 1f);
-            chRt.anchoredPosition = new Vector2(0f, -118f);
-            chRt.sizeDelta = new Vector2(980f, 34f);
+            chRt.anchoredPosition = new Vector2(0f, -120f);
+            chRt.sizeDelta = new Vector2(1000f, 34f);
 
             CartoonUITheme.CreateComicText("ColPos", colHdr.transform,
                 new Vector2(0f, 0f), new Vector2(0.14f, 1f), Vector2.zero, Vector2.zero,
                 LocalizationManager.TranslateText("POS"), 17f, CartoonUITheme.SoftSlate, TextAlignmentOptions.Center, true, false);
             CartoonUITheme.CreateComicText("ColPlayer", colHdr.transform,
-                new Vector2(0.15f, 0f), new Vector2(0.56f, 1f), new Vector2(10f, 0f), Vector2.zero,
+                new Vector2(0.15f, 0f), new Vector2(0.54f, 1f), new Vector2(10f, 0f), Vector2.zero,
                 LocalizationManager.TranslateText("word.player"), 17f, CartoonUITheme.SoftSlate, TextAlignmentOptions.MidlineLeft, true, false);
             CartoonUITheme.CreateComicText("ColRoundPts", colHdr.transform,
-                new Vector2(0.56f, 0f), new Vector2(0.78f, 1f), Vector2.zero, Vector2.zero,
+                new Vector2(0.55f, 0f), new Vector2(0.75f, 1f), Vector2.zero, Vector2.zero,
                 LocalizationManager.TranslateText("ROUND PTS"), 17f, CartoonUITheme.SoftSlate, TextAlignmentOptions.Center, true, false);
             CartoonUITheme.CreateComicText("ColTotalPts", colHdr.transform,
-                new Vector2(0.78f, 0f), new Vector2(1f, 1f), Vector2.zero, Vector2.zero,
+                new Vector2(0.76f, 0f), new Vector2(1f, 1f), Vector2.zero, Vector2.zero,
                 LocalizationManager.TranslateText("TOTAL PTS"), 17f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, true, false);
 
-            // Ranked Standings Rows (1st..4th with +10/+6/+3/+1 round gain & total points!)
+            // Container for moving Mario Kart rows so SetAsLastSibling() keeps climbing rows cleanly above droppers!
+            GameObject rowsContainer = new GameObject("StandingsRowsContainer", typeof(RectTransform));
+            rowsContainer.transform.SetParent(card.transform, false);
+            RectTransform rcRt = rowsContainer.GetComponent<RectTransform>();
+            rcRt.anchorMin = Vector2.zero;
+            rcRt.anchorMax = Vector2.one;
+            rcRt.offsetMin = Vector2.zero;
+            rcRt.offsetMax = Vector2.zero;
+
             TournamentStandingEntry[] standings = engine.GetRankedStandings();
+            int maxPoints = 10;
+            for (int i = 0; i < standings.Length; i++)
+                if (standings[i].Points > maxPoints) maxPoints = standings[i].Points;
+
             Color[] medalCols =
             {
                 CartoonUITheme.SunGold,
@@ -563,44 +765,75 @@ namespace MotorBrawl.Tournament
             string[] ordKeys = { "word.ord_1", "word.ord_2", "word.ord_3", "word.ord_4" };
             string[] ordFallbacks = { "1ST", "2ND", "3RD", "4TH" };
 
-            float rowStartY = -160f;
-            float rowHeight = 82f;
-            float rowGap = 12f;
-
             for (int i = 0; i < standings.Length; i++)
             {
                 TournamentStandingEntry e = standings[i];
-                GameObject row = new GameObject($"StandingsRow_{e.Rank}", typeof(RectTransform));
-                row.transform.SetParent(card.transform, false);
+                int oldRankIdx = Mathf.Clamp((e.PreviousRank > 0 ? e.PreviousRank : e.Rank) - 1, 0, 3);
+                int newRankIdx = Mathf.Clamp(e.Rank - 1, 0, 3);
+                float startY = GetRowYForRankIndex(oldRankIdx);
+                float targetY = GetRowYForRankIndex(newRankIdx);
+                Color carCol = OnlineCarColorUtility.GetSwatchColor(e.ColorIndex);
+
+                GameObject row = new GameObject($"StandingsRow_Slot{e.SlotIndex}", typeof(RectTransform));
+                row.transform.SetParent(rowsContainer.transform, false);
                 RectTransform rRt = row.GetComponent<RectTransform>();
                 rRt.anchorMin = new Vector2(0.5f, 1f);
                 rRt.anchorMax = new Vector2(0.5f, 1f);
                 rRt.pivot = new Vector2(0.5f, 1f);
-                rRt.anchoredPosition = new Vector2(0f, rowStartY - i * (rowHeight + rowGap));
-                rRt.sizeDelta = new Vector2(980f, rowHeight);
+                rRt.anchoredPosition = new Vector2(0f, startY);
+                rRt.sizeDelta = new Vector2(1000f, RowHeight);
 
                 Image rBg = row.AddComponent<Image>();
-                Color rowColor = i == 0
+                Color initRowCol = oldRankIdx == 0
                     ? new Color(0.24f, 0.14f, 0.44f, 0.98f)
-                    : (i == 3 ? new Color(0.12f, 0.08f, 0.22f, 0.95f) : CartoonUITheme.NavyPanelMid);
-                CartoonUITheme.StyleComicBox(rBg, rowColor, pill: false, shadowOffsetY: -4f, addInkBorder: true,
-                    borderColor: i == 0 ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy);
+                    : CartoonUITheme.NavyPanelMid;
+                CartoonUITheme.StyleComicBox(rBg, initRowCol, pill: false, shadowOffsetY: -4f, addInkBorder: true,
+                    borderColor: oldRankIdx == 0 ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy);
+                Transform rbT = row.transform.Find("MB_ComicBorder");
+                Image rowBorder = rbT != null ? rbT.GetComponent<Image>() : null;
 
-                // Rank badge
+                // Animated horizontal score bar tucked along bottom edge of each row!
+                GameObject barTrack = new GameObject("ScoreBarTrack", typeof(RectTransform));
+                barTrack.transform.SetParent(row.transform, false);
+                RectTransform btRt = barTrack.GetComponent<RectTransform>();
+                btRt.anchorMin = new Vector2(0f, 0f);
+                btRt.anchorMax = new Vector2(1f, 0f);
+                btRt.pivot = new Vector2(0.5f, 0f);
+                btRt.anchoredPosition = new Vector2(0f, 5f);
+                btRt.sizeDelta = new Vector2(-24f, 7f);
+                Image btImg = barTrack.AddComponent<Image>();
+                btImg.color = new Color(0.05f, 0.02f, 0.12f, 0.72f);
+                btImg.raycastTarget = false;
+
+                GameObject barFill = new GameObject("ScoreBarFill", typeof(RectTransform));
+                barFill.transform.SetParent(barTrack.transform, false);
+                RectTransform bfRt = barFill.GetComponent<RectTransform>();
+                bfRt.anchorMin = Vector2.zero;
+                float startFill = Mathf.Clamp01(e.PreviousPoints / (float)maxPoints);
+                float targetFill = Mathf.Clamp01(e.Points / (float)maxPoints);
+                bfRt.anchorMax = new Vector2(Mathf.Max(0.02f, startFill), 1f);
+                bfRt.offsetMin = Vector2.zero;
+                bfRt.offsetMax = Vector2.zero;
+                Image bfImg = barFill.AddComponent<Image>();
+                bfImg.color = Color.Lerp(carCol, CartoonUITheme.SunGold, 0.22f);
+                bfImg.raycastTarget = false;
+
+                // Rank Medal (starts at PreviousRank, coin-flips mid-glide into NewRank!)
                 GameObject posPill = new GameObject("PosPill", typeof(RectTransform));
                 posPill.transform.SetParent(row.transform, false);
                 RectTransform ppRt = posPill.GetComponent<RectTransform>();
                 ppRt.anchorMin = new Vector2(0f, 0.5f);
                 ppRt.anchorMax = new Vector2(0f, 0.5f);
-                ppRt.pivot = new Vector2(0f, 0.5f);
-                ppRt.anchoredPosition = new Vector2(18f, 0f);
-                ppRt.sizeDelta = new Vector2(88f, 56f);
+                ppRt.pivot = new Vector2(0.5f, 0.5f);
+                ppRt.anchoredPosition = new Vector2(62f, 3f);
+                ppRt.sizeDelta = new Vector2(88f, 52f);
                 Image ppBg = posPill.AddComponent<Image>();
-                CartoonUITheme.StyleComicBox(ppBg, medalCols[Mathf.Clamp(i, 0, 3)], pill: true, shadowOffsetY: -3f, addInkBorder: true);
-                string ord = LocalizationManager.Get(ordKeys[Mathf.Clamp(i, 0, 3)], ordFallbacks[Mathf.Clamp(i, 0, 3)]);
-                CartoonUITheme.CreateComicText("OrdTxt", posPill.transform,
+                CartoonUITheme.StyleComicBox(ppBg, medalCols[oldRankIdx], pill: true, shadowOffsetY: -3f, addInkBorder: true);
+                string oldOrd = LocalizationManager.Get(ordKeys[oldRankIdx], ordFallbacks[oldRankIdx]);
+                string newOrd = LocalizationManager.Get(ordKeys[newRankIdx], ordFallbacks[newRankIdx]);
+                TextMeshProUGUI ordTxt = CartoonUITheme.CreateComicText("OrdTxt", posPill.transform,
                     Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
-                    ord, 26f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
+                    oldOrd, 25f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
 
                 // Car Color Swatch
                 GameObject sw = new GameObject("CarSwatch", typeof(RectTransform));
@@ -609,10 +842,11 @@ namespace MotorBrawl.Tournament
                 swRt.anchorMin = new Vector2(0f, 0.5f);
                 swRt.anchorMax = new Vector2(0f, 0.5f);
                 swRt.pivot = new Vector2(0f, 0.5f);
-                swRt.anchoredPosition = new Vector2(128f, 0f);
-                swRt.sizeDelta = new Vector2(22f, 52f);
+                swRt.anchoredPosition = new Vector2(124f, 3f);
+                swRt.sizeDelta = new Vector2(22f, 48f);
                 Image swImg = sw.AddComponent<Image>();
-                swImg.color = OnlineCarColorUtility.GetSwatchColor(e.ColorIndex);
+                swImg.color = carCol;
+                swImg.raycastTarget = false;
 
                 // Player Name + round finish tag
                 string finishOrd = e.LastRoundPlacement >= 1 && e.LastRoundPlacement <= 4
@@ -620,83 +854,142 @@ namespace MotorBrawl.Tournament
                     : "";
                 string nameDisplay = string.IsNullOrEmpty(finishOrd)
                     ? e.DisplayName
-                    : $"{e.DisplayName}   <size=68%><color=#D8C8FF>({roundWord} {completed}: {finishOrd})</color></size>";
+                    : $"{e.DisplayName}   <size=66%><color=#D8C8FF>({roundWord} {completed}: {finishOrd})</color></size>";
                 TextMeshProUGUI nmTxt = CartoonUITheme.CreateComicText(
                     "PlayerName", row.transform,
-                    new Vector2(0f, 0f), new Vector2(0.56f, 1f),
-                    new Vector2(166f, 0f), new Vector2(-8f, 0f),
-                    nameDisplay, 27f, Color.white, TextAlignmentOptions.MidlineLeft, true, true);
+                    new Vector2(0f, 0f), new Vector2(0.55f, 1f),
+                    new Vector2(160f, 6f), new Vector2(-8f, 0f),
+                    nameDisplay, 26f, Color.white, TextAlignmentOptions.MidlineLeft, true, true);
                 nmTxt.enableWordWrapping = false;
                 nmTxt.enableAutoSizing = true;
-                nmTxt.fontSizeMin = 17f;
-                nmTxt.fontSizeMax = 27f;
+                nmTxt.fontSizeMin = 16f;
+                nmTxt.fontSizeMax = 26f;
 
-                // Round Points Delta Badge ("+10", "+6", "+3", "+1")
+                // Rank Change Indicator Pill ("^ +2" / "v -1" — pops in Stage 4 during position swaps!)
+                GameObject rankDeltaPill = new GameObject("RankChangePill", typeof(RectTransform));
+                rankDeltaPill.transform.SetParent(row.transform, false);
+                RectTransform rdRt = rankDeltaPill.GetComponent<RectTransform>();
+                rdRt.anchorMin = new Vector2(0.55f, 0.5f);
+                rdRt.anchorMax = new Vector2(0.55f, 0.5f);
+                rdRt.pivot = new Vector2(0.5f, 0.5f);
+                rdRt.anchoredPosition = new Vector2(0f, 3f);
+                rdRt.sizeDelta = new Vector2(76f, 38f);
+                rdRt.localScale = Vector3.zero;
+                Image rdBg = rankDeltaPill.AddComponent<Image>();
+                Color rdCol = e.RankChange > 0
+                    ? CartoonUITheme.Emerald
+                    : (e.RankChange < 0 ? CartoonUITheme.CoralRed : CartoonUITheme.NavyDeep);
+                CartoonUITheme.StyleComicBox(rdBg, rdCol, pill: true, shadowOffsetY: -2f, addInkBorder: true);
+                string rdLabel = e.RankChange > 0
+                    ? $"+{e.RankChange} ▲"
+                    : (e.RankChange < 0 ? $"{e.RankChange} ▼" : "-");
+                TextMeshProUGUI rdTxt = CartoonUITheme.CreateComicText("RankChangeTxt", rankDeltaPill.transform,
+                    Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+                    rdLabel, 18f, e.RankChange > 0 ? CartoonUITheme.InkNavy : Color.white, TextAlignmentOptions.Center, true, false);
+
+                // Round Points Delta Badge ("+10", "+6", "+3", "+1" — starts hidden at scale 0 until Stage 2!)
                 GameObject deltaPill = new GameObject("RoundDeltaPill", typeof(RectTransform));
                 deltaPill.transform.SetParent(row.transform, false);
                 RectTransform dpRt = deltaPill.GetComponent<RectTransform>();
-                dpRt.anchorMin = new Vector2(0.67f, 0.5f);
-                dpRt.anchorMax = new Vector2(0.67f, 0.5f);
+                dpRt.anchorMin = new Vector2(0.68f, 0.5f);
+                dpRt.anchorMax = new Vector2(0.68f, 0.5f);
                 dpRt.pivot = new Vector2(0.5f, 0.5f);
-                dpRt.sizeDelta = new Vector2(128f, 48f);
+                dpRt.anchoredPosition = new Vector2(0f, 3f);
+                dpRt.sizeDelta = new Vector2(118f, 46f);
+                dpRt.localScale = Vector3.zero;
                 Image dpBg = deltaPill.AddComponent<Image>();
                 Color deltaCol = e.LastRoundPlacement == 1
                     ? CartoonUITheme.Emerald
                     : (e.LastRoundPlacement == 2 ? CartoonUITheme.ArcadeBlue : (e.LastRoundPlacement == 3 ? CartoonUITheme.HotOrange : CartoonUITheme.NavyDeep));
                 CartoonUITheme.StyleComicBox(dpBg, deltaCol, pill: true, shadowOffsetY: -3f, addInkBorder: true);
                 Color deltaTextCol = e.LastRoundPlacement <= 2 ? CartoonUITheme.InkNavy : Color.white;
-                CartoonUITheme.CreateComicText("DeltaTxt", deltaPill.transform,
+                TextMeshProUGUI deltaTxt = CartoonUITheme.CreateComicText("DeltaTxt", deltaPill.transform,
                     Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
                     $"+{e.LastRoundDelta}", 26f, deltaTextCol, TextAlignmentOptions.Center, true, false);
 
-                // Total Cup Points (animates count-up from prev to new!)
-                int prevPts = Mathf.Max(0, e.Points - e.LastRoundDelta);
+                // Total Cup Points (starts at PreviousPoints, ticks up integer-by-integer in Stage 3!)
                 TextMeshProUGUI totTxt = CartoonUITheme.CreateComicText(
                     "TotalPtsText", row.transform,
                     new Vector2(0.78f, 0f), new Vector2(1f, 1f),
-                    new Vector2(6f, 0f), new Vector2(-18f, 0f),
-                    $"{prevPts} {ptsWord}", 30f, i == 0 ? CartoonUITheme.SunGold : Color.white,
+                    new Vector2(6f, 6f), new Vector2(-18f, 0f),
+                    $"{e.PreviousPoints} {ptsWord}", 30f, oldRankIdx == 0 ? CartoonUITheme.SunGold : Color.white,
                     TextAlignmentOptions.Center, true, true);
 
-                _animatedRows.Add(new AnimatedScoreRow
+                // Stagger bonus reveal: 4th -> 3rd -> 2nd -> 1st (+10 winner pops LAST for maximum drama!)
+                int revealOrder = 4 - Mathf.Clamp(e.LastRoundPlacement > 0 ? e.LastRoundPlacement : 4, 1, 4);
+                float bonusDelay = Stage1BeforeEnd + revealOrder * 0.16f;
+
+                _animatedRows.Add(new AnimatedStandingsRow
                 {
-                    TotalText = totTxt,
+                    Entry = e,
+                    RowRt = rRt,
+                    RowBg = rBg,
+                    RowBorder = rowBorder,
+                    MedalRt = ppRt,
+                    MedalBg = ppBg,
+                    MedalText = ordTxt,
                     DeltaBadgeRt = dpRt,
-                    FromPoints = prevPts,
-                    ToPoints = e.Points,
+                    DeltaText = deltaTxt,
+                    TotalText = totTxt,
+                    TotalTextRt = totTxt.rectTransform,
+                    ProgressFillRt = bfRt,
+                    RankChangePillRt = rdRt,
+                    RankChangePillBg = rdBg,
+                    RankChangeText = rdTxt,
+                    StartY = startY,
+                    TargetY = targetY,
+                    StartFill01 = startFill,
+                    TargetFill01 = targetFill,
+                    DisplayedPoints = e.PreviousPoints,
                     PtsSuffix = ptsWord,
-                    RowIndex = i
+                    OldMedalColor = medalCols[oldRankIdx],
+                    NewMedalColor = medalCols[newRankIdx],
+                    OldOrdLabel = oldOrd,
+                    NewOrdLabel = newOrd,
+                    CarColor = carCol,
+                    BonusAppearDelay = bonusDelay
                 });
             }
 
-            // Next Round Event Preview Strip
-            TournamentRoundSpec nextSpec = engine.NextRoundSpec;
+            // Next Round / Final Podium Preview Strip
             GameObject nextStrip = new GameObject("NextRoundPreview", typeof(RectTransform));
             nextStrip.transform.SetParent(card.transform, false);
-            RectTransform nsRt = nextStrip.GetComponent<RectTransform>();
-            nsRt.anchorMin = new Vector2(0.5f, 0f);
-            nsRt.anchorMax = new Vector2(0.5f, 0f);
-            nsRt.pivot = new Vector2(0.5f, 0f);
-            nsRt.anchoredPosition = new Vector2(0f, 106f);
-            nsRt.sizeDelta = new Vector2(980f, 56f);
+            _nextPreviewRt = nextStrip.GetComponent<RectTransform>();
+            _nextPreviewRt.anchorMin = new Vector2(0.5f, 0f);
+            _nextPreviewRt.anchorMax = new Vector2(0.5f, 0f);
+            _nextPreviewRt.pivot = new Vector2(0.5f, 0f);
+            _nextPreviewRt.anchoredPosition = new Vector2(0f, 108f);
+            _nextPreviewRt.sizeDelta = new Vector2(1000f, 54f);
+            _nextPreviewCg = nextStrip.AddComponent<CanvasGroup>();
+            _nextPreviewCg.alpha = 0f;
             Image nsBg = nextStrip.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(nsBg, CartoonUITheme.CreamCard, pill: true, shadowOffsetY: -4f, addInkBorder: true);
+            CartoonUITheme.StyleComicBox(nsBg, isFinalRound ? CartoonUITheme.SunGold : CartoonUITheme.CreamCard, pill: true, shadowOffsetY: -4f, addInkBorder: true);
 
-            string nextUpWord = LocalizationManager.TranslateText("NEXT UP");
-            string nextModeTxt = LocalizationManager.TranslateText(nextSpec.GetModeDisplayKey());
-            string nextMapTxt = LocalizationManager.TranslateText(nextSpec.GetMapDisplayKey());
-            string nextTitle = $"{nextUpWord}  ({roundWord} {nextSpec.RoundNumber}/{engine.TotalRounds}):   {nextModeTxt}  -  {nextMapTxt}";
+            string previewText;
+            if (isFinalRound)
+            {
+                previewText = LocalizationManager.TranslateText("READY FOR THE 3D GOLDEN CUP PODIUM!");
+            }
+            else
+            {
+                TournamentRoundSpec nextSpec = engine.NextRoundSpec;
+                string nextUpWord = LocalizationManager.TranslateText("NEXT UP");
+                string nextModeTxt = LocalizationManager.TranslateText(nextSpec.GetModeDisplayKey());
+                string nextMapTxt = LocalizationManager.TranslateText(nextSpec.GetMapDisplayKey());
+                previewText = $"{nextUpWord}  ({roundWord} {nextSpec.RoundNumber}/{engine.TotalRounds}):   {nextModeTxt}  -  {nextMapTxt}";
+            }
+
             TextMeshProUGUI nextTxt = CartoonUITheme.CreateComicText(
                 "NextRoundText", nextStrip.transform,
                 Vector2.zero, Vector2.one, new Vector2(22f, 0f), new Vector2(-22f, 0f),
-                nextTitle, 22f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
+                previewText, 22f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
             nextTxt.enableWordWrapping = false;
             nextTxt.enableAutoSizing = true;
             nextTxt.fontSizeMin = 15f;
             nextTxt.fontSizeMax = 22f;
 
             // Bottom Action Buttons
-            if (isOnlineClient)
+            if (isOnlineClient && !isFinalRound)
             {
                 GameObject waitBox = new GameObject("WaitHostPill", typeof(RectTransform));
                 waitBox.transform.SetParent(card.transform, false);
@@ -714,6 +1007,18 @@ namespace MotorBrawl.Tournament
 
                 AddStandingsButton(
                     card.transform, "ExitTournamentBtn", new Vector2(230f, 26f), new Vector2(280f, 58f),
+                    CartoonUITheme.CoralRed, LocalizationManager.TranslateText("EXIT TOURNAMENT"), Color.white,
+                    ExitTournamentToMenu);
+            }
+            else if (isFinalRound)
+            {
+                AddStandingsButton(
+                    card.transform, "OpenFinalPodiumBtn", new Vector2(-170f, 26f), new Vector2(380f, 60f),
+                    CartoonUITheme.SunGold, LocalizationManager.TranslateText("3D CUP PODIUM  >"), CartoonUITheme.InkNavy,
+                    OpenFinalPodium);
+
+                AddStandingsButton(
+                    card.transform, "ExitTournamentBtn", new Vector2(220f, 26f), new Vector2(300f, 60f),
                     CartoonUITheme.CoralRed, LocalizationManager.TranslateText("EXIT TOURNAMENT"), Color.white,
                     ExitTournamentToMenu);
             }
@@ -735,6 +1040,7 @@ namespace MotorBrawl.Tournament
             ribbon.transform.SetAsLastSibling();
 
             RefreshModalButtonVisuals();
+            EvaluateStandingsAnimation(0f, playAudio: false);
         }
 
         private void AddStandingsButton(
@@ -909,35 +1215,268 @@ namespace MotorBrawl.Tournament
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             _standingsAnimTime += dt;
 
-            // Smooth pop-in entrance (crisp 0.18s)
-            float openT = Mathf.Clamp01(_standingsAnimTime / 0.18f);
-            float ease = 1f - Mathf.Pow(1f - openT, 3f);
-            if (_standingsCg != null) _standingsCg.alpha = ease;
-            if (_standingsCardRt != null)
-                _standingsCardRt.localScale = Vector3.one * Mathf.Lerp(0.92f, 1.0f, ease);
+            EvaluateStandingsAnimation(_standingsAnimTime, playAudio: true);
+            HandleStandingsModalInput();
+        }
 
-            // Animated Mario Kart score count-up & "+10 / +6 / +3 / +1" badge pop!
-            for (int i = 0; i < _animatedRows.Count; i++)
+        private void EvaluateStandingsAnimation(float t, bool playAudio)
+        {
+            // Modal entrance spring (0.00 -> 0.24s)
+            float openU = Mathf.Clamp01(t / 0.24f);
+            float openEase = 1f - Mathf.Pow(1f - openU, 3f);
+            float openBounce = 1f + Mathf.Sin(openU * Mathf.PI) * 0.03f * (1f - openU * 0.5f);
+            if (_standingsCg != null) _standingsCg.alpha = openEase;
+            if (_standingsCardRt != null)
+                _standingsCardRt.localScale = Vector3.one * (Mathf.Lerp(0.88f, 1.0f, openEase) * openBounce);
+
+            // Dynamic top banner updates cleanly across the 4 stages!
+            int stage = t < Stage1BeforeEnd ? 1 : (t < Stage2BonusEnd ? 2 : (t < Stage3CountUpEnd ? 3 : 4));
+            if (stage != _lastStageAnnounced)
             {
-                var row = _animatedRows[i];
-                float delay = 0.08f + row.RowIndex * 0.06f;
-                float u = Mathf.Clamp01((_standingsAnimTime - delay) / 0.36f);
-                float uEase = 1f - Mathf.Pow(1f - u, 3f);
-                if (row.TotalText != null)
+                _lastStageAnnounced = stage;
+                if (_stageBannerText != null)
                 {
-                    int displayPts = Mathf.RoundToInt(Mathf.Lerp(row.FromPoints, row.ToPoints, uEase));
-                    row.TotalText.text = $"{displayPts} {row.PtsSuffix}";
-                }
-                if (row.DeltaBadgeRt != null)
-                {
-                    float pop = u < 0.5f
-                        ? Mathf.Lerp(0.75f, 1.18f, u / 0.5f)
-                        : Mathf.Lerp(1.18f, 1.0f, (u - 0.5f) / 0.5f);
-                    row.DeltaBadgeRt.localScale = Vector3.one * (u > 0f ? pop : 0.75f);
+                    if (stage == 1)
+                    {
+                        _stageBannerText.text = _previousStandingsString;
+                        if (_stageBannerBorder != null) _stageBannerBorder.color = CartoonUITheme.SoftSlate;
+                    }
+                    else if (stage == 2 || stage == 3)
+                    {
+                        _stageBannerText.text = _winnerBannerString;
+                        if (_stageBannerBorder != null) _stageBannerBorder.color = _winnerBannerColor;
+                    }
+                    else
+                    {
+                        _stageBannerText.text = t < Stage4ReorderEnd ? _updatingStandingsString : _winnerBannerString;
+                        if (_stageBannerBorder != null) _stageBannerBorder.color = CartoonUITheme.SunGold;
+                    }
                 }
             }
 
-            HandleStandingsModalInput();
+            if (stage == 4 && t >= Stage4ReorderEnd && _stageBannerText != null && _stageBannerText.text != _winnerBannerString)
+            {
+                _stageBannerText.text = _winnerBannerString;
+                if (_stageBannerBorder != null) _stageBannerBorder.color = _winnerBannerColor;
+            }
+
+            if (_stageBannerRt != null)
+            {
+                float stageStart = stage == 1 ? 0f : (stage == 2 ? Stage1BeforeEnd : (stage == 3 ? Stage2BonusEnd : Stage3CountUpEnd));
+                float pulseU = Mathf.Clamp01((t - stageStart) / 0.22f);
+                float pulse = 1f + Mathf.Sin(pulseU * Mathf.PI) * 0.055f;
+                _stageBannerRt.localScale = Vector3.one * pulse;
+            }
+
+            // Stage 3 count-up progress (0..1) and Stage 4 vertical reorder progress (0..1)
+            float countU = Mathf.Clamp01((t - Stage2BonusEnd) / Mathf.Max(0.01f, Stage3CountUpEnd - Stage2BonusEnd));
+            float reorderU = Mathf.Clamp01((t - Stage3CountUpEnd) / Mathf.Max(0.01f, Stage4ReorderEnd - Stage3CountUpEnd));
+            float reorderEase = reorderU * reorderU * (3f - 2f * reorderU);
+
+            bool anyTickIncremented = false;
+
+            for (int i = 0; i < _animatedRows.Count; i++)
+            {
+                var row = _animatedRows[i];
+                if (row.RowRt == null) continue;
+
+                // STAGE 1: Staggered slide-in from left in PREVIOUS standings order
+                float slideU = Mathf.Clamp01((t - i * 0.06f) / 0.28f);
+                float slideEase = 1f - Mathf.Pow(1f - slideU, 3f);
+                float introOffsetX = Mathf.Lerp(-80f, 0f, slideEase);
+
+                // STAGE 2: Staggered +10/+6/+3/+1 bonus pill fly-in + elastic bounce + rising chime!
+                float bonusU = Mathf.Clamp01((t - row.BonusAppearDelay) / 0.30f);
+                if (row.DeltaBadgeRt != null)
+                {
+                    if (bonusU <= 0f)
+                    {
+                        row.DeltaBadgeRt.localScale = Vector3.zero;
+                    }
+                    else
+                    {
+                        if (playAudio && !row.PlayedBonusPopSfx)
+                        {
+                            row.PlayedBonusPopSfx = true;
+                            float pitch = 0.84f + (4 - Mathf.Clamp(row.Entry.LastRoundPlacement, 1, 4)) * 0.14f;
+                            PlayUiClip(CampaignResultAssets.StarPopClip, 0.58f, pitch);
+                        }
+                        float popScale = bonusU < 0.55f
+                            ? Mathf.Lerp(0.15f, 1.36f, bonusU / 0.55f)
+                            : Mathf.Lerp(1.36f, 1.0f, (bonusU - 0.55f) / 0.45f);
+                        // Gentle pulse while points flow into Total during Stage 3!
+                        float flowPulse = (countU > 0f && countU < 1f) ? (1f + Mathf.Sin(t * 22f + i) * 0.08f) : 1f;
+                        row.DeltaBadgeRt.localScale = Vector3.one * (popScale * flowPulse);
+                        float flyX = Mathf.Lerp(85f, 0f, 1f - Mathf.Pow(1f - bonusU, 3f));
+                        row.DeltaBadgeRt.anchoredPosition = new Vector2(flyX, 3f);
+                    }
+                }
+
+                // STAGE 3: Mario Kart integer-by-integer ticking count-up + animated car-colored progress bar!
+                float countEase = 1f - Mathf.Pow(1f - countU, 2.2f);
+                int targetDisp = Mathf.RoundToInt(Mathf.Lerp(row.Entry.PreviousPoints, row.Entry.Points, countEase));
+                if (targetDisp != row.DisplayedPoints)
+                {
+                    if (targetDisp > row.DisplayedPoints) anyTickIncremented = true;
+                    row.DisplayedPoints = targetDisp;
+                }
+                if (row.TotalText != null)
+                {
+                    row.TotalText.text = $"{row.DisplayedPoints} {row.PtsSuffix}";
+                }
+                if (row.TotalTextRt != null)
+                {
+                    if (countU >= 1f && !row.PunchedTotal)
+                    {
+                        row.PunchedTotal = true;
+                    }
+                    float endPunchU = Mathf.Clamp01((t - Stage3CountUpEnd) / 0.22f);
+                    float totScale = (countU > 0f && countU < 1f)
+                        ? 1f + Mathf.Sin(countU * Mathf.PI * Mathf.Max(2f, row.Entry.LastRoundDelta)) * 0.07f
+                        : (countU >= 1f ? 1f + Mathf.Sin(endPunchU * Mathf.PI) * 0.24f : 1f);
+                    row.TotalTextRt.localScale = Vector3.one * Mathf.Max(0.95f, totScale);
+                }
+                if (row.ProgressFillRt != null)
+                {
+                    float fill = Mathf.Lerp(row.StartFill01, row.TargetFill01, countEase);
+                    row.ProgressFillRt.anchorMax = new Vector2(Mathf.Max(0.02f, fill), 1f);
+                }
+
+                // STAGE 4: Smooth physical vertical row swap with arc, scale-up for climbers, coin-flipping medal, & rank-change arrow!
+                float curY = Mathf.Lerp(row.StartY, row.TargetY, reorderEase);
+                float swapOffsetX = 0f;
+                float swapScale = 1f;
+                int rankDelta = row.Entry.RankChange;
+                if (reorderU > 0f && reorderU < 1f && rankDelta != 0)
+                {
+                    float arc = Mathf.Sin(reorderU * Mathf.PI);
+                    if (rankDelta > 0)
+                    {
+                        swapOffsetX = 32f * arc;
+                        swapScale = 1f + 0.06f * arc;
+                        row.RowRt.SetAsLastSibling();
+                    }
+                    else
+                    {
+                        swapOffsetX = -18f * arc;
+                        swapScale = 1f - 0.035f * arc;
+                    }
+                }
+
+                row.RowRt.anchoredPosition = new Vector2(introOffsetX + swapOffsetX, curY);
+                row.RowRt.localScale = Vector3.one * swapScale;
+
+                // Medal 3D coin-flip halfway through Stage 4 glide!
+                if (row.MedalRt != null && row.MedalBg != null && row.MedalText != null)
+                {
+                    if (reorderU > 0f && reorderU < 1f && rankDelta != 0)
+                    {
+                        float flipX = Mathf.Abs(Mathf.Cos(reorderU * Mathf.PI));
+                        row.MedalRt.localScale = new Vector3(Mathf.Max(0.08f, flipX), 1f, 1f);
+                    }
+                    else
+                    {
+                        row.MedalRt.localScale = Vector3.one;
+                    }
+
+                    bool useNew = reorderU >= 0.5f;
+                    if (useNew && !row.FlippedMedal)
+                    {
+                        row.FlippedMedal = true;
+                        row.MedalBg.color = row.NewMedalColor;
+                        row.MedalText.text = row.NewOrdLabel;
+                    }
+                    else if (!useNew)
+                    {
+                        row.MedalBg.color = row.OldMedalColor;
+                        row.MedalText.text = row.OldOrdLabel;
+                    }
+                }
+
+                // Rank-change indicator pill ("+2 ▲" emerald / "-1 ▼" coral) pops cleanly during Stage 4!
+                if (row.RankChangePillRt != null)
+                {
+                    if (rankDelta == 0)
+                    {
+                        row.RankChangePillRt.localScale = Vector3.zero;
+                    }
+                    else
+                    {
+                        float badgeU = Mathf.Clamp01((reorderU - 0.15f) / 0.45f);
+                        float bPop = badgeU <= 0f
+                            ? 0f
+                            : (badgeU < 0.6f
+                                ? Mathf.Lerp(0.1f, 1.25f, badgeU / 0.6f)
+                                : Mathf.Lerp(1.25f, 1.0f, (badgeU - 0.6f) / 0.4f));
+                        row.RankChangePillRt.localScale = Vector3.one * bPop;
+                    }
+                }
+
+                // New Leader (#1) golden highlight & subtle live shimmer once Stage 4 crosses midpoint!
+                bool isNewLeader = row.Entry.Rank == 1 && reorderU >= 0.5f;
+                if (row.RowBg != null)
+                {
+                    if (isNewLeader)
+                    {
+                        float shimmer = 0.5f + 0.5f * Mathf.Sin(t * 4.5f);
+                        row.RowBg.color = Color.Lerp(
+                            new Color(0.24f, 0.14f, 0.44f, 0.98f),
+                            new Color(0.32f, 0.20f, 0.52f, 0.98f),
+                            shimmer);
+                    }
+                    else if (reorderU >= 0.5f)
+                    {
+                        row.RowBg.color = row.Entry.IsOffPodium
+                            ? new Color(0.12f, 0.08f, 0.22f, 0.95f)
+                            : CartoonUITheme.NavyPanelMid;
+                    }
+                }
+                if (row.RowBorder != null)
+                {
+                    bool flashBonus = bonusU > 0.05f && bonusU < 0.70f;
+                    if (flashBonus)
+                        row.RowBorder.color = Color.Lerp(row.CarColor, CartoonUITheme.SunGold, 0.5f);
+                    else if (isNewLeader)
+                        row.RowBorder.color = CartoonUITheme.SunGold;
+                    else if (reorderU >= 0.5f)
+                        row.RowBorder.color = CartoonUITheme.InkNavy;
+                }
+                if (row.TotalText != null && reorderU >= 0.5f)
+                {
+                    row.TotalText.color = row.Entry.Rank == 1 ? CartoonUITheme.SunGold : Color.white;
+                }
+            }
+
+            // Crisp rhythmic tick sound during Stage 3 integer count-up
+            if (playAudio && anyTickIncremented && (t - _lastTickSfxTime) >= 0.055f)
+            {
+                _lastTickSfxTime = t;
+                if (AudioManager.Instance != null)
+                    AudioManager.Instance.Play_SFX("Hover_SFX", 0.95f + countU * 0.50f);
+            }
+
+            // Celebratory sting right when Stage 4 reordering finishes!
+            if (playAudio && !_playedSwapCompleteSfx && t >= Stage4ReorderEnd)
+            {
+                _playedSwapCompleteSfx = true;
+                PlayUiClip(CampaignResultAssets.VictoryFanfareClip, 0.62f, 1.0f);
+            }
+
+            // Next Round / Final Podium preview banner slides & fades in crisply right as Stage 4 finishes
+            if (_nextPreviewCg != null && _nextPreviewRt != null)
+            {
+                float previewU = Mathf.Clamp01((t - (Stage4ReorderEnd - 0.35f)) / 0.35f);
+                float pEase = 1f - Mathf.Pow(1f - previewU, 3f);
+                _nextPreviewCg.alpha = pEase;
+                _nextPreviewRt.anchoredPosition = new Vector2(0f, Mathf.Lerp(84f, 108f, pEase));
+            }
+
+            // Gentle beckoning pulse on primary button once animation completes!
+            if (t >= Stage4ReorderEnd && _modalButtonBgs.Count > 0 && _selectedModalBtnIdx == 0 && _modalButtonBgs[0] != null)
+            {
+                float btnPulse = 1.05f + Mathf.Sin((t - Stage4ReorderEnd) * 5.0f) * 0.025f;
+                _modalButtonBgs[0].transform.localScale = Vector3.one * btnPulse;
+            }
         }
 
         private void HandleStandingsModalInput()
@@ -1002,6 +1541,11 @@ namespace MotorBrawl.Tournament
             }
             else if (acceptPressed)
             {
+                if (!IsStandingsAnimationComplete)
+                {
+                    SkipStandingsAnimation();
+                    return;
+                }
                 if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
                 _modalButtons[_selectedModalBtnIdx].onClick.Invoke();
             }
