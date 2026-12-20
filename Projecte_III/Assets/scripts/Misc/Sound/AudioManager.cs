@@ -367,7 +367,9 @@ public class AudioManager : MonoBehaviour
         OST_AudioSource.volume = Mathf.Clamp(vol, NormalizedOstMinVolume, NormalizedOstMaxVolume);
         OST_AudioSource.pitch = Mathf.Clamp(pitch, 0.5f, 2.0f);
 
+        OST_AudioSource.Stop();
         OST_AudioSource.clip = clip;
+        OST_AudioSource.time = 0f;
         OST_AudioSource.Play();
     }
 

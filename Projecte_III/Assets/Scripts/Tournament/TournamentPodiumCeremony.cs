@@ -162,8 +162,14 @@ namespace MotorBrawl.Tournament
             _inputUnlockTime = Time.unscaledTime + 0.55f;
 
             _ceremonyAudio = gameObject.AddComponent<AudioSource>();
-            _ceremonyAudio.spatialBlend = 0f;
+            AudioManager.ConfigureExternalSfxSource(_ceremonyAudio, 0.24f);
             _ceremonyAudio.ignoreListenerPause = true;
+
+            // F-178: Switch cleanly from the previous gameplay track to our dedicated celebratory PSX '98 Grand Prix Cup Finale OST!
+            GameObject bgSong = GameObject.Find("BGSong");
+            if (bgSong != null) bgSong.SetActive(false);
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.Play_OST("PodiumMusic_OST");
 
             SuppressGameplayOverlays();
             Build3DPodiumStage();
@@ -1604,7 +1610,8 @@ namespace MotorBrawl.Tournament
             if (playAudio && !_playedCupFanfare && cupDropU > 0.02f)
             {
                 _playedCupFanfare = true;
-                PlayCeremonyClip(CampaignResultAssets.GrandVictoryFanfareClip, 0.74f, 1.0f);
+                // F-178: Crisp celebratory shimmer accent that harmonizes cleanly over Psx98_Podium_OST (instead of clashing keys)
+                PlayCeremonyClip(CampaignResultAssets.StarPopClip, 0.72f, 1.33f);
             }
 
             if (_goldenCupRoot != null)

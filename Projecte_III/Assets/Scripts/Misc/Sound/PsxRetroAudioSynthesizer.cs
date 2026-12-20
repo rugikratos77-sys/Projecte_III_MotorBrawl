@@ -22,6 +22,7 @@ namespace MotorBrawl.Audio
     {
         private const int SampleRate = 22050;
         public const int GameplayTrackVariantCount = 3;
+        public const string PodiumTrackKey = "Psx98_Podium_OST";
         private static readonly Dictionary<string, AudioClip> TrackCache = new Dictionary<string, AudioClip>(System.StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, AudioClip> SfxCache = new Dictionary<string, AudioClip>(System.StringComparer.OrdinalIgnoreCase);
         private static int _lastGameplayVariant = -1;
@@ -72,6 +73,25 @@ namespace MotorBrawl.Audio
         {
             clip = null;
             if (string.IsNullOrEmpty(ostName)) return false;
+
+            if (ostName.IndexOf("Podium", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || ostName.IndexOf("Cup", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || ostName.IndexOf("Ceremony", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                if (TrackCache.TryGetValue(PodiumTrackKey, out AudioClip cachedPodium) && cachedPodium != null)
+                {
+                    clip = cachedPodium;
+                    return true;
+                }
+
+                clip = LoadStudioPsxTrack(PodiumTrackKey);
+                if (clip == null)
+                    clip = BuildMainMenuSunsetTrack(PodiumTrackKey);
+
+                if (clip != null)
+                    TrackCache[PodiumTrackKey] = clip;
+                return clip != null;
+            }
 
             if (ostName.IndexOf("InGame", System.StringComparison.OrdinalIgnoreCase) >= 0
                 || ostName.IndexOf("Arena", System.StringComparison.OrdinalIgnoreCase) >= 0

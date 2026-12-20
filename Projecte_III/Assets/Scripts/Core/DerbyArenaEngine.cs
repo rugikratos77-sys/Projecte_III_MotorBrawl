@@ -467,6 +467,163 @@ namespace MotorBrawl.Core
             return arenaCenter;
         }
 
+        /// <summary>
+        /// F-179: Predictive velocity-lead intercept point for Derby AI so bots cut across the chord of a
+        /// turning rival instead of blindly chasing their tail in an endless circle.
+        /// </summary>
+        public static Vector3 ComputeDerbyInterceptPoint(
+            Vector3 chaserPos,
+            Vector3 chaserVel,
+            Vector3 rivalPos,
+            Vector3 rivalVel,
+            Vector3 arenaCenter,
+            float arenaRadius)
+        {
+            Vector3 toRival = rivalPos - chaserPos;
+            toRival.y = 0f;
+            float dist = toRival.magnitude;
+            if (dist < 2.2f)
+                return ClampInsideRadius(rivalPos, arenaCenter, arenaRadius * 0.80f);
+
+            Vector3 rivalHorizVel = new Vector3(rivalVel.x, 0f, rivalVel.z);
+            float rivalSpeed = rivalHorizVel.magnitude;
+            if (rivalSpeed < 1.2f)
+                return ClampInsideRadius(rivalPos, arenaCenter, arenaRadius * 0.80f);
+
+            float chaserSpeed = new Vector2(chaserVel.x, chaserVel.z).magnitude;
+            float closingScale = Mathf.Max(14.0f, chaserSpeed + 4.0f);
+            float leadTime = Mathf.Clamp(dist / closingScale, 0.14f, 0.72f);
+            Vector3 leadOffset = rivalHorizVel * leadTime;
+            if (leadOffset.magnitude > 11.5f)
+                leadOffset = leadOffset.normalized * 11.5f;
+
+            Vector3 intercept = rivalPos + leadOffset;
+            return ClampInsideRadius(intercept, arenaCenter, arenaRadius * 0.78f);
+        }
+
+        /// <summary>
+        /// F-179: Detects sustained Derby AI circular-pursuit deadlocks (high speed + continuous same-direction
+        /// hard steering around a rival without closing) and schedules staggered symmetry-breaking maneuvers.
+        /// </summary>
+        public struct DerbyOrbitDeadlockTracker
+        {
+            public float OrbitTimer;
+            public int OrbitSteerSign;
+            public float BreakRemaining;
+            public float PivotBrakeRemaining;
+            public int BreakPhase;
+
+            public bool IsBreakingOrbit => BreakRemaining > 0f;
+            public bool IsPivotBraking => BreakRemaining > 0f && PivotBrakeRemaining > 0f;
+
+            public void Reset()
+            {
+                OrbitTimer = 0f;
+                OrbitSteerSign = 0;
+                BreakRemaining = 0f;
+                PivotBrakeRemaining = 0f;
+                BreakPhase = 0;
+            }
+
+            public void NotifyCollision()
+            {
+                OrbitTimer = 0f;
+                BreakRemaining = 0f;
+                PivotBrakeRemaining = 0f;
+            }
+
+            public bool Step(float dt, float steerInput, float planarSpeed, float rivalDistance, int slotSeed)
+            {
+                if (dt <= 0f) return IsBreakingOrbit;
+
+                if (BreakRemaining > 0f)
+                {
+                    BreakRemaining = Mathf.Max(0f, BreakRemaining - dt);
+                    PivotBrakeRemaining = Mathf.Max(0f, PivotBrakeRemaining - dt);
+                    return BreakRemaining > 0f;
+                }
+
+                bool orbitingConditions = planarSpeed > 4.2f
+                    && Mathf.Abs(steerInput) > 0.42f
+                    && rivalDistance >= 3.2f
+                    && rivalDistance <= 23.0f;
+
+                if (orbitingConditions)
+                {
+                    int sign = steerInput >= 0f ? 1 : -1;
+                    if (OrbitSteerSign == 0 || OrbitSteerSign == sign)
+                    {
+                        OrbitSteerSign = sign;
+                        OrbitTimer += dt;
+                    }
+                    else
+                    {
+                        OrbitSteerSign = sign;
+                        OrbitTimer = Mathf.Max(0f, OrbitTimer * 0.35f);
+                    }
+
+                    // Stagger threshold per bot slot so two symmetric bots never break orbit in lockstep!
+                    float triggerSec = 1.35f + (Mathf.Abs(slotSeed) % 4) * 0.24f;
+                    if (OrbitTimer >= triggerSec)
+                    {
+                        OrbitTimer = 0f;
+                        BreakRemaining = 1.35f;
+                        PivotBrakeRemaining = (BreakPhase % 3 == 2) ? 0.34f : 0f;
+                        BreakPhase++;
+                        return true;
+                    }
+                }
+                else
+                {
+                    OrbitTimer = Mathf.Max(0f, OrbitTimer - dt * 2.5f);
+                    if (OrbitTimer <= 0.01f)
+                        OrbitSteerSign = 0;
+                }
+
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// F-179: Computes a decisive orbit-breaking goal point inside the safe Derby interior:
+        /// cycles between interior chord slash, arena-wide box peel-off, and tight brake-pivot intercept.
+        /// </summary>
+        public static Vector3 ComputeDerbyOrbitBreakGoal(
+            Vector3 carPos,
+            Vector3 rivalPos,
+            Vector3 rivalVel,
+            Vector3 arenaCenter,
+            float arenaRadius,
+            Vector3? anyBoxPos,
+            int breakPhase)
+        {
+            int mode = ((breakPhase % 3) + 3) % 3;
+            if (mode == 1 && anyBoxPos.HasValue)
+            {
+                return ClampInsideRadius(anyBoxPos.Value, arenaCenter, arenaRadius * 0.76f);
+            }
+
+            if (mode == 0)
+            {
+                // Interior Chord Slash: cut cleanly across the safe arena center toward the rival's front flank!
+                Vector3 toCenter = arenaCenter - carPos;
+                toCenter.y = 0f;
+                Vector3 rivalLead = rivalPos + new Vector3(rivalVel.x, 0f, rivalVel.z) * 0.55f;
+                Vector3 chordPoint = Vector3.Lerp(arenaCenter, rivalLead, 0.45f);
+                if (toCenter.magnitude < 5.0f)
+                {
+                    // Already near center: dart sharply across opposite side of rival's velocity vector!
+                    Vector3 perp = new Vector3(-rivalVel.z, 0f, rivalVel.x);
+                    if (perp.sqrMagnitude < 0.01f) perp = Vector3.right;
+                    chordPoint = arenaCenter + perp.normalized * (arenaRadius * 0.35f);
+                }
+                return ClampInsideRadius(chordPoint, arenaCenter, arenaRadius * 0.68f);
+            }
+
+            // Tight brake-pivot intercept straight into the rival's forward trajectory!
+            return ComputeDerbyInterceptPoint(carPos, Vector3.zero, rivalPos, rivalVel, arenaCenter, arenaRadius);
+        }
+
         public static Vector3 ClampInsideRadius(Vector3 point, Vector3 center, float maxRadius)
         {
             Vector3 offset = point - center;

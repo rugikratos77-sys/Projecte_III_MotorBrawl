@@ -561,14 +561,20 @@ namespace MotorBrawl.Tournament
 
             const float fadeOutDur = 0.42f;
             float elapsed = 0f;
+            AudioManager audioMgr = AudioManager.Instance;
+            float startOstVol = (audioMgr != null && audioMgr.OST_AudioSource != null) ? audioMgr.OST_AudioSource.volume : 0.19f;
             while (elapsed < fadeOutDur)
             {
                 elapsed += Mathf.Min(Time.unscaledDeltaTime, 0.05f);
                 float u = Mathf.Clamp01(elapsed / fadeOutDur);
                 img.color = new Color(0f, 0f, 0f, u * u);
+                if (audioMgr != null && audioMgr.OST_AudioSource != null)
+                    audioMgr.OST_AudioSource.volume = Mathf.Lerp(startOstVol, 0f, u);
                 yield return null;
             }
             img.color = Color.black;
+            if (audioMgr != null)
+                audioMgr.Stop_OST();
 
             ShowPostRoundPresentation(engine, isOnlineClient: isOnlineClient, showPodium: true);
             yield return null;

@@ -387,6 +387,21 @@ namespace MotorBrawl.Tests.PlayMode
                 Component podium = trmType.GetProperty("ActivePodium", AllFlags).GetValue(trm) as Component;
                 Assert.IsNotNull(podium);
 
+                // F-178: Verify dedicated celebratory PSX '98 Grand Prix Cup Finale OST replaced the previous gameplay music!
+                Type audioType = GetGameType("AudioManager");
+                Component audioMgr = audioType != null ? UnityEngine.Object.FindObjectOfType(audioType, true) as Component : null;
+                if (audioMgr != null)
+                {
+                    AudioSource ostSrc = audioType.GetField("OST_AudioSource", AllFlags).GetValue(audioMgr) as AudioSource;
+                    Assert.IsNotNull(ostSrc, "F-178: AudioManager.OST_AudioSource must exist during Podium Ceremony.");
+                    Assert.IsNotNull(ostSrc.clip, "F-178: Podium Ceremony must load a dedicated OST AudioClip.");
+                    Assert.AreEqual("Psx98_Podium_OST", ostSrc.clip.name,
+                        $"F-178: Podium scene must switch from gameplay music to Psx98_Podium_OST (got '{ostSrc.clip.name}').");
+                    Assert.AreEqual(2, ostSrc.clip.channels, "F-178: Psx98_Podium_OST must be stereo (2ch).");
+                    Assert.GreaterOrEqual(ostSrc.clip.frequency, 32000, "F-178: Psx98_Podium_OST must be >= 32 kHz.");
+                    Assert.IsTrue(ostSrc.isPlaying, "F-178: Psx98_Podium_OST must be actively playing during the Cup Ceremony.");
+                }
+
                 Camera podCam = podiumType.GetProperty("PodiumCamera", AllFlags).GetValue(podium) as Camera;
                 Transform cupTr = podiumType.GetProperty("GoldenCupTransform", AllFlags).GetValue(podium) as Transform;
                 GameObject fourthPad = podiumType.GetProperty("FourthOffPodiumPad", AllFlags).GetValue(podium) as GameObject;

@@ -139,6 +139,11 @@ public class PlayerVehicleScript : MonoBehaviour
             savedVelocity = vehicleRB.velocity;
     }
 
+    public void ClearDerbyKnockbackStun()
+    {
+        _derbyKnockbackStunTimer = 0f;
+    }
+
     /// <summary>
     /// Triggers unmistakable oil-slick hydroplaning & spinout physics for both human players and AI bots (F-016).
     /// </summary>
@@ -570,7 +575,7 @@ public class PlayerVehicleScript : MonoBehaviour
         if (raceStarted && !iaEnabled && !isParsec)
         {
             vehicleMovement();
-            if (!startAcceleration && _derbyKnockbackStunTimer <= 0f)
+            if (!startAcceleration && !dash && _derbyKnockbackStunTimer <= 0f)
             {
                 if (vehicleRB != null && !vehicleRB.isKinematic)
                     vehicleRB.velocity = Vector3.zero;

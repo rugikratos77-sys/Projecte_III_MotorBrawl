@@ -8,9 +8,12 @@ public class Spatula : MonoBehaviour
     const float SPATULA_LERP_SPEED = 0.1f;
 
     Quaternion initPos;
+    private static readonly Quaternion FlipUpLocalRot = new Quaternion(0f, 0.9961947f, 0.08715574f, 0f); // ~10 deg up from vertical in (0, y, z, 0) plane!
 
     bool spatulaActivated, spatulaActive, spatulaIgnited;
     float spatulaTimer = INIT_SPATULA_TIME;
+    float _flipAnimTimer;
+    float _rearmCooldown;
     [SerializeField] GameObject spatulaGameObject;
     Vector3 originalPos, originalScale;
     bool _hasOriginalTransform;
@@ -71,6 +74,8 @@ public class Spatula : MonoBehaviour
                 _scaleCoroutine = StartCoroutine(Appear());
             }
             spatulaTimer -= Time.deltaTime;
+            if (_rearmCooldown > 0f)
+                _rearmCooldown = Mathf.Max(0f, _rearmCooldown - Time.deltaTime);
 
             if (spatulaTimer <= 0)
             {
@@ -79,24 +84,37 @@ public class Spatula : MonoBehaviour
                 if (_scaleCoroutine != null) StopCoroutine(_scaleCoroutine);
                 _scaleCoroutine = StartCoroutine(Dissappear());
             }
-            else if (spatulaTimer <= 2.4f)
-            {
-                if (_ignition == null) _ignition = spatulaGameObject.GetComponent<SpatulaIgnition>();
-                if (!spatulaIgnited && _ignition != null && _ignition.CanThrowPlayer())
-                {
-                    _ignition.ThrowPlayer();
-                    spatulaIgnited = true;
-                }
-                if (spatulaIgnited)
-                {
-                    spatulaGameObject.transform.rotation = Quaternion.Lerp(spatulaGameObject.transform.rotation, new Quaternion(0f, 0f, 0f, 90f), Time.deltaTime * 0.075f);
-                    spatulaGameObject.transform.localRotation = ProjectSpatulaPlane(spatulaGameObject.transform.localRotation, initPos);
-                }
-            }
             else
             {
-                spatulaGameObject.transform.localRotation = Quaternion.Lerp(spatulaGameObject.transform.localRotation, initPos, Time.deltaTime * 0.75f);
-                spatulaGameObject.transform.localRotation = ProjectSpatulaPlane(spatulaGameObject.transform.localRotation, initPos);
+                // F-181: Arm Spatula immediately after its 0.08s pop-in (no 2.6s dead delay!) across ALL modes!
+                if (spatulaTimer <= INIT_SPATULA_TIME - 0.08f && _rearmCooldown <= 0f)
+                {
+                    if (_ignition == null) _ignition = spatulaGameObject.GetComponent<SpatulaIgnition>();
+                    if (_ignition != null && _ignition.CanThrowPlayer())
+                    {
+                        _ignition.ThrowPlayer();
+                        spatulaIgnited = true;
+                        _flipAnimTimer = 0.42f;
+                        _rearmCooldown = 0.65f;
+                    }
+                }
+
+                // Crisp vertical flip animation staying strictly inside the (0, y, z, 0) vertical swing plane (x==0, w==0)!
+                if (_flipAnimTimer > 0f)
+                {
+                    _flipAnimTimer = Mathf.Max(0f, _flipAnimTimer - Time.deltaTime);
+                    float flipProgress = 1f - (_flipAnimTimer / 0.42f);
+                    // Snappy upward flick (0..0.35), hold briefly, then lower back to scoop height
+                    float upAmount = flipProgress < 0.35f
+                        ? (flipProgress / 0.35f)
+                        : Mathf.Clamp01(1f - (flipProgress - 0.35f) / 0.65f);
+                    Quaternion targetQ = Quaternion.Slerp(initPos, FlipUpLocalRot, upAmount);
+                    spatulaGameObject.transform.localRotation = ProjectSpatulaPlane(targetQ, initPos);
+                }
+                else
+                {
+                    spatulaGameObject.transform.localRotation = ProjectSpatulaPlane(initPos, initPos);
+                }
             }
         }
     }
@@ -113,11 +131,13 @@ public class Spatula : MonoBehaviour
         spatulaTimer = INIT_SPATULA_TIME;
         spatulaIgnited = false;
         spatulaActive = false;
+        _flipAnimTimer = 0f;
+        _rearmCooldown = 0f;
         spatulaGameObject.transform.localPosition = originalPos;
-        spatulaGameObject.transform.rotation = Quaternion.identity;
         initPos = (direction.x == 0f && direction.y == 0f && direction.z == 0f && direction.w == 0f)
             ? Quaternion.Euler(90f, 180f, 0f)
-            : direction.normalized;
+            : ProjectSpatulaPlane(direction, Quaternion.Euler(90f, 180f, 0f));
+        spatulaGameObject.transform.localRotation = initPos;
 
         if (AudioManager.Instance != null)
             AudioManager.Instance.Play_SFX("Umbrella_SFX");

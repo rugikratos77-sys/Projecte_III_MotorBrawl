@@ -1257,5 +1257,189 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator F180_DerbyDashImpact_LaunchesVictimViolently_WhileAttackerCancelsDashAndStaysPlanted()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
+                GameModeConfig.AiPlayerCount = 1;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pvType = GetGameType("PlayerVehicleScript");
+                var boostType = GetGameType("BoostModifierScript");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 2);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+
+                Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                Transform p1 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 1 });
+                Component pv0 = p0.GetComponent(pvType);
+                Component pv1 = p1.GetComponent(pvType);
+                Rigidbody rb0 = p0.GetComponent<Rigidbody>();
+                Rigidbody rb1 = p1.GetComponent<Rigidbody>();
+                Component boost0 = p0.GetComponent(boostType);
+                Assert.IsNotNull(boost0);
+
+                // Enable live driving and position P0 directly behind P1 in the center of the Derby Arena
+                pvType.GetField("raceStarted", AllFlags).SetValue(pv0, true);
+                pvType.GetField("timerStartRace", AllFlags).SetValue(pv0, -1f);
+                pvType.GetField("raceStarted", AllFlags).SetValue(pv1, true);
+                pvType.GetField("timerStartRace", AllFlags).SetValue(pv1, -1f);
+                pvType.GetField("iaEnabled", AllFlags).SetValue(pv0, false);
+                pvType.GetField("iaEnabled", AllFlags).SetValue(pv1, false);
+
+                p0.position = new Vector3(0f, 1.0f, -4.5f);
+                p0.rotation = Quaternion.identity;
+                rb0.position = p0.position;
+                rb0.rotation = p0.rotation;
+                rb0.velocity = Vector3.zero;
+                rb0.angularVelocity = Vector3.zero;
+
+                p1.position = new Vector3(0f, 1.0f, 0.5f);
+                p1.rotation = Quaternion.identity;
+                rb1.position = p1.position;
+                rb1.rotation = p1.rotation;
+                rb1.velocity = Vector3.zero;
+                rb1.angularVelocity = Vector3.zero;
+                Physics.SyncTransforms();
+
+                // Fire Dash item (+Z) straight into P1!
+                boostType.GetMethod("Active", AllFlags).Invoke(boost0, new object[] { Vector3.forward, 1.0f, 1.0f });
+                Assert.IsTrue((bool)pvType.GetField("dash", AllFlags).GetValue(pv0), "P0 must enter dash state.");
+
+                float victimPeakHoriz = 0f;
+                float attackerMaxY = p0.position.y;
+                for (int f = 0; f < 22; f++)
+                {
+                    yield return new WaitForFixedUpdate();
+                    float vH = new Vector2(rb1.velocity.x, rb1.velocity.z).magnitude;
+                    if (vH > victimPeakHoriz) victimPeakHoriz = vH;
+                    if (p0.position.y > attackerMaxY) attackerMaxY = p0.position.y;
+                }
+
+                bool attackerStillDashing = (bool)pvType.GetField("dash", AllFlags).GetValue(pv0);
+                float attackerFinalHoriz = new Vector2(rb0.velocity.x, rb0.velocity.z).magnitude;
+                float attackerDistFromCenter = DerbyArenaEngine.DistanceFromCenterXZ(p0.position, Vector3.zero);
+
+                Assert.Greater(victimPeakHoriz, 18f, $"F-180: Struck rival must be launched violently by Dash (peak={victimPeakHoriz:F1} m/s).");
+                Assert.IsFalse(attackerStillDashing, "F-180: Dashing attacker must exit dash cleanly upon impacting a rival.");
+                Assert.Less(attackerFinalHoriz, 8.0f, $"F-180: Dashing attacker must brake cleanly on impact instead of flying off (speed={attackerFinalHoriz:F1} m/s).");
+                Assert.Less(attackerMaxY, 3.0f, $"F-180: Dashing attacker must NOT get launched skyward (maxY={attackerMaxY:F2}m).");
+                Assert.Less(attackerDistFromCenter, 22f, $"F-180: Dashing attacker must stay safely planted inside Derby Arena (r={attackerDistFromCenter:F1}m).");
+            }
+            finally
+            {
+                GameModeConfig.ResetToDefaults();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator F181_Spatula_ThrowsRivalImmediatelyWithout2Point6SecondDelay_InRoadModeAndDerbyMode()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                ArenaMapType[] maps = { ArenaMapType.Road, ArenaMapType.DerbyArena };
+                foreach (ArenaMapType map in maps)
+                {
+                    foreach (var oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+                        if (oldPm != null) UnityEngine.Object.Destroy(oldPm);
+                    yield return null;
+
+                    GameModeConfig.SelectExplicitMode(MatchMode.Deathmatch);
+                    GameModeConfig.CurrentMapType = map;
+
+                    SceneManager.LoadScene("Current Building Scene");
+                    yield return null;
+                    yield return null;
+
+                    var pmType = GetGameType("PlayersManager");
+                    var pvType = GetGameType("PlayerVehicleScript");
+                    var spatulaType = GetGameType("Spatula");
+                    var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                    pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 2);
+
+                    SceneManager.LoadScene("ProceduralMapSceneTest");
+                    yield return null;
+                    yield return null;
+                    yield return new WaitForFixedUpdate();
+
+                    var tutType = GetGameType("TutorialWindow");
+                    var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                    if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                    Time.timeScale = 1f;
+
+                    Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                    Transform p1 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 1 });
+                    Component pv0 = p0.GetComponent(pvType);
+                    Component pv1 = p1.GetComponent(pvType);
+                    Rigidbody rb0 = p0.GetComponent<Rigidbody>();
+                    Rigidbody rb1 = p1.GetComponent<Rigidbody>();
+                    pvType.GetField("raceStarted", AllFlags).SetValue(pv0, true);
+                    pvType.GetField("timerStartRace", AllFlags).SetValue(pv0, -1f);
+                    pvType.GetField("raceStarted", AllFlags).SetValue(pv1, true);
+                    pvType.GetField("timerStartRace", AllFlags).SetValue(pv1, -1f);
+                    pvType.GetField("iaEnabled", AllFlags).SetValue(pv0, false);
+                    pvType.GetField("iaEnabled", AllFlags).SetValue(pv1, false);
+
+                    // Place P1 naturally 2.4m directly in front of P0's bumper (mid-blade scoop zone — NO reflection timer skip!)
+                    p0.position = new Vector3(0f, 1.0f, 0f);
+                    p0.rotation = Quaternion.identity;
+                    rb0.position = p0.position;
+                    rb0.rotation = p0.rotation;
+                    rb0.velocity = Vector3.zero;
+
+                    p1.position = new Vector3(0f, 1.0f, 2.4f);
+                    p1.rotation = Quaternion.identity;
+                    rb1.position = p1.position;
+                    rb1.rotation = p1.rotation;
+                    rb1.velocity = Vector3.zero;
+                    Physics.SyncTransforms();
+
+                    Component spatula = p0.GetComponent(spatulaType);
+                    Assert.IsNotNull(spatula);
+                    spatulaType.GetMethod("ActivateSpatula", AllFlags).Invoke(spatula, new object[] { Quaternion.Euler(90f, 180f, 0f), true });
+
+                    // Wait ONLY ~0.35s (well inside the old broken 2.6s dead window!) — Spatula MUST throw P1 immediately!
+                    float peakUpVel = 0f;
+                    float peakOutVel = 0f;
+                    float elapsed = 0f;
+                    while (elapsed < 0.40f)
+                    {
+                        yield return null;
+                        elapsed += Time.deltaTime;
+                        if (rb1.velocity.y > peakUpVel) peakUpVel = rb1.velocity.y;
+                        float h = new Vector2(rb1.velocity.x, rb1.velocity.z).magnitude;
+                        if (h > peakOutVel) peakOutVel = h;
+                    }
+
+                    Assert.Greater(peakUpVel, 12.0f, $"F-181 ({map}): Spatula MUST launch nearby rival upward immediately (peakUp={peakUpVel:F1} m/s)!");
+                    Assert.Greater(peakOutVel, 8.0f, $"F-181 ({map}): Spatula MUST launch nearby rival outward cleanly (peakOut={peakOutVel:F1} m/s)!");
+                }
+            }
+            finally
+            {
+                GameModeConfig.ResetToDefaults();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }

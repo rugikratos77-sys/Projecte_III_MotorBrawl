@@ -323,5 +323,51 @@ namespace MotorBrawl.Tests.EditMode
                 GameModeConfig.ResetToDefaults();
             }
         }
+
+        [Test]
+        public void F179_DerbyAiOrbitBreaker_LeadsMovingRivalsAndBreaksSymmetricCircularStalemates()
+        {
+            Vector3 center = Vector3.zero;
+            float radius = DerbyArenaEngine.DefaultArenaRadius;
+
+            // 1. Velocity-lead intercept must aim ahead of a moving rival (cutting across the orbit chord!)
+            Vector3 chaser = new Vector3(-8f, 0f, 0f);
+            Vector3 rival = new Vector3(8f, 0f, 0f);
+            Vector3 rivalVel = new Vector3(0f, 0f, 16f);
+            Vector3 intercept = DerbyArenaEngine.ComputeDerbyInterceptPoint(
+                chaser, new Vector3(0f, 0f, -16f), rival, rivalVel, center, radius);
+            Assert.Greater(intercept.z, rival.z + 3.0f,
+                $"F-179: Predictive intercept must lead moving rival along +Z (got {intercept}).");
+            Assert.LessOrEqual(DerbyArenaEngine.DistanceFromCenterXZ(intercept, center), radius * 0.79f,
+                "F-179: Intercept target must stay safely inside the arena.");
+
+            // 2. Orbit deadlock tracker detects sustained circular steering and breaks symmetry at staggered times
+            var trackerA = new DerbyArenaEngine.DerbyOrbitDeadlockTracker();
+            var trackerB = new DerbyArenaEngine.DerbyOrbitDeadlockTracker();
+            float dt = 0.05f;
+            float timeA = -1f, timeB = -1f;
+            for (int step = 0; step < 60; step++)
+            {
+                float t = (step + 1) * dt;
+                if (timeA < 0f && trackerA.Step(dt, 1.0f, 14.0f, 10.0f, slotSeed: 0)) timeA = t;
+                if (timeB < 0f && trackerB.Step(dt, 1.0f, 14.0f, 10.0f, slotSeed: 1)) timeB = t;
+            }
+            Assert.Greater(timeA, 1.0f, "F-179: Orbit breaker must trigger after sustained circular pursuit.");
+            Assert.Less(timeA, 1.8f, "F-179: Orbit breaker must trigger promptly instead of looping endlessly.");
+            Assert.Greater(timeB, timeA + 0.15f, "F-179: Distinct bot slots must stagger orbit-break timing to shatter symmetry!");
+
+            // 3. Collision immediately resets the orbit deadlock state
+            trackerA.NotifyCollision();
+            Assert.IsFalse(trackerA.IsBreakingOrbit);
+            Assert.AreEqual(0f, trackerA.OrbitTimer, 0.001f);
+
+            // 4. Orbit break goal stays safely inside arena across all 3 maneuver phases
+            for (int phase = 0; phase < 3; phase++)
+            {
+                Vector3 goal = DerbyArenaEngine.ComputeDerbyOrbitBreakGoal(
+                    chaser, rival, rivalVel, center, radius, new Vector3(0f, 0f, 12f), phase);
+                Assert.LessOrEqual(DerbyArenaEngine.DistanceFromCenterXZ(goal, center), radius * 0.80f);
+            }
+        }
     }
 }

@@ -27,10 +27,11 @@ public class IA : MonoBehaviour
     private float pickupScanTimer = 0f;
     private Transform cachedPickupTarget;
 
-    // Stuck detection & lane personality
+    // Stuck detection, Derby circular-orbit deadlock breaker & lane personality
     private float stuckTimer = 0f;
     private float unstuckReverseTimer = 0f;
     private float laneBiasOffset = 0f;
+    private DerbyArenaEngine.DerbyOrbitDeadlockTracker _derbyOrbitTracker;
 
     // Pre-allocated physics buffers (zero GC per FixedUpdate)
     private static readonly float[] ProbeDepths = { 0.38f, 0.72f, 1.0f };
@@ -74,6 +75,7 @@ public class IA : MonoBehaviour
         aiThrottle = 0f;
         stuckTimer = 0f;
         unstuckReverseTimer = 0f;
+        _derbyOrbitTracker.Reset();
         itemEvalTimer = 0.4f;
         pickupScanTimer = 0f;
         cachedPickupTarget = null;
@@ -321,11 +323,25 @@ public class IA : MonoBehaviour
             var derby = MotorBrawl.Derby.DerbyArenaManager.Instance;
             Vector3? primaryObj = null;
             bool evadeThreat = false;
-            Vector3? threatOrRival = nearestRival != null ? (Vector3?)nearestRival.position : null;
+            Vector3? threatOrRival = null;
+            Vector3 rivalVel = Vector3.zero;
+            if (nearestRival != null)
+            {
+                Rigidbody rRb = nearestRival.GetComponent<Rigidbody>();
+                if (rRb != null) rivalVel = rRb.velocity;
+                // F-179: Predictively lead the rival instead of blindly chasing their tail in circles!
+                threatOrRival = DerbyArenaEngine.ComputeDerbyInterceptPoint(
+                    transform.position,
+                    vehicleScript.vehicleRB.velocity,
+                    nearestRival.position,
+                    rivalVel,
+                    derby.ArenaCenter,
+                    derby.ArenaRadius);
+            }
 
             if (isBombHolder && nearestRival != null)
             {
-                primaryObj = nearestRival.position;
+                primaryObj = threatOrRival ?? nearestRival.position;
             }
             else if ((inHotPotato || hasBombItemTag) && !isBombHolder)
             {
@@ -351,6 +367,7 @@ public class IA : MonoBehaviour
                 {
                     defendingCrown = true;
                     evadeThreat = nearestRival != null && nearestRivalDist < 14f;
+                    if (nearestRival != null) threatOrRival = nearestRival.position;
                 }
                 else
                 {
@@ -358,30 +375,58 @@ public class IA : MonoBehaviour
                     if (holderT != null)
                     {
                         huntingCrownHolder = true;
-                        primaryObj = holderT.position;
+                        Rigidbody hRb = holderT.GetComponent<Rigidbody>();
+                        Vector3 hVel = hRb != null ? hRb.velocity : Vector3.zero;
+                        primaryObj = DerbyArenaEngine.ComputeDerbyInterceptPoint(
+                            transform.position, vehicleScript.vehicleRB.velocity,
+                            holderT.position, hVel, derby.ArenaCenter, derby.ArenaRadius);
                     }
                 }
             }
 
-            UpdateCachedPickupTarget(transform.forward);
+            // F-179: Detect and break mutual circular-orbit deadlocks in Derby/Toilet Arena!
+            float derbyPlanarSpeed = new Vector2(vehicleScript.vehicleRB.velocity.x, vehicleScript.vehicleRB.velocity.z).magnitude;
+            bool orbitBreaking = !evadeThreat && nearestRival != null
+                && _derbyOrbitTracker.Step(Time.fixedDeltaTime, aiSteer, derbyPlanarSpeed, nearestRivalDist, playerNum);
+
+            UpdateCachedPickupTarget(transform.forward, derby360Scan: true, wideScan: orbitBreaking);
             Vector3? boxPos = cachedPickupTarget != null ? (Vector3?)cachedPickupTarget.position : null;
 
-            desiredWorldGoal = derby.IsToiletArena
-                ? ToiletArenaEngine.ComputeToiletAiGoal(
+            if (orbitBreaking && primaryObj == null)
+            {
+                Vector3 breakGoal = DerbyArenaEngine.ComputeDerbyOrbitBreakGoal(
                     transform.position,
-                    derby.ArenaCenter,
-                    primaryObj,
-                    threatOrRival,
-                    boxPos,
-                    evadeThreat)
-                : DerbyArenaEngine.ComputeDerbyAiGoal(
-                    transform.position,
+                    nearestRival.position,
+                    rivalVel,
                     derby.ArenaCenter,
                     derby.ArenaRadius,
-                    primaryObj,
-                    threatOrRival,
                     boxPos,
-                    evadeThreat);
+                    _derbyOrbitTracker.BreakPhase - 1);
+                desiredWorldGoal = derby.IsToiletArena
+                    ? ToiletArenaEngine.ComputeToiletAiGoal(
+                        transform.position, derby.ArenaCenter, breakGoal, threatOrRival, boxPos, false)
+                    : DerbyArenaEngine.ComputeDerbyAiGoal(
+                        transform.position, derby.ArenaCenter, derby.ArenaRadius, breakGoal, threatOrRival, boxPos, false);
+            }
+            else
+            {
+                desiredWorldGoal = derby.IsToiletArena
+                    ? ToiletArenaEngine.ComputeToiletAiGoal(
+                        transform.position,
+                        derby.ArenaCenter,
+                        primaryObj,
+                        threatOrRival,
+                        boxPos,
+                        evadeThreat)
+                    : DerbyArenaEngine.ComputeDerbyAiGoal(
+                        transform.position,
+                        derby.ArenaCenter,
+                        derby.ArenaRadius,
+                        primaryObj,
+                        threatOrRival,
+                        boxPos,
+                        evadeThreat);
+            }
             signedAheadOfCamera = 0f;
             sharpTurnAhead = false;
         }
@@ -535,6 +580,12 @@ public class IA : MonoBehaviour
             aiSteer = Mathf.Clamp(ctrl.Steer * 0.25f, -0.35f, 0.35f);
             aiThrottle = Mathf.Clamp(ctrl.Throttle, 0f, 0.55f);
         }
+        else if (MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive && _derbyOrbitTracker.IsPivotBraking && horizSpeed > 6.5f)
+        {
+            // F-179: Tight brake-pivot snaps turning radius sharply to cut across circular stalemates!
+            aiSteer = Mathf.Abs(ctrl.Steer) > 0.1f ? Mathf.Sign(ctrl.Steer) : 1f;
+            aiThrottle = -0.35f;
+        }
         else
         {
             aiSteer = ctrl.Steer;
@@ -577,7 +628,13 @@ public class IA : MonoBehaviour
         }
     }
 
-    private void UpdateCachedPickupTarget(Vector3 roadForward)
+    private void OnCollisionEnter(Collision collision)
+    {
+        if (collision != null && collision.transform.GetComponentInParent<PlayerVehicleScript>() != null)
+            _derbyOrbitTracker.NotifyCollision();
+    }
+
+    private void UpdateCachedPickupTarget(Vector3 roadForward, bool derby360Scan = false, bool wideScan = false)
     {
         pickupScanTimer -= Time.fixedDeltaTime;
         if (pickupScanTimer > 0f)
@@ -592,8 +649,9 @@ public class IA : MonoBehaviour
         bool wantsBox = randomModifierScript != null &&
                         randomModifierScript.currentModifier == RandomModifierGet.ModifierTypes.NONE;
 
-        Vector3 scanCenter = transform.position + transform.forward * 9f;
-        int hitCount = Physics.OverlapSphereNonAlloc(scanCenter, 12f, _overlapBuf, ~0, QueryTriggerInteraction.Collide);
+        Vector3 scanCenter = derby360Scan ? transform.position : (transform.position + transform.forward * 9f);
+        float scanRadius = derby360Scan ? (wideScan ? 34f : 24f) : 12f;
+        int hitCount = Physics.OverlapSphereNonAlloc(scanCenter, scanRadius, _overlapBuf, ~0, QueryTriggerInteraction.Collide);
 
         float bestScore = float.NegativeInfinity;
         for (int i = 0; i < hitCount; i++)
@@ -602,25 +660,28 @@ public class IA : MonoBehaviour
             if (col == null) continue;
 
             bool isBox = wantsBox && col.GetComponent<BoxModifierScript>() != null;
-            bool isBoostPad = col.CompareTag("Boost Pad");
+            bool isBoostPad = !derby360Scan && col.CompareTag("Boost Pad");
             if (!isBox && !isBoostPad) continue;
 
             Vector3 toItem = col.transform.position - transform.position;
             toItem.y = 0f;
             float dist = toItem.magnitude;
-            if (dist < 1.5f || dist > 17f) continue;
+            if (dist < 1.5f || dist > (derby360Scan ? scanRadius : 17f)) continue;
 
-            // Must be roughly ahead along the road and within a reachable steering cone
             float alongRoad = Vector3.Dot(toItem / dist, roadForward);
-            if (alongRoad < 0.45f) continue;
+            if (!derby360Scan)
+            {
+                // Road Mode: must be roughly ahead along the road and within a reachable steering cone
+                if (alongRoad < 0.45f) continue;
 
-            Vector3 localItem = transform.InverseTransformPoint(col.transform.position);
-            if (localItem.z < 1.5f || Mathf.Abs(localItem.x) > 7.5f) continue;
+                Vector3 localItem = transform.InverseTransformPoint(col.transform.position);
+                if (localItem.z < 1.5f || Mathf.Abs(localItem.x) > 7.5f) continue;
+            }
 
             // Never detour into a pickup sitting next to or across a void hole!
             if (HasVoidHazardAt(col.transform.position)) continue;
 
-            float score = (isBox ? 16f : 9f) - dist + alongRoad * 4f;
+            float score = (isBox ? 16f : 9f) - dist + (derby360Scan ? alongRoad * 2f : alongRoad * 4f);
             if (score > bestScore)
             {
                 bestScore = score;

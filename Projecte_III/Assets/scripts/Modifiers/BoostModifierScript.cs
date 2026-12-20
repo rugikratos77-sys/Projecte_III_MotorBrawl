@@ -124,6 +124,35 @@ public class BoostModifierScript : MonoBehaviour
         _stopBoostCoroutine = StartCoroutine(StopBoost(boostTime * _multiplier * derbyTimeMult));
     }
 
+    /// <summary>
+    /// F-180: Immediately terminates an active Arena Dash upon slamming into a rival so the dashing attacker
+    /// brakes cleanly on the tarmac with restored drag & full control instead of ricocheting off the arena cliff!
+    /// </summary>
+    public void CancelDashOnImpact(float maxResidualHorizontalSpeed = 3.5f)
+    {
+        EnsureReferences();
+        if (_stopBoostCoroutine != null)
+        {
+            StopCoroutine(_stopBoostCoroutine);
+            _stopBoostCoroutine = null;
+        }
+        if (_hasInitialDrag && playerRB != null)
+            playerRB.drag = initialDrag;
+        if (player != null)
+        {
+            player.dash = false;
+            player.ClearDerbyKnockbackStun();
+        }
+        if (playerRB != null && !playerRB.isKinematic)
+        {
+            Vector3 horiz = new Vector3(playerRB.velocity.x, 0f, playerRB.velocity.z);
+            if (horiz.magnitude > maxResidualHorizontalSpeed && horiz.sqrMagnitude > 0.0001f)
+                horiz = horiz.normalized * maxResidualHorizontalSpeed;
+            playerRB.velocity = new Vector3(horiz.x, Mathf.Min(0f, playerRB.velocity.y), horiz.z);
+            playerRB.angularVelocity = Vector3.zero;
+        }
+    }
+
     IEnumerator StopBoost(float _time)
     {
         yield return new WaitForSeconds(_time);
