@@ -33,6 +33,8 @@ namespace MotorBrawl.Online
         public const string MsgWorldObject = "MB_WorldObject";
         public const string MsgClientArenaReady = "MB_ClientArenaReady";
         public const string MsgChat = "MB_Chat";
+        public const string MsgTournamentState = "MB_TournamentState";
+        public const string MsgTournamentNextRound = "MB_TournamentNextRound";
 
         public static OnlineMultiplayerManager Instance { get; private set; }
 
@@ -60,6 +62,7 @@ namespace MotorBrawl.Online
         public event Action<OnlineTileSpawnPacket> OnTileSpawnedReceived;
         public event Action<OnlineWorldObjectPacket> OnWorldObjectReceived;
         public event Action<OnlineChatPacket> OnChatMessageReceived;
+        public event Action<OnlineTournamentSyncPacket> OnTournamentStateReceived;
 
         private const int MaxChatHistory = 30;
         public System.Collections.Generic.List<OnlineChatPacket> ChatHistory { get; } = new System.Collections.Generic.List<OnlineChatPacket>();
@@ -216,6 +219,9 @@ namespace MotorBrawl.Online
                 MapType = GameModeConfig.CurrentMapType,
                 RaceMapType = GameModeConfig.CurrentRaceMapType,
                 RandomMatchEnabled = GameModeConfig.IsRandomMatchEnabled,
+                TournamentModeEnabled = GameModeConfig.IsTournamentModeEnabled,
+                TournamentRoundCount = (byte)GameModeConfig.TournamentRoundCount,
+                TournamentCup = GameModeConfig.CurrentTournamentCup,
                 HotPotatoRule = GameModeConfig.HotPotatoRule,
                 BombDuration = GameModeConfig.HotPotatoBombDuration,
                 CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore,
@@ -315,6 +321,7 @@ namespace MotorBrawl.Online
             LocalSlotIndex = 0;
             ClearWorldReplicationBuffers();
             ChatHistory.Clear();
+            TournamentSession.EndTournament();
             LobbyState = new OnlineLobbyState();
             SetStatus("Local Play");
             OnLobbyStateChanged?.Invoke();
@@ -327,6 +334,9 @@ namespace MotorBrawl.Online
             LobbyState.MapType = GameModeConfig.CurrentMapType;
             LobbyState.RaceMapType = GameModeConfig.CurrentRaceMapType;
             LobbyState.RandomMatchEnabled = GameModeConfig.IsRandomMatchEnabled;
+            LobbyState.TournamentModeEnabled = GameModeConfig.IsTournamentModeEnabled;
+            LobbyState.TournamentRoundCount = (byte)GameModeConfig.TournamentRoundCount;
+            LobbyState.TournamentCup = GameModeConfig.CurrentTournamentCup;
             LobbyState.HotPotatoRule = GameModeConfig.HotPotatoRule;
             LobbyState.BombDuration = GameModeConfig.HotPotatoBombDuration;
             LobbyState.CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore;
@@ -518,10 +528,24 @@ namespace MotorBrawl.Online
             if (!IsHost || MatchInProgress) return;
 
             CampaignSession.ExitCampaign(openCampaignModalNext: false);
-            // F-084: When Host has Random mode enabled, roll a fresh random Mode & Map once on Host
-            // so every connected Client receives the exact same surprise combo!
-            if (GameModeConfig.IsRandomMatchEnabled)
-                GameModeConfig.RollRandomMatch();
+            LobbyState.CompactOccupiedSlots();
+            LobbyState.EnsureDistinctBotColors(OnlineCarColorUtility.Count);
+            LobbyState.AiPlayerCount = (byte)GameModeConfig.AiPlayerCount;
+
+            OnlineTournamentSyncPacket initialTournamentPkt = null;
+            if (GameModeConfig.IsTournamentModeEnabled)
+            {
+                var eng = MotorBrawl.Tournament.TournamentBootstrap.CaptureRosterAndStartTournament(null, isOnlineHost: true);
+                initialTournamentPkt = eng != null ? eng.BuildNetworkPacket() : null;
+            }
+            else
+            {
+                TournamentSession.EndTournament();
+                // F-084: When Host has Random mode enabled, roll a fresh random Mode & Map once on Host
+                // so every connected Client receives the exact same surprise combo!
+                if (GameModeConfig.IsRandomMatchEnabled)
+                    GameModeConfig.RollRandomMatch();
+            }
 
             MatchInProgress = true;
             _returningToLobby = false;
@@ -531,17 +555,88 @@ namespace MotorBrawl.Online
             LobbyState.MapType = GameModeConfig.CurrentMapType;
             LobbyState.RaceMapType = GameModeConfig.CurrentRaceMapType;
             LobbyState.RandomMatchEnabled = GameModeConfig.IsRandomMatchEnabled;
+            LobbyState.TournamentModeEnabled = GameModeConfig.IsTournamentModeEnabled;
+            LobbyState.TournamentRoundCount = (byte)GameModeConfig.TournamentRoundCount;
+            LobbyState.TournamentCup = GameModeConfig.CurrentTournamentCup;
             LobbyState.HotPotatoRule = GameModeConfig.HotPotatoRule;
             LobbyState.BombDuration = GameModeConfig.HotPotatoBombDuration;
             LobbyState.CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore;
             LobbyState.AiPlayerCount = (byte)GameModeConfig.AiPlayerCount;
             LobbyState.ChatTtsEnabled = GameModeConfig.OnlineChatTtsEnabled;
-            LobbyState.CompactOccupiedSlots();
-            LobbyState.EnsureDistinctBotColors(OnlineCarColorUtility.Count);
 
             BroadcastLobbySnapshot();
+            if (initialTournamentPkt != null)
+                SendNamedMessageToAllClients(MsgTournamentState, initialTournamentPkt.Serialize(), NetworkDelivery.ReliableSequenced);
             SendNamedMessageToAllClients(MsgStartMatch, LobbyState.Serialize(), NetworkDelivery.ReliableSequenced);
             StartTransitionCoroutine(TransitionToOnlineArenaCoroutine());
+        }
+
+        public void HostBroadcastTournamentState(OnlineTournamentSyncPacket pkt)
+        {
+            if (!IsHost || pkt == null) return;
+            SendNamedMessageToAllClients(MsgTournamentState, pkt.Serialize(), NetworkDelivery.ReliableSequenced);
+        }
+
+        /// <summary>
+        /// F-173: Host advances the active Online Tournament to the next Grand Prix round and transitions all peers together.
+        /// </summary>
+        public void HostStartNextTournamentRound()
+        {
+            if (!IsHost || !TournamentSession.IsActive || TournamentSession.ActiveEngine == null) return;
+            if (!TournamentSession.ActiveEngine.AdvanceToNextRound(out _)) return;
+
+            TournamentSession.ApplyCurrentRoundToGameModeConfig();
+            LaunchSyncedOnlineTournamentRound();
+        }
+
+        /// <summary>
+        /// F-173: Host starts a fresh Online Tournament with the same room roster straight from the 3D Cup Podium!
+        /// </summary>
+        public void HostRestartTournament()
+        {
+            if (!IsHost) return;
+            TournamentSession.RestartSameRoster();
+            LaunchSyncedOnlineTournamentRound();
+        }
+
+        private void LaunchSyncedOnlineTournamentRound()
+        {
+            MatchInProgress = true;
+            _returningToLobby = false;
+            _autoOpenRoomOnLobbyLoad = false;
+            ClearWorldReplicationBuffers();
+
+            LobbyState.Mode = GameModeConfig.CurrentMode;
+            LobbyState.MapType = GameModeConfig.CurrentMapType;
+            LobbyState.RaceMapType = GameModeConfig.CurrentRaceMapType;
+            LobbyState.TournamentModeEnabled = true;
+            LobbyState.TournamentRoundCount = (byte)GameModeConfig.TournamentRoundCount;
+            LobbyState.TournamentCup = GameModeConfig.CurrentTournamentCup;
+
+            if (TournamentSession.ActiveEngine != null)
+                SendNamedMessageToAllClients(MsgTournamentNextRound, TournamentSession.ActiveEngine.BuildNetworkPacket().Serialize(), NetworkDelivery.ReliableSequenced);
+
+            StartTransitionCoroutine(TransitionToNextTournamentRoundCoroutine());
+        }
+
+        private IEnumerator TransitionToNextTournamentRoundCoroutine()
+        {
+            _transitioningToArena = true;
+            try
+            {
+                Time.timeScale = 1f;
+                if (IsHost)
+                {
+                    yield return new WaitForSecondsRealtime(0.14f);
+                    if (!IsOnlineSessionActive) yield break;
+                }
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+            }
+            finally
+            {
+                _transitioningToArena = false;
+                _activeTransitionCoroutine = null;
+            }
         }
 
         /// <summary>
@@ -551,6 +646,8 @@ namespace MotorBrawl.Online
         public void HostReturnToLobby()
         {
             if (!IsHost || _returningToLobby) return;
+
+            TournamentSession.EndTournament();
 
             _returningToLobby = true;
             _transitioningToArena = false;
@@ -670,6 +767,8 @@ namespace MotorBrawl.Online
             cmm.RegisterNamedMessageHandler(MsgWorldObject, OnReceiveWorldObject);
             cmm.RegisterNamedMessageHandler(MsgClientArenaReady, OnReceiveClientArenaReady);
             cmm.RegisterNamedMessageHandler(MsgChat, OnReceiveChat);
+            cmm.RegisterNamedMessageHandler(MsgTournamentState, OnReceiveTournamentState);
+            cmm.RegisterNamedMessageHandler(MsgTournamentNextRound, OnReceiveTournamentNextRound);
             _messagesRegistered = true;
         }
 
@@ -693,6 +792,8 @@ namespace MotorBrawl.Online
             cmm.UnregisterNamedMessageHandler(MsgWorldObject);
             cmm.UnregisterNamedMessageHandler(MsgClientArenaReady);
             cmm.UnregisterNamedMessageHandler(MsgChat);
+            cmm.UnregisterNamedMessageHandler(MsgTournamentState);
+            cmm.UnregisterNamedMessageHandler(MsgTournamentNextRound);
             _messagesRegistered = false;
         }
 
@@ -897,7 +998,17 @@ namespace MotorBrawl.Online
             GameModeConfig.CurrentMode = LobbyState.Mode;
             GameModeConfig.CurrentMapType = LobbyState.MapType;
             GameModeConfig.CurrentRaceMapType = LobbyState.RaceMapType;
-            GameModeConfig.IsRandomMatchEnabled = LobbyState.RandomMatchEnabled;
+            if (LobbyState.TournamentModeEnabled)
+            {
+                GameModeConfig.TournamentRoundCount = LobbyState.TournamentRoundCount;
+                GameModeConfig.CurrentTournamentCup = LobbyState.TournamentCup;
+                GameModeConfig.IsTournamentModeEnabled = true;
+            }
+            else
+            {
+                GameModeConfig.IsTournamentModeEnabled = false;
+                GameModeConfig.IsRandomMatchEnabled = LobbyState.RandomMatchEnabled;
+            }
             GameModeConfig.HotPotatoRule = LobbyState.HotPotatoRule;
             GameModeConfig.HotPotatoBombDuration = LobbyState.BombDuration;
             if (LobbyState.CrownRushTargetScore >= 25)
@@ -921,7 +1032,18 @@ namespace MotorBrawl.Online
             GameModeConfig.CurrentMode = LobbyState.Mode;
             GameModeConfig.CurrentMapType = LobbyState.MapType;
             GameModeConfig.CurrentRaceMapType = LobbyState.RaceMapType;
-            GameModeConfig.IsRandomMatchEnabled = LobbyState.RandomMatchEnabled;
+            if (LobbyState.TournamentModeEnabled)
+            {
+                GameModeConfig.TournamentRoundCount = LobbyState.TournamentRoundCount;
+                GameModeConfig.CurrentTournamentCup = LobbyState.TournamentCup;
+                GameModeConfig.IsTournamentModeEnabled = true;
+            }
+            else
+            {
+                TournamentSession.EndTournament();
+                GameModeConfig.IsTournamentModeEnabled = false;
+                GameModeConfig.IsRandomMatchEnabled = LobbyState.RandomMatchEnabled;
+            }
             GameModeConfig.HotPotatoRule = LobbyState.HotPotatoRule;
             GameModeConfig.HotPotatoBombDuration = LobbyState.BombDuration;
             if (LobbyState.CrownRushTargetScore >= 25)
@@ -934,6 +1056,31 @@ namespace MotorBrawl.Online
             ClearWorldReplicationBuffers();
 
             StartTransitionCoroutine(TransitionToOnlineArenaCoroutine());
+        }
+
+        private void OnReceiveTournamentState(ulong senderClientId, FastBufferReader reader)
+        {
+            if (IsHost) return;
+            byte[] data = ReadBytes(reader);
+            if (!OnlineTournamentSyncPacket.TryDeserialize(data, out OnlineTournamentSyncPacket pkt)) return;
+            TournamentSession.ApplyNetworkSnapshot(pkt);
+            OnTournamentStateReceived?.Invoke(pkt);
+        }
+
+        private void OnReceiveTournamentNextRound(ulong senderClientId, FastBufferReader reader)
+        {
+            if (IsHost) return;
+            byte[] data = ReadBytes(reader);
+            if (!OnlineTournamentSyncPacket.TryDeserialize(data, out OnlineTournamentSyncPacket pkt)) return;
+            TournamentSession.ApplyNetworkSnapshot(pkt);
+            LobbyState.Mode = GameModeConfig.CurrentMode;
+            LobbyState.MapType = GameModeConfig.CurrentMapType;
+            LobbyState.RaceMapType = GameModeConfig.CurrentRaceMapType;
+            LobbyState.TournamentModeEnabled = true;
+            MatchInProgress = true;
+            _returningToLobby = false;
+            ClearWorldReplicationBuffers();
+            StartTransitionCoroutine(TransitionToNextTournamentRoundCoroutine());
         }
 
         private void OnReceiveChat(ulong senderClientId, FastBufferReader reader)
@@ -976,7 +1123,17 @@ namespace MotorBrawl.Online
                 GameModeConfig.CurrentMode = LobbyState.Mode;
                 GameModeConfig.CurrentMapType = LobbyState.MapType;
                 GameModeConfig.CurrentRaceMapType = LobbyState.RaceMapType;
-                GameModeConfig.IsRandomMatchEnabled = LobbyState.RandomMatchEnabled;
+                if (LobbyState.TournamentModeEnabled)
+                {
+                    GameModeConfig.TournamentRoundCount = LobbyState.TournamentRoundCount;
+                    GameModeConfig.CurrentTournamentCup = LobbyState.TournamentCup;
+                    GameModeConfig.IsTournamentModeEnabled = true;
+                }
+                else
+                {
+                    GameModeConfig.IsTournamentModeEnabled = false;
+                    GameModeConfig.IsRandomMatchEnabled = LobbyState.RandomMatchEnabled;
+                }
                 GameModeConfig.HotPotatoRule = LobbyState.HotPotatoRule;
                 GameModeConfig.HotPotatoBombDuration = LobbyState.BombDuration;
                 if (LobbyState.CrownRushTargetScore >= 25)
@@ -984,6 +1141,8 @@ namespace MotorBrawl.Online
                 GameModeConfig.AiPlayerCount = LobbyState.AiPlayerCount;
                 GameModeConfig.OnlineChatTtsEnabled = LobbyState.ChatTtsEnabled;
             }
+
+            TournamentSession.EndTournament();
 
             if (_returningToLobby) return;
             _returningToLobby = true;

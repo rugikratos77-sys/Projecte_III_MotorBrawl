@@ -403,20 +403,28 @@ namespace MotorBrawl.Tests.EditMode
             Assert.IsFalse(GameModeConfig.IsRandomMatchEnabled);
             Assert.AreEqual(MatchMode.Deathmatch, GameModeConfig.CurrentMode);
 
-            // Cycle forward across all 4 multiplayer selections: Deathmatch -> CrownRush -> RaceMode -> Random -> Deathmatch
+            // Cycle forward across all 5 multiplayer selections: Deathmatch -> CrownRush -> RaceMode -> Random -> Tournament -> Deathmatch
             GameModeConfig.CycleMultiplayerModeSelection(1);
             Assert.IsFalse(GameModeConfig.IsRandomMatchEnabled);
+            Assert.IsFalse(GameModeConfig.IsTournamentModeEnabled);
             Assert.AreEqual(MatchMode.CrownRush, GameModeConfig.CurrentMode);
 
             GameModeConfig.CycleMultiplayerModeSelection(1);
             Assert.IsFalse(GameModeConfig.IsRandomMatchEnabled);
+            Assert.IsFalse(GameModeConfig.IsTournamentModeEnabled);
             Assert.AreEqual(MatchMode.RaceMode, GameModeConfig.CurrentMode);
 
             GameModeConfig.CycleMultiplayerModeSelection(1);
             Assert.IsTrue(GameModeConfig.IsRandomMatchEnabled, "4th multiplayer selection must be Random.");
+            Assert.IsFalse(GameModeConfig.IsTournamentModeEnabled);
 
             GameModeConfig.CycleMultiplayerModeSelection(1);
             Assert.IsFalse(GameModeConfig.IsRandomMatchEnabled);
+            Assert.IsTrue(GameModeConfig.IsTournamentModeEnabled, "5th multiplayer selection must be Tournament.");
+
+            GameModeConfig.CycleMultiplayerModeSelection(1);
+            Assert.IsFalse(GameModeConfig.IsRandomMatchEnabled);
+            Assert.IsFalse(GameModeConfig.IsTournamentModeEnabled);
             Assert.AreEqual(MatchMode.Deathmatch, GameModeConfig.CurrentMode);
 
             // Select Random and roll 200 matches with deterministic RNG -> must cover all 3 modes & all maps!

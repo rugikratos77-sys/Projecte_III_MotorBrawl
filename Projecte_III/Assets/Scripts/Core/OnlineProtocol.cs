@@ -196,6 +196,9 @@ namespace MotorBrawl.Core
         public ArenaMapType MapType = ArenaMapType.Road;
         public RaceMapType RaceMapType = RaceMapType.CoastalCircuit;
         public bool RandomMatchEnabled;
+        public bool TournamentModeEnabled;
+        public byte TournamentRoundCount = (byte)TournamentEngine.DefaultRounds;
+        public TournamentCupPreset TournamentCup = TournamentCupPreset.AllModesGrandPrix;
         public HotPotatoExplosionRule HotPotatoRule = HotPotatoExplosionRule.EliminateHolder;
         public float BombDuration = GameModeConfig.DefaultBombDuration;
         public ushort CrownRushTargetScore = GameModeConfig.DefaultCrownRushTarget;
@@ -400,6 +403,9 @@ namespace MotorBrawl.Core
                 w.Write(ChatTtsEnabled);
                 w.Write((byte)RaceMapType);
                 w.Write(RandomMatchEnabled);
+                w.Write(TournamentModeEnabled);
+                w.Write(TournamentRoundCount);
+                w.Write((byte)TournamentCup);
                 return ms.ToArray();
             }
         }
@@ -520,6 +526,12 @@ namespace MotorBrawl.Core
                         state.RaceMapType = (RaceMapType)Mathf.Clamp(r.ReadByte(), 0, 1);
                     if (ms.Position + 1 <= ms.Length)
                         state.RandomMatchEnabled = r.ReadBoolean();
+                    if (ms.Position + 1 <= ms.Length)
+                        state.TournamentModeEnabled = r.ReadBoolean();
+                    if (ms.Position + 1 <= ms.Length)
+                        state.TournamentRoundCount = (byte)Mathf.Clamp(r.ReadByte(), TournamentEngine.MinRounds, TournamentEngine.MaxRounds);
+                    if (ms.Position + 1 <= ms.Length)
+                        state.TournamentCup = (TournamentCupPreset)Mathf.Clamp(r.ReadByte(), 0, 5);
                     return true;
                 }
             }
@@ -1091,6 +1103,134 @@ namespace MotorBrawl.Core
             catch
             {
                 pkt = new OnlineChatPacket();
+                return false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// F-173: Authoritative Host -> Client tournament scoreboard, cup schedule, and phase snapshot.
+    /// </summary>
+    public sealed class OnlineTournamentSyncPacket
+    {
+        public const int MaxPlayers = 4;
+        public const int MaxScheduleRounds = 5;
+
+        public byte CupPreset;
+        public byte TotalRounds = (byte)TournamentEngine.DefaultRounds;
+        public byte CompletedRounds;
+        public byte CurrentRoundIndex;
+        public sbyte LastRoundWinnerSlot = -1;
+        public byte Phase;
+        public byte ActiveMask = 0x0F;
+        public byte CpuMask = 0x0E;
+        public ushort[] Points = new ushort[MaxPlayers];
+        public byte[] LastRoundDelta = new byte[MaxPlayers];
+        public byte[] LastRoundPlacement = new byte[MaxPlayers];
+        public byte[] RoundWins = new byte[MaxPlayers];
+        public byte[] LastWinRound = new byte[MaxPlayers];
+        public byte[] ColorIndices = new byte[MaxPlayers];
+        public byte[] Hats = new byte[MaxPlayers];
+        public string[] Names = new string[MaxPlayers];
+        public byte ScheduleCount;
+        public byte[] RoundModes = new byte[MaxScheduleRounds];
+        public byte[] RoundArenaMaps = new byte[MaxScheduleRounds];
+        public byte[] RoundRaceMaps = new byte[MaxScheduleRounds];
+        public string[] RoundTitleKeys = new string[MaxScheduleRounds];
+
+        public byte[] Serialize()
+        {
+            using (var ms = new MemoryStream(256))
+            using (var w = new BinaryWriter(ms, Encoding.UTF8))
+            {
+                w.Write(CupPreset);
+                w.Write(TotalRounds);
+                w.Write(CompletedRounds);
+                w.Write(CurrentRoundIndex);
+                w.Write(LastRoundWinnerSlot);
+                w.Write(Phase);
+                w.Write(ActiveMask);
+                w.Write(CpuMask);
+                for (int i = 0; i < MaxPlayers; i++)
+                {
+                    w.Write(Points[i]);
+                    w.Write(LastRoundDelta[i]);
+                    w.Write(LastRoundPlacement[i]);
+                    w.Write(RoundWins[i]);
+                    w.Write(LastWinRound[i]);
+                    w.Write(ColorIndices[i]);
+                    w.Write(Hats[i]);
+                    w.Write(Names[i] ?? $"P{i + 1}");
+                }
+                byte sc = (byte)Mathf.Clamp(ScheduleCount, 0, MaxScheduleRounds);
+                w.Write(sc);
+                for (int r = 0; r < sc; r++)
+                {
+                    w.Write(RoundModes[r]);
+                    w.Write(RoundArenaMaps[r]);
+                    w.Write(RoundRaceMaps[r]);
+                    w.Write(RoundTitleKeys[r] ?? "HIGHWAY BRAWL");
+                }
+                return ms.ToArray();
+            }
+        }
+
+        public static OnlineTournamentSyncPacket Deserialize(byte[] data)
+        {
+            TryDeserialize(data, out OnlineTournamentSyncPacket pkt);
+            return pkt;
+        }
+
+        public static bool TryDeserialize(byte[] data, out OnlineTournamentSyncPacket pkt)
+        {
+            pkt = new OnlineTournamentSyncPacket();
+            if (data == null || data.Length < 12) return false;
+            try
+            {
+                using (var ms = new MemoryStream(data))
+                using (var r = new BinaryReader(ms, Encoding.UTF8))
+                {
+                    pkt.CupPreset = r.ReadByte();
+                    pkt.TotalRounds = (byte)Mathf.Clamp(r.ReadByte(), TournamentEngine.MinRounds, TournamentEngine.MaxRounds);
+                    pkt.CompletedRounds = r.ReadByte();
+                    pkt.CurrentRoundIndex = r.ReadByte();
+                    pkt.LastRoundWinnerSlot = r.ReadSByte();
+                    pkt.Phase = r.ReadByte();
+                    pkt.ActiveMask = r.ReadByte();
+                    pkt.CpuMask = r.ReadByte();
+
+                    for (int i = 0; i < MaxPlayers; i++)
+                    {
+                        if (ms.Length - ms.Position < 8) return false;
+                        pkt.Points[i] = r.ReadUInt16();
+                        pkt.LastRoundDelta[i] = r.ReadByte();
+                        pkt.LastRoundPlacement[i] = r.ReadByte();
+                        pkt.RoundWins[i] = r.ReadByte();
+                        pkt.LastWinRound[i] = r.ReadByte();
+                        pkt.ColorIndices[i] = r.ReadByte();
+                        pkt.Hats[i] = r.ReadByte();
+                        if (!OnlineLobbyState.TryReadBoundedString(r, ms, 64, out string nm)) return false;
+                        pkt.Names[i] = string.IsNullOrWhiteSpace(nm) ? $"P{i + 1}" : nm;
+                    }
+
+                    if (ms.Position >= ms.Length) return false;
+                    int sc = Mathf.Clamp(r.ReadByte(), 0, MaxScheduleRounds);
+                    pkt.ScheduleCount = (byte)sc;
+                    for (int k = 0; k < sc; k++)
+                    {
+                        if (ms.Length - ms.Position < 3) return false;
+                        pkt.RoundModes[k] = r.ReadByte();
+                        pkt.RoundArenaMaps[k] = r.ReadByte();
+                        pkt.RoundRaceMaps[k] = r.ReadByte();
+                        if (!OnlineLobbyState.TryReadBoundedString(r, ms, 64, out string tk)) return false;
+                        pkt.RoundTitleKeys[k] = tk;
+                    }
+                    return true;
+                }
+            }
+            catch
+            {
+                pkt = new OnlineTournamentSyncPacket();
                 return false;
             }
         }

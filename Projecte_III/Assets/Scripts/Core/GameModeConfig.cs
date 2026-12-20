@@ -39,6 +39,9 @@ namespace MotorBrawl.Core
         private const string PrefMapType = "MotorBrawl_MapType";
         private const string PrefRaceMapType = "MotorBrawl_RaceMapType";
         private const string PrefRandomMatch = "MotorBrawl_RandomMatch";
+        private const string PrefTournamentMode = "MotorBrawl_TournamentMode";
+        private const string PrefTournamentRounds = "MotorBrawl_TournamentRounds";
+        private const string PrefTournamentCup = "MotorBrawl_TournamentCup";
         private const string PrefHotPotatoRule = "MotorBrawl_HotPotatoRule";
         private const string PrefHotPotatoDuration = "MotorBrawl_HotPotatoDuration";
         private const string PrefCrownRushTarget = "MotorBrawl_CrownRushTarget_v2";
@@ -59,6 +62,9 @@ namespace MotorBrawl.Core
         private static ArenaMapType _currentMapType = ArenaMapType.Road;
         private static RaceMapType _currentRaceMapType = RaceMapType.CoastalCircuit;
         private static bool _randomMatchEnabled;
+        private static bool _tournamentModeEnabled;
+        private static int _tournamentRoundCount = TournamentEngine.DefaultRounds;
+        private static TournamentCupPreset _tournamentCup = TournamentCupPreset.AllModesGrandPrix;
         private static int _lastRandomComboIndex = -1;
         private static HotPotatoExplosionRule _hotPotatoRule = HotPotatoExplosionRule.EliminateHolder;
         private static float _bombDuration = DefaultBombDuration;
@@ -236,12 +242,112 @@ namespace MotorBrawl.Core
             set
             {
                 EnsureLoaded();
-                if (_randomMatchEnabled == value) return;
+                bool changed = _randomMatchEnabled != value || (value && _tournamentModeEnabled);
+                if (!changed) return;
                 _randomMatchEnabled = value;
+                if (_randomMatchEnabled)
+                    _tournamentModeEnabled = false;
+                PlayerPrefs.SetInt(PrefRandomMatch, _randomMatchEnabled ? 1 : 0);
+                PlayerPrefs.SetInt(PrefTournamentMode, _tournamentModeEnabled ? 1 : 0);
+                PlayerPrefs.Save();
+                OnConfigChanged?.Invoke();
+            }
+        }
+
+        public static bool IsTournamentModeEnabled
+        {
+            get
+            {
+                EnsureLoaded();
+                return _tournamentModeEnabled;
+            }
+            set
+            {
+                EnsureLoaded();
+                bool changed = _tournamentModeEnabled != value || (value && _randomMatchEnabled);
+                if (!changed) return;
+                _tournamentModeEnabled = value;
+                if (_tournamentModeEnabled)
+                    _randomMatchEnabled = false;
+                PlayerPrefs.SetInt(PrefTournamentMode, _tournamentModeEnabled ? 1 : 0);
                 PlayerPrefs.SetInt(PrefRandomMatch, _randomMatchEnabled ? 1 : 0);
                 PlayerPrefs.Save();
                 OnConfigChanged?.Invoke();
             }
+        }
+
+        public static int TournamentRoundCount
+        {
+            get
+            {
+                EnsureLoaded();
+                return _tournamentRoundCount;
+            }
+            set
+            {
+                EnsureLoaded();
+                int clamped = Mathf.Clamp(value, TournamentEngine.MinRounds, TournamentEngine.MaxRounds);
+                if (_tournamentRoundCount == clamped) return;
+                _tournamentRoundCount = clamped;
+                PlayerPrefs.SetInt(PrefTournamentRounds, _tournamentRoundCount);
+                PlayerPrefs.Save();
+                OnConfigChanged?.Invoke();
+            }
+        }
+
+        public static TournamentCupPreset CurrentTournamentCup
+        {
+            get
+            {
+                EnsureLoaded();
+                return _tournamentCup;
+            }
+            set
+            {
+                EnsureLoaded();
+                TournamentCupPreset clamped = (TournamentCupPreset)Mathf.Clamp((int)value, 0, 5);
+                if (_tournamentCup == clamped) return;
+                _tournamentCup = clamped;
+                PlayerPrefs.SetInt(PrefTournamentCup, (int)_tournamentCup);
+                PlayerPrefs.Save();
+                OnConfigChanged?.Invoke();
+            }
+        }
+
+        public static void CycleTournamentRoundCount(int direction = 1)
+        {
+            int range = TournamentEngine.MaxRounds - TournamentEngine.MinRounds + 1;
+            int step = direction >= 0 ? 1 : -1;
+            int next = ((TournamentRoundCount - TournamentEngine.MinRounds + step) % range + range) % range + TournamentEngine.MinRounds;
+            TournamentRoundCount = next;
+        }
+
+        public static void CycleTournamentCupPreset(int direction = 1)
+        {
+            const int presetCount = 6;
+            int step = direction >= 0 ? 1 : -1;
+            int next = (((int)CurrentTournamentCup + step) % presetCount + presetCount) % presetCount;
+            CurrentTournamentCup = (TournamentCupPreset)next;
+        }
+
+        /// <summary>
+        /// F-173: Applies a tournament round's concrete Mode + Map while keeping Tournament Mode enabled.
+        /// </summary>
+        public static void ApplyTournamentRoundConfig(MatchMode mode, ArenaMapType arenaMap, RaceMapType raceMap)
+        {
+            EnsureLoaded();
+            _currentMode = mode;
+            _currentMapType = arenaMap;
+            _currentRaceMapType = raceMap;
+            _tournamentModeEnabled = true;
+            _randomMatchEnabled = false;
+            PlayerPrefs.SetInt(PrefMatchMode, (int)_currentMode);
+            PlayerPrefs.SetInt(PrefMapType, (int)_currentMapType);
+            PlayerPrefs.SetInt(PrefRaceMapType, (int)_currentRaceMapType);
+            PlayerPrefs.SetInt(PrefTournamentMode, 1);
+            PlayerPrefs.SetInt(PrefRandomMatch, 0);
+            PlayerPrefs.Save();
+            OnConfigChanged?.Invoke();
         }
 
         public static bool IsHotPotato => CurrentMode == MatchMode.HotPotato;
@@ -365,10 +471,12 @@ namespace MotorBrawl.Core
         public static void SelectExplicitMode(MatchMode mode)
         {
             EnsureLoaded();
-            bool changed = _randomMatchEnabled || _currentMode != mode;
+            bool changed = _randomMatchEnabled || _tournamentModeEnabled || _currentMode != mode;
             _randomMatchEnabled = false;
+            _tournamentModeEnabled = false;
             _currentMode = mode;
             PlayerPrefs.SetInt(PrefRandomMatch, 0);
+            PlayerPrefs.SetInt(PrefTournamentMode, 0);
             PlayerPrefs.SetInt(PrefMatchMode, (int)_currentMode);
             PlayerPrefs.Save();
             if (changed) OnConfigChanged?.Invoke();
@@ -379,14 +487,23 @@ namespace MotorBrawl.Core
             IsRandomMatchEnabled = true;
         }
 
+        public static void SelectTournamentMode()
+        {
+            IsTournamentModeEnabled = true;
+        }
+
         /// <summary>
-        /// F-084: Cycles Multiplayer mode selection across Deathmatch -> Crown Rush -> Race Mode -> Random -> Deathmatch.
+        /// F-084 / F-173: Cycles Multiplayer mode selection across Deathmatch -> Crown Rush -> Race Mode -> Random -> Tournament -> Deathmatch.
         /// </summary>
         public static void CycleMultiplayerModeSelection(int direction = 1)
         {
             EnsureLoaded();
             int curSlot = 0;
-            if (_randomMatchEnabled)
+            if (_tournamentModeEnabled)
+            {
+                curSlot = SelectableModes.Length + 1;
+            }
+            else if (_randomMatchEnabled)
             {
                 curSlot = SelectableModes.Length;
             }
@@ -402,12 +519,14 @@ namespace MotorBrawl.Core
                 }
             }
 
-            int totalSlots = SelectableModes.Length + 1; // +1 for Random!
+            int totalSlots = SelectableModes.Length + 2; // +1 Random, +1 Tournament!
             int step = direction >= 0 ? 1 : -1;
             int nextSlot = (curSlot + step + totalSlots) % totalSlots;
 
             if (nextSlot == SelectableModes.Length)
                 SelectRandomMatchMode();
+            else if (nextSlot == SelectableModes.Length + 1)
+                SelectTournamentMode();
             else
                 SelectExplicitMode(SelectableModes[nextSlot]);
         }
@@ -521,7 +640,11 @@ namespace MotorBrawl.Core
             _currentMapType = ArenaMapType.Road;
             _currentRaceMapType = RaceMapType.CoastalCircuit;
             _randomMatchEnabled = false;
+            _tournamentModeEnabled = false;
+            _tournamentRoundCount = TournamentEngine.DefaultRounds;
+            _tournamentCup = TournamentCupPreset.AllModesGrandPrix;
             _lastRandomComboIndex = -1;
+            TournamentSession.EndTournament();
             _hotPotatoRule = HotPotatoExplosionRule.EliminateHolder;
             _bombDuration = DefaultBombDuration;
             _passCooldown = DefaultPassCooldown;
@@ -533,6 +656,9 @@ namespace MotorBrawl.Core
             PlayerPrefs.SetInt(PrefMapType, (int)_currentMapType);
             PlayerPrefs.SetInt(PrefRaceMapType, (int)_currentRaceMapType);
             PlayerPrefs.SetInt(PrefRandomMatch, 0);
+            PlayerPrefs.SetInt(PrefTournamentMode, 0);
+            PlayerPrefs.SetInt(PrefTournamentRounds, _tournamentRoundCount);
+            PlayerPrefs.SetInt(PrefTournamentCup, (int)_tournamentCup);
             PlayerPrefs.SetInt(PrefHotPotatoRule, (int)_hotPotatoRule);
             PlayerPrefs.SetFloat(PrefHotPotatoDuration, _bombDuration);
             PlayerPrefs.SetInt(PrefCrownRushTarget, _crownRushTargetScore);
@@ -554,6 +680,13 @@ namespace MotorBrawl.Core
             _currentMapType = (ArenaMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefMapType, (int)ArenaMapType.Road), 0, 2);
             _currentRaceMapType = (RaceMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefRaceMapType, (int)RaceMapType.CoastalCircuit), 0, 1);
             _randomMatchEnabled = PlayerPrefs.GetInt(PrefRandomMatch, 0) != 0;
+            _tournamentModeEnabled = !_randomMatchEnabled && (PlayerPrefs.GetInt(PrefTournamentMode, 0) != 0);
+            _tournamentRoundCount = Mathf.Clamp(
+                PlayerPrefs.GetInt(PrefTournamentRounds, TournamentEngine.DefaultRounds),
+                TournamentEngine.MinRounds,
+                TournamentEngine.MaxRounds);
+            _tournamentCup = (TournamentCupPreset)Mathf.Clamp(
+                PlayerPrefs.GetInt(PrefTournamentCup, (int)TournamentCupPreset.AllModesGrandPrix), 0, 5);
             _hotPotatoRule = (HotPotatoExplosionRule)Mathf.Clamp(
                 PlayerPrefs.GetInt(PrefHotPotatoRule, (int)HotPotatoExplosionRule.EliminateHolder), 0, 1);
             float rawBomb = PlayerPrefs.GetFloat(PrefHotPotatoDuration, DefaultBombDuration);

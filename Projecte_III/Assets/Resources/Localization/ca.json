@@ -1485,6 +1485,154 @@
     {
       "key": "D-PAD / ARROWS: Move  |  A / ENTER: Select  |  B / ESC: Map",
       "value": "CREUETA / FLETXES: Moure  |  A / ENTER: Triar  |  B / ESC: Mapa"
+    },
+    {
+      "key": "TOURNAMENT",
+      "value": "TORNEIG"
+    },
+    {
+      "key": "GRAND PRIX CUP  |  ALL MODES",
+      "value": "COPA GRAN PREMI  |  TOTS ELS MODES"
+    },
+    {
+      "key": "EARN POINTS EVERY ROUND & WIN THE CUP!",
+      "value": "SUMA PUNTS CADA RONDA I GUANYA LA COPA!"
+    },
+    {
+      "key": "- Multi-round Grand Prix across Road, Derby, Toilet, Crown & Race!",
+      "value": "- Gran Premi per rondes a Carretera, Derby, Vàter, Corona i Cursa!"
+    },
+    {
+      "key": "- Mario Kart points every round: 1st +10, 2nd +6, 3rd +3, 4th +1!",
+      "value": "- Punts estil Mario Kart cada ronda: 1r +10, 2n +6, 3r +3, 4t +1!"
+    },
+    {
+      "key": "- Final 3D Podium: 1st wins the Golden Cup, 4th stands off the podium!",
+      "value": "- Pòdium 3D final: el 1r guanya la Copa d'Or i el 4t queda fora!"
+    },
+    {
+      "key": "CUP: ALL MODES",
+      "value": "COPA: TOTS ELS MODES"
+    },
+    {
+      "key": "CUP: ROAD",
+      "value": "COPA: CARRETERA"
+    },
+    {
+      "key": "CUP: DERBY",
+      "value": "COPA: DERBY"
+    },
+    {
+      "key": "CUP: RACE",
+      "value": "COPA: CURSES"
+    },
+    {
+      "key": "CUP: CROWN",
+      "value": "COPA: CORONA"
+    },
+    {
+      "key": "CUP: RANDOM MIX",
+      "value": "COPA: BARREJA"
+    },
+    {
+      "key": "ALL MODES",
+      "value": "TOTS ELS MODES"
+    },
+    {
+      "key": "ROAD CUP",
+      "value": "COPA CARRETERA"
+    },
+    {
+      "key": "DERBY CUP",
+      "value": "COPA DERBY"
+    },
+    {
+      "key": "RACE CUP",
+      "value": "COPA CURSES"
+    },
+    {
+      "key": "CROWN CUP",
+      "value": "COPA CORONA"
+    },
+    {
+      "key": "RANDOM MIX",
+      "value": "BARREJA ALEATÒRIA"
+    },
+    {
+      "key": "ROUNDS",
+      "value": "RONDES"
+    },
+    {
+      "key": "ROUNDS: 4",
+      "value": "RONDES: 4"
+    },
+    {
+      "key": "ROUND",
+      "value": "RONDA"
+    },
+    {
+      "key": "3D CUP PODIUM",
+      "value": "PÒDIUM 3D COPA"
+    },
+    {
+      "key": "1ST +10  |  2ND +6  |  3RD +3  |  4TH +1",
+      "value": "1R +10  |  2N +6  |  3R +3  |  4T +1"
+    },
+    {
+      "key": "ROUND WINNER",
+      "value": "GUANYADOR DE RONDA"
+    },
+    {
+      "key": "POS",
+      "value": "POS"
+    },
+    {
+      "key": "ROUND PTS",
+      "value": "PUNTS RONDA"
+    },
+    {
+      "key": "TOTAL PTS",
+      "value": "TOTAL PUNTS"
+    },
+    {
+      "key": "PTS",
+      "value": "PTS"
+    },
+    {
+      "key": "NEXT ROUND  >",
+      "value": "SEGÜENT RONDA  >"
+    },
+    {
+      "key": "EXIT TOURNAMENT",
+      "value": "SURT DEL TORNEIG"
+    },
+    {
+      "key": "TOURNAMENT CHAMPION",
+      "value": "CAMPIÓ DEL TORNEIG"
+    },
+    {
+      "key": "WINS THE GOLDEN CUP!",
+      "value": "GUANYA LA COPA D'OR!"
+    },
+    {
+      "key": "GOLDEN CUP",
+      "value": "COPA D'OR"
+    },
+    {
+      "key": "OFF PODIUM",
+      "value": "FORA DEL PÒDIUM"
+    },
+    {
+      "key": "NEW TOURNAMENT",
+      "value": "NOU TORNEIG"
+    },
+    {
+      "key": "BACK TO LOBBY",
+      "value": "TORNA AL LOBBY"
+    },
+    {
+      "key": "MODE: TOURNAMENT",
+      "value": "MODE: TORNEIG"
     }
   ]
 }

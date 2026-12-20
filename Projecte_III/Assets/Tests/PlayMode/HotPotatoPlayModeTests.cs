@@ -98,10 +98,11 @@ namespace MotorBrawl.Tests.PlayMode
             var selector = FindComponentByTypeName("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
             Assert.IsNotNull(selector, "MainMenuModeSelectorUI should auto-spawn on Menu scene.");
 
-            // F-024 / F-045 / F-084: Hot Potato mode card is disabled; mode selector cycles Deathmatch -> Crown Rush -> Race Mode -> Random -> Deathmatch
+            // F-024 / F-045 / F-084 / F-173: Hot Potato mode card is disabled; mode selector cycles Deathmatch -> Crown Rush -> Race Mode -> Random -> Tournament -> Deathmatch
             Assert.IsNull(GameObject.Find("ModeCard_HotPotato"), "ModeCard_HotPotato must not exist when Hot Potato mode is disabled.");
             Assert.AreEqual(MatchMode.Deathmatch, GameModeConfig.CurrentMode);
             Assert.IsFalse(GameModeConfig.IsRandomMatchEnabled);
+            Assert.IsFalse(GameModeConfig.IsTournamentModeEnabled);
             selector.GetType().GetMethod("OnToggleModeClicked", AllFlags).Invoke(selector, null);
             Assert.AreEqual(MatchMode.CrownRush, GameModeConfig.CurrentMode);
             Assert.IsFalse(GameModeConfig.IsRandomMatchEnabled);
@@ -111,7 +112,11 @@ namespace MotorBrawl.Tests.PlayMode
             selector.GetType().GetMethod("OnToggleModeClicked", AllFlags).Invoke(selector, null);
             Assert.IsTrue(GameModeConfig.IsRandomMatchEnabled, "4th toggle step must select Random multiplayer mode.");
             selector.GetType().GetMethod("OnToggleModeClicked", AllFlags).Invoke(selector, null);
+            Assert.IsTrue(GameModeConfig.IsTournamentModeEnabled, "5th toggle step must select Tournament mode.");
             Assert.IsFalse(GameModeConfig.IsRandomMatchEnabled);
+            selector.GetType().GetMethod("OnToggleModeClicked", AllFlags).Invoke(selector, null);
+            Assert.IsFalse(GameModeConfig.IsRandomMatchEnabled);
+            Assert.IsFalse(GameModeConfig.IsTournamentModeEnabled);
             Assert.AreEqual(MatchMode.Deathmatch, GameModeConfig.CurrentMode);
         }
 

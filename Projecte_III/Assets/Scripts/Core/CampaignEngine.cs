@@ -134,7 +134,9 @@ namespace MotorBrawl.Core
         public static void ApplyLevelToGameModeConfig(CampaignLevelDefinition def)
         {
             if (def == null) return;
+            TournamentSession.EndTournament();
             GameModeConfig.IsRandomMatchEnabled = false;
+            GameModeConfig.IsTournamentModeEnabled = false;
             GameModeConfig.CurrentMode = def.Mode;
             GameModeConfig.CurrentMapType = def.MapType;
             GameModeConfig.CurrentRaceMapType = RaceMapType.CoastalCircuit;

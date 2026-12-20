@@ -167,9 +167,22 @@ public class DoneButtonManager : MonoBehaviour
         }
 
         playersManager.numOfPlayers = totalPlayers;
+        // F-173: When Tournament mode is selected locally, capture the live roster (colors, hats, CPUs)
+        // and launch Round 1 of the Mario Kart Grand Prix Cup!
+        if (!MotorBrawl.Core.CampaignSession.IsActive && MotorBrawl.Core.GameModeConfig.IsTournamentModeEnabled)
+        {
+            MotorBrawl.Tournament.TournamentBootstrap.CaptureRosterAndStartTournament(playersManager, isOnlineHost: false);
+        }
         // F-084: When Random multiplayer mode is selected locally, roll a fresh Mode & Map right before launching the Arena!
-        if (!MotorBrawl.Core.CampaignSession.IsActive && MotorBrawl.Core.GameModeConfig.IsRandomMatchEnabled)
+        else if (!MotorBrawl.Core.CampaignSession.IsActive && MotorBrawl.Core.GameModeConfig.IsRandomMatchEnabled)
+        {
+            MotorBrawl.Core.TournamentSession.EndTournament();
             MotorBrawl.Core.GameModeConfig.RollRandomMatch();
+        }
+        else
+        {
+            MotorBrawl.Core.TournamentSession.EndTournament();
+        }
 
         GameObject smObj = GameObject.FindGameObjectWithTag("SceneManager");
         LoadSceneManager sceneManager = smObj != null ? smObj.GetComponent<LoadSceneManager>() : null;

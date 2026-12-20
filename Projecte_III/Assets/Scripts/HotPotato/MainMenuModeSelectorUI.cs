@@ -99,6 +99,13 @@ namespace MotorBrawl.HotPotato
         private Image _lobbyGoalButtonBg;
         private GameObject _hotPotatoSettingsGroup;
         private GameObject _crownRushSettingsGroup;
+        private GameObject _tournamentSettingsGroup;
+        private Image _lobbyTournamentRoundsBg;
+        private TextMeshProUGUI _lobbyTournamentRoundsText;
+        private Image _tournamentCupButtonBg;
+        private TextMeshProUGUI _tournamentCupButtonText;
+        private Image _tournamentRoundsButtonBg;
+        private TextMeshProUGUI _tournamentRoundsButtonText;
         private int _lobbyFocusedControl;
         private bool _lobbyPrevStickLeft;
         private bool _lobbyPrevStickRight;
@@ -122,7 +129,9 @@ namespace MotorBrawl.HotPotato
         private float _openAnimTimer;
 
         private const int RandomCardSlotIndex = 4;
+        private const int TournamentCardSlotIndex = 5;
         private static readonly Color RandomAccentMagenta = new Color(0.86f, 0.22f, 0.66f, 1f);
+        private static readonly Color TournamentAccentGold = new Color(0.95f, 0.56f, 0.04f, 1f);
 
         private void Awake()
         {
@@ -179,8 +188,16 @@ namespace MotorBrawl.HotPotato
 
         private int GetLobbyControlCount()
         {
-            bool isCrownRush = !GameModeConfig.IsRandomMatchEnabled && GameModeConfig.CurrentMode == MatchMode.CrownRush;
-            return isCrownRush ? 4 : 3;
+            bool isTournament = GameModeConfig.IsTournamentModeEnabled;
+            bool isCrownRush = !GameModeConfig.IsRandomMatchEnabled && !isTournament && GameModeConfig.CurrentMode == MatchMode.CrownRush;
+            return (isCrownRush || isTournament) ? 4 : 3;
+        }
+
+        private static int GetSelectedCarouselSlotIndex()
+        {
+            if (GameModeConfig.IsTournamentModeEnabled) return TournamentCardSlotIndex;
+            if (GameModeConfig.IsRandomMatchEnabled) return RandomCardSlotIndex;
+            return GameModeConfig.CurrentMode == MatchMode.HotPotato ? 0 : (int)GameModeConfig.CurrentMode;
         }
 
         private void UpdateLobbyModeGamepadNavigation()
@@ -306,7 +323,10 @@ namespace MotorBrawl.HotPotato
                         PlayClickSfx();
                         break;
                     case 3:
-                        OnCycleCrownTargetClicked();
+                        if (GameModeConfig.IsTournamentModeEnabled)
+                            OnCycleTournamentRoundsClicked();
+                        else
+                            OnCycleCrownTargetClicked();
                         break;
                 }
                 _lobbyFocusedControl = Mathf.Clamp(_lobbyFocusedControl, 0, GetLobbyControlCount() - 1);
@@ -338,7 +358,8 @@ namespace MotorBrawl.HotPotato
                     : LocalizationManager.TranslateText("MODE [SELECT]");
             }
 
-            Image[] controls = { _modeButtonBg, _lobbyMapButtonBg, _lobbyAiButtonBg, _lobbyGoalButtonBg };
+            Image fourthCtrl = GameModeConfig.IsTournamentModeEnabled ? _lobbyTournamentRoundsBg : _lobbyGoalButtonBg;
+            Image[] controls = { _modeButtonBg, _lobbyMapButtonBg, _lobbyAiButtonBg, fourthCtrl };
             for (int i = 0; i < controls.Length; i++)
             {
                 if (controls[i] == null) continue;
@@ -399,9 +420,7 @@ namespace MotorBrawl.HotPotato
             // F-125: Smooth single-card carousel slide + gentle pop for the active card ONLY
             if (_modeCardRects != null)
             {
-                int selectedIdx = GameModeConfig.IsRandomMatchEnabled
-                    ? RandomCardSlotIndex
-                    : (GameModeConfig.CurrentMode == MatchMode.HotPotato ? 0 : (int)GameModeConfig.CurrentMode);
+                int selectedIdx = GetSelectedCarouselSlotIndex();
                 float dtLerp = Mathf.Clamp01(Time.unscaledDeltaTime * 16f);
                 _cardSlideOffsetX = Mathf.Lerp(_cardSlideOffsetX, 0f, dtLerp);
 
@@ -484,7 +503,11 @@ namespace MotorBrawl.HotPotato
             }
             else if (upPressed)
             {
-                if (!GameModeConfig.IsRandomMatchEnabled)
+                if (GameModeConfig.IsTournamentModeEnabled)
+                {
+                    OnCycleTournamentCupClicked();
+                }
+                else if (!GameModeConfig.IsRandomMatchEnabled)
                 {
                     if (GameModeConfig.IsHotPotato) OnToggleRuleClicked();
                     else if (GameModeConfig.IsCrownRush) OnCycleCrownTargetClicked();
@@ -493,7 +516,11 @@ namespace MotorBrawl.HotPotato
             }
             else if (downPressed)
             {
-                if (!GameModeConfig.IsRandomMatchEnabled)
+                if (GameModeConfig.IsTournamentModeEnabled)
+                {
+                    OnCycleTournamentRoundsClicked();
+                }
+                else if (!GameModeConfig.IsRandomMatchEnabled)
                 {
                     if (GameModeConfig.IsHotPotato) OnCycleTimerClicked();
                     else if (GameModeConfig.IsCrownRush) OnCycleCrownTargetClicked();
@@ -580,9 +607,7 @@ namespace MotorBrawl.HotPotato
             GameModeConfig.CycleMultiplayerModeSelection(step);
             if (_modeCardRects != null)
             {
-                int selectedIdx = GameModeConfig.IsRandomMatchEnabled
-                    ? RandomCardSlotIndex
-                    : (GameModeConfig.CurrentMode == MatchMode.HotPotato ? 0 : (int)GameModeConfig.CurrentMode);
+                int selectedIdx = GetSelectedCarouselSlotIndex();
                 if (selectedIdx >= 0 && selectedIdx < _modeCardRects.Length && _modeCardRects[selectedIdx] != null)
                     _modeCardRects[selectedIdx].localScale = Vector3.one * 0.94f;
             }
@@ -636,13 +661,25 @@ namespace MotorBrawl.HotPotato
         private void UpdateModeInfoContent()
         {
             if (_modeInfoTitleText == null || _modeInfoBodyText == null) return;
-            bool isRandom = GameModeConfig.IsRandomMatchEnabled;
+            bool isTournament = GameModeConfig.IsTournamentModeEnabled;
+            bool isRandom = !isTournament && GameModeConfig.IsRandomMatchEnabled;
             MatchMode mode = GameModeConfig.CurrentMode;
 
             string titleKey;
             string[] ruleKeys;
             Color accent;
-            if (isRandom)
+            if (isTournament)
+            {
+                titleKey = "TOURNAMENT";
+                accent = TournamentAccentGold;
+                ruleKeys = new[]
+                {
+                    "- Multi-round Grand Prix across Road, Derby, Toilet, Crown & Race!",
+                    "- Mario Kart points every round: 1st +10, 2nd +6, 3rd +3, 4th +1!",
+                    "- Final 3D Podium: 1st wins the Golden Cup, 4th stands off the podium!"
+                };
+            }
+            else if (isRandom)
             {
                 titleKey = "RANDOM";
                 accent = RandomAccentMagenta;
@@ -743,7 +780,7 @@ namespace MotorBrawl.HotPotato
 
         public void SelectMode(MatchMode mode)
         {
-            bool alreadySelected = !GameModeConfig.IsRandomMatchEnabled && GameModeConfig.CurrentMode == mode;
+            bool alreadySelected = !GameModeConfig.IsRandomMatchEnabled && !GameModeConfig.IsTournamentModeEnabled && GameModeConfig.CurrentMode == mode;
             GameModeConfig.SelectExplicitMode(mode);
             if (alreadySelected) PlayClickSfx();
             else PlayHoverSfx();
@@ -755,6 +792,26 @@ namespace MotorBrawl.HotPotato
             GameModeConfig.SelectRandomMatchMode();
             if (alreadySelected) PlayClickSfx();
             else PlayHoverSfx();
+        }
+
+        public void SelectTournamentMode()
+        {
+            bool alreadySelected = GameModeConfig.IsTournamentModeEnabled;
+            GameModeConfig.SelectTournamentMode();
+            if (alreadySelected) PlayClickSfx();
+            else PlayHoverSfx();
+        }
+
+        public void OnCycleTournamentRoundsClicked()
+        {
+            GameModeConfig.CycleTournamentRoundCount(1);
+            PlayClickSfx();
+        }
+
+        public void OnCycleTournamentCupClicked()
+        {
+            GameModeConfig.CycleTournamentCupPreset(1);
+            PlayClickSfx();
         }
 
         private void BuildUI()
@@ -862,19 +919,20 @@ namespace MotorBrawl.HotPotato
                 }
             }
 
-            // F-125 / F-156: Single-Card Centered Pure-Colored Mode Button Carousel!
-            _modeCardRects = new RectTransform[5];
-            _modeCardCanvasGroups = new CanvasGroup[5];
-            _modeCardBgs = new Image[5];
-            _modeCardColors = new Color[5];
-            _modeCardHeaderBgs = new Image[5];
-            _modeCardSelectPills = new Image[5];
-            _modeCardSelectLabels = new TextMeshProUGUI[5];
+            // F-125 / F-156 / F-173: Single-Card Centered Pure-Colored Mode Button Carousel (including Tournament!)
+            _modeCardRects = new RectTransform[6];
+            _modeCardCanvasGroups = new CanvasGroup[6];
+            _modeCardBgs = new Image[6];
+            _modeCardColors = new Color[6];
+            _modeCardHeaderBgs = new Image[6];
+            _modeCardSelectPills = new Image[6];
+            _modeCardSelectLabels = new TextMeshProUGUI[6];
 
             BuildDeathmatchCard(window.transform, 0f);
             BuildCrownRushCard(window.transform, 0f);
             BuildRaceModeCard(window.transform, 0f);
             BuildRandomModeCard(window.transform, 0f);
+            BuildTournamentModeCard(window.transform, 0f);
 
             // F-156: Separate "?" info button next to the mode card so players can inspect full rules on demand!
             _modeInfoBtn = CartoonUITheme.CreateComicButton(
@@ -914,8 +972,8 @@ namespace MotorBrawl.HotPotato
                 nextArrowTxt.fontStyle = FontStyles.Normal;
             }
 
-            // Crisp clickable page dots (1/4 .. 4/4) directly beneath the centered mode card
-            int[] carouselSlots = { 0, 2, 3, RandomCardSlotIndex };
+            // Crisp clickable page dots (1/5 .. 5/5) directly beneath the centered mode card
+            int[] carouselSlots = { 0, 2, 3, RandomCardSlotIndex, TournamentCardSlotIndex };
             _carouselDotImages = new Image[carouselSlots.Length];
             for (int d = 0; d < carouselSlots.Length; d++)
             {
@@ -926,7 +984,7 @@ namespace MotorBrawl.HotPotato
                 dRt.anchorMin = new Vector2(0.5f, 0f);
                 dRt.anchorMax = new Vector2(0.5f, 0f);
                 dRt.pivot = new Vector2(0.5f, 0.5f);
-                dRt.anchoredPosition = new Vector2((d - 1.5f) * 34f - 36f, 108f);
+                dRt.anchoredPosition = new Vector2((d - 2.0f) * 32f - 40f, 108f);
                 dRt.sizeDelta = new Vector2(20f, 20f);
                 Image dImg = dotObj.AddComponent<Image>();
                 CartoonUITheme.StyleComicCircle(dImg, CartoonUITheme.NavyPanelMid, shadowOffsetY: -2f, addInkBorder: true);
@@ -934,7 +992,8 @@ namespace MotorBrawl.HotPotato
                 dBtn.targetGraphic = dImg;
                 dBtn.onClick.AddListener(() =>
                 {
-                    if (slot == RandomCardSlotIndex) SelectRandomMode();
+                    if (slot == TournamentCardSlotIndex) SelectTournamentMode();
+                    else if (slot == RandomCardSlotIndex) SelectRandomMode();
                     else SelectMode((MatchMode)slot);
                 });
                 _carouselDotImages[d] = dImg;
@@ -942,8 +1001,8 @@ namespace MotorBrawl.HotPotato
 
             _carouselCounterText = CartoonUITheme.CreateComicText("CarouselCounter", window.transform,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(48f, 94f), new Vector2(138f, 122f),
-                "1 / 4", 20f, CartoonUITheme.SunGold, TextAlignmentOptions.MidlineLeft, true, false);
+                new Vector2(64f, 94f), new Vector2(154f, 122f),
+                "1 / 5", 20f, CartoonUITheme.SunGold, TextAlignmentOptions.MidlineLeft, true, false);
 
             // Bottom Action Bar: BACK | Controls Legend | START MATCH
             CartoonUITheme.CreateComicButton(
@@ -1084,7 +1143,11 @@ namespace MotorBrawl.HotPotato
 
             Button cardBtn = card.AddComponent<Button>();
             cardBtn.transition = Selectable.Transition.None;
-            if (modeIndex == RandomCardSlotIndex)
+            if (modeIndex == TournamentCardSlotIndex)
+            {
+                cardBtn.onClick.AddListener(SelectTournamentMode);
+            }
+            else if (modeIndex == RandomCardSlotIndex)
             {
                 cardBtn.onClick.AddListener(SelectRandomMode);
             }
@@ -1332,6 +1395,58 @@ namespace MotorBrawl.HotPotato
             if (border != null) border.SetAsLastSibling();
         }
 
+        private void BuildTournamentModeCard(Transform parent, float centerX)
+        {
+            GameObject card = CreateBaseModeCard(
+                parent, TournamentCardSlotIndex, "ModeCard_Tournament", centerX,
+                TournamentAccentGold,
+                "TOURNAMENT",
+                "GRAND PRIX CUP  |  ALL MODES",
+                CartoonUITheme.NavyPanel, CartoonUITheme.SunGold,
+                "EARN POINTS EVERY ROUND & WIN THE CUP!",
+                hasBottomControls: true);
+
+            // Cup mode filter button (All Modes / Road / Derby / Race / Crown / Random Mix)
+            CartoonUITheme.CreateComicButton(
+                "TournamentCupPresetButton", card.transform,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 94f), new Vector2(540f, 52f),
+                CartoonUITheme.NavyPanel, "CUP: ALL MODES", 19f, CartoonUITheme.SunGold,
+                () =>
+                {
+                    GameModeConfig.SelectTournamentMode();
+                    OnCycleTournamentCupClicked();
+                },
+                out _tournamentCupButtonBg, out _tournamentCupButtonText, pill: true, shadowY: -4f);
+
+            // Round count toggle button (3 / 4 / 5 Rounds)
+            CartoonUITheme.CreateComicButton(
+                "TournamentRoundsButton", card.transform,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 30f), new Vector2(540f, 50f),
+                CartoonUITheme.SunGold, "ROUNDS: 4", 19f, CartoonUITheme.InkNavy,
+                () =>
+                {
+                    GameModeConfig.SelectTournamentMode();
+                    OnCycleTournamentRoundsClicked();
+                },
+                out _tournamentRoundsButtonBg, out _tournamentRoundsButtonText, pill: true, shadowY: -4f);
+
+            foreach (var txt in new[] { _tournamentCupButtonText, _tournamentRoundsButtonText })
+            {
+                if (txt != null)
+                {
+                    txt.enableWordWrapping = false;
+                    txt.enableAutoSizing = true;
+                    txt.fontSizeMin = 14f;
+                    txt.fontSizeMax = 19f;
+                }
+            }
+
+            Transform border = card.transform.Find("MB_ComicBorder");
+            if (border != null) border.SetAsLastSibling();
+        }
+
         private void BuildLobbyHeaderRibbon()
         {
             _panelRoot = new GameObject("GameModePanel");
@@ -1434,6 +1549,40 @@ namespace MotorBrawl.HotPotato
                 CartoonUITheme.SunGold, $"GOAL: {CrownRushEngine.DefaultTargetScore} PTS", 16f, CartoonUITheme.InkNavy,
                 OnCycleCrownTargetClicked, out _lobbyGoalButtonBg, out _targetScoreButtonText, pill: true, shadowY: -3f);
 
+            // 3. Tournament inline row (Scoring overview pill + Rounds toggle)
+            _tournamentSettingsGroup = new GameObject("TournamentSettings");
+            _tournamentSettingsGroup.transform.SetParent(_panelRoot.transform, false);
+            RectTransform trRt = _tournamentSettingsGroup.AddComponent<RectTransform>();
+            trRt.anchorMin = Vector2.zero;
+            trRt.anchorMax = Vector2.one;
+            trRt.offsetMin = Vector2.zero;
+            trRt.offsetMax = Vector2.zero;
+
+            GameObject ptsInfoObj = new GameObject("TournamentPointsInfoPill");
+            ptsInfoObj.transform.SetParent(_tournamentSettingsGroup.transform, false);
+            RectTransform piRt = ptsInfoObj.AddComponent<RectTransform>();
+            piRt.anchorMin = new Vector2(0f, 0f);
+            piRt.anchorMax = new Vector2(0f, 0f);
+            piRt.pivot = new Vector2(0f, 0f);
+            piRt.anchoredPosition = new Vector2(12f, 10f);
+            piRt.sizeDelta = new Vector2(436f, 34f);
+            Image piBg = ptsInfoObj.AddComponent<Image>();
+            CartoonUITheme.StyleComicBox(piBg, CartoonUITheme.NavyPanel, pill: true, shadowOffsetY: -2f, addInkBorder: true);
+            TextMeshProUGUI piTxt = CartoonUITheme.CreateComicText("PtsScaleTxt", ptsInfoObj.transform,
+                Vector2.zero, Vector2.one, new Vector2(10f, 0f), new Vector2(-10f, 0f),
+                "1ST +10  |  2ND +6  |  3RD +3  |  4TH +1", 14.5f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, true, false);
+            piTxt.enableWordWrapping = false;
+            piTxt.enableAutoSizing = true;
+            piTxt.fontSizeMin = 11f;
+            piTxt.fontSizeMax = 14.5f;
+
+            CartoonUITheme.CreateComicButton(
+                "LobbyTournamentRoundsButton", _tournamentSettingsGroup.transform,
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(-12f, 10f), new Vector2(268f, 34f),
+                CartoonUITheme.SunGold, "ROUNDS: 4", 16f, CartoonUITheme.InkNavy,
+                OnCycleTournamentRoundsClicked, out _lobbyTournamentRoundsBg, out _lobbyTournamentRoundsText, pill: true, shadowY: -3f);
+
             Transform border = _panelRoot.transform.Find("MB_ComicBorder");
             if (border != null) border.SetAsLastSibling();
             DisableEventSystemNavigation(_panelRoot);
@@ -1447,6 +1596,11 @@ namespace MotorBrawl.HotPotato
 
         public void OnToggleMapTypeClicked()
         {
+            if (GameModeConfig.IsTournamentModeEnabled)
+            {
+                OnCycleTournamentCupClicked();
+                return;
+            }
             if (GameModeConfig.IsRandomMatchEnabled)
             {
                 PlayClickSfx();
@@ -1467,6 +1621,16 @@ namespace MotorBrawl.HotPotato
 
         public void SelectMapType(ArenaMapType mapType)
         {
+            if (GameModeConfig.IsTournamentModeEnabled)
+            {
+                if (mapType == ArenaMapType.Road)
+                    OnCycleTournamentCupClicked();
+                else if (mapType == ArenaMapType.DerbyArena)
+                    OnCycleTournamentRoundsClicked();
+                else
+                    PlayClickSfx();
+                return;
+            }
             if (GameModeConfig.IsRandomMatchEnabled)
             {
                 PlayClickSfx();
@@ -1526,16 +1690,15 @@ namespace MotorBrawl.HotPotato
         public void RefreshLabels()
         {
             MatchMode mode = GameModeConfig.CurrentMode;
-            bool isRandom = GameModeConfig.IsRandomMatchEnabled;
-            bool isHotPotato = !isRandom && mode == MatchMode.HotPotato;
-            bool isCrownRush = !isRandom && mode == MatchMode.CrownRush;
-            bool hasSubRows = isHotPotato || isCrownRush;
+            bool isTournament = GameModeConfig.IsTournamentModeEnabled;
+            bool isRandom = !isTournament && GameModeConfig.IsRandomMatchEnabled;
+            bool isHotPotato = !isRandom && !isTournament && mode == MatchMode.HotPotato;
+            bool isCrownRush = !isRandom && !isTournament && mode == MatchMode.CrownRush;
+            bool hasSubRows = isHotPotato || isCrownRush || isTournament;
 
             if (_isMainMenu)
             {
-                int selectedIdx = isRandom
-                    ? RandomCardSlotIndex
-                    : (mode == MatchMode.HotPotato ? 0 : (int)mode);
+                int selectedIdx = GetSelectedCarouselSlotIndex();
                 if (_modeCardBgs != null)
                 {
                     for (int i = 0; i < _modeCardBgs.Length; i++)
@@ -1580,8 +1743,8 @@ namespace MotorBrawl.HotPotato
                     _modeInfoModal.transform.SetAsLastSibling();
                 }
 
-                // Update carousel dots & 1/4..4/4 page indicator
-                int[] carouselOrder = { 0, 2, 3, RandomCardSlotIndex };
+                // Update carousel dots & 1/5..5/5 page indicator
+                int[] carouselOrder = { 0, 2, 3, RandomCardSlotIndex, TournamentCardSlotIndex };
                 int activePage = 0;
                 for (int d = 0; d < carouselOrder.Length; d++)
                 {
@@ -1598,7 +1761,14 @@ namespace MotorBrawl.HotPotato
 
                 if (_startMatchBtnText != null)
                 {
-                    if (isRandom)
+                    if (isTournament)
+                    {
+                        string playWord = LocalizationManager.TranslateText("PLAY");
+                        string tourneyWord = LocalizationManager.TranslateText("TOURNAMENT");
+                        string roundsWord = LocalizationManager.TranslateText("ROUNDS");
+                        _startMatchBtnText.text = $"{playWord} {tourneyWord} ({GameModeConfig.TournamentRoundCount} {roundsWord}) >";
+                    }
+                    else if (isRandom)
                     {
                         _startMatchBtnText.text = "PLAY RANDOM (SURPRISE!) >";
                     }
@@ -1615,10 +1785,19 @@ namespace MotorBrawl.HotPotato
 
                 ArenaMapType curMap = GameModeConfig.CurrentMapType;
                 RaceMapType curRaceMap = GameModeConfig.CurrentRaceMapType;
-                bool isRace = !isRandom && mode == MatchMode.RaceMode;
+                bool isRace = !isRandom && !isTournament && mode == MatchMode.RaceMode;
                 if (_modalRoadMapBg != null && _modalRoadMapText != null)
                 {
-                    if (isRandom)
+                    if (isTournament)
+                    {
+                        _modalRoadMapBg.color = TournamentAccentGold;
+                        _modalRoadMapText.text = LocalizationManager.TranslateText(TournamentEngine.GetCupPresetDisplayKey(GameModeConfig.CurrentTournamentCup));
+                        _modalRoadMapText.color = Color.white;
+                        Transform rb = _modalRoadMapBg.transform.Find("MB_ComicBorder");
+                        if (rb != null && rb.GetComponent<Image>() != null)
+                            rb.GetComponent<Image>().color = CartoonUITheme.SunGold;
+                    }
+                    else if (isRandom)
                     {
                         _modalRoadMapBg.color = RandomAccentMagenta;
                         _modalRoadMapText.text = "RANDOM MODE (AUTO)";
@@ -1646,7 +1825,17 @@ namespace MotorBrawl.HotPotato
                 }
                 if (_modalDerbyMapBg != null && _modalDerbyMapText != null)
                 {
-                    if (isRandom)
+                    if (isTournament)
+                    {
+                        _modalDerbyMapBg.color = CartoonUITheme.SunGold;
+                        string roundsWord = LocalizationManager.TranslateText("ROUNDS");
+                        _modalDerbyMapText.text = $"{roundsWord}: {GameModeConfig.TournamentRoundCount}";
+                        _modalDerbyMapText.color = CartoonUITheme.InkNavy;
+                        Transform db = _modalDerbyMapBg.transform.Find("MB_ComicBorder");
+                        if (db != null && db.GetComponent<Image>() != null)
+                            db.GetComponent<Image>().color = CartoonUITheme.InkNavy;
+                    }
+                    else if (isRandom)
                     {
                         _modalDerbyMapBg.color = CartoonUITheme.SunGold;
                         _modalDerbyMapText.text = "RANDOM MAP (AUTO)";
@@ -1672,7 +1861,16 @@ namespace MotorBrawl.HotPotato
                 }
                 if (_modalToiletMapBg != null && _modalToiletMapText != null)
                 {
-                    if (isRandom)
+                    if (isTournament)
+                    {
+                        _modalToiletMapBg.color = CartoonUITheme.NavyPanelMid;
+                        _modalToiletMapText.text = LocalizationManager.TranslateText("3D CUP PODIUM");
+                        _modalToiletMapText.color = CartoonUITheme.SunGold;
+                        Transform tb = _modalToiletMapBg.transform.Find("MB_ComicBorder");
+                        if (tb != null && tb.GetComponent<Image>() != null)
+                            tb.GetComponent<Image>().color = CartoonUITheme.SunGold;
+                    }
+                    else if (isRandom)
                     {
                         _modalToiletMapBg.color = CartoonUITheme.NavyPanelMid;
                         _modalToiletMapText.text = "ALL 8 COMBOS";
@@ -1720,7 +1918,13 @@ namespace MotorBrawl.HotPotato
 
                 if (_lobbyMapButtonBg != null && _lobbyMapButtonText != null)
                 {
-                    if (isRandom)
+                    if (isTournament)
+                    {
+                        _lobbyMapButtonBg.color = CartoonUITheme.SunGold;
+                        _lobbyMapButtonText.text = LocalizationManager.TranslateText(TournamentEngine.GetCupPresetDisplayKey(GameModeConfig.CurrentTournamentCup));
+                        _lobbyMapButtonText.color = CartoonUITheme.InkNavy;
+                    }
+                    else if (isRandom)
                     {
                         _lobbyMapButtonBg.color = CartoonUITheme.SunGold;
                         _lobbyMapButtonText.text = "MAP: RANDOM";
@@ -1765,21 +1969,25 @@ namespace MotorBrawl.HotPotato
 
                 if (_modeButtonText != null)
                 {
-                    _modeButtonText.text = isRandom
-                        ? "<   RANDOM   >"
-                        : $"<   {GameModeConfig.GetModeDisplayName(mode)}   >";
+                    _modeButtonText.text = isTournament
+                        ? $"<   {LocalizationManager.TranslateText("TOURNAMENT")}   >"
+                        : (isRandom
+                            ? "<   RANDOM   >"
+                            : $"<   {GameModeConfig.GetModeDisplayName(mode)}   >");
                     _modeButtonText.color = isCrownRush ? CartoonUITheme.SunGold : Color.white;
                 }
 
                 if (_modeButtonBg != null)
                 {
-                    _modeButtonBg.color = isRandom
-                        ? RandomAccentMagenta
-                        : (mode == MatchMode.RaceMode
-                            ? CartoonUITheme.Emerald
-                            : (isHotPotato
-                                ? CartoonUITheme.HotOrange
-                                : (isCrownRush ? CartoonUITheme.RoyalPurple : CartoonUITheme.ArcadeBlue)));
+                    _modeButtonBg.color = isTournament
+                        ? TournamentAccentGold
+                        : (isRandom
+                            ? RandomAccentMagenta
+                            : (mode == MatchMode.RaceMode
+                                ? CartoonUITheme.Emerald
+                                : (isHotPotato
+                                    ? CartoonUITheme.HotOrange
+                                    : (isCrownRush ? CartoonUITheme.RoyalPurple : CartoonUITheme.ArcadeBlue))));
                 }
 
                 if (_hotPotatoSettingsGroup != null)
@@ -1788,8 +1996,19 @@ namespace MotorBrawl.HotPotato
                 if (_crownRushSettingsGroup != null)
                     _crownRushSettingsGroup.SetActive(isCrownRush);
 
+                if (_tournamentSettingsGroup != null)
+                    _tournamentSettingsGroup.SetActive(isTournament);
+
                 RefreshLobbyFocusVisuals();
             }
+
+            string roundsLabel = $"{LocalizationManager.TranslateText("ROUNDS")}: {GameModeConfig.TournamentRoundCount}";
+            if (_tournamentRoundsButtonText != null)
+                _tournamentRoundsButtonText.text = roundsLabel;
+            if (_lobbyTournamentRoundsText != null)
+                _lobbyTournamentRoundsText.text = roundsLabel;
+            if (_tournamentCupButtonText != null)
+                _tournamentCupButtonText.text = LocalizationManager.TranslateText(TournamentEngine.GetCupPresetDisplayKey(GameModeConfig.CurrentTournamentCup));
 
             if (_ruleButtonText != null)
             {
