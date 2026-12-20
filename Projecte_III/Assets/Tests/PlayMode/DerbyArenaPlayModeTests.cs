@@ -1338,9 +1338,9 @@ namespace MotorBrawl.Tests.PlayMode
                 float attackerFinalHoriz = new Vector2(rb0.velocity.x, rb0.velocity.z).magnitude;
                 float attackerDistFromCenter = DerbyArenaEngine.DistanceFromCenterXZ(p0.position, Vector3.zero);
 
-                Assert.Greater(victimPeakHoriz, 18f, $"F-180: Struck rival must be launched violently by Dash (peak={victimPeakHoriz:F1} m/s).");
+                Assert.Greater(victimPeakHoriz, 38f, $"F-184: Struck rival must be launched super strongly by Arena Dash (peak={victimPeakHoriz:F1} m/s).");
                 Assert.IsFalse(attackerStillDashing, "F-180: Dashing attacker must exit dash cleanly upon impacting a rival.");
-                Assert.Less(attackerFinalHoriz, 8.0f, $"F-180: Dashing attacker must brake cleanly on impact instead of flying off (speed={attackerFinalHoriz:F1} m/s).");
+                Assert.Less(attackerFinalHoriz, 6.0f, $"F-184: Dashing attacker must brake cleanly on impact instead of flying off (speed={attackerFinalHoriz:F1} m/s).");
                 Assert.Less(attackerMaxY, 3.0f, $"F-180: Dashing attacker must NOT get launched skyward (maxY={attackerMaxY:F2}m).");
                 Assert.Less(attackerDistFromCenter, 22f, $"F-180: Dashing attacker must stay safely planted inside Derby Arena (r={attackerDistFromCenter:F1}m).");
             }
@@ -1439,7 +1439,7 @@ namespace MotorBrawl.Tests.PlayMode
                     Assert.Greater(peakOutVel, 8.0f, $"F-181 ({map}): Spatula MUST launch nearby rival horizontally cleanly (peakOut={peakOutVel:F1} m/s)!");
                     if (map == ArenaMapType.Road)
                     {
-                        Assert.Less(minZVel, -8.0f, $"F-182 (Road): Spatula MUST fling rival BACKWARD along -Z (minZ={minZVel:F1} m/s)!");
+                        Assert.Greater(maxZVel, 8.0f, $"F-183 (Road): Spatula MUST fling rival outward along +Z (maxZ={maxZVel:F1} m/s)!");
                     }
                     else
                     {

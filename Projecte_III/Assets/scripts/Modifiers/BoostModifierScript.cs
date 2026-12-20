@@ -84,11 +84,12 @@ public class BoostModifierScript : MonoBehaviour
         if (playerRB == null || player == null) return;
 
         bool isDerby = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
+        bool isDerbyArenaOnly = MotorBrawl.Core.GameModeConfig.IsDerbyArenaMapOnly;
         float derbySpeedMult = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyBoostSpeedMultiplier : 1f;
         float derbyTimeMult = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyBoostDurationMultiplier : 1f;
 
         player.dash = true;
-        float _speed = boostSpeed * _speedMultiplier * derbySpeedMult;
+        float _speed = boostSpeed * _speedMultiplier * (isDerbyArenaOnly ? Mathf.Max(derbySpeedMult, 1.45f) : derbySpeedMult);
 
         Vector3 dirLocal = transform.InverseTransformDirection(_direction);
 

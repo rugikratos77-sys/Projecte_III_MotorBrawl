@@ -691,20 +691,29 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
                             if (atkHorizVel.sqrMagnitude > 4f)
                                 pushDir = Vector3.Slerp(pushDir, atkHorizVel.normalized, 0.45f).normalized;
 
+                            // F-184: Supercharged Home-Run Smash knockback on the struck rival (46..54 m/s + 15.5 m/s upward arc + 1.05s flight stun)
+                            // while the dashing attacker brakes dead-planted on impact (<= 2.2 m/s, zero kamikaze self-launch)!
                             float dashLaunchSpeed = Mathf.Clamp(
-                                Mathf.Max(26f, atkHorizVel.magnitude * MotorBrawl.Core.DerbyArenaEngine.DerbyDashRamVelocityMultiplier),
-                                26f,
-                                38f);
-                            Vector3 victimLaunch = new Vector3(pushDir.x * dashLaunchSpeed, 9.5f, pushDir.z * dashLaunchSpeed);
+                                Mathf.Max(46f, atkHorizVel.magnitude * 1.95f),
+                                46f,
+                                54f);
+                            Vector3 victimLaunch = new Vector3(pushDir.x * dashLaunchSpeed, 15.5f, pushDir.z * dashLaunchSpeed);
 
-                            ApplyDerbySmashToCar(victim, victimLaunch, 0.68f, ((attacker.playerNum + victim.playerNum) % 2 == 0) ? 1f : -1f);
+                            ApplyDerbySmashToCar(victim, victimLaunch, 1.05f, ((attacker.playerNum + victim.playerNum) % 2 == 0) ? 1f : -1f);
+                            if (victim.vehicleRB != null && !victim.vehicleRB.isKinematic)
+                            {
+                                victim.vehicleRB.angularVelocity += new Vector3(
+                                    Random.Range(-8f, 8f),
+                                    Random.Range(-14f, 14f),
+                                    Random.Range(-8f, 8f));
+                            }
                             victim.dashCollided = true;
                             VehicleTriggerAndCollisionEvents vicEv = victim.GetComponent<VehicleTriggerAndCollisionEvents>();
                             if (vicEv != null) vicEv.ResetDash(victim);
 
                             BoostModifierScript atkBoost = attacker.GetComponent<BoostModifierScript>();
                             if (atkBoost != null)
-                                atkBoost.CancelDashOnImpact(3.5f);
+                                atkBoost.CancelDashOnImpact(2.2f);
                             else
                             {
                                 attacker.dash = false;
@@ -716,14 +725,14 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
                                 }
                             }
 
-                            MotorBrawl.Derby.DerbyArenaManager.TriggerCameraShake(1.15f, 0.28f);
+                            MotorBrawl.Derby.DerbyArenaManager.TriggerCameraShake(1.35f, 0.32f);
                             MotorBrawl.Derby.DerbyArenaManager.SpawnDerbySparkBurst(
                                 (attacker.transform.position + victim.transform.position) * 0.5f + Vector3.up * 0.9f,
                                 MotorBrawl.Visuals.CartoonUITheme.HotCrimson,
                                 MotorBrawl.Visuals.CartoonUITheme.SunGold,
-                                34, 16f);
+                                42, 20f);
                             if (AudioManager.Instance != null)
-                                AudioManager.Instance.Play_SFX("Hit_SFX", 1.25f);
+                                AudioManager.Instance.Play_SFX("Hit_SFX", 1.32f);
                         }
                         else
                         {

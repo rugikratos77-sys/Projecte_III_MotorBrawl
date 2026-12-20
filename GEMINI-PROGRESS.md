@@ -1724,3 +1724,12 @@
 - **Road Mode Backward Throw (`SpatulaIgnition.cs`, `DerbyArenaPlayModeTests.cs`)**:
   - Updated Road Mode Spatula (`!isDerby`) in `SpatulaIgnition.ThrowPlayer()` to flip hit rivals cleanly **up (`22.0 m/s`) and backward (`16.5 m/s` along `-roadForward` / `-caster.forward`)** over the caster toward the scrolling camera's rear elimination zone while preserving the crisp pancake-flip arc, tumble spin, `0.65s` stun, immediate activation, and leaving Derby/Toilet/Race outward launch untouched.
 - **Verification Results**: `69/69` EditMode passed (`0` failures), `89/89` PlayMode passed (updated `F181`/`F182` PlayMode assertions verifying Road backward `-Z` velocity & Derby outward `+Z` velocity; `MemoryBudgetPlayModeTests`: `234 -> 234` materials, `delta=0`, `572.5 -> 572.5 MB`), and macOS Universal build (`2026-12-21/MotorBrawl.app`) succeeded with `0` errors.
+
+---
+
+## Fixes F-183 & F-184 (`feature/tournamentMode`): Restored Road Spatula Outward Flip & Supercharged Arena Dash Rival Knockback
+- **F-183 — Road Mode Spatula Balance Restore (`SpatulaIgnition.cs`, `DerbyArenaPlayModeTests.cs`)**:
+  - Restored Road Mode Spatula's balanced outward (`flingDir * 16.5f`) + upward (`22.0 m/s`) pancake-flip launch from F-181 (reverting F-182's backward throw into the rear camera kill line) while keeping the immediate trigger, full-blade hit zone, tumble spin, and `0.65s` stun intact.
+- **F-184 — Supercharged Arena Dash Rival Launch With Impact-Only Attacker Braking (`VehicleTriggerAndCollisionEvents.cs`, `BoostModifierScript.cs`, `DerbyArenaPlayModeTests.cs`)**:
+  - Boosted Derby/Toilet Arena Dash impact knockback on the struck rival to `46..54 m/s` outward + `15.5 m/s` upward arc + `1.05s` flight stun + tumble spin + amplified sparks & camera shake, while keeping the attacker planted ONLY upon colliding with another car (`CancelDashOnImpact(2.2f)`, zero self-launch/stun) with no edge auto-brake so missing a Dash off the arena edge still drops naturally.
+- **Verification Results**: `69/69` EditMode passed (`0` failures), `89/89` PlayMode passed (`F183` outward Road Spatula + `F184` `> 38 m/s` Arena Dash rival launch & `< 6 m/s` attacker stop; `MemoryBudgetPlayModeTests`: `234 -> 234` materials, `delta=0`, `539.7 -> 539.7 MB`), and macOS Universal build (`2026-12-21/MotorBrawl.app`) succeeded with `0` errors.
