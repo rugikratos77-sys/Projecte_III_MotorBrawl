@@ -1030,8 +1030,12 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
         }
 
         Vector3 safePos = PickRandomSafeRespawnPosition();
-        Vector3 focal = MotorBrawl.Core.ToiletArenaEngine.GetToiletArenaFocalPoint(
-            MotorBrawl.Derby.DerbyArenaManager.Instance != null ? MotorBrawl.Derby.DerbyArenaManager.Instance.ArenaCenter : Vector3.zero);
+        Vector3 arenaCenter = MotorBrawl.Derby.DerbyArenaManager.Instance != null
+            ? MotorBrawl.Derby.DerbyArenaManager.Instance.ArenaCenter
+            : Vector3.zero;
+        Vector3 focal = MotorBrawl.Core.GameModeConfig.IsToiletArena
+            ? MotorBrawl.Core.ToiletArenaEngine.GetToiletArenaFocalPoint(arenaCenter)
+            : arenaCenter;
         Quaternion safeRot = MotorBrawl.Core.DerbyArenaEngine.ComputeInwardFacingRotation(safePos, focal);
 
         transform.position = safePos;

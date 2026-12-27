@@ -46,6 +46,7 @@ public class InitPlayerManager : MonoBehaviour
 
         bool isDerby = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
         bool isToilet = MotorBrawl.Core.GameModeConfig.IsToiletArena;
+        bool isFallingPlatforms = MotorBrawl.Core.GameModeConfig.IsFallingPlatformsArena;
         var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
         bool isOnline = onlineNet != null && onlineNet.IsOnlineSessionActive;
 
@@ -64,15 +65,17 @@ public class InitPlayerManager : MonoBehaviour
         }
         int playerCount = Mathf.Clamp(activeCount, 1, playersManager.players.Length);
 
-        Vector3[] derbySpawns = isToilet
-            ? MotorBrawl.Core.ToiletArenaEngine.ComputeToiletCarSpawnPositions(playerCount, Vector3.zero, 1.35f)
-            : (isDerby
-                ? MotorBrawl.Core.DerbyArenaEngine.ComputeCarSpawnPositions(
-                    playerCount,
-                    Vector3.zero,
-                    MotorBrawl.Core.DerbyArenaEngine.CarSpawnRingRadius,
-                    1.35f)
-                : null);
+        Vector3[] derbySpawns = isFallingPlatforms
+            ? MotorBrawl.Core.FallingPlatformsEngine.ComputeSpawnPositions(playerCount, Vector3.zero, 1.35f)
+            : (isToilet
+                ? MotorBrawl.Core.ToiletArenaEngine.ComputeToiletCarSpawnPositions(playerCount, Vector3.zero, 1.35f)
+                : (isDerby
+                    ? MotorBrawl.Core.DerbyArenaEngine.ComputeCarSpawnPositions(
+                        playerCount,
+                        Vector3.zero,
+                        MotorBrawl.Core.DerbyArenaEngine.CarSpawnRingRadius,
+                        1.35f)
+                    : null));
         Vector3 derbyLookTarget = isToilet
             ? MotorBrawl.Core.ToiletArenaEngine.GetToiletArenaFocalPoint(Vector3.zero)
             : Vector3.zero;

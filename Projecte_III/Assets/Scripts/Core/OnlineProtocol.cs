@@ -517,7 +517,7 @@ namespace MotorBrawl.Core
                     if (ms.Position + 2 <= ms.Length)
                         state.CrownRushTargetScore = (ushort)Mathf.Clamp(r.ReadUInt16(), 25, 1000);
                     if (ms.Position + 1 <= ms.Length)
-                        state.MapType = (ArenaMapType)Mathf.Clamp(r.ReadByte(), 0, 2);
+                        state.MapType = (ArenaMapType)Mathf.Clamp(r.ReadByte(), 0, 3);
                     if (ms.Position + 1 <= ms.Length)
                         state.AiPlayerCount = (byte)Mathf.Clamp(r.ReadByte(), GameModeConfig.MinAiPlayers, GameModeConfig.MaxAiPlayers);
                     if (ms.Position + 1 <= ms.Length)
@@ -966,7 +966,8 @@ namespace MotorBrawl.Core
         SpawnDerbyObstacle = 3,
         RemoveDerbyObstacle = 4,
         DerbyChaosEvent = 5,
-        RemoveRoadBoxAtPos = 6
+        RemoveRoadBoxAtPos = 6,
+        FallingPlatformsState = 7
     }
 
     public struct OnlineWorldObjectPacket

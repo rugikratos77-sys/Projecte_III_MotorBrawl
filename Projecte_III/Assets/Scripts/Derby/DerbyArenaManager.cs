@@ -21,11 +21,18 @@ namespace MotorBrawl.Derby
         public static DerbyArenaManager Instance { get; private set; }
         public static bool IsDerbyActive => Instance != null && Instance.enabled && GameModeConfig.IsDerbyArenaMapOnly;
         public static bool IsToiletArenaActive => IsDerbyActive && Instance._isToiletArena;
+        public static bool IsFallingPlatformsActive => IsDerbyActive && Instance._isFallingPlatformsArena;
 
         public Vector3 ArenaCenter => _arenaCenter;
         public float ArenaRadius => _arenaRadius;
         public GameObject ArenaRoot => _arenaRoot;
         public bool IsToiletArena => _isToiletArena;
+        public bool IsFallingPlatformsArena => _isFallingPlatformsArena;
+        public FallingPlatformPhase CurrentFallingPhase => _fallingCycle.Phase;
+        public ushort CurrentFallingSafeMask => _fallingCycle.SafeMask;
+        public float CurrentFallingPhaseNormalizedT => _fallingCycle.PhaseNormalizedT;
+        public int CurrentFallingCycleIndex => _fallingCycle.CycleIndex;
+        public FallingPlatformsArenaRig FallingPlatformsRig => _fallingPlatformsRig;
         public int ToiletFlushCount { get; private set; }
         public float CurrentFlushLeverAngle { get; private set; }
         public int SpawnedBoxesCount { get; private set; }
@@ -39,7 +46,12 @@ namespace MotorBrawl.Derby
         private readonly Vector3 _arenaCenter = Vector3.zero;
         private float _arenaRadius = DerbyArenaEngine.DefaultArenaRadius;
         private bool _isToiletArena;
+        private bool _isFallingPlatformsArena;
         private ToiletArenaRig _toiletRig;
+        private FallingPlatformsArenaRig _fallingPlatformsRig;
+        private readonly FallingPlatformsEngine.CycleController _fallingCycle = new FallingPlatformsEngine.CycleController();
+        private AudioSource _fallingAudioSource;
+        private int _lastFallingWarningCountdownSec = -1;
         private AudioSource _toiletAudioSource;
         private float _toiletFlushEffectTimer;
         private float _toiletWaterAngle;
@@ -211,7 +223,12 @@ namespace MotorBrawl.Derby
         private void Start()
         {
             _isToiletArena = GameModeConfig.IsToiletArena;
-            _arenaRadius = _isToiletArena ? ToiletArenaEngine.ArenaRadius : DerbyArenaEngine.DefaultArenaRadius;
+            _isFallingPlatformsArena = GameModeConfig.IsFallingPlatformsArena;
+            _arenaRadius = _isToiletArena
+                ? ToiletArenaEngine.ArenaRadius
+                : (_isFallingPlatformsArena ? FallingPlatformsEngine.EffectiveArenaRadius : DerbyArenaEngine.DefaultArenaRadius);
+            _fallingCycle.Reset();
+            _lastFallingWarningCountdownSec = -1;
             _rng = new System.Random(20261207);
 
             _boxPrefab = Resources.Load<GameObject>("Prefabs/Obstacles/ObjectRoll");
@@ -338,8 +355,33 @@ namespace MotorBrawl.Derby
 
         private void BuildCircularDerbyArena()
         {
-            _arenaRoot = new GameObject(_isToiletArena ? "ToiletDerbyArenaWorld" : "DerbyArenaWorld");
+            _arenaRoot = new GameObject(
+                _isToiletArena
+                    ? "ToiletDerbyArenaWorld"
+                    : (_isFallingPlatformsArena ? "FallingPlatformsArenaWorld" : "DerbyArenaWorld"));
             _arenaRoot.transform.position = _arenaCenter;
+
+            if (_isFallingPlatformsArena)
+            {
+                _fallingPlatformsRig = FallingPlatformsArenaBuilder.BuildFallingPlatformsArena(
+                    _arenaRoot,
+                    _arenaCenter,
+                    _ownedAssets,
+                    _cachedMats,
+                    GetCachedSolidMat,
+                    CreateTransparentUnlitMaterial,
+                    CreateRoadStyleTexturedMaterial);
+
+                _fallingAudioSource = gameObject.GetComponent<AudioSource>();
+                if (_fallingAudioSource == null)
+                    _fallingAudioSource = gameObject.AddComponent<AudioSource>();
+                _fallingAudioSource.playOnAwake = false;
+                _fallingAudioSource.loop = false;
+                AudioManager.ConfigureExternalSfxSource(_fallingAudioSource, 0.24f);
+
+                _boostPads.Clear();
+                return;
+            }
 
             if (_isToiletArena)
             {
@@ -1064,9 +1106,11 @@ namespace MotorBrawl.Derby
             }
 
             _mainCam = Camera.main;
-            _currentCameraOffset = _isToiletArena
-                ? new Vector3(0f, DerbyArenaEngine.ToiletCameraMinHeight, DerbyArenaEngine.ToiletCameraMinBackOffset)
-                : new Vector3(0f, 29f, -25.5f);
+            _currentCameraOffset = _isFallingPlatformsArena
+                ? new Vector3(0f, FallingPlatformsEngine.CameraMinHeight, FallingPlatformsEngine.CameraMinBackOffset)
+                : (_isToiletArena
+                    ? new Vector3(0f, DerbyArenaEngine.ToiletCameraMinHeight, DerbyArenaEngine.ToiletCameraMinBackOffset)
+                    : new Vector3(0f, 29f, -25.5f));
             if (_mainCam != null)
             {
                 _cameraFollow = _mainCam.GetComponent<CameraFollow>();
@@ -1077,7 +1121,9 @@ namespace MotorBrawl.Derby
                     _cameraFollow.SetMaxLerpSpeed(6.5f);
                 }
 
-                _currentFov = _isToiletArena ? DerbyArenaEngine.ToiletCameraMinFov : 58f;
+                _currentFov = _isFallingPlatformsArena
+                    ? FallingPlatformsEngine.CameraMinFov
+                    : (_isToiletArena ? DerbyArenaEngine.ToiletCameraMinFov : 58f);
                 _mainCam.fieldOfView = _currentFov;
                 _mainCam.transform.position = _currentCameraFocus + _currentCameraOffset;
                 _mainCam.transform.LookAt(_currentCameraFocus);
@@ -1103,9 +1149,11 @@ namespace MotorBrawl.Derby
             }
             int count = Mathf.Clamp(activeCount, 1, _playersManager.players.Length);
 
-            Vector3[] spawns = _isToiletArena
-                ? ToiletArenaEngine.ComputeToiletCarSpawnPositions(count, _arenaCenter, 1.35f)
-                : DerbyArenaEngine.ComputeCarSpawnPositions(count, _arenaCenter, DerbyArenaEngine.CarSpawnRingRadius, 1.35f);
+            Vector3[] spawns = _isFallingPlatformsArena
+                ? FallingPlatformsEngine.ComputeSpawnPositions(count, _arenaCenter, 1.35f)
+                : (_isToiletArena
+                    ? ToiletArenaEngine.ComputeToiletCarSpawnPositions(count, _arenaCenter, 1.35f)
+                    : DerbyArenaEngine.ComputeCarSpawnPositions(count, _arenaCenter, DerbyArenaEngine.CarSpawnRingRadius, 1.35f));
             Vector3 lookTarget = _isToiletArena
                 ? ToiletArenaEngine.GetToiletArenaFocalPoint(_arenaCenter)
                 : _arenaCenter;
@@ -1175,11 +1223,14 @@ namespace MotorBrawl.Derby
             UpdateStadiumAnimations(dt);
             if (_isToiletArena)
                 UpdateToiletArena(dt, isOnlineClient);
+            if (_isFallingPlatformsArena)
+                UpdateFallingPlatformsArena(dt, isOnlineClient);
             CleanupLists();
 
             if (!isOnlineClient)
             {
-                UpdateChaosEvents(dt);
+                if (!_isFallingPlatformsArena)
+                    UpdateChaosEvents(dt);
 
                 _boxSpawnTimer -= dt;
                 if (_boxSpawnTimer <= 0f)
@@ -1190,20 +1241,251 @@ namespace MotorBrawl.Derby
                         : DerbyArenaEngine.BoxSpawnInterval;
                     int maxBoxes = isFrenzy
                         ? DerbyArenaEngine.MaxActiveBoxes + DerbyArenaEngine.BoxFrenzyBonusCap
-                        : DerbyArenaEngine.MaxActiveBoxes;
+                        : (_isFallingPlatformsArena ? 12 : DerbyArenaEngine.MaxActiveBoxes);
                     int spawnBatch = (isFrenzy || _activeBoxes.Count < DerbyArenaEngine.BoxLowStockThreshold) ? 2 : 1;
                     for (int s = 0; s < spawnBatch && _activeBoxes.Count < maxBoxes; s++)
                         SpawnModifierBox();
                 }
 
-                _obstacleSpawnTimer -= dt;
-                if (_obstacleSpawnTimer <= 0f)
+                if (!_isFallingPlatformsArena)
                 {
-                    _obstacleSpawnTimer = DerbyArenaEngine.ObstacleSpawnInterval;
-                    if (_activeObstacles.Count < DerbyArenaEngine.MaxActiveObstacles)
-                        SpawnDerbyObstacle();
+                    _obstacleSpawnTimer -= dt;
+                    if (_obstacleSpawnTimer <= 0f)
+                    {
+                        _obstacleSpawnTimer = DerbyArenaEngine.ObstacleSpawnInterval;
+                        if (_activeObstacles.Count < DerbyArenaEngine.MaxActiveObstacles)
+                            SpawnDerbyObstacle();
+                    }
                 }
             }
+        }
+
+        // =========================================================================
+        // F-186: FALLING PLATFORMS ARENA ("PLATAFORMES QUE CAUEN") CYCLE & VISUALS
+        // =========================================================================
+
+        public void ForceFallingPlatformsStateForTest(FallingPlatformPhase phase, ushort safeMask, float phaseElapsed = 0f, int cycleIndex = 0)
+        {
+            if (!_isFallingPlatformsArena) return;
+            _fallingCycle.ApplyNetworkState(phase, safeMask, cycleIndex, phaseElapsed);
+            ApplyFallingPlatformsVisualsAndColliders(isOnlineClient: false);
+            UpdateFallingPlatformsBanner();
+        }
+
+        private void UpdateFallingPlatformsArena(float dt, bool isOnlineClient)
+        {
+            if (_fallingPlatformsRig == null || _fallingPlatformsRig.Tiles == null) return;
+
+            bool transitioned;
+            FallingPlatformPhase newPhase;
+            if (!isOnlineClient)
+            {
+                transitioned = _fallingCycle.Step(dt, _rng, out newPhase);
+                if (transitioned)
+                {
+                    OnFallingPlatformsPhaseEntered(newPhase);
+                    BroadcastFallingPlatformsState();
+                }
+            }
+            else
+            {
+                // Online client interpolates smoothly within current phase; Host broadcasts authoritative transitions!
+                float maxLocalElapsed = Mathf.Max(0.01f, _fallingCycle.PhaseDuration - 0.02f);
+                if (_fallingCycle.PhaseElapsed < maxLocalElapsed)
+                    _fallingCycle.ApplyNetworkState(
+                        _fallingCycle.Phase,
+                        _fallingCycle.SafeMask,
+                        _fallingCycle.CycleIndex,
+                        Mathf.Min(maxLocalElapsed, _fallingCycle.PhaseElapsed + dt));
+            }
+
+            // Crisp countdown warning beeps on 4..3..2..1!
+            if (_fallingCycle.Phase == FallingPlatformPhase.Warning)
+            {
+                int secLeft = Mathf.Clamp(Mathf.CeilToInt(_fallingCycle.PhaseRemaining), 1, 9);
+                if (secLeft != _lastFallingWarningCountdownSec)
+                {
+                    _lastFallingWarningCountdownSec = secLeft;
+                    PlayFallingPlatformsSfx(_fallingPlatformsRig.WarningBeepClip, secLeft <= 2 ? 1.28f : 1.0f, 0.85f);
+                }
+            }
+            else
+            {
+                _lastFallingWarningCountdownSec = -1;
+            }
+
+            ApplyFallingPlatformsVisualsAndColliders(isOnlineClient);
+            UpdateFallingPlatformsBanner();
+        }
+
+        private void OnFallingPlatformsPhaseEntered(FallingPlatformPhase phase)
+        {
+            if (_fallingPlatformsRig == null) return;
+            switch (phase)
+            {
+                case FallingPlatformPhase.Warning:
+                    _lastFallingWarningCountdownSec = -1;
+                    PlayFallingPlatformsSfx(_fallingPlatformsRig.WarningBeepClip, 0.92f, 0.90f);
+                    break;
+
+                case FallingPlatformPhase.Dropping:
+                    PlayFallingPlatformsSfx(_fallingPlatformsRig.DropRumbleClip, 1.0f, 0.95f);
+                    TriggerCameraShake(1.05f, 0.36f);
+                    for (int i = 0; i < FallingPlatformsEngine.TileCount; i++)
+                    {
+                        if (!FallingPlatformsEngine.IsTileSafe(i, _fallingCycle.SafeMask))
+                        {
+                            Vector3 tc = FallingPlatformsEngine.GetTileCenterWorld(i, _arenaCenter) + Vector3.up * 0.6f;
+                            SpawnDerbySparkBurst(tc, CartoonUITheme.HotOrange, CartoonUITheme.SunGold, 10, 10f);
+                        }
+                    }
+                    break;
+
+                case FallingPlatformPhase.Rising:
+                    PlayFallingPlatformsSfx(_fallingPlatformsRig.RiseChimeClip, 1.0f, 0.85f);
+                    break;
+            }
+        }
+
+        private void BroadcastFallingPlatformsState()
+        {
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            if (onlineNet == null || !onlineNet.IsHost) return;
+
+            int packed = ((_fallingCycle.CycleIndex & 0xFFFF) << 16) | (_fallingCycle.SafeMask & 0xFFFF);
+            onlineNet.RecordAndBroadcastWorldObject(new OnlineWorldObjectPacket
+            {
+                Action = OnlineWorldObjectAction.FallingPlatformsState,
+                NetId = packed,
+                SubType = (byte)_fallingCycle.Phase,
+                Position = _arenaCenter,
+                Rotation = Quaternion.identity,
+                ExtraFloat = _fallingCycle.PhaseElapsed
+            });
+        }
+
+        private void ApplyFallingPlatformsVisualsAndColliders(bool isOnlineClient)
+        {
+            if (_fallingPlatformsRig == null || _fallingPlatformsRig.Tiles == null) return;
+
+            FallingPlatformPhase phase = _fallingCycle.Phase;
+            ushort safeMask = _fallingCycle.SafeMask;
+            float elapsed = _fallingCycle.PhaseElapsed;
+            float normT = _fallingCycle.PhaseNormalizedT;
+            bool dangerPhase = phase == FallingPlatformPhase.Warning
+                || phase == FallingPlatformPhase.Dropping
+                || phase == FallingPlatformPhase.DroppedHold;
+            bool warningFlashAlt = phase == FallingPlatformPhase.Warning && (((int)(elapsed * 9.0f)) & 1) == 1;
+
+            for (int i = 0; i < _fallingPlatformsRig.Tiles.Length; i++)
+            {
+                FallingPlatformTileRig tile = _fallingPlatformsRig.Tiles[i];
+                if (tile == null || tile.Pivot == null) continue;
+
+                bool isSafe = FallingPlatformsEngine.IsTileSafe(i, safeMask);
+                bool isSolid = FallingPlatformsEngine.IsTileSolid(i, phase, safeMask, normT);
+
+                FallingPlatformsEngine.EvaluateTileTransformOffsets(
+                    i, phase, safeMask, elapsed, out Vector3 offset, out Vector3 euler);
+                tile.Pivot.localPosition = tile.BaseLocalPos + offset;
+                tile.Pivot.localRotation = Quaternion.Euler(euler);
+
+                if (tile.DeckCollider != null && tile.DeckCollider.enabled != isSolid)
+                    tile.DeckCollider.enabled = isSolid;
+
+                // Perimeter LED state
+                Material targetRim = _fallingPlatformsRig.IdleRimMat;
+                if (dangerPhase)
+                {
+                    if (isSafe)
+                        targetRim = _fallingPlatformsRig.SafeRimMat;
+                    else
+                        targetRim = warningFlashAlt ? _fallingPlatformsRig.DangerFlashAltMat : _fallingPlatformsRig.DangerRimMat;
+                }
+                if (tile.RimLedRenderers != null)
+                {
+                    for (int r = 0; r < tile.RimLedRenderers.Length; r++)
+                    {
+                        if (tile.RimLedRenderers[r] != null && tile.RimLedRenderers[r].sharedMaterial != targetRim)
+                            tile.RimLedRenderers[r].sharedMaterial = targetRim;
+                    }
+                }
+
+                // Bright Emerald-Gold SAFE pillar & spinning overhead beacon diamond on safe tiles only
+                bool showSafe = dangerPhase && isSafe;
+                if (tile.SafeBeamRoot != null && tile.SafeBeamRoot.activeSelf != showSafe)
+                    tile.SafeBeamRoot.SetActive(showSafe);
+                if (showSafe && tile.SafeBeaconDiamond != null)
+                {
+                    float bob = 7.5f + Mathf.Sin(Time.time * 5.2f + i) * 0.65f;
+                    tile.SafeBeaconDiamond.localPosition = new Vector3(0f, bob, 0f);
+                    tile.SafeBeaconDiamond.Rotate(Vector3.up, 135f * Time.deltaTime, Space.World);
+                }
+
+                // Flashing Crimson X-overlay on doomed tiles during Warning
+                bool showDanger = phase == FallingPlatformPhase.Warning && !isSafe;
+                if (tile.DangerOverlayRoot != null && tile.DangerOverlayRoot.activeSelf != showDanger)
+                    tile.DangerOverlayRoot.SetActive(showDanger);
+            }
+
+            // Host/Offline: remove any item boxes hanging mid-air over a tile that just dropped!
+            if (!isOnlineClient && (phase == FallingPlatformPhase.Dropping || phase == FallingPlatformPhase.DroppedHold))
+            {
+                for (int b = _activeBoxes.Count - 1; b >= 0; b--)
+                {
+                    GameObject box = _activeBoxes[b];
+                    if (box == null) continue;
+                    if (!FallingPlatformsEngine.IsPointOverSolidPlatform(box.transform.position, _arenaCenter, phase, safeMask, normT, 0.2f))
+                    {
+                        Destroy(box);
+                        _activeBoxes.RemoveAt(b);
+                        if (b < _activeBoxScripts.Count) _activeBoxScripts.RemoveAt(b);
+                    }
+                }
+            }
+        }
+
+        private void UpdateFallingPlatformsBanner()
+        {
+            if (_eventBannerPill == null || _eventBannerText == null || _eventBannerBg == null) return;
+
+            FallingPlatformPhase phase = _fallingCycle.Phase;
+            if (phase == FallingPlatformPhase.Idle)
+            {
+                if (_eventBannerPill.gameObject.activeSelf)
+                    _eventBannerPill.gameObject.SetActive(false);
+                return;
+            }
+
+            string rawBanner = FallingPlatformsEngine.FormatSafeTilesBanner(phase, _fallingCycle.SafeMask, _fallingCycle.PhaseRemaining);
+            string localized = LocalizationManager.TranslateText(rawBanner);
+
+            Color bgCol;
+            if (phase == FallingPlatformPhase.Warning)
+                bgCol = _fallingCycle.PhaseRemaining <= 1.5f ? CartoonUITheme.HotCrimson : CartoonUITheme.Emerald;
+            else if (phase == FallingPlatformPhase.Dropping)
+                bgCol = CartoonUITheme.HotCrimson;
+            else if (phase == FallingPlatformPhase.DroppedHold)
+                bgCol = CartoonUITheme.SunGold;
+            else
+                bgCol = CartoonUITheme.ArcadeBlue;
+
+            bool needsPop = !_eventBannerPill.gameObject.activeSelf || _eventBannerBg.color != bgCol;
+            _eventBannerText.text = localized;
+            _eventBannerText.color = (bgCol == CartoonUITheme.SunGold) ? CartoonUITheme.InkNavy : Color.white;
+            _eventBannerBg.color = bgCol;
+            _eventBannerPill.sizeDelta = new Vector2(490f, 56f);
+            if (needsPop)
+                _bannerPopTimer = 0.35f;
+            _eventBannerPill.gameObject.SetActive(true);
+        }
+
+        private void PlayFallingPlatformsSfx(AudioClip clip, float pitch, float volumeScale)
+        {
+            if (_fallingAudioSource == null || clip == null) return;
+            float vol = Mathf.Clamp(PlayerPrefs.GetFloat("SFX_Volume", 0.88f), 0.2f, 1.0f) * volumeScale;
+            _fallingAudioSource.pitch = pitch;
+            _fallingAudioSource.PlayOneShot(clip, vol);
         }
 
         // =========================================================================
@@ -1484,9 +1766,11 @@ namespace MotorBrawl.Derby
                 }
             }
 
-            DerbyCameraRigTarget rig = _isToiletArena
-                ? DerbyArenaEngine.ComputeToiletDynamicCameraRig(_activeCarPosBuffer, _arenaCenter, _arenaRadius)
-                : DerbyArenaEngine.ComputeDynamicCameraRig(_activeCarPosBuffer, _arenaCenter, _arenaRadius);
+            DerbyCameraRigTarget rig = _isFallingPlatformsArena
+                ? FallingPlatformsEngine.ComputeCameraRig(_activeCarPosBuffer, _arenaCenter)
+                : (_isToiletArena
+                    ? DerbyArenaEngine.ComputeToiletDynamicCameraRig(_activeCarPosBuffer, _arenaCenter, _arenaRadius)
+                    : DerbyArenaEngine.ComputeDynamicCameraRig(_activeCarPosBuffer, _arenaCenter, _arenaRadius));
 
             float focusSmooth = Mathf.Clamp01(dt * 5.2f);
             float zoomSmooth = Mathf.Clamp01(dt * 4.0f);
@@ -2138,6 +2422,21 @@ namespace MotorBrawl.Derby
                 case OnlineWorldObjectAction.DerbyChaosEvent:
                     ApplyNetworkChaosEvent((DerbyChaosEventType)pkt.SubType, pkt.ExtraFloat);
                     break;
+
+                case OnlineWorldObjectAction.FallingPlatformsState:
+                    if (_isFallingPlatformsArena)
+                    {
+                        FallingPlatformPhase prevPhase = _fallingCycle.Phase;
+                        FallingPlatformPhase nextPhase = (FallingPlatformPhase)Mathf.Clamp(pkt.SubType, 0, (int)FallingPlatformPhase.Rising);
+                        ushort safeMask = (ushort)(pkt.NetId & 0xFFFF);
+                        int cycleIdx = (pkt.NetId >> 16) & 0xFFFF;
+                        _fallingCycle.ApplyNetworkState(nextPhase, safeMask, cycleIdx, pkt.ExtraFloat);
+                        if (nextPhase != prevPhase)
+                            OnFallingPlatformsPhaseEntered(nextPhase);
+                        ApplyFallingPlatformsVisualsAndColliders(isOnlineClient: true);
+                        UpdateFallingPlatformsBanner();
+                    }
+                    break;
             }
         }
 
@@ -2295,14 +2594,18 @@ namespace MotorBrawl.Derby
 
         private Vector3 FindOpenDerbySpot(float minR, float maxR, float y, float minCarDist, Transform ignoreCar = null)
         {
-            Vector3 fallback = _isToiletArena
-                ? ToiletArenaEngine.GetToiletArenaFocalPoint(_arenaCenter) + new Vector3(0f, y, 0f)
-                : _arenaCenter + new Vector3(0f, y, 0f);
+            Vector3 fallback = _isFallingPlatformsArena
+                ? FallingPlatformsEngine.SampleSafePlatformPoint(_arenaCenter, y, _fallingCycle.SafeMask, _fallingCycle.Phase, _rng, 3.2f)
+                : (_isToiletArena
+                    ? ToiletArenaEngine.GetToiletArenaFocalPoint(_arenaCenter) + new Vector3(0f, y, 0f)
+                    : _arenaCenter + new Vector3(0f, y, 0f));
             for (int attempt = 0; attempt < 24; attempt++)
             {
-                Vector3 candidate = _isToiletArena
-                    ? ToiletArenaEngine.SampleSafeToiletDeckPoint(_arenaCenter, y, _rng, 2.0f)
-                    : DerbyArenaEngine.SampleUniformDiskPoint(_arenaCenter, minR, maxR, y, _rng);
+                Vector3 candidate = _isFallingPlatformsArena
+                    ? FallingPlatformsEngine.SampleSafePlatformPoint(_arenaCenter, y, _fallingCycle.SafeMask, _fallingCycle.Phase, _rng, 3.2f)
+                    : (_isToiletArena
+                        ? ToiletArenaEngine.SampleSafeToiletDeckPoint(_arenaCenter, y, _rng, 2.0f)
+                        : DerbyArenaEngine.SampleUniformDiskPoint(_arenaCenter, minR, maxR, y, _rng));
                 bool clear = true;
 
                 if (_playersManager != null && _playersManager.players != null)

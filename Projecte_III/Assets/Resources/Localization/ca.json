@@ -1657,6 +1657,70 @@
     {
       "key": "READY FOR THE 3D GOLDEN CUP PODIUM!",
       "value": "PREPARAT PEL PÒDIUM 3D DE LA COPA D'OR!"
+    },
+    {
+      "key": "FALLING PLATFORMS",
+      "value": "PLATAFORMES"
+    },
+    {
+      "key": "FALLING PLATFORMS  (ACTIVE)",
+      "value": "PLATAFORMES  (ACTIU)"
+    },
+    {
+      "key": "PLATFORMS",
+      "value": "PLATAFORMES"
+    },
+    {
+      "key": "MAP: PLATFORMS",
+      "value": "MAPA: PLATAFORMES"
+    },
+    {
+      "key": "MAP: FALLING PLATFORMS",
+      "value": "MAPA: PLATAFORMES"
+    },
+    {
+      "key": "ALL 10 COMBOS",
+      "value": "TOTS ELS 10 COMBOS"
+    },
+    {
+      "key": "DROP ZONE",
+      "value": "ZONA DE CAIGUDA"
+    },
+    {
+      "key": "DROP ZONE CROWN",
+      "value": "CORONA DE CAIGUDA"
+    },
+    {
+      "key": "word.safe_platforms",
+      "value": "SEGURES"
+    },
+    {
+      "key": "PLATFORMS DROPPING!",
+      "value": "CAUEN LES PLATAFORMES!"
+    },
+    {
+      "key": "HOLD SAFE PLATFORM!",
+      "value": "AGUANTA A LA PLATAFORMA!"
+    },
+    {
+      "key": "STAY ON SAFE TILES!",
+      "value": "QUEDA'T A LES SEGURES!"
+    },
+    {
+      "key": "PLATFORMS RISING!",
+      "value": "PUJEN LES PLATAFORMES!"
+    },
+    {
+      "key": "3 LAPS  |  TURBO",
+      "value": "3 VOLTES  |  TURBO"
+    },
+    {
+      "key": "MARIO KART PTS",
+      "value": "PUNTS GRAND PRIX"
+    },
+    {
+      "key": "AUTO SHUFFLE",
+      "value": "ALEATORI TOTAL"
     }
   ]
 }

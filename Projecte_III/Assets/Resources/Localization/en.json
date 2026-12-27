@@ -1657,6 +1657,70 @@
     {
       "key": "READY FOR THE 3D GOLDEN CUP PODIUM!",
       "value": "READY FOR THE 3D GOLDEN CUP PODIUM!"
+    },
+    {
+      "key": "FALLING PLATFORMS",
+      "value": "FALLING PLATFORMS"
+    },
+    {
+      "key": "FALLING PLATFORMS  (ACTIVE)",
+      "value": "FALLING PLATFORMS  (ACTIVE)"
+    },
+    {
+      "key": "PLATFORMS",
+      "value": "PLATFORMS"
+    },
+    {
+      "key": "MAP: PLATFORMS",
+      "value": "MAP: PLATFORMS"
+    },
+    {
+      "key": "MAP: FALLING PLATFORMS",
+      "value": "MAP: FALLING PLATFORMS"
+    },
+    {
+      "key": "ALL 10 COMBOS",
+      "value": "ALL 10 COMBOS"
+    },
+    {
+      "key": "DROP ZONE",
+      "value": "DROP ZONE"
+    },
+    {
+      "key": "DROP ZONE CROWN",
+      "value": "DROP ZONE CROWN"
+    },
+    {
+      "key": "word.safe_platforms",
+      "value": "SAFE"
+    },
+    {
+      "key": "PLATFORMS DROPPING!",
+      "value": "PLATFORMS DROPPING!"
+    },
+    {
+      "key": "HOLD SAFE PLATFORM!",
+      "value": "HOLD SAFE PLATFORM!"
+    },
+    {
+      "key": "STAY ON SAFE TILES!",
+      "value": "STAY ON SAFE TILES!"
+    },
+    {
+      "key": "PLATFORMS RISING!",
+      "value": "PLATFORMS RISING!"
+    },
+    {
+      "key": "3 LAPS  |  TURBO",
+      "value": "3 LAPS  |  TURBO"
+    },
+    {
+      "key": "MARIO KART PTS",
+      "value": "MARIO KART PTS"
+    },
+    {
+      "key": "AUTO SHUFFLE",
+      "value": "AUTO SHUFFLE"
     }
   ]
 }

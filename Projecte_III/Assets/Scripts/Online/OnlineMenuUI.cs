@@ -816,7 +816,12 @@ namespace MotorBrawl.Online
                 {
                     ArenaMapType curMap = (connected && net != null) ? net.LobbyState.MapType : GameModeConfig.CurrentMapType;
                     _lobbyMapButtonText.color = Color.white;
-                    if (curMap == ArenaMapType.ToiletArena)
+                    if (curMap == ArenaMapType.FallingPlatforms)
+                    {
+                        _lobbyMapButtonText.text = "MAP: FALLING PLATFORMS";
+                        _lobbyMapButtonBg.color = new Color(0.16f, 0.76f, 0.44f, 1f);
+                    }
+                    else if (curMap == ArenaMapType.ToiletArena)
                     {
                         _lobbyMapButtonText.text = "MAP: TOILET ARENA";
                         _lobbyMapButtonBg.color = new Color(0.10f, 0.72f, 0.88f, 1f);

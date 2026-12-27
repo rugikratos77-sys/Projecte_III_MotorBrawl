@@ -237,7 +237,15 @@ public class plungerInstance : MonoBehaviour
                 {
                     var derby = MotorBrawl.Derby.DerbyArenaManager.Instance;
                     float anchorRadius = DerbyArenaEngine.DistanceFromCenterXZ(transform.position, derby.ArenaCenter);
-                    if (anchorRadius >= derby.ArenaRadius * 0.78f)
+                    if (derby.IsFallingPlatformsArena)
+                    {
+                        if (!FallingPlatformsEngine.IsPointOverSolidPlatform(
+                            transform.position, derby.ArenaCenter,
+                            derby.CurrentFallingPhase, derby.CurrentFallingSafeMask,
+                            derby.CurrentFallingPhaseNormalizedT, 1.5f))
+                            unsafeDerbyAnchor = true;
+                    }
+                    else if (anchorRadius >= derby.ArenaRadius * 0.78f)
                         unsafeDerbyAnchor = true;
                     else if (derby.IsToiletArena
                         && ToiletArenaEngine.DistanceToToiletXZ(transform.position, derby.ArenaCenter) <= ToiletArenaEngine.BowlRimRadius + 3.2f)

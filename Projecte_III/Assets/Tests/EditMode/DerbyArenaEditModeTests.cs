@@ -39,6 +39,8 @@ namespace MotorBrawl.Tests.EditMode
                 GameModeConfig.ToggleMapType();
                 Assert.AreEqual(ArenaMapType.ToiletArena, GameModeConfig.CurrentMapType);
                 GameModeConfig.ToggleMapType();
+                Assert.AreEqual(ArenaMapType.FallingPlatforms, GameModeConfig.CurrentMapType);
+                GameModeConfig.ToggleMapType();
                 Assert.AreEqual(ArenaMapType.Road, GameModeConfig.CurrentMapType);
             }
         }
@@ -273,6 +275,8 @@ namespace MotorBrawl.Tests.EditMode
                 Assert.AreEqual(ArenaMapType.ToiletArena, decoded.MapType, "OnlineLobbyState must round-trip ArenaMapType.ToiletArena.");
 
                 GameModeConfig.ToggleMapType();
+                Assert.AreEqual(ArenaMapType.FallingPlatforms, GameModeConfig.CurrentMapType);
+                GameModeConfig.ToggleMapType();
                 Assert.AreEqual(ArenaMapType.Road, GameModeConfig.CurrentMapType);
 
                 // 2. Localization EN -> CA
@@ -367,6 +371,116 @@ namespace MotorBrawl.Tests.EditMode
                 Vector3 goal = DerbyArenaEngine.ComputeDerbyOrbitBreakGoal(
                     chaser, rival, rivalVel, center, radius, new Vector3(0f, 0f, 12f), phase);
                 Assert.LessOrEqual(DerbyArenaEngine.DistanceFromCenterXZ(goal, center), radius * 0.80f);
+            }
+        }
+
+        [Test]
+        public void F186_FallingPlatformsEngine_CyclesSafeMasksAiOnlineAndLocalizationWorkCleanly()
+        {
+            GameModeConfig.ResetToDefaults();
+            try
+            {
+                // 1. Config, OnlineLobbyState, Tournament & RandomMatch round-trip
+                GameModeConfig.CurrentMapType = ArenaMapType.FallingPlatforms;
+                Assert.IsTrue(GameModeConfig.IsFallingPlatformsArena);
+                Assert.IsTrue(GameModeConfig.IsDerbyArena);
+                Assert.IsTrue(GameModeConfig.IsDerbyArenaMapOnly);
+                Assert.AreEqual("FALLING PLATFORMS", GameModeConfig.GetMapDisplayName(ArenaMapType.FallingPlatforms));
+
+                var lobby = new OnlineLobbyState { RoomName = "Drop Zone", MapType = ArenaMapType.FallingPlatforms };
+                var decoded = OnlineLobbyState.Deserialize(lobby.Serialize());
+                Assert.AreEqual(ArenaMapType.FallingPlatforms, decoded.MapType);
+
+                var pkt = new OnlineWorldObjectPacket
+                {
+                    Action = OnlineWorldObjectAction.FallingPlatformsState,
+                    NetId = (3 << 16) | 0x012,
+                    SubType = (byte)FallingPlatformPhase.Warning,
+                    Position = Vector3.zero,
+                    Rotation = Quaternion.identity,
+                    ExtraFloat = 1.25f
+                };
+                Assert.IsTrue(OnlineWorldObjectPacket.TryDeserialize(pkt.Serialize(), out var decPkt));
+                Assert.AreEqual(OnlineWorldObjectAction.FallingPlatformsState, decPkt.Action);
+                Assert.AreEqual(0x012, decPkt.NetId & 0xFFFF);
+
+                // 2. EN/CA localization parity for map & dynamic safe banner
+                LocalizationManager.SetLanguage(GameLanguage.Catalan, savePreference: false);
+                Assert.AreEqual("PLATAFORMES", LocalizationManager.TranslateText("FALLING PLATFORMS"));
+                Assert.AreEqual("MAPA: PLATAFORMES", LocalizationManager.TranslateText("MAP: PLATFORMS"));
+                Assert.AreEqual("SEGURES: #2 #5 #8  (3s)", LocalizationManager.TranslateText("SAFE: #2 #5 #8  (3s)"));
+                Assert.AreEqual("CAUEN LES PLATAFORMES!", LocalizationManager.TranslateText("PLATFORMS DROPPING!"));
+
+                // 3. 3x3 grid centers, lookup, corner spawns, and deterministic cycle progression
+                Vector3 center = Vector3.zero;
+                for (int t = 0; t < FallingPlatformsEngine.TileCount; t++)
+                {
+                    Vector3 tc = FallingPlatformsEngine.GetTileCenterWorld(t, center);
+                    Assert.AreEqual(t, FallingPlatformsEngine.GetTileIndexAtPosition(tc, center));
+                }
+
+                Vector3[] spawns = FallingPlatformsEngine.ComputeSpawnPositions(4, center);
+                Assert.AreEqual(4, spawns.Length);
+                for (int i = 0; i < spawns.Length; i++)
+                {
+                    Assert.IsTrue(FallingPlatformsEngine.IsPointOverSolidPlatform(
+                        spawns[i], center, FallingPlatformPhase.Idle, FallingPlatformsEngine.AllTilesMask, 0f));
+                }
+
+                var rng = new System.Random(20261228);
+                var ctrl = new FallingPlatformsEngine.CycleController();
+                Assert.AreEqual(FallingPlatformPhase.Idle, ctrl.Phase);
+
+                Assert.IsTrue(ctrl.Step(FallingPlatformsEngine.IdleDuration + 0.05f, rng, out var ph1));
+                Assert.AreEqual(FallingPlatformPhase.Warning, ph1);
+                Assert.AreEqual(3, FallingPlatformsEngine.CountSafeTiles(ctrl.SafeMask), "Cycle 0 should pick 3 safe platforms.");
+                ushort cycle0Mask = ctrl.SafeMask;
+
+                Assert.IsTrue(ctrl.Step(FallingPlatformsEngine.WarningDuration + 0.05f, rng, out var ph2));
+                Assert.AreEqual(FallingPlatformPhase.Dropping, ph2);
+                Assert.IsTrue(ctrl.Step(FallingPlatformsEngine.DroppingDuration + 0.05f, rng, out var ph3));
+                Assert.AreEqual(FallingPlatformPhase.DroppedHold, ph3);
+
+                // During DroppedHold: ONLY safe tiles are solid, doomed tiles plummet to DropDepthY, and safe sampling ONLY lands on safe tiles!
+                for (int t = 0; t < FallingPlatformsEngine.TileCount; t++)
+                {
+                    bool safe = FallingPlatformsEngine.IsTileSafe(t, cycle0Mask);
+                    Assert.AreEqual(safe, FallingPlatformsEngine.IsTileSolid(t, FallingPlatformPhase.DroppedHold, cycle0Mask, 0.5f));
+                    FallingPlatformsEngine.EvaluateTileTransformOffsets(t, FallingPlatformPhase.DroppedHold, cycle0Mask, 1f, out Vector3 off, out _);
+                    if (safe) Assert.AreEqual(0f, off.y, 0.01f);
+                    else Assert.Less(off.y, -20f);
+                }
+
+                for (int s = 0; s < 24; s++)
+                {
+                    Vector3 sample = FallingPlatformsEngine.SampleSafePlatformPoint(center, 1.35f, cycle0Mask, FallingPlatformPhase.DroppedHold, rng);
+                    int tileIdx = FallingPlatformsEngine.GetTileIndexAtPosition(sample, center);
+                    Assert.IsTrue(FallingPlatformsEngine.IsTileSafe(tileIdx, cycle0Mask),
+                        $"Safe respawn/box sample landed on non-safe tile {tileIdx}!");
+                }
+
+                // 4. AI bot standing on a doomed tile during Warning immediately targets a SAFE tile!
+                ushort onlyCenterSafe = 1 << 4; // #5 center only
+                Vector3 cornerCarPos = FallingPlatformsEngine.GetTileCenterWorld(0, center); // #1 NW (doomed)
+                Vector3 aiGoal = FallingPlatformsEngine.ComputeFallingPlatformsAiGoal(
+                    cornerCarPos, center, FallingPlatformPhase.Warning, onlyCenterSafe, 0.5f,
+                    null, FallingPlatformsEngine.GetTileCenterWorld(8, center), null, false);
+                Assert.AreEqual(4, FallingPlatformsEngine.GetTileIndexAtPosition(aiGoal, center),
+                    "AI on a doomed tile during Warning must rush straight to the safe platform!");
+
+                // 5. Complete cycle -> Rising -> Idle increments CycleIndex & escalates safe count down to 2 and 1
+                Assert.IsTrue(ctrl.Step(FallingPlatformsEngine.DroppedHoldDuration + 0.05f, rng, out var ph4));
+                Assert.AreEqual(FallingPlatformPhase.Rising, ph4);
+                Assert.IsTrue(ctrl.Step(FallingPlatformsEngine.RisingDuration + 0.05f, rng, out var ph5));
+                Assert.AreEqual(FallingPlatformPhase.Idle, ph5);
+                Assert.AreEqual(1, ctrl.CycleIndex);
+                Assert.AreEqual(2, FallingPlatformsEngine.GetSafeTileCountForCycle(2));
+                Assert.AreEqual(1, FallingPlatformsEngine.GetSafeTileCountForCycle(4));
+            }
+            finally
+            {
+                LocalizationManager.ResetToEnglishForTests();
+                GameModeConfig.ResetToDefaults();
             }
         }
     }

@@ -89,14 +89,16 @@ namespace MotorBrawl.Core
 
         private static readonly (MatchMode Mode, ArenaMapType Arena, RaceMapType Race, string TitleKey)[] AllCombos =
         {
-            (MatchMode.Deathmatch, ArenaMapType.Road,        RaceMapType.CoastalCircuit,   "HIGHWAY BRAWL"),
-            (MatchMode.Deathmatch, ArenaMapType.DerbyArena,  RaceMapType.CoastalCircuit,   "COLOSSEUM SMASH"),
-            (MatchMode.Deathmatch, ArenaMapType.ToiletArena, RaceMapType.CoastalCircuit,   "FLUSH ROYALE"),
-            (MatchMode.CrownRush,  ArenaMapType.Road,        RaceMapType.CoastalCircuit,   "ROAD CROWN HEIST"),
-            (MatchMode.CrownRush,  ArenaMapType.DerbyArena,  RaceMapType.CoastalCircuit,   "ROYAL COLOSSEUM"),
-            (MatchMode.CrownRush,  ArenaMapType.ToiletArena, RaceMapType.CoastalCircuit,   "FLUSH ROYALE"),
-            (MatchMode.RaceMode,   ArenaMapType.Road,        RaceMapType.CoastalCircuit,   "COASTAL CIRCUIT"),
-            (MatchMode.RaceMode,   ArenaMapType.Road,        RaceMapType.ConstructionYard, "CONSTRUCTION YARD"),
+            (MatchMode.Deathmatch, ArenaMapType.Road,             RaceMapType.CoastalCircuit,   "HIGHWAY BRAWL"),
+            (MatchMode.Deathmatch, ArenaMapType.DerbyArena,       RaceMapType.CoastalCircuit,   "COLOSSEUM SMASH"),
+            (MatchMode.Deathmatch, ArenaMapType.ToiletArena,      RaceMapType.CoastalCircuit,   "FLUSH ROYALE"),
+            (MatchMode.Deathmatch, ArenaMapType.FallingPlatforms, RaceMapType.CoastalCircuit,   "DROP ZONE"),
+            (MatchMode.CrownRush,  ArenaMapType.Road,             RaceMapType.CoastalCircuit,   "ROAD CROWN HEIST"),
+            (MatchMode.CrownRush,  ArenaMapType.DerbyArena,       RaceMapType.CoastalCircuit,   "ROYAL COLOSSEUM"),
+            (MatchMode.CrownRush,  ArenaMapType.ToiletArena,      RaceMapType.CoastalCircuit,   "FLUSH ROYALE"),
+            (MatchMode.CrownRush,  ArenaMapType.FallingPlatforms, RaceMapType.CoastalCircuit,   "DROP ZONE CROWN"),
+            (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.CoastalCircuit,   "COASTAL CIRCUIT"),
+            (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.ConstructionYard, "CONSTRUCTION YARD"),
         };
 
         private readonly TournamentRoundSpec[] _schedule;
@@ -228,11 +230,11 @@ namespace MotorBrawl.Core
                 case TournamentCupPreset.DerbyCup:
                     curated = new[]
                     {
-                        (MatchMode.Deathmatch, ArenaMapType.DerbyArena,  RaceMapType.CoastalCircuit, "COLOSSEUM SMASH"),
-                        (MatchMode.Deathmatch, ArenaMapType.ToiletArena, RaceMapType.CoastalCircuit, "FLUSH ROYALE"),
-                        (MatchMode.CrownRush,  ArenaMapType.DerbyArena,  RaceMapType.CoastalCircuit, "ROYAL COLOSSEUM"),
-                        (MatchMode.CrownRush,  ArenaMapType.ToiletArena, RaceMapType.CoastalCircuit, "FLUSH ROYALE"),
-                        (MatchMode.Deathmatch, ArenaMapType.DerbyArena,  RaceMapType.CoastalCircuit, "GRAND PRIX FINALE"),
+                        (MatchMode.Deathmatch, ArenaMapType.DerbyArena,       RaceMapType.CoastalCircuit, "COLOSSEUM SMASH"),
+                        (MatchMode.Deathmatch, ArenaMapType.ToiletArena,      RaceMapType.CoastalCircuit, "FLUSH ROYALE"),
+                        (MatchMode.Deathmatch, ArenaMapType.FallingPlatforms, RaceMapType.CoastalCircuit, "DROP ZONE"),
+                        (MatchMode.CrownRush,  ArenaMapType.FallingPlatforms, RaceMapType.CoastalCircuit, "DROP ZONE CROWN"),
+                        (MatchMode.Deathmatch, ArenaMapType.DerbyArena,       RaceMapType.CoastalCircuit, "GRAND PRIX FINALE"),
                     };
                     break;
                 case TournamentCupPreset.RaceCup:
@@ -248,11 +250,11 @@ namespace MotorBrawl.Core
                 case TournamentCupPreset.CrownCup:
                     curated = new[]
                     {
-                        (MatchMode.CrownRush, ArenaMapType.Road,        RaceMapType.CoastalCircuit, "ROAD CROWN HEIST"),
-                        (MatchMode.CrownRush, ArenaMapType.DerbyArena,  RaceMapType.CoastalCircuit, "ROYAL COLOSSEUM"),
-                        (MatchMode.CrownRush, ArenaMapType.ToiletArena, RaceMapType.CoastalCircuit, "FLUSH ROYALE"),
-                        (MatchMode.CrownRush, ArenaMapType.DerbyArena,  RaceMapType.CoastalCircuit, "ROYAL COLOSSEUM"),
-                        (MatchMode.CrownRush, ArenaMapType.Road,        RaceMapType.CoastalCircuit, "GRAND PRIX FINALE"),
+                        (MatchMode.CrownRush, ArenaMapType.Road,             RaceMapType.CoastalCircuit, "ROAD CROWN HEIST"),
+                        (MatchMode.CrownRush, ArenaMapType.DerbyArena,       RaceMapType.CoastalCircuit, "ROYAL COLOSSEUM"),
+                        (MatchMode.CrownRush, ArenaMapType.ToiletArena,      RaceMapType.CoastalCircuit, "FLUSH ROYALE"),
+                        (MatchMode.CrownRush, ArenaMapType.FallingPlatforms, RaceMapType.CoastalCircuit, "DROP ZONE CROWN"),
+                        (MatchMode.CrownRush, ArenaMapType.Road,             RaceMapType.CoastalCircuit, "GRAND PRIX FINALE"),
                     };
                     break;
                 default:
@@ -280,11 +282,11 @@ namespace MotorBrawl.Core
                     {
                         curated = new[]
                         {
-                            (MatchMode.Deathmatch, ArenaMapType.Road,        RaceMapType.CoastalCircuit,   "HIGHWAY BRAWL"),
-                            (MatchMode.Deathmatch, ArenaMapType.DerbyArena,  RaceMapType.CoastalCircuit,   "COLOSSEUM SMASH"),
-                            (MatchMode.RaceMode,   ArenaMapType.Road,        RaceMapType.CoastalCircuit,   "COASTAL CIRCUIT"),
-                            (MatchMode.CrownRush,  ArenaMapType.ToiletArena, RaceMapType.CoastalCircuit,   "FLUSH ROYALE"),
-                            (MatchMode.RaceMode,   ArenaMapType.Road,        RaceMapType.ConstructionYard, "GRAND PRIX FINALE"),
+                            (MatchMode.Deathmatch, ArenaMapType.Road,             RaceMapType.CoastalCircuit,   "HIGHWAY BRAWL"),
+                            (MatchMode.Deathmatch, ArenaMapType.DerbyArena,       RaceMapType.CoastalCircuit,   "COLOSSEUM SMASH"),
+                            (MatchMode.Deathmatch, ArenaMapType.FallingPlatforms, RaceMapType.CoastalCircuit,   "DROP ZONE"),
+                            (MatchMode.CrownRush,  ArenaMapType.ToiletArena,      RaceMapType.CoastalCircuit,   "FLUSH ROYALE"),
+                            (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.ConstructionYard, "GRAND PRIX FINALE"),
                         };
                     }
                     break;
@@ -610,7 +612,7 @@ namespace MotorBrawl.Core
                 {
                     RoundNumber = r + 1,
                     Mode = (MatchMode)Mathf.Clamp(pkt.RoundModes[r], 0, 3),
-                    ArenaMap = (ArenaMapType)Mathf.Clamp(pkt.RoundArenaMaps[r], 0, 2),
+                    ArenaMap = (ArenaMapType)Mathf.Clamp(pkt.RoundArenaMaps[r], 0, 3),
                     RaceMap = (RaceMapType)Mathf.Clamp(pkt.RoundRaceMaps[r], 0, 1),
                     StageTitleKey = string.IsNullOrWhiteSpace(pkt.RoundTitleKeys[r]) ? "HIGHWAY BRAWL" : pkt.RoundTitleKeys[r]
                 };

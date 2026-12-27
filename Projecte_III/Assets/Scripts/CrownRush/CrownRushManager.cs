@@ -541,7 +541,25 @@ namespace MotorBrawl.CrownRush
 
         private void KeepLooseCrownReachable()
         {
-            if (_crownVisual == null || _cameraObjective == null) return;
+            if (_crownVisual == null) return;
+
+            if (MotorBrawl.Derby.DerbyArenaManager.IsFallingPlatformsActive)
+            {
+                var derby = MotorBrawl.Derby.DerbyArenaManager.Instance;
+                if (!FallingPlatformsEngine.IsPointOverSolidPlatform(
+                    _crownVisual.WorldPickupPosition,
+                    derby.ArenaCenter,
+                    derby.CurrentFallingPhase,
+                    derby.CurrentFallingSafeMask,
+                    derby.CurrentFallingPhaseNormalizedT,
+                    1.0f))
+                {
+                    PlaceCrownAheadOnRoad(0f);
+                }
+                return;
+            }
+
+            if (_cameraObjective == null) return;
 
             Vector3 camForward = _cameraObjective.forward;
             camForward.y = 0f;
@@ -566,7 +584,16 @@ namespace MotorBrawl.CrownRush
 
             if (MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive)
             {
-                Vector3 center = MotorBrawl.Derby.DerbyArenaManager.Instance.ArenaCenter;
+                var derby = MotorBrawl.Derby.DerbyArenaManager.Instance;
+                if (derby.IsFallingPlatformsArena)
+                {
+                    int safeTile = FallingPlatformsEngine.FindNearestSafeTileIndex(
+                        derby.ArenaCenter, derby.ArenaCenter, derby.CurrentFallingSafeMask);
+                    Vector3 tilePos = FallingPlatformsEngine.GetTileCenterWorld(safeTile, derby.ArenaCenter);
+                    _crownVisual.PlaceLooseAt(new Vector3(tilePos.x, tilePos.y + 0.35f, tilePos.z));
+                    return;
+                }
+                Vector3 center = derby.ArenaCenter;
                 _crownVisual.PlaceLooseAt(new Vector3(center.x, center.y + 0.25f, center.z));
                 return;
             }

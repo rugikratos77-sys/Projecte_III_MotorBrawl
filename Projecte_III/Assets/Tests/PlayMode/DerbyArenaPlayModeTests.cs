@@ -68,6 +68,8 @@ namespace MotorBrawl.Tests.PlayMode
                 uiType.GetMethod("OnToggleMapTypeClicked", AllFlags).Invoke(lobbyUi, null);
                 Assert.IsTrue(GameModeConfig.IsToiletArena, "Lobby toggle button should cycle from Derby Arena to Toilet Arena.");
                 uiType.GetMethod("OnToggleMapTypeClicked", AllFlags).Invoke(lobbyUi, null);
+                Assert.IsTrue(GameModeConfig.IsFallingPlatformsArena, "Lobby toggle button should cycle from Toilet Arena to Falling Platforms.");
+                uiType.GetMethod("OnToggleMapTypeClicked", AllFlags).Invoke(lobbyUi, null);
                 Assert.IsFalse(GameModeConfig.IsDerbyArena, "Lobby toggle button should switch back to Road Mode.");
             }
             finally
@@ -1543,6 +1545,203 @@ namespace MotorBrawl.Tests.PlayMode
             }
             finally
             {
+                GameModeConfig.ResetToDefaults();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        private static void CaptureF186ShotIfRequested(Camera cam, string filename, int width = 1280, int height = 720)
+        {
+            string dir = System.Environment.GetEnvironmentVariable("MOTORBRAWL_F186_SHOTS_DIR");
+            if (string.IsNullOrWhiteSpace(dir)) return;
+            if (cam == null) cam = Camera.main ?? UnityEngine.Object.FindObjectOfType<Camera>();
+            if (cam == null) return;
+
+            System.IO.Directory.CreateDirectory(dir);
+            RenderTexture rt = new RenderTexture(width, height, 24);
+            RenderTexture prevTarget = cam.targetTexture;
+            RenderTexture prevActive = RenderTexture.active;
+            float prevAspect = cam.aspect;
+            var switched = new System.Collections.Generic.List<(Canvas c, RenderMode mode, Camera prevCam, float prevPlane)>();
+            try
+            {
+                cam.targetTexture = rt;
+                cam.aspect = (float)width / height;
+                Canvas[] canvases = UnityEngine.Object.FindObjectsOfType<Canvas>(false);
+                for (int i = 0; i < canvases.Length; i++)
+                {
+                    Canvas c = canvases[i];
+                    if (c == null || !c.isActiveAndEnabled) continue;
+                    if (c.renderMode == RenderMode.ScreenSpaceOverlay)
+                    {
+                        switched.Add((c, c.renderMode, c.worldCamera, c.planeDistance));
+                        c.renderMode = RenderMode.ScreenSpaceCamera;
+                        c.worldCamera = cam;
+                        c.planeDistance = Mathf.Max(cam.nearClipPlane + 0.5f, 1.0f);
+                    }
+                }
+                Canvas.ForceUpdateCanvases();
+                cam.Render();
+                RenderTexture.active = rt;
+                Texture2D tex = new Texture2D(width, height, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+                tex.Apply();
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, filename), tex.EncodeToPNG());
+                UnityEngine.Object.Destroy(tex);
+            }
+            finally
+            {
+                for (int i = 0; i < switched.Count; i++)
+                {
+                    var s = switched[i];
+                    if (s.c == null) continue;
+                    s.c.renderMode = s.mode;
+                    s.c.worldCamera = s.prevCam;
+                    s.c.planeDistance = s.prevPlane;
+                }
+                Canvas.ForceUpdateCanvases();
+                cam.targetTexture = prevTarget;
+                cam.aspect = prevAspect;
+                RenderTexture.active = prevActive;
+                rt.Release();
+                UnityEngine.Object.Destroy(rt);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator F186_FallingPlatformsArena_Builds9Tiles_WarnsDropsRecovers_AndCapturesVisualChecks()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                // 1. Verify Mode Select modal 5-pill bar renders cleanly in EN & CA without clipping/overlap
+                GameModeConfig.ResetToDefaults();
+                LocalizationManager.ResetToEnglishForTests();
+                SceneManager.LoadScene("Menu");
+                yield return null;
+                yield return null;
+
+                var uiType = GetGameType("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
+                var menuUi = UnityEngine.Object.FindObjectOfType(uiType, true) as Component;
+                Assert.IsNotNull(menuUi);
+                uiType.GetMethod("OpenModeMenu", AllFlags).Invoke(menuUi, new object[] { null, null });
+                uiType.GetMethod("SelectMapType", AllFlags).Invoke(menuUi, new object[] { ArenaMapType.FallingPlatforms });
+                Assert.IsTrue(GameModeConfig.IsFallingPlatformsArena);
+                yield return null;
+                yield return null;
+                CaptureF186ShotIfRequested(Camera.main, "f186_menu_en.png");
+
+                LocalizationManager.SetLanguage(GameLanguage.Catalan, savePreference: false);
+                uiType.GetMethod("RefreshLabels", AllFlags).Invoke(menuUi, null);
+                yield return null;
+                yield return null;
+                CaptureF186ShotIfRequested(Camera.main, "f186_menu_ca.png");
+
+                // 2. Load Falling Platforms Arena with 4 players (1 human + 3 AI)
+                LocalizationManager.ResetToEnglishForTests();
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.FallingPlatforms;
+                GameModeConfig.AiPlayerCount = 3;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+                yield return null;
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                Assert.IsNotNull(pm, "PlayersManager must exist in Lobby scene.");
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 4);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+
+                var derbyType = GetGameType("MotorBrawl.Derby.DerbyArenaManager");
+                var derby = UnityEngine.Object.FindObjectOfType(derbyType, true) as Component;
+                Assert.IsNotNull(derby, "DerbyArenaManager must activate for Falling Platforms.");
+                Assert.IsTrue((bool)derbyType.GetProperty("IsFallingPlatformsArena", AllFlags).GetValue(derby));
+
+                // Verify all 9 platform tiles exist and are initially solid at y=0
+                GameObject grid = GameObject.Find("FallingPlatformsGrid");
+                Assert.IsNotNull(grid, "FallingPlatformsGrid must be constructed.");
+                Assert.AreEqual(9, grid.transform.childCount, "Falling Platforms Arena must have exactly 9 tiles (#1..#9).");
+
+                // Capture IDLE shot
+                yield return null;
+                CaptureF186ShotIfRequested(Camera.main, "f186_arena_idle.png");
+
+                // Force WARNING state with tiles #2, #5, #8 safe (vertical center lane: bits 1, 4, 7 = 0x092)
+                ushort safeMask = (1 << 1) | (1 << 4) | (1 << 7);
+                var forceMethod = derbyType.GetMethod("ForceFallingPlatformsStateForTest", AllFlags);
+                forceMethod.Invoke(derby, new object[] { FallingPlatformPhase.Warning, safeMask, 1.4f, 0 });
+                yield return null;
+                CaptureF186ShotIfRequested(Camera.main, "f186_arena_warning.png");
+
+                // Force DROPPED HOLD state: verify 6 doomed tiles dropped below -20m with colliders disabled,
+                // while 3 safe tiles stay at y=0 with solid colliders enabled!
+                forceMethod.Invoke(derby, new object[] { FallingPlatformPhase.DroppedHold, safeMask, 1.2f, 0 });
+                yield return null;
+                int solidCount = 0;
+                int droppedCount = 0;
+                for (int i = 0; i < 9; i++)
+                {
+                    Transform tile = grid.transform.GetChild(i);
+                    BoxCollider bc = tile.GetComponentInChildren<BoxCollider>(true);
+                    bool expectedSafe = FallingPlatformsEngine.IsTileSafe(i, safeMask);
+                    Assert.AreEqual(expectedSafe, bc.enabled, $"Tile {i + 1} collider enabled state mismatch.");
+                    if (expectedSafe)
+                    {
+                        Assert.AreEqual(0f, tile.localPosition.y, 0.05f);
+                        solidCount++;
+                    }
+                    else
+                    {
+                        Assert.Less(tile.localPosition.y, -20f, $"Doomed tile {i + 1} must drop into the abyss.");
+                        droppedCount++;
+                    }
+                }
+                Assert.AreEqual(3, solidCount);
+                Assert.AreEqual(6, droppedCount);
+
+                // Verify respawn picker strictly chooses a SAFE platform!
+                var pickRespawn = derbyType.GetMethod("PickSafeDerbyRespawnPosition", AllFlags);
+                for (int r = 0; r < 10; r++)
+                {
+                    Vector3 spot = (Vector3)pickRespawn.Invoke(derby, new object[] { null });
+                    int tileIdx = FallingPlatformsEngine.GetTileIndexAtPosition(spot, Vector3.zero);
+                    Assert.IsTrue(FallingPlatformsEngine.IsTileSafe(tileIdx, safeMask),
+                        $"Respawn spot {spot} landed on non-safe tile {tileIdx} during DroppedHold!");
+                }
+
+                CaptureF186ShotIfRequested(Camera.main, "f186_arena_dropped.png");
+
+                // Verify network sync packet round-trip updates state cleanly
+                var applyWo = derbyType.GetMethod("ApplyNetworkWorldObject", AllFlags);
+                ushort centerOnlyMask = 1 << 4;
+                applyWo.Invoke(derby, new object[]
+                {
+                    new OnlineWorldObjectPacket
+                    {
+                        Action = OnlineWorldObjectAction.FallingPlatformsState,
+                        NetId = (4 << 16) | centerOnlyMask,
+                        SubType = (byte)FallingPlatformPhase.Rising,
+                        Position = Vector3.zero,
+                        Rotation = Quaternion.identity,
+                        ExtraFloat = 0.92f
+                    }
+                });
+                Assert.AreEqual(FallingPlatformPhase.Rising, derbyType.GetProperty("CurrentFallingPhase", AllFlags).GetValue(derby));
+                Assert.AreEqual(centerOnlyMask, (ushort)derbyType.GetProperty("CurrentFallingSafeMask", AllFlags).GetValue(derby));
+            }
+            finally
+            {
+                LocalizationManager.ResetToEnglishForTests();
                 GameModeConfig.ResetToDefaults();
                 LogAssert.ignoreFailingMessages = false;
             }

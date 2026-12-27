@@ -78,6 +78,8 @@ namespace MotorBrawl.Online
         private readonly System.Collections.Generic.List<OnlineWorldObjectPacket> _pendingClientWorldObjects = new System.Collections.Generic.List<OnlineWorldObjectPacket>();
         private bool _hasHostActiveChaosEvent;
         private OnlineWorldObjectPacket _hostActiveChaosEvent;
+        private bool _hasHostFallingPlatformsState;
+        private OnlineWorldObjectPacket _hostFallingPlatformsState;
 
         public System.Collections.Generic.List<OnlineTileSpawnPacket> DrainPendingClientTiles()
         {
@@ -101,6 +103,7 @@ namespace MotorBrawl.Online
             _hostActiveWorldObjects.Clear();
             _pendingClientWorldObjects.Clear();
             _hasHostActiveChaosEvent = false;
+            _hasHostFallingPlatformsState = false;
         }
 
         private NetworkManager _networkManager;
@@ -705,6 +708,10 @@ namespace MotorBrawl.Online
                     _hasHostActiveChaosEvent = pkt.SubType != 0;
                     _hostActiveChaosEvent = pkt;
                     break;
+                case OnlineWorldObjectAction.FallingPlatformsState:
+                    _hasHostFallingPlatformsState = true;
+                    _hostFallingPlatformsState = pkt;
+                    break;
             }
 
             SendNamedMessageToAllClients(MsgWorldObject, pkt.Serialize(), NetworkDelivery.ReliableSequenced);
@@ -1232,6 +1239,10 @@ namespace MotorBrawl.Online
             if (_hasHostActiveChaosEvent)
             {
                 SendNamedMessage(MsgWorldObject, senderClientId, _hostActiveChaosEvent.Serialize(), NetworkDelivery.ReliableSequenced);
+            }
+            if (_hasHostFallingPlatformsState)
+            {
+                SendNamedMessage(MsgWorldObject, senderClientId, _hostFallingPlatformsState.Serialize(), NetworkDelivery.ReliableSequenced);
             }
         }
 
