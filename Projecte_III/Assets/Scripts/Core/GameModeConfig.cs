@@ -59,7 +59,7 @@ namespace MotorBrawl.Core
         public const int MinAiPlayers = 0;
         public const int MaxAiPlayers = 3;
         public const int DefaultAiPlayers = 3;
-        public const bool ScrapOnlineEnabled = false; // F-187: Enabled in Milestone 4 once ScrapNetSync lands!
+        public const bool ScrapOnlineEnabled = true; // F-187 (M4): Online co-op SCRAP enabled!
 
         private static bool _loaded;
         private static MatchMode _currentMode = MatchMode.Deathmatch;

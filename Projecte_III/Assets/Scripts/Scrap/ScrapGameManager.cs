@@ -34,7 +34,9 @@ namespace MotorBrawl.Scrap
         public ScrapComboFrenzyFX ComboFrenzyFX { get; private set; }
         public ScrapBossHud BossHud { get; private set; }
         public ScrapResultUI ResultUI { get; private set; }
+        public ScrapNetSync NetSync { get; private set; }
         public bool NetworkClientMirror { get; set; }
+        private bool _frenzyOstPlaying;
 
         private GameObject _worldRoot;
         private PlayersManager _playersManager;
@@ -144,7 +146,41 @@ namespace MotorBrawl.Scrap
 
             BindActivePlayers();
             _matchSeed = unchecked(Environment.TickCount ^ 20261228);
+
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            if (onlineNet != null && onlineNet.IsOnlineSessionActive)
+            {
+                NetSync = gameObject.AddComponent<ScrapNetSync>();
+                NetSync.Initialize(this, onlineNet);
+            }
+
             _started = true;
+        }
+
+        public ScrapNetSync EnsureNetSyncForTests()
+        {
+            if (NetSync == null)
+            {
+                NetSync = gameObject.AddComponent<ScrapNetSync>();
+                NetSync.Initialize(this, MotorBrawl.Online.OnlineMultiplayerManager.Instance);
+            }
+            return NetSync;
+        }
+
+        public bool IsSlotCpu(int slot) => slot < 0 || slot >= _bindings.Length || _bindings[slot] == null || _bindings[slot].IsCpu;
+        public bool IsSlotTurboActive(int slot) => slot >= 0 && slot < _bindings.Length && _bindings[slot] != null && _bindings[slot].TurboActiveRemaining > 0f;
+        public Vector3 GetPlayerWorldPosSafe(int slot) => (slot >= 0 && slot < _bindings.Length && _bindings[slot] != null && _bindings[slot].CarTransform != null) ? _bindings[slot].CarTransform.position : Vector3.zero;
+        public PlayerInputs[] GetPlayerInputsArray() => _playerInputsBuf;
+
+        public void HandleDisconnectedSlotBecameCpu(int slot)
+        {
+            if (Engine == null || slot < 0 || slot >= ScrapMatchEngine.MaxPlayers) return;
+            SyncHumanFlagsToEngine();
+            if (Engine.Phase == ScrapPhase.Shop && Engine.GetPlayerState(slot).Active)
+            {
+                Engine.ApplyAutoAiShopping(slot);
+                RefreshShopUI();
+            }
         }
 
         private void BindActivePlayers()
@@ -1218,6 +1254,8 @@ namespace MotorBrawl.Scrap
 
             EnemyPool.Despawn(unit);
             Engine.NotifyEnemyKilled(kind, killerSlot, enemyId, awardRage: awardScrap);
+            if (NetSync != null && NetSync.IsHostAuthority)
+                NetSync.BroadcastHostEvent(ScrapNetEventType.EnemyDied, (byte)kind, (byte)Mathf.Clamp(killerSlot, 0, 255), 0, deathPos);
 
             if (FxPool != null)
             {
@@ -1302,6 +1340,8 @@ namespace MotorBrawl.Scrap
             }
             DerbyArenaManager.TriggerCameraShake(1.1f, 0.35f);
             if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("ExplodingBarrel_SFX", 0.9f);
+            if (NetSync != null && NetSync.IsHostAuthority)
+                NetSync.BroadcastHostEvent(ScrapNetEventType.BossPhase, (byte)nextPhase, 0, 0, bossPos);
         }
 
         private void HandleBossStompDetonated()
@@ -1318,9 +1358,20 @@ namespace MotorBrawl.Scrap
 
         private void HandlePlayerCastVote(int slot, int optionIdx)
         {
+            if (NetworkClientMirror)
+            {
+                if (NetSync != null) NetSync.SendClientCommand(ScrapCommandType.Vote, (byte)optionIdx);
+                return;
+            }
+            ExecuteHostCastVote(slot, optionIdx);
+        }
+
+        public void ExecuteHostCastVote(int slot, int optionIdx)
+        {
             if (Engine == null || !Engine.CastMutatorVote(slot, optionIdx)) return;
             if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("CountdownNumbers_SFX", 1.25f);
             RefreshVoteUI();
+            if (NetSync != null && NetSync.IsHostAuthority) NetSync.BroadcastHostState(reliable: true);
         }
 
         private void OpenVotePanel()
@@ -1356,6 +1407,8 @@ namespace MotorBrawl.Scrap
 
             BuildPlayerVoteViews();
             VoteUI.Open(Engine.Wave, options, Engine.GetPhaseRemainingSeconds(), _voteViews, _playerInputsBuf);
+            if (NetSync != null && NetSync.IsHostAuthority)
+                NetSync.BroadcastVoteOpened(Engine.Mutators.GetVoteOption(0), Engine.Mutators.GetVoteOption(1), Engine.Mutators.GetVoteOption(2));
         }
 
         private void RefreshVoteUI()
@@ -1390,48 +1443,103 @@ namespace MotorBrawl.Scrap
 
         private bool HandleShopBuyUpgrade(int slot, ScrapUpgrade upgrade)
         {
+            if (NetworkClientMirror)
+            {
+                if (NetSync != null) NetSync.SendClientCommand(ScrapCommandType.Buy, (byte)upgrade);
+                return false;
+            }
+            return ExecuteHostShopBuy(slot, upgrade);
+        }
+
+        public bool ExecuteHostShopBuy(int slot, ScrapUpgrade upgrade)
+        {
             if (Engine == null || !Engine.TryBuyUpgrade(slot, upgrade)) return false;
             if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("ModifierBox_SFX", 1.35f);
             RefreshShopUI();
             PushHudSnapshot();
+            if (NetSync != null && NetSync.IsHostAuthority) NetSync.BroadcastHostState(reliable: true);
             return true;
         }
 
         private bool HandleShopRefundUpgrade(int slot, ScrapUpgrade upgrade)
         {
+            if (NetworkClientMirror)
+            {
+                if (NetSync != null) NetSync.SendClientCommand(ScrapCommandType.Refund, (byte)upgrade);
+                return false;
+            }
+            return ExecuteHostShopRefund(slot, upgrade);
+        }
+
+        public bool ExecuteHostShopRefund(int slot, ScrapUpgrade upgrade)
+        {
             if (Engine == null || !Engine.TryRefundUpgrade(slot, upgrade)) return false;
             if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("HitCar_SFX", 1.15f);
             RefreshShopUI();
             PushHudSnapshot();
+            if (NetSync != null && NetSync.IsHostAuthority) NetSync.BroadcastHostState(reliable: true);
             return true;
         }
 
         private bool HandleShopRefundAll(int slot)
         {
+            if (NetworkClientMirror)
+            {
+                if (NetSync != null) NetSync.SendClientCommand(ScrapCommandType.RefundAll);
+                return false;
+            }
+            return ExecuteHostShopRefundAll(slot);
+        }
+
+        public bool ExecuteHostShopRefundAll(int slot)
+        {
             if (Engine == null || Engine.TryRefundAllUpgrades(slot) <= 0) return false;
             if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("HitCar_SFX", 1.0f);
             RefreshShopUI();
             PushHudSnapshot();
+            if (NetSync != null && NetSync.IsHostAuthority) NetSync.BroadcastHostState(reliable: true);
             return true;
         }
 
         private bool HandleShopRepairReactor(int slot)
+        {
+            if (NetworkClientMirror)
+            {
+                if (NetSync != null) NetSync.SendClientCommand(ScrapCommandType.RepairReactor);
+                return false;
+            }
+            return ExecuteHostShopRepair(slot);
+        }
+
+        public bool ExecuteHostShopRepair(int slot)
         {
             if (Engine == null || !Engine.TryRepairReactor(slot)) return false;
             if (Reactor != null) Reactor.TriggerRepairPulse();
             if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("ModifierBox_SFX", 1.45f);
             RefreshShopUI();
             PushHudSnapshot();
+            if (NetSync != null && NetSync.IsHostAuthority) NetSync.BroadcastHostState(reliable: true);
             return true;
         }
 
         private void HandleShopToggleReady(int slot)
+        {
+            if (NetworkClientMirror)
+            {
+                if (NetSync != null) NetSync.SendClientCommand(ScrapCommandType.Ready);
+                return;
+            }
+            ExecuteHostShopToggleReady(slot);
+        }
+
+        public void ExecuteHostShopToggleReady(int slot)
         {
             if (Engine == null) return;
             ScrapPlayerState st = Engine.GetPlayerState(slot);
             Engine.SetReady(slot, !st.Ready);
             if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("CountdownNumbers_SFX", 1.2f);
             RefreshShopUI();
+            if (NetSync != null && NetSync.IsHostAuthority) NetSync.BroadcastHostState(reliable: true);
         }
 
         private void OpenShopPanel()
@@ -1524,6 +1632,8 @@ namespace MotorBrawl.Scrap
         private void HandleEngineComboTriggered(ScrapCombo combo, string suffix)
         {
             if (ComboFrenzyFX != null) ComboFrenzyFX.ShowCombo(combo, suffix);
+            if (NetSync != null && NetSync.IsHostAuthority)
+                NetSync.BroadcastHostEvent(ScrapNetEventType.Combo, (byte)combo, 0, 0, Vector3.zero);
         }
 
         private void HandleMutatorChosen(int bitIndex)
@@ -1546,11 +1656,30 @@ namespace MotorBrawl.Scrap
             if (Hud != null)
                 Hud.ShowBanner(LocalizationManager.Get("scrap.frenzy", "FRENZY!"), CartoonUITheme.SunGold, 2.2f);
             DerbyArenaManager.TriggerCameraShake(0.65f, 0.25f);
-            if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("Boost_SFX", 1.35f);
+            if (AudioManager.Instance != null)
+            {
+                AudioManager.Instance.Play_SFX("Boost_SFX", 1.35f);
+                AudioManager.Instance.Play_OST("ScrapFrenzy_OST");
+                _frenzyOstPlaying = true;
+            }
+            if (NetSync != null && NetSync.IsHostAuthority)
+                NetSync.BroadcastHostEvent(ScrapNetEventType.FrenzyStarted, 0, 0, 0, Vector3.zero);
             PushHudSnapshot();
         }
 
-        private void HandleFrenzyEnded() => PushHudSnapshot();
+        private void HandleFrenzyEnded()
+        {
+            RestoreNormalGameplayOstIfFrenzy();
+            PushHudSnapshot();
+        }
+
+        private void RestoreNormalGameplayOstIfFrenzy()
+        {
+            if (!_frenzyOstPlaying) return;
+            _frenzyOstPlaying = false;
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.Play_OST("InGameMusic_OST");
+        }
 
         private void HandlePhaseChanged(ScrapPhase phase)
         {
@@ -1620,6 +1749,8 @@ namespace MotorBrawl.Scrap
                     break;
             }
             PushHudSnapshot();
+            if (NetSync != null && NetSync.IsHostAuthority)
+                NetSync.BroadcastHostState(reliable: true);
         }
 
         private void HandlePlayerDowned(int slot)
@@ -1684,6 +1815,7 @@ namespace MotorBrawl.Scrap
 
         private void ClearCombatActorsForRetry()
         {
+            RestoreNormalGameplayOstIfFrenzy();
             CloseShopAndVoteAndUnlockCars();
             if (BossController != null) BossController.HideAllOverlays();
             if (ObjectiveActors != null) ObjectiveActors.SetActiveObjective(Engine.CurrentObjective, false);

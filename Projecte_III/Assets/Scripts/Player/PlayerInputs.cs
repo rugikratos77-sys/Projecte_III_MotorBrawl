@@ -41,6 +41,7 @@ public class PlayerInputs : MonoBehaviour
         public bool backward;
         public bool left;
         public bool right;
+        public bool drift;
         public bool leftArrow;
         public bool rightArrow;
         public bool upArrow;

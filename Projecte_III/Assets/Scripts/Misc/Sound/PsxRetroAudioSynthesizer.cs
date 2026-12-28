@@ -23,6 +23,7 @@ namespace MotorBrawl.Audio
         private const int SampleRate = 22050;
         public const int GameplayTrackVariantCount = 3;
         public const string PodiumTrackKey = "Psx98_Podium_OST";
+        public const string ScrapFrenzyTrackKey = "Psx98_ScrapFrenzy_OST";
         private static readonly Dictionary<string, AudioClip> TrackCache = new Dictionary<string, AudioClip>(System.StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, AudioClip> SfxCache = new Dictionary<string, AudioClip>(System.StringComparer.OrdinalIgnoreCase);
         private static int _lastGameplayVariant = -1;
@@ -73,6 +74,24 @@ namespace MotorBrawl.Audio
         {
             clip = null;
             if (string.IsNullOrEmpty(ostName)) return false;
+
+            if (ostName.IndexOf("Frenzy", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || ostName.IndexOf("ScrapFrenzy", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                if (TrackCache.TryGetValue(ScrapFrenzyTrackKey, out AudioClip cachedFrenzy) && cachedFrenzy != null)
+                {
+                    clip = cachedFrenzy;
+                    return true;
+                }
+
+                clip = LoadStudioPsxTrack(ScrapFrenzyTrackKey);
+                if (clip == null)
+                    clip = BuildInGameOverdriveBrawlVariant3(ScrapFrenzyTrackKey);
+
+                if (clip != null)
+                    TrackCache[ScrapFrenzyTrackKey] = clip;
+                return clip != null;
+            }
 
             if (ostName.IndexOf("Podium", System.StringComparison.OrdinalIgnoreCase) >= 0
                 || ostName.IndexOf("Cup", System.StringComparison.OrdinalIgnoreCase) >= 0

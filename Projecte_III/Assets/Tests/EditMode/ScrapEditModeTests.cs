@@ -764,5 +764,162 @@ namespace MotorBrawl.Tests.EditMode
             boss.ApplyDamage(999999f, Vector3.back, Vector3.forward);
             Assert.IsTrue(boss.IsDead);
         }
+
+        // =========================================================================
+        // MILESTONE 4 TESTS: ONLINE PROTOCOL, MTU, BACKWARD COMPAT & COMMAND SECURITY
+        // =========================================================================
+
+        [Test]
+        public void F187_M4_ScrapPackets_RoundTrip_ExactSizes()
+        {
+            Assert.IsTrue(GameModeConfig.ScrapOnlineEnabled, "M4 must enable online SCRAP.");
+
+            // 1. ScrapStatePacket (exact 80 bytes)
+            var state = new ScrapStatePacket
+            {
+                Sequence = 42,
+                Phase = ScrapPhase.Shop,
+                Wave = 7,
+                Objective = ScrapObjective.Territory,
+                Difficulty = ScrapDifficulty.Expert,
+                ObjectiveProgressA = 64,
+                ObjectiveProgressB = 0b01_10_11,
+                PhaseTimeTenths = 285,
+                ReactorHp = 1420,
+                ReactorMaxHp = 2000,
+                Rage = 78,
+                FrenzyTimeTenths = 0,
+                RetriesRemaining = 1,
+                VoteOptionsLeft = 5,
+                MutatorBits = 0b0101_0011
+            };
+            state.Players[0] = new ScrapPlayerNetState { Hp = 120, MaxHp = 140, Scrap = 345, StateBits = 0b0001, ReviveProgressByte = 0, AutoRespawnTenths = 0, ReadyVoteBits = 1, PackedUpgrades = 0x12345678 };
+            state.Players[1] = new ScrapPlayerNetState { Hp = 0, MaxHp = 100, Scrap = 220, StateBits = 0b0011, ReviveProgressByte = 128, AutoRespawnTenths = 95, ReadyVoteBits = 0, PackedUpgrades = 0x00001234 };
+            byte[] stateBytes = state.Serialize();
+            Assert.AreEqual(ScrapStatePacket.ExactByteSize, stateBytes.Length);
+            Assert.IsTrue(ScrapStatePacket.TryDeserialize(stateBytes, out ScrapStatePacket stateOut));
+            Assert.AreEqual(42u, stateOut.Sequence);
+            Assert.AreEqual(ScrapPhase.Shop, stateOut.Phase);
+            Assert.AreEqual(7, stateOut.Wave);
+            Assert.AreEqual(ScrapObjective.Territory, stateOut.Objective);
+            Assert.AreEqual(ScrapDifficulty.Expert, stateOut.Difficulty);
+            Assert.AreEqual(1420, stateOut.ReactorHp);
+            Assert.AreEqual(78, stateOut.Rage);
+            Assert.AreEqual(0x12345678u, stateOut.Players[0].PackedUpgrades);
+            Assert.AreEqual(95, stateOut.Players[1].AutoRespawnTenths);
+
+            // 2. ScrapEventPacket (exact 13 bytes)
+            var ev = new ScrapEventPacket { EventType = ScrapNetEventType.VoteOpened, ArgA = 2, ArgB = 5, Value = 7, Sequence = 19 };
+            ev.SetPosition(new Vector3(12.34f, 1.50f, -8.75f));
+            byte[] evBytes = ev.Serialize();
+            Assert.AreEqual(ScrapEventPacket.ExactByteSize, evBytes.Length);
+            Assert.IsTrue(ScrapEventPacket.TryDeserialize(evBytes, out ScrapEventPacket evOut));
+            Assert.AreEqual(ScrapNetEventType.VoteOpened, evOut.EventType);
+            Assert.AreEqual(2, evOut.ArgA);
+            Assert.AreEqual(5, evOut.ArgB);
+            Assert.AreEqual(7, evOut.Value);
+            Assert.AreEqual(12.34f, evOut.GetPosition().x, 0.02f);
+
+            // 3. ScrapCommandPacket (exact 6 bytes)
+            var cmd = new ScrapCommandPacket { CommandType = ScrapCommandType.Buy, Argument = (byte)ScrapUpgrade.Destruction, Amount = 40, Sequence = 12 };
+            byte[] cmdBytes = cmd.Serialize();
+            Assert.AreEqual(ScrapCommandPacket.ExactByteSize, cmdBytes.Length);
+            Assert.IsTrue(ScrapCommandPacket.TryDeserialize(cmdBytes, out ScrapCommandPacket cmdOut));
+            Assert.AreEqual(ScrapCommandType.Buy, cmdOut.CommandType);
+            Assert.AreEqual((byte)ScrapUpgrade.Destruction, cmdOut.Argument);
+            Assert.AreEqual(12, cmdOut.Sequence);
+        }
+
+        [Test]
+        public void F187_M4_EnemySnapshot_32Enemies_StaysUnder1200Bytes_AndRejectsMalformedPackets()
+        {
+            var snap = new ScrapEnemySnapshotPacket { Sequence = 99, HostTimeMs = 123456, Wave = 10, Count = 32 };
+            for (int i = 0; i < 32; i++)
+            {
+                snap.Enemies[i] = new ScrapEnemyNetEntry
+                {
+                    PoolIndex = (byte)i,
+                    Kind = (ScrapEnemyKind)(i % 15),
+                    Generation = (byte)((i * 3) & 0x0F),
+                    Flags = ScrapEnemyNetFlags.Shielded | ScrapEnemyNetFlags.Telegraphing,
+                    Xcm = ScrapEnemyNetEntry.QuantizeCm(float.NaN), // NaN must sanitize to 0!
+                    Ycm = ScrapEnemyNetEntry.QuantizeCm(1.25f),
+                    Zcm = ScrapEnemyNetEntry.QuantizeCm(-14.5f),
+                    YawByte = ScrapEnemyNetEntry.QuantizeYaw(float.PositiveInfinity),
+                    HpFractionByte = 200,
+                    VelXQuarter = ScrapEnemyNetEntry.QuantizeQuarterSpeed(12.5f),
+                    VelZQuarter = ScrapEnemyNetEntry.QuantizeQuarterSpeed(-8.25f)
+                };
+            }
+            byte[] bytes = snap.Serialize();
+            Assert.AreEqual(426, bytes.Length, "32-enemy snapshot must be exact 10 + 13*32 = 426 bytes.");
+            Assert.Less(bytes.Length, 1200, "Unreliable packet MUST stay strictly below 1200 bytes MTU.");
+            Assert.IsTrue(ScrapEnemySnapshotPacket.TryDeserialize(bytes, out ScrapEnemySnapshotPacket parsed));
+            Assert.AreEqual(32, parsed.Count);
+            Assert.AreEqual(0, parsed.Enemies[0].Xcm, "NaN coordinate must sanitize cleanly to 0.");
+
+            // Reject every possible truncation & oversized corruption across all 4 packet types
+            for (int len = 0; len < ScrapStatePacket.ExactByteSize; len++)
+                Assert.IsFalse(ScrapStatePacket.TryDeserialize(new byte[len], out _));
+            Assert.IsFalse(ScrapStatePacket.TryDeserialize(new byte[ScrapStatePacket.ExactByteSize + 1], out _));
+
+            for (int len = 0; len < ScrapEventPacket.ExactByteSize; len++)
+                Assert.IsFalse(ScrapEventPacket.TryDeserialize(new byte[len], out _));
+            Assert.IsFalse(ScrapEventPacket.TryDeserialize(new byte[ScrapEventPacket.ExactByteSize + 2], out _));
+
+            for (int len = 0; len < ScrapCommandPacket.ExactByteSize; len++)
+                Assert.IsFalse(ScrapCommandPacket.TryDeserialize(new byte[len], out _));
+            Assert.IsFalse(ScrapCommandPacket.TryDeserialize(new byte[ScrapCommandPacket.ExactByteSize + 2], out _));
+
+            Assert.IsFalse(ScrapEnemySnapshotPacket.TryDeserialize(new byte[9], out _));
+            Assert.IsFalse(ScrapEnemySnapshotPacket.TryDeserialize(new byte[ScrapEnemySnapshotPacket.MaxByteSize + 10], out _));
+        }
+
+        [Test]
+        public void F187_M4_LobbyState_ScrapDifficulty_IsBackwardCompatible_AndExistingPacketsUnchanged()
+        {
+            var lobby = new OnlineLobbyState
+            {
+                RoomName = "ScrapSquad",
+                Mode = MatchMode.Scrap,
+                ScrapDifficulty = ScrapDifficulty.Nightmare,
+                AiPlayerCount = 2
+            };
+            byte[] fullBytes = lobby.Serialize();
+            Assert.IsTrue(OnlineLobbyState.TryDeserialize(fullBytes, out OnlineLobbyState parsedFull));
+            Assert.AreEqual(MatchMode.Scrap, parsedFull.Mode);
+            Assert.AreEqual(ScrapDifficulty.Nightmare, parsedFull.ScrapDifficulty);
+
+            // Strip final ScrapDifficulty byte to simulate legacy peer packet -> must still parse cleanly with Normal default!
+            byte[] legacyBytes = new byte[fullBytes.Length - 1];
+            System.Array.Copy(fullBytes, legacyBytes, legacyBytes.Length);
+            Assert.IsTrue(OnlineLobbyState.TryDeserialize(legacyBytes, out OnlineLobbyState parsedLegacy));
+            Assert.AreEqual(MatchMode.Scrap, parsedLegacy.Mode);
+            Assert.AreEqual(ScrapDifficulty.Normal, parsedLegacy.ScrapDifficulty);
+
+            // Confirm OnlineInputPacket stays exact unchanged byte size & packs Drift bit 4!
+            var inp = new OnlineInputPacket { SlotIndex = 1, ButtonsMask = OnlineInputPacket.PackButtons(true, false, false, false, true), ShootDir = 0, Sequence = 7 };
+            byte[] inpBytes = inp.Serialize();
+            Assert.IsTrue(OnlineInputPacket.TryDeserialize(inpBytes, out OnlineInputPacket inpOut));
+            Assert.IsTrue(inpOut.Forward);
+            Assert.IsTrue(inpOut.Drift);
+        }
+
+        [Test]
+        public void F187_M4_Commands_CannotSpendForOthers_OrTwice()
+        {
+            var validator = new ScrapCommandValidator();
+            var c0 = new ScrapCommandPacket { CommandType = ScrapCommandType.Buy, Argument = 0, Sequence = 0 };
+            var c1 = new ScrapCommandPacket { CommandType = ScrapCommandType.Buy, Argument = 0, Sequence = 1 };
+            var c2 = new ScrapCommandPacket { CommandType = ScrapCommandType.Buy, Argument = 0, Sequence = 2 };
+
+            Assert.IsFalse(validator.TryAcceptCommand(1, c0), "Sequence 0 must be rejected.");
+            Assert.IsTrue(validator.TryAcceptCommand(1, c1), "First valid sequence must pass.");
+            Assert.IsFalse(validator.TryAcceptCommand(1, c1), "Duplicate sequence must be rejected (cannot double-spend!).");
+            Assert.IsTrue(validator.TryAcceptCommand(1, c2), "Next sequence must pass.");
+            Assert.IsFalse(validator.TryAcceptCommand(1, c1), "Out-of-order replay sequence must be rejected.");
+            Assert.IsFalse(validator.TryAcceptCommand(-1, c2), "Invalid sender slot must be rejected.");
+            Assert.IsFalse(validator.TryAcceptCommand(4, c2), "Out-of-bounds sender slot must be rejected.");
+        }
     }
 }

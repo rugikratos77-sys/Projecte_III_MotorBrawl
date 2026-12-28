@@ -269,6 +269,12 @@ namespace MotorBrawl.Online
                 PlayClickSfx();
                 return;
             }
+            if (GameModeConfig.IsScrapMode)
+            {
+                GameModeConfig.CycleScrapDifficulty(1);
+                PlayClickSfx();
+                return;
+            }
             if (GameModeConfig.IsRaceMode)
                 GameModeConfig.ToggleRaceMapType();
             else
@@ -779,11 +785,13 @@ namespace MotorBrawl.Online
                 ? new Color(0.95f, 0.56f, 0.04f, 1f)
                 : (isRandom
                     ? new Color(0.86f, 0.22f, 0.66f, 1f)
-                    : (curMode == MatchMode.RaceMode
-                        ? CartoonUITheme.Emerald
-                        : (curMode == MatchMode.HotPotato
-                            ? CartoonUITheme.HotOrange
-                            : (curMode == MatchMode.CrownRush ? CartoonUITheme.RoyalPurple : CartoonUITheme.ArcadeBlue))));
+                    : (curMode == MatchMode.Scrap
+                        ? new Color(0.84f, 0.34f, 0.14f, 1f)
+                        : (curMode == MatchMode.RaceMode
+                            ? CartoonUITheme.Emerald
+                            : (curMode == MatchMode.HotPotato
+                                ? CartoonUITheme.HotOrange
+                                : (curMode == MatchMode.CrownRush ? CartoonUITheme.RoyalPurple : CartoonUITheme.ArcadeBlue)))));
             if (_hostModeButtonText != null) _hostModeButtonText.text = modeStr;
             if (_hostModeButtonBg != null) _hostModeButtonBg.color = modeCol;
             if (_lobbyModeButtonText != null) _lobbyModeButtonText.text = modeStr;
@@ -803,6 +811,14 @@ namespace MotorBrawl.Online
                     _lobbyMapButtonText.text = "MAP: RANDOM";
                     _lobbyMapButtonBg.color = CartoonUITheme.SunGold;
                     _lobbyMapButtonText.color = CartoonUITheme.InkNavy;
+                }
+                else if (curMode == MatchMode.Scrap)
+                {
+                    ScrapDifficulty curDiff = (connected && net != null) ? net.LobbyState.ScrapDifficulty : GameModeConfig.CurrentScrapDifficulty;
+                    string diffWord = LocalizationManager.Get(ScrapCatalog.GetDifficulty(curDiff).LocalizationKey, curDiff.ToString().ToUpperInvariant());
+                    _lobbyMapButtonText.text = $"SCRAP: {diffWord}";
+                    _lobbyMapButtonBg.color = new Color(0.84f, 0.34f, 0.14f, 1f);
+                    _lobbyMapButtonText.color = Color.white;
                 }
                 else if (curMode == MatchMode.RaceMode)
                 {
@@ -912,9 +928,11 @@ namespace MotorBrawl.Online
                         ? $"{LocalizationManager.TranslateText(TournamentEngine.GetCupPresetDisplayKey(net.LobbyState.TournamentCup))} ({net.LobbyState.TournamentRoundCount}R)"
                         : (net.LobbyState.RandomMatchEnabled
                             ? "MAP: RANDOM"
-                            : (net.LobbyState.Mode == MatchMode.RaceMode
-                                ? GameModeConfig.GetRaceMapDisplayName(net.LobbyState.RaceMapType)
-                                : GameModeConfig.GetMapDisplayName(net.LobbyState.MapType)));
+                            : (net.LobbyState.Mode == MatchMode.Scrap
+                                ? LocalizationManager.Get(ScrapCatalog.GetDifficulty(net.LobbyState.ScrapDifficulty).LocalizationKey, net.LobbyState.ScrapDifficulty.ToString().ToUpperInvariant())
+                                : (net.LobbyState.Mode == MatchMode.RaceMode
+                                    ? GameModeConfig.GetRaceMapDisplayName(net.LobbyState.RaceMapType)
+                                    : GameModeConfig.GetMapDisplayName(net.LobbyState.MapType))));
                     string ttsTitle = net.IsChatTtsEnabled ? "TTS: ON" : "TTS: OFF";
                     string roomUpper = (net.LobbyState.RoomName ?? "MotorBrawl Room").ToUpperInvariant();
                     _lobbyTitleText.text = $"ROOM: {roomUpper} ({net.LobbyState.OccupiedCount}/4) | {modeTitle} | {mapTitle} | {GameModeConfig.GetAiCountDisplayLabel(net.LobbyState.AiPlayerCount)} | {ttsTitle}";

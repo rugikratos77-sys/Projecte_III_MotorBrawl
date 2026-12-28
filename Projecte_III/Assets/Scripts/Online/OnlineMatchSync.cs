@@ -632,6 +632,7 @@ namespace MotorBrawl.Online
             inputs.parsecP.backward = pkt.Backward;
             inputs.parsecP.left = pkt.Left;
             inputs.parsecP.right = pkt.Right;
+            inputs.parsecP.drift = pkt.Drift;
             inputs.parsecP.upArrow = pkt.ShootDir == 1;
             inputs.parsecP.downArrow = pkt.ShootDir == 2;
             inputs.parsecP.leftArrow = pkt.ShootDir == 3;

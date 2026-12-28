@@ -25,8 +25,38 @@ namespace MotorBrawl.Scrap
 
         public IReadOnlyList<ScrapEnemyUnit> ActiveUnits => _active;
         public int ActiveCount => _active.Count;
+        public int Capacity => _pool.Length;
         public int FreeSlotsCount => _pool.Length - _active.Count;
         public ScrapEnemyMeshFactory MeshFactory => _meshFactory;
+
+        public ScrapEnemyUnit GetUnitByPoolIndex(int poolIndex)
+        {
+            if (poolIndex < 0 || poolIndex >= _pool.Length) return null;
+            return _pool[poolIndex];
+        }
+
+        /// <summary>
+        /// F-187 (M4): Client-only mirror spawn/activate at an exact Host PoolIndex (kinematic, zero physics drift).
+        /// </summary>
+        public ScrapEnemyUnit ActivateClientMirrorSlot(int poolIndex, ScrapEnemyKind kind, byte generation, Vector3 pos, Quaternion rot)
+        {
+            if (poolIndex < 0 || poolIndex >= _pool.Length) return null;
+            ScrapEnemyUnit u = _pool[poolIndex];
+            ScrapEnemyDef def = ScrapCatalog.GetEnemy(kind);
+            Mesh mesh = _meshFactory.GetMesh(kind);
+            Vector3 colSize = _meshFactory.GetColliderSize(kind);
+
+            u.ResetForSpawn(poolIndex + 1, kind, def, def.Hp, pos, rot, mesh, _meshFactory.SharedMaterial, colSize, false);
+            u.Generation = generation;
+            if (u.Rb != null)
+            {
+                u.Rb.isKinematic = true;
+                u.Rb.useGravity = false;
+            }
+            if (!_active.Contains(u))
+                _active.Add(u);
+            return u;
+        }
 
         public ScrapEnemyPool(Transform parent, int capacity = ScrapCatalog.EnemyPoolCapacity)
         {

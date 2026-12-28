@@ -35,6 +35,10 @@ namespace MotorBrawl.Online
         public const string MsgChat = "MB_Chat";
         public const string MsgTournamentState = "MB_TournamentState";
         public const string MsgTournamentNextRound = "MB_TournamentNextRound";
+        public const string MsgScrapState = "MB_ScrapState";
+        public const string MsgScrapEnemies = "MB_ScrapEnemies";
+        public const string MsgScrapEvent = "MB_ScrapEvent";
+        public const string MsgScrapCommand = "MB_ScrapCommand";
 
         public static OnlineMultiplayerManager Instance { get; private set; }
 
@@ -63,6 +67,12 @@ namespace MotorBrawl.Online
         public event Action<OnlineWorldObjectPacket> OnWorldObjectReceived;
         public event Action<OnlineChatPacket> OnChatMessageReceived;
         public event Action<OnlineTournamentSyncPacket> OnTournamentStateReceived;
+        public event Action<ScrapStatePacket> OnScrapStateReceived;
+        public event Action<ScrapEnemySnapshotPacket> OnScrapEnemiesReceived;
+        public event Action<ScrapEventPacket> OnScrapEventReceived;
+        public event Action<int, ScrapCommandPacket> OnScrapCommandReceived;
+        public event Action<ulong> OnHostClientArenaReady;
+        public event Action<int> OnHostSlotHandedToCpu;
 
         private const int MaxChatHistory = 30;
         public System.Collections.Generic.List<OnlineChatPacket> ChatHistory { get; } = new System.Collections.Generic.List<OnlineChatPacket>();
@@ -80,6 +90,22 @@ namespace MotorBrawl.Online
         private OnlineWorldObjectPacket _hostActiveChaosEvent;
         private bool _hasHostFallingPlatformsState;
         private OnlineWorldObjectPacket _hostFallingPlatformsState;
+        private ScrapStatePacket _pendingClientScrapState;
+        private readonly System.Collections.Generic.List<ScrapEventPacket> _pendingClientScrapEvents = new System.Collections.Generic.List<ScrapEventPacket>(16);
+
+        public ScrapStatePacket ConsumePendingClientScrapState()
+        {
+            ScrapStatePacket s = _pendingClientScrapState;
+            _pendingClientScrapState = null;
+            return s;
+        }
+
+        public System.Collections.Generic.List<ScrapEventPacket> DrainPendingClientScrapEvents()
+        {
+            var copy = new System.Collections.Generic.List<ScrapEventPacket>(_pendingClientScrapEvents);
+            _pendingClientScrapEvents.Clear();
+            return copy;
+        }
 
         public System.Collections.Generic.List<OnlineTileSpawnPacket> DrainPendingClientTiles()
         {
@@ -104,6 +130,8 @@ namespace MotorBrawl.Online
             _pendingClientWorldObjects.Clear();
             _hasHostActiveChaosEvent = false;
             _hasHostFallingPlatformsState = false;
+            _pendingClientScrapState = null;
+            _pendingClientScrapEvents.Clear();
         }
 
         private NetworkManager _networkManager;
@@ -225,6 +253,7 @@ namespace MotorBrawl.Online
                 TournamentModeEnabled = GameModeConfig.IsTournamentModeEnabled,
                 TournamentRoundCount = (byte)GameModeConfig.TournamentRoundCount,
                 TournamentCup = GameModeConfig.CurrentTournamentCup,
+                ScrapDifficulty = GameModeConfig.CurrentScrapDifficulty,
                 HotPotatoRule = GameModeConfig.HotPotatoRule,
                 BombDuration = GameModeConfig.HotPotatoBombDuration,
                 CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore,
@@ -340,6 +369,7 @@ namespace MotorBrawl.Online
             LobbyState.TournamentModeEnabled = GameModeConfig.IsTournamentModeEnabled;
             LobbyState.TournamentRoundCount = (byte)GameModeConfig.TournamentRoundCount;
             LobbyState.TournamentCup = GameModeConfig.CurrentTournamentCup;
+            LobbyState.ScrapDifficulty = GameModeConfig.CurrentScrapDifficulty;
             LobbyState.HotPotatoRule = GameModeConfig.HotPotatoRule;
             LobbyState.BombDuration = GameModeConfig.HotPotatoBombDuration;
             LobbyState.CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore;
@@ -561,6 +591,7 @@ namespace MotorBrawl.Online
             LobbyState.TournamentModeEnabled = GameModeConfig.IsTournamentModeEnabled;
             LobbyState.TournamentRoundCount = (byte)GameModeConfig.TournamentRoundCount;
             LobbyState.TournamentCup = GameModeConfig.CurrentTournamentCup;
+            LobbyState.ScrapDifficulty = GameModeConfig.CurrentScrapDifficulty;
             LobbyState.HotPotatoRule = GameModeConfig.HotPotatoRule;
             LobbyState.BombDuration = GameModeConfig.HotPotatoBombDuration;
             LobbyState.CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore;
@@ -741,6 +772,43 @@ namespace MotorBrawl.Online
             SendNamedMessageToAllClients(MsgItemEvent, ev.Serialize(), NetworkDelivery.ReliableSequenced);
         }
 
+        public void BroadcastScrapState(ScrapStatePacket pkt, bool reliable)
+        {
+            if (!IsHost || pkt == null) return;
+            SendNamedMessageToAllClients(MsgScrapState, pkt.Serialize(),
+                reliable ? NetworkDelivery.ReliableSequenced : NetworkDelivery.Unreliable);
+        }
+
+        public void SendScrapStateToClient(ulong clientId, ScrapStatePacket pkt)
+        {
+            if (!IsHost || pkt == null) return;
+            SendNamedMessage(MsgScrapState, clientId, pkt.Serialize(), NetworkDelivery.ReliableSequenced);
+        }
+
+        public void BroadcastScrapEnemies(ScrapEnemySnapshotPacket pkt)
+        {
+            if (!IsHost || pkt == null) return;
+            SendNamedMessageToAllClients(MsgScrapEnemies, pkt.Serialize(), NetworkDelivery.Unreliable);
+        }
+
+        public void BroadcastScrapEvent(ScrapEventPacket ev)
+        {
+            if (!IsHost) return;
+            SendNamedMessageToAllClients(MsgScrapEvent, ev.Serialize(), NetworkDelivery.ReliableSequenced);
+        }
+
+        public void SendScrapEventToClient(ulong clientId, ScrapEventPacket ev)
+        {
+            if (!IsHost) return;
+            SendNamedMessage(MsgScrapEvent, clientId, ev.Serialize(), NetworkDelivery.ReliableSequenced);
+        }
+
+        public void SendScrapCommand(ScrapCommandPacket cmd)
+        {
+            if (!IsClientOnly || _networkManager.CustomMessagingManager == null) return;
+            SendNamedMessage(MsgScrapCommand, NetworkManager.ServerClientId, cmd.Serialize(), NetworkDelivery.ReliableSequenced);
+        }
+
         private void HookNetworkCallbacks()
         {
             if (_networkManager == null) return;
@@ -776,6 +844,10 @@ namespace MotorBrawl.Online
             cmm.RegisterNamedMessageHandler(MsgChat, OnReceiveChat);
             cmm.RegisterNamedMessageHandler(MsgTournamentState, OnReceiveTournamentState);
             cmm.RegisterNamedMessageHandler(MsgTournamentNextRound, OnReceiveTournamentNextRound);
+            cmm.RegisterNamedMessageHandler(MsgScrapState, OnReceiveScrapState);
+            cmm.RegisterNamedMessageHandler(MsgScrapEnemies, OnReceiveScrapEnemies);
+            cmm.RegisterNamedMessageHandler(MsgScrapEvent, OnReceiveScrapEvent);
+            cmm.RegisterNamedMessageHandler(MsgScrapCommand, OnReceiveScrapCommand);
             _messagesRegistered = true;
         }
 
@@ -801,6 +873,10 @@ namespace MotorBrawl.Online
             cmm.UnregisterNamedMessageHandler(MsgChat);
             cmm.UnregisterNamedMessageHandler(MsgTournamentState);
             cmm.UnregisterNamedMessageHandler(MsgTournamentNextRound);
+            cmm.UnregisterNamedMessageHandler(MsgScrapState);
+            cmm.UnregisterNamedMessageHandler(MsgScrapEnemies);
+            cmm.UnregisterNamedMessageHandler(MsgScrapEvent);
+            cmm.UnregisterNamedMessageHandler(MsgScrapCommand);
             _messagesRegistered = false;
         }
 
@@ -1020,6 +1096,7 @@ namespace MotorBrawl.Online
             GameModeConfig.HotPotatoBombDuration = LobbyState.BombDuration;
             if (LobbyState.CrownRushTargetScore >= 25)
                 GameModeConfig.CrownRushTargetScore = LobbyState.CrownRushTargetScore;
+            GameModeConfig.CurrentScrapDifficulty = LobbyState.ScrapDifficulty;
             GameModeConfig.AiPlayerCount = LobbyState.AiPlayerCount;
             GameModeConfig.OnlineChatTtsEnabled = LobbyState.ChatTtsEnabled;
 
@@ -1055,6 +1132,7 @@ namespace MotorBrawl.Online
             GameModeConfig.HotPotatoBombDuration = LobbyState.BombDuration;
             if (LobbyState.CrownRushTargetScore >= 25)
                 GameModeConfig.CrownRushTargetScore = LobbyState.CrownRushTargetScore;
+            GameModeConfig.CurrentScrapDifficulty = LobbyState.ScrapDifficulty;
             GameModeConfig.AiPlayerCount = LobbyState.AiPlayerCount;
             GameModeConfig.OnlineChatTtsEnabled = LobbyState.ChatTtsEnabled;
             MatchInProgress = true;
@@ -1244,6 +1322,51 @@ namespace MotorBrawl.Online
             {
                 SendNamedMessage(MsgWorldObject, senderClientId, _hostFallingPlatformsState.Serialize(), NetworkDelivery.ReliableSequenced);
             }
+            OnHostClientArenaReady?.Invoke(senderClientId);
+        }
+
+        private void OnReceiveScrapState(ulong senderClientId, FastBufferReader reader)
+        {
+            if (IsHost) return;
+            byte[] data = ReadBytes(reader);
+            if (!ScrapStatePacket.TryDeserialize(data, out ScrapStatePacket pkt)) return;
+            if (OnScrapStateReceived != null)
+                OnScrapStateReceived.Invoke(pkt);
+            else
+                _pendingClientScrapState = pkt;
+        }
+
+        private void OnReceiveScrapEnemies(ulong senderClientId, FastBufferReader reader)
+        {
+            if (IsHost) return;
+            byte[] data = ReadBytes(reader);
+            if (!ScrapEnemySnapshotPacket.TryDeserialize(data, out ScrapEnemySnapshotPacket pkt)) return;
+            OnScrapEnemiesReceived?.Invoke(pkt);
+        }
+
+        private void OnReceiveScrapEvent(ulong senderClientId, FastBufferReader reader)
+        {
+            if (IsHost) return;
+            byte[] data = ReadBytes(reader);
+            if (!ScrapEventPacket.TryDeserialize(data, out ScrapEventPacket ev)) return;
+            if (OnScrapEventReceived != null)
+                OnScrapEventReceived.Invoke(ev);
+            else
+            {
+                if (_pendingClientScrapEvents.Count >= 32)
+                    _pendingClientScrapEvents.RemoveAt(0);
+                _pendingClientScrapEvents.Add(ev);
+            }
+        }
+
+        private void OnReceiveScrapCommand(ulong senderClientId, FastBufferReader reader)
+        {
+            if (!IsHost) return;
+            int verifiedSlot = LobbyState.FindSlotByClientId(senderClientId);
+            if (verifiedSlot < 0 || verifiedSlot >= OnlineLobbyState.MaxSlots) return;
+            byte[] data = ReadBytes(reader);
+            if (!ScrapCommandPacket.TryDeserialize(data, out ScrapCommandPacket cmd)) return;
+            OnScrapCommandReceived?.Invoke(verifiedSlot, cmd);
         }
 
         private IEnumerator TransitionToOnlineArenaCoroutine()
@@ -1278,7 +1401,10 @@ namespace MotorBrawl.Online
                     {
                         int maxSlots = Mathf.Min(OnlineLobbyState.MaxSlots, pm.players.Length);
                         int humans = Mathf.Max(1, LobbyState.OccupiedCount);
-                        int botsAllowed = Mathf.Clamp(LobbyState.AiPlayerCount, GameModeConfig.MinAiPlayers, Mathf.Min(GameModeConfig.MaxAiPlayers, OnlineLobbyState.MaxSlots - humans));
+                        int requestedBots = LobbyState.Mode == MatchMode.Scrap
+                            ? Mathf.Max(LobbyState.AiPlayerCount, Mathf.Max(0, 2 - humans))
+                            : LobbyState.AiPlayerCount;
+                        int botsAllowed = Mathf.Clamp(requestedBots, GameModeConfig.MinAiPlayers, Mathf.Min(GameModeConfig.MaxAiPlayers, OnlineLobbyState.MaxSlots - humans));
                         int botsAssigned = 0;
                         int activeSlots = 0;
 
@@ -1418,6 +1544,7 @@ namespace MotorBrawl.Online
                 pInputs.parsecP.backward = false;
                 pInputs.parsecP.left = false;
                 pInputs.parsecP.right = false;
+                pInputs.parsecP.drift = false;
                 pInputs.parsecP.upArrow = false;
                 pInputs.parsecP.downArrow = false;
                 pInputs.parsecP.leftArrow = false;
@@ -1440,6 +1567,7 @@ namespace MotorBrawl.Online
                 tmPro.overflowMode = TMPro.TextOverflowModes.Overflow;
                 tmPro.fontSize = 22f;
             }
+            OnHostSlotHandedToCpu?.Invoke(slotIndex);
         }
 
         private void SetStatus(string status)

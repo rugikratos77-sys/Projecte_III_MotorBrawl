@@ -169,7 +169,7 @@ namespace MotorBrawl.Scrap
                 return;
             }
 
-            bool wantsTurbo = combatActive && Vehicle.raceStarted && !IsCpu && Inputs != null && Inputs.Drift;
+            bool wantsTurbo = combatActive && Vehicle.raceStarted && !IsCpu && Inputs != null && (Inputs.Drift || Inputs.parsecP.drift);
             if (wantsTurbo && TurboCooldownRemaining <= 0f && TurboActiveRemaining <= 0f)
             {
                 TurboActiveRemaining = ScrapCatalog.TurboDurationSec;

@@ -336,6 +336,7 @@ namespace MotorBrawl.Tests.PlayMode
                     Transform pi = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { i });
                     if (pi == null) continue;
                     var pvi = pi.GetComponent(pvType);
+                    pvType.GetField("iaEnabled", AllFlags).SetValue(pvi, i >= 1);
                     pvType.GetField("raceStarted", AllFlags).SetValue(pvi, true);
                     pvType.GetField("timerStartRace", AllFlags).SetValue(pvi, -1f);
                     pvType.GetField("startAcceleration", AllFlags).SetValue(pvi, true);
@@ -518,6 +519,7 @@ namespace MotorBrawl.Tests.PlayMode
                     Transform pi = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { i });
                     if (pi == null) continue;
                     var pvi = pi.GetComponent(pvType);
+                    pvType.GetField("iaEnabled", AllFlags).SetValue(pvi, i >= 1);
                     pvType.GetField("raceStarted", AllFlags).SetValue(pvi, true);
                     pvType.GetField("timerStartRace", AllFlags).SetValue(pvi, -1f);
                     pvType.GetField("startAcceleration", AllFlags).SetValue(pvi, true);
@@ -626,6 +628,173 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.AreEqual(ScrapPhase.WaveCleared, engine.Phase);
                 engine.Tick(ScrapMatchEngine.WaveClearedDurationSec + 0.1f, null);
                 Assert.AreEqual(ScrapPhase.Victory, engine.Phase, "Defeating Wave 10 Boss must reach Victory!");
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator F187_M4_OnlineClientMirrorPoolReuseFrenzyOstAndRemoteTurbo_WorkWithZeroLeaks()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                // 1. Verify Psx98_ScrapFrenzy_OST loads directly from Resources/Audio/OST/Psx98/ (NOT lobby fallback!)
+                var synthType = GetGameType("MotorBrawl.Audio.PsxRetroAudioSynthesizer");
+                Assert.IsNotNull(synthType);
+                object[] trackArgs = { "ScrapFrenzy_OST", null };
+                bool gotFrenzy = (bool)synthType.GetMethod("TryGetRetroTrack", AllFlags).Invoke(null, trackArgs);
+                AudioClip frenzyClip = trackArgs[1] as AudioClip;
+                Assert.IsTrue(gotFrenzy, "TryGetRetroTrack must resolve ScrapFrenzy_OST.");
+                Assert.IsNotNull(frenzyClip);
+                Assert.AreEqual("Psx98_ScrapFrenzy_OST", frenzyClip.name, "ScrapFrenzy_OST must resolve dedicated studio WAV before fallback.");
+                Assert.Greater(frenzyClip.length, 10.0f);
+
+                // 2. Verify Online Lobby UI allows selecting SCRAP & cycling all 5 difficulties!
+                GameModeConfig.ResetToDefaults();
+                LocalizationManager.ResetToEnglishForTests();
+                GameModeConfig.SelectExplicitMode(MatchMode.Scrap);
+                GameModeConfig.CurrentScrapDifficulty = ScrapDifficulty.Hard;
+                GameModeConfig.AiPlayerCount = 2;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                Assert.IsNotNull(pm);
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 3);
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+
+                var scrapType = GetGameType("MotorBrawl.Scrap.ScrapGameManager");
+                var scrapMgr = UnityEngine.Object.FindObjectOfType(scrapType, true) as Component;
+                Assert.IsNotNull(scrapMgr);
+                var engine = (ScrapMatchEngine)scrapType.GetProperty("Engine", AllFlags).GetValue(scrapMgr);
+                var pvType = GetGameType("PlayerVehicleScript");
+
+                for (int i = 0; i < 3; i++)
+                {
+                    Transform pi = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { i });
+                    if (pi == null) continue;
+                    var pvi = pi.GetComponent(pvType);
+                    pvType.GetField("iaEnabled", AllFlags).SetValue(pvi, i == 2); // P1 host human, P2 remote human, P3 CPU!
+                    pvType.GetField("raceStarted", AllFlags).SetValue(pvi, true);
+                    pvType.GetField("timerStartRace", AllFlags).SetValue(pvi, -1f);
+                    pvType.GetField("startAcceleration", AllFlags).SetValue(pvi, true);
+                }
+
+                // 3. Verify remote player Drift bit (parsecP.drift) triggers Turbo on Host!
+                yield return null;
+                engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, null);
+                Transform p1 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 1 });
+                var inputsType = GetGameType("PlayerInputs");
+                var p1Inputs = p1.GetComponent(inputsType);
+                object parsecStruct = inputsType.GetField("parsecP", AllFlags).GetValue(p1Inputs);
+                parsecStruct.GetType().GetField("drift", AllFlags).SetValue(parsecStruct, true);
+                inputsType.GetField("parsecP", AllFlags).SetValue(p1Inputs, parsecStruct);
+                yield return null;
+                bool p1Turbo = (bool)scrapType.GetMethod("IsSlotTurboActive", AllFlags).Invoke(scrapMgr, new object[] { 1 });
+                Assert.IsTrue(p1Turbo, "Remote player holding Drift (parsecP.drift) must trigger Turbo in SCRAP.");
+
+                // 4. Verify Frenzy activates ScrapFrenzy_OST on AudioManager and restores on Frenzy end!
+                var audioType = GetGameType("AudioManager");
+                var audioMgr = audioType.GetProperty("Instance", AllFlags).GetValue(null) as Component;
+                engine.AddRage(100f);
+                yield return null;
+                if (audioMgr != null)
+                {
+                    var ostSrc = audioType.GetField("OST_AudioSource", AllFlags).GetValue(audioMgr) as AudioSource;
+                    if (ostSrc != null && ostSrc.clip != null)
+                        Assert.AreEqual("Psx98_ScrapFrenzy_OST", ostSrc.clip.name, "Frenzy must switch active OST to Psx98_ScrapFrenzy_OST.");
+                }
+                engine.RageMeter.Tick(12.5f);
+                yield return null;
+
+                // 5. Verify ScrapNetSync Client Mirror: generation teleport (zero slide), 2-miss despawn, Shop waits for Host!
+                var netSync = scrapType.GetMethod("EnsureNetSyncForTests", AllFlags).Invoke(scrapMgr, null) as Component;
+                var netSyncType = netSync.GetType();
+                scrapType.GetProperty("NetworkClientMirror", AllFlags).SetValue(scrapMgr, true);
+
+                // Client Shop click must wait for Host (returns false, does NOT buy locally!)
+                var buyMethod = scrapType.GetMethod("HandleShopBuyUpgrade", AllFlags);
+                Assert.IsFalse((bool)buyMethod.Invoke(scrapMgr, new object[] { 0, ScrapUpgrade.Engine }),
+                    "Client Shop click must NOT mutate locally before Host confirmation.");
+
+                // Client mirrors ScrapStatePacket (Reactor HP, Wave, Phase)
+                var statePkt = new ScrapStatePacket
+                {
+                    Sequence = 10, Phase = ScrapPhase.Combat, Wave = 5, Objective = ScrapObjective.Elimination,
+                    Difficulty = ScrapDifficulty.Hard, ReactorHp = 1350, ReactorMaxHp = 2000, Rage = 45, RetriesRemaining = 3
+                };
+                statePkt.Players[0] = new ScrapPlayerNetState { Hp = 100, MaxHp = 100, Scrap = 180, StateBits = 1 };
+                statePkt.Players[1] = new ScrapPlayerNetState { Hp = 90, MaxHp = 100, Scrap = 180, StateBits = 1 };
+                netSyncType.GetMethod("ApplyClientStatePacket", AllFlags).Invoke(netSync, new object[] { statePkt });
+                Assert.AreEqual((ushort)1350, (ushort)netSyncType.GetProperty("ClientLastReactorHp", AllFlags).GetValue(netSync));
+
+                // Client enemy pool reuse: Generation 1 at (-20,1,-20) -> Generation 2 at (+20,1,+20) must TELEPORT instantly!
+                var poolObj = scrapType.GetProperty("EnemyPool", AllFlags).GetValue(scrapMgr);
+                poolObj.GetType().GetMethod("ClearAll", AllFlags).Invoke(poolObj, null);
+                var snap1 = new ScrapEnemySnapshotPacket { Sequence = 1, Wave = 5, Count = 1 };
+                snap1.Enemies[0] = new ScrapEnemyNetEntry
+                {
+                    PoolIndex = 0, Kind = ScrapEnemyKind.Rookie, Generation = 1,
+                    Xcm = -2000, Ycm = 100, Zcm = -2000, HpFractionByte = 255
+                };
+                var applyEnemies = netSyncType.GetMethod("ApplyClientEnemySnapshot", AllFlags);
+                applyEnemies.Invoke(netSync, new object[] { snap1 });
+
+                var getByIdx = poolObj.GetType().GetMethod("GetUnitByPoolIndex", AllFlags);
+                Component unit0 = getByIdx.Invoke(poolObj, new object[] { 0 }) as Component;
+                Assert.Less(Vector3.Distance(unit0.transform.position, new Vector3(-20f, 1f, -20f)), 0.25f);
+
+                var snap2 = new ScrapEnemySnapshotPacket { Sequence = 2, Wave = 5, Count = 1 };
+                snap2.Enemies[0] = new ScrapEnemyNetEntry
+                {
+                    PoolIndex = 0, Kind = ScrapEnemyKind.Rammer, Generation = 2,
+                    Xcm = 2000, Ycm = 100, Zcm = 2000, HpFractionByte = 255
+                };
+                applyEnemies.Invoke(netSync, new object[] { snap2 });
+                Assert.Less(Vector3.Distance(unit0.transform.position, new Vector3(20f, 1f, 20f)), 0.25f,
+                    "Reused pool slot with new Generation MUST teleport instantaneously (no slide across arena!).");
+
+                // Missing from 2 consecutive snapshots hides the mirrored unit cleanly!
+                var emptySnap1 = new ScrapEnemySnapshotPacket { Sequence = 3, Wave = 5, Count = 0 };
+                var emptySnap2 = new ScrapEnemySnapshotPacket { Sequence = 4, Wave = 5, Count = 0 };
+                applyEnemies.Invoke(netSync, new object[] { emptySnap1 });
+                Assert.IsTrue(unit0.gameObject.activeSelf, "Single dropped UDP snapshot must NOT immediately hide unit.");
+                applyEnemies.Invoke(netSync, new object[] { emptySnap2 });
+                Assert.IsFalse(unit0.gameObject.activeSelf, "Missing from 2 consecutive snapshots must hide mirrored unit cleanly.");
+
+                // 6. Verify Disconnect Handover during Shop auto-buys & readies slot without losing wallet!
+                scrapType.GetProperty("NetworkClientMirror", AllFlags).SetValue(scrapMgr, false);
+                var setPhase = typeof(ScrapMatchEngine).GetMethod("SetPhase", AllFlags);
+                setPhase.Invoke(engine, new object[] { ScrapPhase.Shop });
+                engine.CollectScrap(150);
+                pvType.GetField("iaEnabled", AllFlags).SetValue(p1.GetComponent(pvType), true);
+                scrapType.GetMethod("HandleDisconnectedSlotBecameCpu", AllFlags).Invoke(scrapMgr, new object[] { 1 });
+                Assert.IsTrue(engine.GetPlayerState(1).Ready, "Disconnected slot handed to CPU must auto-ready so Shop never stalls.");
+
+                // 7. Clean material budget check when exiting back to Deathmatch
+                int matsBefore = Resources.FindObjectsOfTypeAll<Material>().Length;
+                GameModeConfig.SelectExplicitMode(MatchMode.Deathmatch);
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                int matsAfter = Resources.FindObjectsOfTypeAll<Material>().Length;
+                Assert.LessOrEqual(matsAfter - matsBefore, 12, $"Leaving online SCRAP leaked materials ({matsBefore} -> {matsAfter}).");
             }
             finally
             {

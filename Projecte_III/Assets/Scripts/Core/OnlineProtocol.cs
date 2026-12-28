@@ -76,7 +76,7 @@ namespace MotorBrawl.Core
                 RoomName = Sanitize(parts[2], "MotorBrawl Room"),
                 HostAddress = string.IsNullOrEmpty(senderAddress) ? "127.0.0.1" : senderAddress,
                 GamePort = port,
-                Mode = (MatchMode)Mathf.Clamp(modeInt, 0, 3),
+                Mode = (MatchMode)Mathf.Clamp(modeInt, 0, 4),
                 CurrentPlayers = Mathf.Clamp(curPlayers, 0, 4),
                 MaxPlayers = Mathf.Clamp(maxPlayers, 1, 4),
                 InProgress = inProgInt != 0,
@@ -199,6 +199,7 @@ namespace MotorBrawl.Core
         public bool TournamentModeEnabled;
         public byte TournamentRoundCount = (byte)TournamentEngine.DefaultRounds;
         public TournamentCupPreset TournamentCup = TournamentCupPreset.AllModesGrandPrix;
+        public ScrapDifficulty ScrapDifficulty = ScrapDifficulty.Normal;
         public HotPotatoExplosionRule HotPotatoRule = HotPotatoExplosionRule.EliminateHolder;
         public float BombDuration = GameModeConfig.DefaultBombDuration;
         public ushort CrownRushTargetScore = GameModeConfig.DefaultCrownRushTarget;
@@ -406,6 +407,7 @@ namespace MotorBrawl.Core
                 w.Write(TournamentModeEnabled);
                 w.Write(TournamentRoundCount);
                 w.Write((byte)TournamentCup);
+                w.Write((byte)ScrapDifficulty);
                 return ms.ToArray();
             }
         }
@@ -479,7 +481,7 @@ namespace MotorBrawl.Core
                     if (ms.Length - ms.Position < 7) return false;
 
                     state.RoomName = string.IsNullOrWhiteSpace(roomName) ? "MotorBrawl Room" : roomName;
-                    state.Mode = (MatchMode)Mathf.Clamp(r.ReadByte(), 0, 3);
+                    state.Mode = (MatchMode)Mathf.Clamp(r.ReadByte(), 0, 4);
                     state.HotPotatoRule = (HotPotatoExplosionRule)Mathf.Clamp(r.ReadByte(), 0, 1);
                     float rawBombDur = SanitizeFinite(r.ReadSingle(), GameModeConfig.DefaultBombDuration);
                     state.BombDuration = Mathf.Clamp(rawBombDur, 5f, 45f);
@@ -532,6 +534,8 @@ namespace MotorBrawl.Core
                         state.TournamentRoundCount = (byte)Mathf.Clamp(r.ReadByte(), TournamentEngine.MinRounds, TournamentEngine.MaxRounds);
                     if (ms.Position + 1 <= ms.Length)
                         state.TournamentCup = (TournamentCupPreset)Mathf.Clamp(r.ReadByte(), 0, 5);
+                    if (ms.Position + 1 <= ms.Length)
+                        state.ScrapDifficulty = (ScrapDifficulty)Mathf.Clamp(r.ReadByte(), 0, 4);
                     return true;
                 }
             }
