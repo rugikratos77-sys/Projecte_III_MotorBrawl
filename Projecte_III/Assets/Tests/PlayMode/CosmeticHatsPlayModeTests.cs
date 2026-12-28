@@ -662,6 +662,22 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsTrue((bool)campUiType.GetProperty("IsModalOpen", AllFlags).GetValue(campUi));
                 Assert.IsNotNull(GameObject.Find("CampaignCard_Lv1"));
                 Assert.IsNotNull(GameObject.Find("CampaignCard_Lv6"));
+                Assert.IsNotNull(GameObject.Find("CampaignCard_Lv9"), "F-211: Updated 9-stage Campaign must display all 9 cards (3x3).");
+
+                if (Environment.GetEnvironmentVariable("MB_CAPTURE_F211") == "1")
+                {
+                    CosmeticProgressStore.Shared.RecordCampaignLevelCleared(6);
+                    yield return null;
+                    yield return null;
+                    CaptureCameraWithUI("/tmp/f211_shots/f211_campaign_9stages_en.png");
+                    LocalizationManager.SetLanguage(GameLanguage.Catalan, savePreference: false);
+                    yield return null;
+                    yield return null;
+                    CaptureCameraWithUI("/tmp/f211_shots/f211_campaign_9stages_ca.png");
+                    LocalizationManager.SetLanguage(GameLanguage.English, savePreference: false);
+                    CosmeticProgressStore.Shared.ResetProgress();
+                    yield return null;
+                }
 
                 // 2. Launch Campaign Level 1 (Road Mode Deathmatch) -> auto-configures single-player & enters Arena!
                 campUiType.GetMethod("LaunchCampaignLevel", AllFlags).Invoke(campUi, new object[] { 1 });
@@ -764,9 +780,9 @@ namespace MotorBrawl.Tests.PlayMode
                     CaptureCameraWithUI("/tmp/f077_campaign_failed_popup.png");
                 }
 
-                // 5. Simulate winning Level 6 (Grand Finale) -> unlocks GoldenHat and shows juicy CampaignVictoryModal!
+                // 5. Simulate winning Level 9 (SCRAP 3-Wave Boss Siege Finale) -> unlocks GoldenHat and shows juicy CampaignVictoryModal!
                 Time.timeScale = 1f;
-                CampaignSession.PrepareLevel(6, pendingAutoLaunch: false);
+                CampaignSession.PrepareLevel(9, pendingAutoLaunch: false);
                 foreach (var oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
                     if (oldPm != null) UnityEngine.Object.Destroy(oldPm);
                 yield return null;
@@ -776,12 +792,19 @@ namespace MotorBrawl.Tests.PlayMode
                 yield return null;
                 yield return null;
 
-                Component runtimeLv6 = UnityEngine.Object.FindObjectOfType(runtimeType, true) as Component;
-                Assert.IsNotNull(runtimeLv6);
-                runtimeType.GetMethod("HandleRoundFinished", AllFlags).Invoke(runtimeLv6, new object[] { 0 });
+                Component runtimeLv9 = UnityEngine.Object.FindObjectOfType(runtimeType, true) as Component;
+                Assert.IsNotNull(runtimeLv9);
+                var scrapMgrType = GetGameType("MotorBrawl.Scrap.ScrapGameManager");
+                Component scrapMgrLv9 = UnityEngine.Object.FindObjectOfType(scrapMgrType, true) as Component;
+                Assert.IsNotNull(scrapMgrLv9, "F-211: Campaign Stage 9 must bootstrap ScrapGameManager.");
+                var scrapEngLv9 = (ScrapMatchEngine)scrapMgrType.GetProperty("Engine", AllFlags).GetValue(scrapMgrLv9);
+                Assert.AreEqual(ScrapWaveTable.CampaignFinaleTotalWaves, scrapEngLv9.TotalWaves, "F-211: Stage 9 must run curated 3-wave Boss Siege.");
+                Assert.IsTrue(scrapEngLv9.IsCampaignFinale);
+
+                runtimeType.GetMethod("HandleScrapCampaignOutcome", AllFlags).Invoke(runtimeLv9, new object[] { true, 3, 28, "" });
                 yield return null;
 
-                Assert.IsTrue((bool)runtimeType.GetProperty("LastOutcomeWasVictory", AllFlags).GetValue(runtimeLv6));
+                Assert.IsTrue((bool)runtimeType.GetProperty("LastOutcomeWasVictory", AllFlags).GetValue(runtimeLv9));
                 GameObject winModal = GameObject.Find("CampaignVictoryModal");
                 Assert.IsNotNull(winModal, "CampaignVictoryModal must appear on Campaign win.");
                 Assert.IsNotNull(winModal.transform.Find("CampaignSunburst"), "F-077: Victory modal must include rotating golden sunburst rays.");
@@ -791,7 +814,7 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsNotNull(GameObject.Find("CampaignRewardPlaque"), "F-077: Victory modal must display glowing Hat Reward showcase plaque.");
                 Assert.IsNotNull(winModal.GetComponent<AudioSource>(), "F-077: Victory modal must play celebratory victory fanfare.");
                 Assert.IsTrue(CosmeticProgressStore.Shared.IsUnlocked(HatId.GoldenHat),
-                    "F-074: Winning Campaign Level 6 must unlock the Golden Hat!");
+                    "F-074/F-211: Winning Campaign Level 9 must unlock the Golden Hat!");
 
                 if (Environment.GetEnvironmentVariable("MB_CAPTURE_F075") == "1")
                 {
@@ -805,7 +828,7 @@ namespace MotorBrawl.Tests.PlayMode
                     CaptureCameraWithUI("/tmp/f077_campaign_victory_popup.png");
                 }
 
-                runtimeType.GetMethod("EquipLastRewardHat", AllFlags).Invoke(runtimeLv6, null);
+                runtimeType.GetMethod("EquipLastRewardHat", AllFlags).Invoke(runtimeLv9, null);
                 Assert.AreEqual(HatId.GoldenHat, CosmeticProgressStore.Shared.GetEquippedHat(0),
                     "F-074: Equip button on Victory modal must equip Golden Hat onto P1.");
             }

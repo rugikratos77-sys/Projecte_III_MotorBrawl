@@ -495,6 +495,7 @@ namespace MotorBrawl.Scrap
             }
 
             // 4. Refresh HUD, ObjectiveActors & BossHud
+            _mgr.ClientMutatorBits = pkt.MutatorBits;
             int displayTotal = pkt.Difficulty == ScrapDifficulty.Endless ? 0 : ScrapWaveTable.CurrentTotalWaves;
             int retries = pkt.RetriesRemaining == 255 ? -1 : pkt.RetriesRemaining;
 
@@ -588,8 +589,10 @@ namespace MotorBrawl.Scrap
                     for (int g = 0; g < nextSpec.Groups.Length; g++)
                         preview[g] = new ScrapShopUI.WavePreviewEntry { Kind = nextSpec.Groups[g].Kind, Count = nextSpec.Groups[g].Count };
 
+                    int effectiveRepairHp = Mathf.RoundToInt(
+                        ScrapUpgradeLedger.ReactorRepairHp * ScrapMutatorState.ComputeModifiersFromBits(pkt.MutatorBits).ReactorRepairMult);
                     _mgr.ShopUI.Open(nextWave, displayTotal, nextSpec.Objective, preview,
-                        pkt.PhaseTimeTenths * 0.1f, pkt.ReactorHp, pkt.ReactorMaxHp, _clientShopViews, _mgr.GetPlayerInputsArray());
+                        pkt.PhaseTimeTenths * 0.1f, pkt.ReactorHp, pkt.ReactorMaxHp, _clientShopViews, _mgr.GetPlayerInputsArray(), effectiveRepairHp);
                 }
                 else
                 {

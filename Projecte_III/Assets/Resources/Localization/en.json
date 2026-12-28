@@ -2248,7 +2248,7 @@
     },
     {
       "key": "scrap.mutator.vampirism.gain",
-      "value": "KILLS HEAL +6 HP"
+      "value": "+8% LIFESTEAL & +6 HP/KILL"
     },
     {
       "key": "scrap.mutator.vampirism.cost",
@@ -2369,6 +2369,90 @@
     {
       "key": "scrap.tip.combat_rules",
       "value": "RAM FAST TO ATTACK SAFELY  •  DODGE ENEMY CHARGES & BLASTS!"
+    },
+    {
+      "key": "Beat every map and mode to unlock hats. Complete all 9 for the GOLDEN HAT!",
+      "value": "Beat every map and mode to unlock hats. Complete all 9 for the GOLDEN HAT!"
+    },
+    {
+      "key": "HEX COLLAPSE",
+      "value": "HEX COLLAPSE"
+    },
+    {
+      "key": "COASTAL GRAND PRIX",
+      "value": "COASTAL GRAND PRIX"
+    },
+    {
+      "key": "CONSTRUCTION RALLY",
+      "value": "CONSTRUCTION RALLY"
+    },
+    {
+      "key": "SCRAPYARD SIEGE",
+      "value": "SCRAPYARD SIEGE"
+    },
+    {
+      "key": "1P + 1 CO-OP AI",
+      "value": "1P + 1 CO-OP AI"
+    },
+    {
+      "key": "3 WAVES",
+      "value": "3 WAVES"
+    },
+    {
+      "key": "Hard Hat",
+      "value": "Hard Hat"
+    },
+    {
+      "key": "Racing Helmet",
+      "value": "Racing Helmet"
+    },
+    {
+      "key": "Scrap Welder",
+      "value": "Scrap Welder"
+    },
+    {
+      "key": "Clear Campaign Lv 6",
+      "value": "Clear Campaign Lv 6"
+    },
+    {
+      "key": "Clear Campaign Lv 7",
+      "value": "Clear Campaign Lv 7"
+    },
+    {
+      "key": "Clear Campaign Lv 8",
+      "value": "Clear Campaign Lv 8"
+    },
+    {
+      "key": "scrap.upgrade.lifesteal",
+      "value": "LIFESTEAL"
+    },
+    {
+      "key": "scrap.result.reached_wave",
+      "value": "STOPPED AT {0}"
+    },
+    {
+      "key": "scrap.result.survived_one",
+      "value": "{0} WAVE SURVIVED"
+    },
+    {
+      "key": "scrap.result.survived_many",
+      "value": "{0} WAVES SURVIVED"
+    },
+    {
+      "key": "scrap.result.cleared_one",
+      "value": "{0} WAVE CLEARED!"
+    },
+    {
+      "key": "scrap.result.cleared_many",
+      "value": "{0} WAVES CLEARED!"
+    },
+    {
+      "key": "scrap.result.endless_tag",
+      "value": "∞  ENDLESS SURVIVAL"
+    },
+    {
+      "key": "D-PAD / ARROWS: Move  |  A / ENTER: Select",
+      "value": "D-PAD / ARROWS: Move  |  A / ENTER: Select"
     }
   ]
 }

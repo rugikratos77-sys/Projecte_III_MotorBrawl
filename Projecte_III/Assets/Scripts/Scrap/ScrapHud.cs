@@ -134,6 +134,15 @@ namespace MotorBrawl.Scrap
             }
         }
 
+        /// <summary>
+        /// F-213: Displays a crisp floating emerald "+HP" popup over the player's car on Lifesteal / Vampirism heals.
+        /// </summary>
+        public void ShowPlayerHealFeedback(int slot, float healAmount, Vector3 worldPos)
+        {
+            if (slot < 0 || slot >= _damagePopups.Length || healAmount < 1f) return;
+            _damagePopups[slot].ShowHeal(Mathf.RoundToInt(healAmount), worldPos);
+        }
+
         public void ShowCombatRuleTip(float durationSec = 5.5f)
         {
             if (_tipPill == null || _tipText == null) return;
@@ -497,6 +506,7 @@ namespace MotorBrawl.Scrap
             private readonly RectTransform _root;
             private readonly TextMeshProUGUI _text;
             private Vector3 _worldPos;
+            private Color _baseColor = Theme.HotCrimson;
             private float _elapsed;
             private const float Duration = 0.88f;
 
@@ -511,8 +521,19 @@ namespace MotorBrawl.Scrap
             {
                 _worldPos = worldPos + Vector3.up * 2.0f;
                 _elapsed = 0.001f;
+                _baseColor = Theme.HotCrimson;
                 _text.SetText("-{0}", dmg);
-                _text.color = Theme.HotCrimson;
+                _text.color = _baseColor;
+                _text.gameObject.SetActive(true);
+            }
+
+            internal void ShowHeal(int heal, Vector3 worldPos)
+            {
+                _worldPos = worldPos + Vector3.up * 2.25f;
+                _elapsed = 0.001f;
+                _baseColor = Theme.Emerald;
+                _text.SetText("+{0}", heal);
+                _text.color = _baseColor;
                 _text.gameObject.SetActive(true);
             }
 
@@ -539,7 +560,7 @@ namespace MotorBrawl.Scrap
                 _root.anchoredPosition = new Vector2((v.x - 0.5f) * size.x, (v.y - 0.5f) * size.y + 18f);
                 float popScale = u < 0.18f ? Mathf.Lerp(1.38f, 1.05f, u / 0.18f) : Mathf.Lerp(1.05f, 0.85f, (u - 0.18f) / 0.82f);
                 _root.localScale = Vector3.one * popScale;
-                Color c = Theme.HotCrimson;
+                Color c = _baseColor;
                 c.a = u < 0.65f ? 1f : Mathf.Clamp01(1f - (u - 0.65f) / 0.35f);
                 _text.color = c;
             }

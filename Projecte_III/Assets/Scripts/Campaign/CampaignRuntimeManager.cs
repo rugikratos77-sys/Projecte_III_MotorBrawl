@@ -54,6 +54,8 @@ namespace MotorBrawl.Campaign
         private bool _prevStickDown;
         private float _stageStartUnscaledTime;
         private int _stagePlayerKOs;
+        private int _scrapWaveReached;
+        private string _scrapDefeatReasonKey;
         private bool _outcomeHandled;
         private bool _transitioning;
         private float _modalShownUnscaledTime;
@@ -416,6 +418,11 @@ namespace MotorBrawl.Campaign
         public void HandlePlayerEliminated(int eliminatedPlayerId)
         {
             if (!CampaignSession.IsActive || _outcomeHandled) return;
+            // F-211: In Stage 9 SCRAP co-op finale, getting downed once lets your AI ally revive you;
+            // ScrapGameManager routes final Victory / Defeat cleanly via HandleScrapCampaignOutcome!
+            CampaignLevelDefinition stage = CampaignSession.CurrentLevel;
+            if (stage != null && stage.Mode == MatchMode.Scrap) return;
+
             if (eliminatedPlayerId != 0)
             {
                 _stagePlayerKOs++;
@@ -429,11 +436,28 @@ namespace MotorBrawl.Campaign
         public void HandleRoundFinished(int winnerPlayerId)
         {
             if (!CampaignSession.IsActive || _outcomeHandled) return;
+            CampaignLevelDefinition stage = CampaignSession.CurrentLevel;
+            if (stage != null && stage.Mode == MatchMode.Scrap) return;
 
             if (winnerPlayerId == 0)
                 TriggerCampaignVictory();
             else
                 TriggerCampaignFailure(knockedOut: false);
+        }
+
+        /// <summary>
+        /// F-211: Single authority outcome hook for Campaign Stage 9 (SCRAP / FERRALLA 3-wave Boss Siege).
+        /// </summary>
+        public void HandleScrapCampaignOutcome(bool victory, int waveReached, int totalKills, string defeatReasonKey)
+        {
+            if (!CampaignSession.IsActive || _outcomeHandled) return;
+            _scrapWaveReached = Mathf.Max(1, waveReached);
+            _stagePlayerKOs = Mathf.Max(_stagePlayerKOs, totalKills);
+            _scrapDefeatReasonKey = defeatReasonKey ?? string.Empty;
+            if (victory)
+                TriggerCampaignVictory();
+            else
+                TriggerCampaignFailure(knockedOut: true);
         }
 
         private void TriggerCampaignFailure(bool knockedOut)
@@ -648,9 +672,12 @@ namespace MotorBrawl.Campaign
                 spRt.sizeDelta = new Vector2(620f, 36f);
                 Image spBg = statsPill.AddComponent<Image>();
                 CartoonUITheme.StyleComicBox(spBg, CartoonUITheme.NavyDeep, pill: true, shadowOffsetY: -2f, addInkBorder: true, borderColor: CartoonUITheme.ArcadeBlue);
+                string statsLine = stage.Mode == MatchMode.Scrap
+                    ? $"{timeWord}: {timeFormatted}   |   KOs: {_stagePlayerKOs}   |   {ScrapCatalog.FormatWaveLabel(LocalizationManager.Get("scrap.hud.wave", "WAVE {0} / {1}"), Mathf.Max(1, _scrapWaveReached), stage.ScrapTotalWaves)}"
+                    : $"{timeWord}: {timeFormatted}   |   KOs: {_stagePlayerKOs}   |   {livesWord}: {p1Lives}/3";
                 TextMeshProUGUI spTxt = CartoonUITheme.CreateComicText("StatsText", statsPill.transform,
                     Vector2.zero, Vector2.one, new Vector2(16f, 0f), new Vector2(-16f, 0f),
-                    $"{timeWord}: {timeFormatted}   |   KOs: {_stagePlayerKOs}   |   {livesWord}: {p1Lives}/3",
+                    statsLine,
                     18.5f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, true, false);
                 spTxt.enableWordWrapping = false;
 
@@ -872,9 +899,11 @@ namespace MotorBrawl.Campaign
                 Image iBg = infoBox.AddComponent<Image>();
                 CartoonUITheme.StyleComicBox(iBg, CartoonUITheme.NavyPanelMid, pill: false, shadowOffsetY: -5f, addInkBorder: true, borderColor: CartoonUITheme.HotCrimson);
 
-                string failReason = knockedOut
-                    ? LocalizationManager.TranslateText("You were knocked out! Retry the level to claim the hat.")
-                    : LocalizationManager.TranslateText("A rival won the level! Retry to advance.");
+                string failReason = stage.Mode == MatchMode.Scrap && !string.IsNullOrEmpty(_scrapDefeatReasonKey)
+                    ? LocalizationManager.Get(_scrapDefeatReasonKey, LocalizationManager.TranslateText("You were knocked out! Retry the level to claim the hat."))
+                    : (knockedOut
+                        ? LocalizationManager.TranslateText("You were knocked out! Retry the level to claim the hat.")
+                        : LocalizationManager.TranslateText("A rival won the level! Retry to advance."));
                 string pepLine = LocalizationManager.TranslateText("SHAKE IT OFF AND HIT RETRY!");
                 string bodyText =
                     $"<color=#FFD02E>{LocalizationManager.TranslateText("LV")} {stage.LevelNumber}: {stageTitleTr}</color>\n" +
@@ -1019,9 +1048,9 @@ namespace MotorBrawl.Campaign
             rRt.anchorMax = new Vector2(0.5f, 0f);
             rRt.pivot = new Vector2(0.5f, 0f);
             rRt.anchoredPosition = new Vector2(0f, victory ? 120f : 128f);
-            rRt.sizeDelta = new Vector2(460f, 34f);
+            rRt.sizeDelta = new Vector2(520f, 34f);
 
-            float spacing = 68f;
+            float spacing = CampaignEngine.TotalLevels > 7 ? 52f : 68f;
             float startX = -((CampaignEngine.TotalLevels - 1) * spacing * 0.5f);
             for (int lv = 1; lv <= CampaignEngine.TotalLevels; lv++)
             {

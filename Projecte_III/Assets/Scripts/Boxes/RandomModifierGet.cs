@@ -18,6 +18,9 @@ public class RandomModifierGet : MonoBehaviour
     public ModifierTypes currentModifier = ModifierTypes.NONE;
     [HideInInspector] public bool canUseModifier = true;
     private int _scrapDuplicateCharges;
+    private float _scrapDuplicateCooldown;
+    private bool _scrapDuplicateWaitRelease;
+    public int RemainingDuplicateCharges => _scrapDuplicateCharges;
 
     PlayersHUD playerHud = null;
 
@@ -61,7 +64,14 @@ public class RandomModifierGet : MonoBehaviour
             showModifierInstance.transform.position = new Vector3(transform.position.x, transform.position.y + 1, transform.position.z);
         }
 
-        if (currentModifier != ModifierTypes.NONE && inputs != null && player != null && !player.ExternalControlLock && (inputs.ShootForward || inputs.ShootBackwards || inputs.ShootLeft || inputs.ShootRight || IAItemTrigger) && canUseModifier && player.touchingGround && !MotorBrawl.Derby.DerbyArenaManager.IsCarBeingFlushed(transform)) 
+        if (_scrapDuplicateCooldown > 0f)
+            _scrapDuplicateCooldown = Mathf.Max(0f, _scrapDuplicateCooldown - Time.fixedDeltaTime);
+
+        bool fireHeld = inputs != null && (inputs.ShootForward || inputs.ShootBackwards || inputs.ShootLeft || inputs.ShootRight || IAItemTrigger);
+        if (_scrapDuplicateWaitRelease && !fireHeld)
+            _scrapDuplicateWaitRelease = false;
+
+        if (currentModifier != ModifierTypes.NONE && inputs != null && player != null && !player.ExternalControlLock && fireHeld && !_scrapDuplicateWaitRelease && _scrapDuplicateCooldown <= 0f && canUseModifier && player.touchingGround && !MotorBrawl.Derby.DerbyArenaManager.IsCarBeingFlushed(transform)) 
         {
             if (playerHud == null)
             {
@@ -298,6 +308,10 @@ public class RandomModifierGet : MonoBehaviour
             if (_scrapDuplicateCharges > 0 && MotorBrawl.Core.GameModeConfig.IsScrapMode)
             {
                 _scrapDuplicateCharges--;
+                // F-213: Require fire-button release + brief 0.38s re-arm cooldown so holding Fire never blows both
+                // Duplication charges on consecutive FixedUpdate frames!
+                _scrapDuplicateCooldown = 0.38f;
+                _scrapDuplicateWaitRelease = true;
                 ModifierTypes keep = currentModifier;
                 ReArmModifierWeapon(keep);
                 if (playerHud != null) playerHud.SetModifierImage((int)keep);
@@ -315,6 +329,8 @@ public class RandomModifierGet : MonoBehaviour
     {
         currentModifier = _type;
         _scrapDuplicateCharges = (_type != ModifierTypes.NONE && MotorBrawl.Scrap.ScrapGameManager.IsDuplicationActiveStatic) ? 1 : 0;
+        _scrapDuplicateCooldown = 0f;
+        _scrapDuplicateWaitRelease = false;
         ReArmModifierWeapon(_type);
     }
 
@@ -342,6 +358,8 @@ public class RandomModifierGet : MonoBehaviour
     public void ResetModifiers()
     {
         _scrapDuplicateCharges = 0;
+        _scrapDuplicateCooldown = 0f;
+        _scrapDuplicateWaitRelease = false;
         PlayerThrowPlunger plunger = GetComponent<PlayerThrowPlunger>();
         if (plunger != null) plunger.hasPlunger = false;
         PlayerOilGun oil = GetComponent<PlayerOilGun>();

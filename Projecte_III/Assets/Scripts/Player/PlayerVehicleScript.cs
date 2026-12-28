@@ -415,6 +415,7 @@ public class PlayerVehicleScript : MonoBehaviour
         vehicleMaxTorque = configuredMaxTorque * maxTorqueMult;
         savedVehicleTorque = vehicleTorque;
         ExternalControlLock = false;
+        ExternalBrakeReverseMult = 1.0f;
         _externalSpeedMult = 1f;
         _externalAccelMult = 1f;
         _hasCapturedBaseDrive = false;

@@ -10,8 +10,11 @@ namespace MotorBrawl.Core
         public string Subtitle { get; }
         public MatchMode Mode { get; }
         public ArenaMapType MapType { get; }
+        public RaceMapType RaceMap { get; }
         public int AiCount { get; }
         public int CrownTargetScore { get; }
+        public int ScrapTotalWaves { get; }
+        public ScrapDifficulty ScrapDifficulty { get; }
         public HatId RewardHat { get; }
         public bool IsFinalLevel { get; }
 
@@ -24,29 +27,36 @@ namespace MotorBrawl.Core
             int aiCount,
             HatId rewardHat,
             int crownTargetScore = 150,
-            bool isFinalLevel = false)
+            bool isFinalLevel = false,
+            RaceMapType raceMap = RaceMapType.CoastalCircuit,
+            int scrapTotalWaves = 0,
+            ScrapDifficulty scrapDifficulty = ScrapDifficulty.Normal)
         {
             LevelNumber = levelNumber;
             Title = title;
             Subtitle = subtitle;
             Mode = mode;
             MapType = mapType;
+            RaceMap = raceMap;
             AiCount = Mathf.Clamp(aiCount, 1, 3);
             RewardHat = rewardHat;
             CrownTargetScore = crownTargetScore;
+            ScrapTotalWaves = Mathf.Max(0, scrapTotalWaves);
+            ScrapDifficulty = scrapDifficulty;
             IsFinalLevel = isFinalLevel;
         }
     }
 
     /// <summary>
-    /// F-074: Pure deterministic Single-Player Campaign catalog, progression rules, and Road Mode
-    /// Team Fortress 2-style Unusual Hat Easter Egg probability logic.
-    /// Covers EVERY current MotorBrawl mode & map (Road, Derby Arena, Toilet Arena, Crown Rush, Race Mode)
-    /// and rewards a cosmetic hat after each level clear, culminating in the Golden Hat!
+    /// F-074 / F-211: Pure deterministic Single-Player Campaign catalog (9 stages, 3x3 grid), progression rules,
+    /// and Road Mode Team Fortress 2-style Unusual Hat Easter Egg probability logic.
+    /// Covers EVERY modern MotorBrawl mode &amp; map (Road, Derby Arena, Toilet Arena, Falling Platforms,
+    /// Crown Rush, Coastal Circuit Race, Construction Yard Race, and FERRALLA / SCRAP Boss Siege)
+    /// and rewards a unique sculpted cosmetic hat after each level clear, culminating in the Golden Hat!
     /// </summary>
     public static class CampaignEngine
     {
-        public const int TotalLevels = 6;
+        public const int TotalLevels = 9;
         // Small exciting rare spawn chance per spawned road tile in Campaign Road Mode (Levels 1 & 2)
         public const float UnusualRoadEasterEggChancePerTile = 0.08f;
 
@@ -68,8 +78,20 @@ namespace MotorBrawl.Core
                 5, "FLUSH ROYALE", "TOILET ARENA  |  DEATHMATCH",
                 MatchMode.Deathmatch, ArenaMapType.ToiletArena, aiCount: 3, rewardHat: HatId.ChampionHalo),
             new CampaignLevelDefinition(
-                6, "GRAND PRIX FINALE", "RACE MODE  |  3 LAPS OR KO",
-                MatchMode.RaceMode, ArenaMapType.Road, aiCount: 3, rewardHat: HatId.GoldenHat, isFinalLevel: true)
+                6, "HEX COLLAPSE", "FALLING PLATFORMS  |  DEATHMATCH",
+                MatchMode.Deathmatch, ArenaMapType.FallingPlatforms, aiCount: 3, rewardHat: HatId.HardHat),
+            new CampaignLevelDefinition(
+                7, "COASTAL GRAND PRIX", "COASTAL CIRCUIT  |  RACE MODE",
+                MatchMode.RaceMode, ArenaMapType.Road, aiCount: 3, rewardHat: HatId.RacingHelmet,
+                raceMap: RaceMapType.CoastalCircuit),
+            new CampaignLevelDefinition(
+                8, "CONSTRUCTION RALLY", "CONSTRUCTION YARD  |  RACE MODE",
+                MatchMode.RaceMode, ArenaMapType.Road, aiCount: 3, rewardHat: HatId.ScrapWelder,
+                raceMap: RaceMapType.ConstructionYard),
+            new CampaignLevelDefinition(
+                9, "SCRAPYARD SIEGE", "SCRAPYARD  |  SCRAP BOSS SIEGE",
+                MatchMode.Scrap, ArenaMapType.DerbyArena, aiCount: 1, rewardHat: HatId.GoldenHat,
+                isFinalLevel: true, scrapTotalWaves: ScrapWaveTable.CampaignFinaleTotalWaves, scrapDifficulty: ScrapDifficulty.Normal)
         };
 
         public static CampaignLevelDefinition GetLevel(int levelNumber)
@@ -139,8 +161,16 @@ namespace MotorBrawl.Core
             GameModeConfig.IsTournamentModeEnabled = false;
             GameModeConfig.CurrentMode = def.Mode;
             GameModeConfig.CurrentMapType = def.MapType;
-            GameModeConfig.CurrentRaceMapType = RaceMapType.CoastalCircuit;
-            GameModeConfig.AiPlayerCount = def.AiCount;
+            GameModeConfig.CurrentRaceMapType = def.RaceMap;
+            if (def.Mode == MatchMode.Scrap)
+            {
+                GameModeConfig.CurrentScrapDifficulty = def.ScrapDifficulty;
+                GameModeConfig.ScrapAiPlayerCount = def.AiCount;
+            }
+            else
+            {
+                GameModeConfig.AiPlayerCount = def.AiCount;
+            }
             if (def.Mode == MatchMode.CrownRush)
                 GameModeConfig.CrownRushTargetScore = def.CrownTargetScore;
         }

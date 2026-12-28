@@ -69,6 +69,15 @@ namespace MotorBrawl.Cosmetics
                 case HatId.UnusualHat:
                     DrawUnusualFlameHat(canvas, size, ink, gold);
                     break;
+                case HatId.HardHat:
+                    DrawHardHat(canvas, size, ink, gold, goldHi, white);
+                    break;
+                case HatId.RacingHelmet:
+                    DrawRacingHelmet(canvas, size, ink, crimson, white, blue);
+                    break;
+                case HatId.ScrapWelder:
+                    DrawScrapWelder(canvas, size, ink, goldDeep, blue);
+                    break;
                 default:
                     DrawNoHatIcon(canvas, size, ink);
                     break;
@@ -330,6 +339,111 @@ namespace MotorBrawl.Cosmetics
             // Orbiting unusual cyan sparkles
             FillCircleOutlined(buf, s, 0.22f, 0.78f, 0.055f, cyanStar, ink, 0.022f);
             FillCircleOutlined(buf, s, 0.80f, 0.74f, 0.048f, cyanStar, ink, 0.022f);
+        }
+
+        private static void DrawHardHat(Color[] buf, int s, Color ink, Color yellow, Color yellowHi, Color white)
+        {
+            Color orange = new Color(0.98f, 0.44f, 0.10f, 1f);
+            Color dark = new Color(0.18f, 0.21f, 0.28f, 1f);
+
+            // Domed safety helmet shell
+            for (int y = 0; y < s; y++)
+            {
+                float v = (float)y / (s - 1);
+                if (v < 0.28f || v > 0.82f) continue;
+                for (int x = 0; x < s; x++)
+                {
+                    float u = (float)x / (s - 1);
+                    float dx = (u - 0.48f) / 0.31f;
+                    float dy = (v - 0.30f) / 0.46f;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (d > 1.13f) continue;
+                    if (d > 1.00f || v < 0.31f)
+                        SetPixel(buf, s, x, y, ink);
+                    else if (Mathf.Abs(u - 0.48f) < 0.065f)
+                        SetPixel(buf, s, x, y, orange);
+                    else
+                        SetPixel(buf, s, x, y, u < 0.48f ? yellowHi : yellow);
+                }
+            }
+
+            // Wide brim + extended front visor bill
+            FillRoundedRectOutlined(buf, s, 0.54f, 0.29f, 0.38f, 0.060f, 0.03f, yellow, ink, 0.032f);
+            // Dark lamp strap + bright front LED headlamp
+            FillRoundedRectOutlined(buf, s, 0.48f, 0.40f, 0.29f, 0.035f, 0.015f, dark, ink, 0.022f);
+            FillCircleOutlined(buf, s, 0.72f, 0.42f, 0.082f, white, ink, 0.030f);
+        }
+
+        private static void DrawRacingHelmet(Color[] buf, int s, Color ink, Color red, Color white, Color cyan)
+        {
+            Color visorDark = new Color(0.10f, 0.15f, 0.25f, 1f);
+            Color redHi = new Color(1.00f, 0.34f, 0.32f, 1f);
+
+            // Sleek full-face racing helmet sphere
+            for (int y = 0; y < s; y++)
+            {
+                float v = (float)y / (s - 1);
+                if (v < 0.18f || v > 0.86f) continue;
+                for (int x = 0; x < s; x++)
+                {
+                    float u = (float)x / (s - 1);
+                    float dx = (u - 0.48f) / 0.34f;
+                    float dy = (v - 0.50f) / 0.33f;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (d > 1.12f) continue;
+                    if (d > 1.00f)
+                        SetPixel(buf, s, x, y, ink);
+                    else if (Mathf.Abs(u - 0.48f) < 0.055f && v > 0.52f)
+                        SetPixel(buf, s, x, y, white);
+                    else
+                        SetPixel(buf, s, x, y, v > 0.58f ? redHi : red);
+                }
+            }
+
+            // Glossy tinted racing visor cutout + bright sky reflection
+            FillRoundedRectOutlined(buf, s, 0.61f, 0.49f, 0.21f, 0.115f, 0.055f, visorDark, ink, 0.030f);
+            FillRoundedRectOutlined(buf, s, 0.63f, 0.54f, 0.12f, 0.026f, 0.012f, cyan, visorDark, 0.010f);
+            // Lower chin vent
+            FillRoundedRectOutlined(buf, s, 0.52f, 0.25f, 0.26f, 0.055f, 0.025f, visorDark, ink, 0.026f);
+        }
+
+        private static void DrawScrapWelder(Color[] buf, int s, Color ink, Color brass, Color cyan)
+        {
+            Color iron = new Color(0.32f, 0.36f, 0.44f, 1f);
+            Color ironHi = new Color(0.50f, 0.56f, 0.66f, 1f);
+            Color glow = new Color(0.24f, 0.94f, 1.00f, 1f);
+
+            // Twin angled exhaust pipes poking out left & right
+            FillRoundedRectOutlined(buf, s, 0.20f, 0.68f, 0.055f, 0.14f, 0.02f, brass, ink, 0.028f);
+            FillRoundedRectOutlined(buf, s, 0.80f, 0.68f, 0.055f, 0.14f, 0.02f, brass, ink, 0.028f);
+
+            // Heavy welded iron dome
+            for (int y = 0; y < s; y++)
+            {
+                float v = (float)y / (s - 1);
+                if (v < 0.25f || v > 0.80f) continue;
+                for (int x = 0; x < s; x++)
+                {
+                    float u = (float)x / (s - 1);
+                    float dx = (u - 0.50f) / 0.31f;
+                    float dy = (v - 0.30f) / 0.44f;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (d > 1.13f) continue;
+                    if (d > 1.00f || v < 0.28f)
+                        SetPixel(buf, s, x, y, ink);
+                    else
+                        SetPixel(buf, s, x, y, u < 0.48f ? ironHi : iron);
+                }
+            }
+
+            // Brass collar + twin glowing cyan welding goggles!
+            FillRoundedRectOutlined(buf, s, 0.50f, 0.28f, 0.33f, 0.052f, 0.025f, brass, ink, 0.028f);
+            FillCircleOutlined(buf, s, 0.37f, 0.46f, 0.110f, brass, ink, 0.028f);
+            FillCircleOutlined(buf, s, 0.63f, 0.46f, 0.110f, brass, ink, 0.028f);
+            FillCircleOutlined(buf, s, 0.37f, 0.46f, 0.068f, glow, ink, 0.018f);
+            FillCircleOutlined(buf, s, 0.63f, 0.46f, 0.068f, glow, ink, 0.018f);
+            FillCircleOutlined(buf, s, 0.35f, 0.49f, 0.022f, cyan, glow, 0.005f);
+            FillCircleOutlined(buf, s, 0.61f, 0.49f, 0.022f, cyan, glow, 0.005f);
         }
 
         private static void DrawNoHatIcon(Color[] buf, int s, Color ink)

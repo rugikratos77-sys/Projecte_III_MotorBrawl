@@ -67,6 +67,43 @@ namespace MotorBrawl.Core
     public static class ScrapWaveTable
     {
         public const int CurrentTotalWaves = 10; // Full 10-wave run (M3)
+        public const int CampaignFinaleTotalWaves = 3; // F-211: Curated 3-wave Campaign Stage 9 Boss Siege
+
+        private static readonly ScrapWaveSpec[] CampaignFinaleWaves =
+        {
+            // Campaign Wave 1/3: Fast-paced Elimination warm-up (+60 bonus scrap for early Shop upgrades!)
+            new ScrapWaveSpec(
+                1, ScrapObjective.Elimination, 60f, 0f, 18f, 60,
+                new[]
+                {
+                    new ScrapWaveGroup(ScrapEnemyKind.Rookie, 10),
+                    new ScrapWaveGroup(ScrapEnemyKind.Sprinter, 4),
+                    new ScrapWaveGroup(ScrapEnemyKind.Hunter, 2),
+                    new ScrapWaveGroup(ScrapEnemyKind.Kamikaze, 2)
+                }),
+            // Campaign Wave 2/3: TITAN Mini-Boss Assault (+90 bonus scrap -> opens Mutator Vote + Boss Shop!)
+            new ScrapWaveSpec(
+                2, ScrapObjective.Elimination, 95f, 0f, 30f, 90,
+                new[]
+                {
+                    new ScrapWaveGroup(ScrapEnemyKind.Titan, 1),
+                    new ScrapWaveGroup(ScrapEnemyKind.Rookie, 8),
+                    new ScrapWaveGroup(ScrapEnemyKind.Mechanic, 2),
+                    new ScrapWaveGroup(ScrapEnemyKind.Kamikaze, 3),
+                    new ScrapWaveGroup(ScrapEnemyKind.Rammer, 2)
+                }),
+            // Campaign Wave 3/3: FINAL BOSS — THE SHREDDER!
+            new ScrapWaveSpec(
+                3, ScrapObjective.Boss, 150f, 0f, 65f, 150,
+                new[]
+                {
+                    new ScrapWaveGroup(ScrapEnemyKind.Boss, 1),
+                    new ScrapWaveGroup(ScrapEnemyKind.Rookie, 8),
+                    new ScrapWaveGroup(ScrapEnemyKind.Hunter, 4),
+                    new ScrapWaveGroup(ScrapEnemyKind.Kamikaze, 4),
+                    new ScrapWaveGroup(ScrapEnemyKind.Splitter, 2)
+                })
+        };
 
         private static readonly ScrapWaveSpec[] Waves =
         {
@@ -190,8 +227,11 @@ namespace MotorBrawl.Core
             return combat + breaks + intros + votes;
         }
 
-        public static ScrapWaveSpec GetWaveSpec(int wave1Based, int matchSeed = 20261228)
+        public static ScrapWaveSpec GetWaveSpec(int wave1Based, int matchSeed = 20261228, bool campaignFinale = false)
         {
+            if (campaignFinale)
+                return CampaignFinaleWaves[Mathf.Clamp(wave1Based - 1, 0, CampaignFinaleWaves.Length - 1)];
+
             if (wave1Based <= Waves.Length)
                 return Waves[Mathf.Clamp(wave1Based - 1, 0, Waves.Length - 1)];
 
@@ -286,9 +326,10 @@ namespace MotorBrawl.Core
             int teamSize,
             ScrapDifficulty difficulty,
             int matchSeed,
-            ushort activeMutatorBits = 0)
+            ushort activeMutatorBits = 0,
+            bool campaignFinale = false)
         {
-            ScrapWaveSpec spec = GetWaveSpec(wave1Based, matchSeed);
+            ScrapWaveSpec spec = GetWaveSpec(wave1Based, matchSeed, campaignFinale);
             ScrapDifficultyDef diff = ScrapCatalog.GetDifficulty(difficulty);
             ScrapMutatorModifiers mut = ScrapMutatorState.ComputeModifiersFromBits(activeMutatorBits);
             float countMult = ScrapCatalog.GetTeamCountScale(teamSize) * diff.EnemyCountMult * mut.EnemyCountMult;
@@ -400,9 +441,10 @@ namespace MotorBrawl.Core
             int teamSize,
             ScrapDifficulty difficulty,
             int matchSeed,
-            ushort activeMutatorBits = 0)
+            ushort activeMutatorBits = 0,
+            bool campaignFinale = false)
         {
-            List<ScrapScheduledSpawn> schedule = BuildSpawnSchedule(wave1Based, teamSize, difficulty, matchSeed, activeMutatorBits);
+            List<ScrapScheduledSpawn> schedule = BuildSpawnSchedule(wave1Based, teamSize, difficulty, matchSeed, activeMutatorBits, campaignFinale);
             var counts = new int[(int)ScrapEnemyKind.EscortTruck + 1];
             for (int i = 0; i < schedule.Count; i++)
                 counts[(int)schedule[i].Kind]++;

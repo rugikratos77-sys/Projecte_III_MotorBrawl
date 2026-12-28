@@ -62,7 +62,8 @@ namespace MotorBrawl.Core
         Turbo = 6,
         Regeneration = 7,
         Repair = 8,
-        Destruction = 9
+        Destruction = 9,
+        Lifesteal = 10
     }
 
     public enum ScrapCombo : byte
@@ -320,6 +321,15 @@ namespace MotorBrawl.Core
             return totalWaves <= 0
                 ? string.Format(fmt, wave, "\u221E")
                 : string.Format(fmt, wave, totalWaves);
+        }
+
+        /// <summary>
+        /// F-212: Exact count of completed/survived waves shown prominently on SCRAP Victory &amp; Defeat screens.
+        /// Winning on wave W means all W waves were cleared; falling on wave W means W - 1 waves were survived.
+        /// </summary>
+        public static int ComputeWavesSurvived(bool victory, int waveReached)
+        {
+            return victory ? Mathf.Max(1, waveReached) : Mathf.Max(0, waveReached - 1);
         }
 
         public static string GetEnemyNameKey(ScrapEnemyKind kind)

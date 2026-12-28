@@ -362,7 +362,7 @@ namespace MotorBrawl.Campaign
             wRt.anchorMin = new Vector2(0.5f, 0.5f);
             wRt.anchorMax = new Vector2(0.5f, 0.5f);
             wRt.pivot = new Vector2(0.5f, 0.5f);
-            wRt.sizeDelta = new Vector2(1340f, 756f);
+            wRt.sizeDelta = new Vector2(1420f, 888f);
             Image wBg = window.AddComponent<Image>();
             CartoonUITheme.StyleComicBox(wBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -12f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
 
@@ -389,26 +389,26 @@ namespace MotorBrawl.Campaign
             // Subtitle explaining Hat unlocks & Golden Hat grand reward
             TextMeshProUGUI subTxt = CartoonUITheme.CreateComicText("Subtitle", window.transform,
                 new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(40f, -76f), new Vector2(-40f, -40f),
-                "Beat every map and mode to unlock hats. Complete all 6 for the GOLDEN HAT!",
+                new Vector2(40f, -72f), new Vector2(-40f, -38f),
+                "Beat every map and mode to unlock hats. Complete all 9 for the GOLDEN HAT!",
                 18f, CartoonUITheme.CreamCard, TextAlignmentOptions.Center, true, false);
             subTxt.enableWordWrapping = false;
             subTxt.enableAutoSizing = true;
             subTxt.fontSizeMin = 13f;
             subTxt.fontSizeMax = 18f;
 
-            // 3x2 Level Card Grid
+            // F-211: 3x3 Level Card Grid showcasing all 9 stages across every MotorBrawl map & mode
             GameObject gridObj = new GameObject("CampaignLevelsGrid");
             gridObj.transform.SetParent(window.transform, false);
             RectTransform gRt = gridObj.AddComponent<RectTransform>();
             gRt.anchorMin = Vector2.zero;
             gRt.anchorMax = Vector2.one;
-            gRt.offsetMin = new Vector2(36f, 102f);
-            gRt.offsetMax = new Vector2(-36f, -86f);
+            gRt.offsetMin = new Vector2(34f, 96f);
+            gRt.offsetMax = new Vector2(-34f, -76f);
 
             GridLayoutGroup grid = gridObj.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2(404f, 266f);
-            grid.spacing = new Vector2(28f, 22f);
+            grid.cellSize = new Vector2(432f, 224f);
+            grid.spacing = new Vector2(24f, 16f);
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             grid.constraintCount = 3;
             grid.childAlignment = TextAnchor.UpperCenter;
@@ -500,12 +500,15 @@ namespace MotorBrawl.Campaign
 
             Color[] headerColors =
             {
-                CartoonUITheme.ArcadeBlue,
-                CartoonUITheme.RoyalPurple,
-                CartoonUITheme.HotOrange,
-                CartoonUITheme.HotCrimson,
-                new Color(0.10f, 0.72f, 0.88f, 1f), // Toilet Arena Cyan
-                CartoonUITheme.SunGold              // Grand Finale Gold
+                CartoonUITheme.ArcadeBlue,          // Lv 1 Road Deathmatch
+                CartoonUITheme.RoyalPurple,         // Lv 2 Road Crown Rush
+                CartoonUITheme.HotOrange,           // Lv 3 Derby Deathmatch
+                CartoonUITheme.HotCrimson,          // Lv 4 Derby Crown Rush
+                new Color(0.10f, 0.72f, 0.88f, 1f), // Lv 5 Toilet Arena Cyan
+                new Color(0.56f, 0.28f, 0.90f, 1f), // Lv 6 Falling Platforms Violet
+                CartoonUITheme.Emerald,             // Lv 7 Coastal Circuit Race
+                new Color(0.92f, 0.50f, 0.10f, 1f), // Lv 8 Construction Yard Race
+                CartoonUITheme.SunGold              // Lv 9 Final Scrapyard Boss Siege
             };
 
             for (int i = 0; i < CampaignEngine.Levels.Length; i++)
@@ -536,7 +539,7 @@ namespace MotorBrawl.Campaign
             hRt.anchorMax = new Vector2(1f, 1f);
             hRt.pivot = new Vector2(0.5f, 1f);
             hRt.anchoredPosition = new Vector2(0f, -6f);
-            hRt.sizeDelta = new Vector2(-12f, 50f);
+            hRt.sizeDelta = new Vector2(-12f, 44f);
             Image hImg = hdr.AddComponent<Image>();
             CartoonUITheme.StyleComicBox(hImg, unlocked ? headerCol : new Color(0.20f, 0.24f, 0.34f, 1f),
                 pill: true, shadowOffsetY: -3f, addInkBorder: true);
@@ -547,22 +550,30 @@ namespace MotorBrawl.Campaign
                 : $"{LocalizationManager.TranslateText("LV")} {def.LevelNumber}";
             TextMeshProUGUI titleTxt = CartoonUITheme.CreateComicText("Title", hdr.transform,
                 Vector2.zero, Vector2.one, new Vector2(12f, 0f), new Vector2(-12f, 0f),
-                $"{lvPrefix}: {LocalizationManager.TranslateText(def.Title)}", 17f, hdrTextCol, TextAlignmentOptions.Center, true, false);
+                $"{lvPrefix}: {LocalizationManager.TranslateText(def.Title)}", 16.5f, hdrTextCol, TextAlignmentOptions.Center, true, false);
             titleTxt.enableWordWrapping = false;
             titleTxt.enableAutoSizing = true;
-            titleTxt.fontSizeMin = 12f;
-            titleTxt.fontSizeMax = 17f;
+            titleTxt.fontSizeMin = 11.5f;
+            titleTxt.fontSizeMax = 16.5f;
 
-            // Map & Mode pill
+            // Map & Mode pill (F-211: shows exact Coastal Circuit, Construction Yard, Falling Platforms, or Scrapyard Siege!)
             string mapName = def.Mode == MatchMode.RaceMode
-                ? LocalizationManager.TranslateText("CIRCUIT")
-                : LocalizationManager.TranslateText(GameModeConfig.GetMapDisplayName(def.MapType));
+                ? LocalizationManager.TranslateText(GameModeConfig.GetRaceMapDisplayName(def.RaceMap))
+                : (def.Mode == MatchMode.Scrap
+                    ? LocalizationManager.TranslateText("SCRAPYARD")
+                    : LocalizationManager.TranslateText(GameModeConfig.GetMapDisplayName(def.MapType)));
             string modeName = LocalizationManager.TranslateText(GameModeConfig.GetModeDisplayName(def.Mode));
-            CartoonUITheme.CreateComicText("MapModeLine", card.transform,
+            string rosterLine = def.Mode == MatchMode.Scrap
+                ? $"{LocalizationManager.TranslateText("1P + 1 CO-OP AI")}  |  {LocalizationManager.TranslateText("3 WAVES")}"
+                : $"1P vs {def.AiCount} {LocalizationManager.TranslateText("AI BOTS")}";
+            TextMeshProUGUI mapModeTxt = CartoonUITheme.CreateComicText("MapModeLine", card.transform,
                 new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(14f, -104f), new Vector2(-14f, -62f),
-                $"{mapName}  |  {modeName}\n<size=14>1P vs {def.AiCount} {LocalizationManager.TranslateText("AI BOTS")}</size>",
-                16.5f, unlocked ? CartoonUITheme.InkNavy : CartoonUITheme.SoftSlate, TextAlignmentOptions.Center, true, false);
+                new Vector2(14f, -98f), new Vector2(-14f, -54f),
+                $"{mapName}  |  {modeName}\n<size=13.5>{rosterLine}</size>",
+                15.5f, unlocked ? CartoonUITheme.InkNavy : CartoonUITheme.SoftSlate, TextAlignmentOptions.Center, true, false);
+            mapModeTxt.enableAutoSizing = true;
+            mapModeTxt.fontSizeMin = 11.5f;
+            mapModeTxt.fontSizeMax = 15.5f;
 
             // F-085: Reward Hat badge with crisp custom Hat Icon preview!
             HatDefinition hatDef = CosmeticProgressStore.GetDefinition(def.RewardHat);
@@ -573,8 +584,8 @@ namespace MotorBrawl.Campaign
             rRt.anchorMin = new Vector2(0.5f, 0f);
             rRt.anchorMax = new Vector2(0.5f, 0f);
             rRt.pivot = new Vector2(0.5f, 0f);
-            rRt.anchoredPosition = new Vector2(0f, 82f);
-            rRt.sizeDelta = new Vector2(364f, 50f);
+            rRt.anchoredPosition = new Vector2(0f, 68f);
+            rRt.sizeDelta = new Vector2(396f, 44f);
             Image rImg = rewPill.AddComponent<Image>();
             Color rewBg = def.IsFinalLevel ? CartoonUITheme.SunGold : new Color(0.14f, 0.20f, 0.34f, 1f);
             CartoonUITheme.StyleComicBox(rImg, unlocked ? rewBg : new Color(0.15f, 0.18f, 0.26f, 1f), pill: true, shadowOffsetY: -2f, addInkBorder: true);
@@ -587,7 +598,7 @@ namespace MotorBrawl.Campaign
             ibRt.anchorMax = new Vector2(0f, 0.5f);
             ibRt.pivot = new Vector2(0f, 0.5f);
             ibRt.anchoredPosition = new Vector2(6f, 0f);
-            ibRt.sizeDelta = new Vector2(40f, 40f);
+            ibRt.sizeDelta = new Vector2(36f, 36f);
             Image ibBg = iconBadge.AddComponent<Image>();
             CartoonUITheme.StyleComicBox(ibBg, unlocked ? CartoonUITheme.CreamCard : new Color(0.24f, 0.30f, 0.44f, 1f), pill: true, shadowOffsetY: 0f, addInkBorder: true);
 
@@ -609,12 +620,12 @@ namespace MotorBrawl.Campaign
                 : LocalizationManager.TranslateText("REWARD");
             Color rewFg = (unlocked && def.IsFinalLevel) ? CartoonUITheme.InkNavy : (isCleared ? new Color(0.45f, 0.96f, 0.58f, 1f) : CartoonUITheme.SunGold);
             TextMeshProUGUI rewTxt = CartoonUITheme.CreateComicText("RewardText", rewPill.transform,
-                Vector2.zero, Vector2.one, new Vector2(52f, 0f), new Vector2(-12f, 0f),
-                $"{rewPrefix}: {hatName.ToUpperInvariant()}", 14.5f, unlocked ? rewFg : CartoonUITheme.SoftSlate, TextAlignmentOptions.MidlineLeft, true, false);
+                Vector2.zero, Vector2.one, new Vector2(48f, 0f), new Vector2(-10f, 0f),
+                $"{rewPrefix}: {hatName.ToUpperInvariant()}", 14f, unlocked ? rewFg : CartoonUITheme.SoftSlate, TextAlignmentOptions.MidlineLeft, true, false);
             rewTxt.enableWordWrapping = false;
             rewTxt.enableAutoSizing = true;
-            rewTxt.fontSizeMin = 11f;
-            rewTxt.fontSizeMax = 14.5f;
+            rewTxt.fontSizeMin = 10.5f;
+            rewTxt.fontSizeMax = 14f;
 
             // Play / Replay / Locked action button
             int capturedLevel = def.LevelNumber;
@@ -627,16 +638,16 @@ namespace MotorBrawl.Campaign
 
             Button playBtn = CartoonUITheme.CreateComicButton($"PlayCampaignLv{def.LevelNumber}Btn", card.transform,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 16f), new Vector2(340f, 52f),
-                btnCol, btnStr, 18f, unlocked ? Color.white : CartoonUITheme.SoftSlate,
+                new Vector2(0f, 12f), new Vector2(372f, 46f),
+                btnCol, btnStr, 17f, unlocked ? Color.white : CartoonUITheme.SoftSlate,
                 () => LaunchCampaignLevel(capturedLevel), out _, out TextMeshProUGUI btnTmp, pill: true, shadowY: -4f);
             playBtn.interactable = unlocked;
             if (btnTmp != null)
             {
                 btnTmp.enableWordWrapping = false;
                 btnTmp.enableAutoSizing = true;
-                btnTmp.fontSizeMin = 13f;
-                btnTmp.fontSizeMax = 18f;
+                btnTmp.fontSizeMin = 12.5f;
+                btnTmp.fontSizeMax = 17f;
             }
 
             Transform border = card.transform.Find("MB_ComicBorder");

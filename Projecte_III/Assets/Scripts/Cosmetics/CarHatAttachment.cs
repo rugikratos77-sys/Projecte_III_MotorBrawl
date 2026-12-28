@@ -137,6 +137,15 @@ namespace MotorBrawl.Cosmetics
                 case HatId.UnusualHat:
                     BuildUnusualHat(_activeHatVisual.transform);
                     break;
+                case HatId.HardHat:
+                    BuildHardHat(_activeHatVisual.transform);
+                    break;
+                case HatId.RacingHelmet:
+                    BuildRacingHelmet(_activeHatVisual.transform);
+                    break;
+                case HatId.ScrapWelder:
+                    BuildScrapWelder(_activeHatVisual.transform);
+                    break;
             }
         }
 
@@ -645,6 +654,156 @@ namespace MotorBrawl.Cosmetics
                 sizeMin: 0.22f,
                 sizeMax: 0.40f,
                 useSparkStar: true);
+        }
+
+        // -------------------------------------------------------------------------
+        // 9. HARD HAT — Bright yellow ribbed construction safety helmet with brim & headlamp (F-211)
+        // -------------------------------------------------------------------------
+        private static void BuildHardHat(Transform root)
+        {
+            Color safetyYellow = new Color(1.00f, 0.80f, 0.08f, 1f);
+            Color darkTrim = new Color(0.16f, 0.19f, 0.25f, 1f);
+            Color lampGlow = new Color(0.95f, 0.98f, 1.00f, 1f);
+            Color hazardOrange = new Color(0.98f, 0.42f, 0.08f, 1f);
+
+            Mesh dome = CarHatMeshFactory.BuildLatheMesh("HardHatDome", new[]
+            {
+                new Vector2(0.41f, 0.03f),
+                new Vector2(0.42f, 0.14f),
+                new Vector2(0.39f, 0.30f),
+                new Vector2(0.30f, 0.44f),
+                new Vector2(0.17f, 0.52f),
+                new Vector2(0.002f, 0.54f),
+            }, 26);
+            CreateMeshPart(dome, root, "HardHatDome", Vector3.zero, safetyYellow);
+
+            Mesh brim = CarHatMeshFactory.BuildTorusMesh("HardHatBrim", 0.42f, 0.042f, 26, 10);
+            CreateMeshPart(brim, root, "HardHatBrim", new Vector3(0f, 0.045f, 0f), safetyYellow);
+
+            Mesh visor = CarHatMeshFactory.BuildCurvedCapVisor("HardHatVisor");
+            CreateMeshPart(visor, root, "HardHatVisor", new Vector3(0f, 0.01f, 0.04f), safetyYellow);
+
+            // Top reinforcing spine rib
+            Mesh crest = CarHatMeshFactory.BuildTorusMesh("HardHatRib", 0.39f, 0.045f, 24, 10);
+            CreateMeshPart(crest, root, "HardHatRib", new Vector3(0f, 0.18f, 0f), hazardOrange,
+                Quaternion.Euler(0f, 90f, 90f), new Vector3(0.96f, 0.88f, 0.96f));
+
+            // Elastic headlamp strap + bright LED miner lamp on front
+            Mesh strap = CarHatMeshFactory.BuildLatheMesh("HardHatStrap", new[]
+            {
+                new Vector2(0.426f, 0.12f),
+                new Vector2(0.422f, 0.21f),
+            }, 26, capBottom: false, capTop: false);
+            CreateMeshPart(strap, root, "HardHatStrap", Vector3.zero, darkTrim);
+
+            Mesh housing = CarHatMeshFactory.BuildBeveledSquareBase("HardHatLampBox", 0.12f, 0.11f, 0.03f);
+            CreateMeshPart(housing, root, "HardHatLampHousing", new Vector3(0f, 0.17f, 0.42f), darkTrim,
+                Quaternion.Euler(86f, 0f, 0f));
+
+            Mesh lens = CarHatMeshFactory.BuildFacetedGem("HardHatLampLens");
+            CreateMeshPart(lens, root, "HardHatLampLens", new Vector3(0f, 0.17f, 0.485f), lampGlow,
+                Quaternion.identity, new Vector3(1.55f, 1.35f, 0.65f), unlit: true);
+        }
+
+        // -------------------------------------------------------------------------
+        // 10. RACING HELMET — Retro Grand Prix full-face helmet with tinted visor & twin stripe (F-211)
+        // -------------------------------------------------------------------------
+        private static void BuildRacingHelmet(Transform root)
+        {
+            Color racingRed = new Color(0.92f, 0.16f, 0.20f, 1f);
+            Color creamStripe = new Color(0.99f, 0.97f, 0.90f, 1f);
+            Color darkVisor = new Color(0.09f, 0.14f, 0.24f, 1f);
+            Color cyanTint = new Color(0.24f, 0.84f, 1.00f, 1f);
+
+            Mesh shell = CarHatMeshFactory.BuildLatheMesh("RaceHelmShell", new[]
+            {
+                new Vector2(0.36f, 0.02f),
+                new Vector2(0.42f, 0.12f),
+                new Vector2(0.44f, 0.27f),
+                new Vector2(0.40f, 0.44f),
+                new Vector2(0.28f, 0.56f),
+                new Vector2(0.12f, 0.62f),
+                new Vector2(0.002f, 0.635f),
+            }, 28);
+            CreateMeshPart(shell, root, "RaceHelmShell", Vector3.zero, racingRed);
+
+            // Chin bar & neck collar
+            Mesh collar = CarHatMeshFactory.BuildTorusMesh("RaceHelmCollar", 0.37f, 0.045f, 26, 10);
+            CreateMeshPart(collar, root, "RaceHelmCollar", new Vector3(0f, 0.055f, 0f), darkVisor);
+
+            // Glossy curved tinted racing visor shield wrapped across the front
+            Mesh visorBand = CarHatMeshFactory.BuildLatheMesh("RaceHelmVisor", new[]
+            {
+                new Vector2(0.445f, 0.20f),
+                new Vector2(0.452f, 0.36f),
+            }, 28, capBottom: false, capTop: false);
+            CreateMeshPart(visorBand, root, "RaceHelmVisor", new Vector3(0f, 0f, 0.045f), darkVisor,
+                Quaternion.identity, new Vector3(0.94f, 1.0f, 1.02f));
+
+            // Bright aerodynamic racing stripe & visor pivot buttons
+            Mesh stripe = CarHatMeshFactory.BuildTorusMesh("RaceHelmStripe", 0.43f, 0.040f, 26, 10);
+            CreateMeshPart(stripe, root, "RaceHelmStripe", new Vector3(0f, 0.23f, 0f), creamStripe,
+                Quaternion.Euler(0f, 90f, 90f), new Vector3(1.0f, 0.96f, 1.0f));
+
+            Mesh pivot = CarHatMeshFactory.BuildFacetedGem("RaceHelmPivot");
+            CreateMeshPart(pivot, root, "VisorPivotL", new Vector3(-0.44f, 0.28f, 0.08f), cyanTint, Quaternion.identity, Vector3.one * 0.9f, unlit: true);
+            CreateMeshPart(pivot, root, "VisorPivotR", new Vector3( 0.44f, 0.28f, 0.08f), cyanTint, Quaternion.identity, Vector3.one * 0.9f, unlit: true);
+        }
+
+        // -------------------------------------------------------------------------
+        // 11. SCRAP WELDER — Heavy iron scrapyard welder helmet with glowing cyan goggles & twin pipes (F-211)
+        // -------------------------------------------------------------------------
+        private static void BuildScrapWelder(Transform root)
+        {
+            Color scrapIron = new Color(0.28f, 0.31f, 0.37f, 1f);
+            Color rustBrass = new Color(0.86f, 0.48f, 0.14f, 1f);
+            Color goggleCyan = new Color(0.22f, 0.94f, 1.00f, 1f);
+            Color leather = new Color(0.20f, 0.14f, 0.11f, 1f);
+
+            Mesh bowl = CarHatMeshFactory.BuildLatheMesh("ScrapWelderBowl", new[]
+            {
+                new Vector2(0.40f, 0.03f),
+                new Vector2(0.42f, 0.15f),
+                new Vector2(0.39f, 0.31f),
+                new Vector2(0.30f, 0.46f),
+                new Vector2(0.16f, 0.54f),
+                new Vector2(0.002f, 0.56f),
+            }, 24);
+            CreateMeshPart(bowl, root, "ScrapWelderBowl", Vector3.zero, scrapIron);
+
+            // Riveted rust-brass brow collar + leather goggle strap
+            Mesh rim = CarHatMeshFactory.BuildTorusMesh("ScrapWelderRim", 0.415f, 0.038f, 24, 10);
+            CreateMeshPart(rim, root, "ScrapWelderRim", new Vector3(0f, 0.055f, 0f), rustBrass);
+
+            Mesh strap = CarHatMeshFactory.BuildLatheMesh("ScrapWelderStrap", new[]
+            {
+                new Vector2(0.425f, 0.15f),
+                new Vector2(0.420f, 0.25f),
+            }, 24, capBottom: false, capTop: false);
+            CreateMeshPart(strap, root, "ScrapWelderStrap", Vector3.zero, leather);
+
+            // Twin glowing welding goggle rims + cyan plasma lenses!
+            Mesh goggleRim = CarHatMeshFactory.BuildTorusMesh("ScrapGoggleRim", 0.115f, 0.028f, 18, 10);
+            Mesh lens = CarHatMeshFactory.BuildFacetedGem("ScrapGoggleLens");
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector3 gPos = new Vector3(side * 0.155f, 0.23f, 0.39f);
+                Quaternion gRot = Quaternion.Euler(82f, side * 18f, 0f);
+                CreateMeshPart(goggleRim, root, side < 0 ? "GoggleRimL" : "GoggleRimR", gPos, rustBrass, gRot);
+                CreateMeshPart(lens, root, side < 0 ? "GoggleLensL" : "GoggleLensR",
+                    gPos + new Vector3(side * 0.01f, 0f, 0.025f), goggleCyan, Quaternion.identity, new Vector3(1.55f, 1.55f, 0.55f), unlit: true);
+            }
+
+            // Twin welded scrap exhaust horns flanking the sides!
+            Mesh pipe = CarHatMeshFactory.BuildLatheMesh("ScrapPipe", new[]
+            {
+                new Vector2(0.055f, 0.00f),
+                new Vector2(0.052f, 0.26f),
+                new Vector2(0.072f, 0.32f),
+                new Vector2(0.040f, 0.34f),
+            }, 14);
+            CreateMeshPart(pipe, root, "ExhaustHornL", new Vector3(-0.37f, 0.24f, -0.04f), rustBrass, Quaternion.Euler(-16f, 0f, 34f));
+            CreateMeshPart(pipe, root, "ExhaustHornR", new Vector3( 0.37f, 0.24f, -0.04f), rustBrass, Quaternion.Euler(-16f, 0f, -34f));
         }
 
         private static void AttachHatParticleAura(

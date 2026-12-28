@@ -19,7 +19,11 @@ namespace MotorBrawl.Scrap
         public static ScrapGameManager Instance { get; private set; }
         public static bool IsScrapActive => Instance != null && Instance.enabled && GameModeConfig.IsScrapMode;
         public static bool IsDuplicationActiveStatic =>
-            Instance != null && Instance.Engine != null && Instance.Engine.Mutators.Has(ScrapMutator.Duplication);
+            Instance != null && (
+                (Instance.NetworkClientMirror && (Instance.ClientMutatorBits & (1 << (int)ScrapMutator.Duplication)) != 0)
+                || (!Instance.NetworkClientMirror && Instance.Engine != null && Instance.Engine.Mutators.Has(ScrapMutator.Duplication)));
+
+        public ushort ClientMutatorBits { get; set; }
 
         public ScrapMatchEngine Engine { get; private set; }
         public ScrapReactor Reactor { get; private set; }
@@ -164,6 +168,7 @@ namespace MotorBrawl.Scrap
             Engine.OnPhaseChanged += HandlePhaseChanged;
             Engine.OnPlayerDowned += HandlePlayerDowned;
             Engine.OnPlayerDamaged += HandlePlayerDamaged;
+            Engine.OnPlayerHealed += HandlePlayerHealed;
             Engine.OnPlayerRevived += HandlePlayerRevived;
             Engine.OnSpawnRequested += HandleSpawnRequested;
             Engine.OnSurvivalTimeUpClearEnemies += HandleSurvivalTimeUpClearEnemies;
@@ -257,7 +262,17 @@ namespace MotorBrawl.Scrap
                 }
             }
 
-            Engine.Begin(GameModeConfig.CurrentScrapDifficulty, activeSlots, _matchSeed, ScrapWaveTable.CurrentTotalWaves);
+            bool isCampaignScrap = CampaignSession.IsActive
+                && CampaignSession.CurrentLevel != null
+                && CampaignSession.CurrentLevel.Mode == MatchMode.Scrap;
+            int configuredWaves = isCampaignScrap && CampaignSession.CurrentLevel.ScrapTotalWaves > 0
+                ? CampaignSession.CurrentLevel.ScrapTotalWaves
+                : ScrapWaveTable.CurrentTotalWaves;
+            ScrapDifficulty configuredDiff = isCampaignScrap
+                ? CampaignSession.CurrentLevel.ScrapDifficulty
+                : GameModeConfig.CurrentScrapDifficulty;
+
+            Engine.Begin(configuredDiff, activeSlots, _matchSeed, configuredWaves, campaignFinale: isCampaignScrap);
             SyncHumanFlagsToEngine();
             SetAlliedPlayerCollisionsIgnored(true);
         }
@@ -1160,7 +1175,6 @@ namespace MotorBrawl.Scrap
             {
                 unit.LastAttackerSlot = casterSlot;
                 unit.LastAttackerTime = Time.time;
-                Engine.NotifyPlayerDealtDamage(casterSlot);
 
                 if (_bindings[casterSlot] != null && _bindings[casterSlot].CarTransform != null)
                 {
@@ -1210,9 +1224,11 @@ namespace MotorBrawl.Scrap
                 if (unit.Kind == ScrapEnemyKind.Mechanic)
                     unit.MechanicHealSuppressTimer = ScrapEnemyBrain.MechanicHitSuppressSec;
 
+                float appliedDamage = 0f;
                 if (unit.Kind == ScrapEnemyKind.Boss)
                 {
                     float dealt = Engine.BossState.ApplyDamage(damage, hitFromDir, unit.transform.forward);
+                    appliedDamage = dealt;
                     unit.Hp = Engine.BossState.Hp;
                     if (dealt > 0f)
                     {
@@ -1225,6 +1241,7 @@ namespace MotorBrawl.Scrap
                 }
                 else
                 {
+                    appliedDamage = Mathf.Min(unit.Hp, damage);
                     unit.Hp -= damage;
                     unit.HitFlashTimer = 0.08f;
                     if (EnemyPool != null)
@@ -1232,6 +1249,10 @@ namespace MotorBrawl.Scrap
                     if (FxPool != null)
                         FxPool.PlayImpactSparks(unit.transform.position + Vector3.up * 0.8f, unit.IsGuardianShielded ? CartoonUITheme.ArcadeBlue : CartoonUITheme.SunGold);
                 }
+
+                // F-213: Trigger Shop Lifesteal & Vampirism hit healing from real damage dealt!
+                if (casterSlot >= 0 && casterSlot < ScrapMatchEngine.MaxPlayers && appliedDamage > 0f)
+                    Engine.NotifyPlayerDealtDamage(casterSlot, appliedDamage);
             }
 
             if (impulse.sqrMagnitude > 0.05f && unit.Rb != null && !unit.Rb.isKinematic && unit.Def.KnockbackTaken > 0.01f && !ScrapCatalog.IsBossOrHeavyUnringoutable(unit.Kind))
@@ -1250,19 +1271,21 @@ namespace MotorBrawl.Scrap
             {
                 if (casterSlot >= 0 && Engine.Combos.TryAwardSaveOnKill(unit.EnemyId, unit.IsThreateningReactor, unit.transform.position, arenaCenter))
                 {
-                    Engine.CollectScrap(Mathf.RoundToInt(ScrapComboTracker.SaveBonusScrap * mut.ComboEffectMult));
+                    int saveBonus = Mathf.RoundToInt(ScrapComboTracker.SaveBonusScrap * mut.ComboEffectMult);
+                    Engine.CollectScrap(saveBonus);
                     Engine.AddRage(ScrapComboTracker.SaveRage * mut.ComboEffectMult);
-                    if (ComboFrenzyFX != null) ComboFrenzyFX.ShowCombo(ScrapCombo.Save, $"+{ScrapComboTracker.SaveBonusScrap}");
+                    if (ComboFrenzyFX != null) ComboFrenzyFX.ShowCombo(ScrapCombo.Save, $"+{saveBonus}");
                 }
 
                 float scrapExtraMult = 1.0f;
                 ScrapDominoResult domino = Engine.Combos.RecordChainKill(Time.time, causedByChainOrExplosion);
                 if (domino.Triggered)
                 {
-                    scrapExtraMult = domino.ScrapMultiplier;
-                    Engine.AddRage(domino.RageGain);
+                    // F-213: Scale Domino combo scrap & Rage cleanly by AllOrNothing ComboEffectMult!
+                    scrapExtraMult = 1f + (domino.ScrapMultiplier - 1f) * mut.ComboEffectMult;
+                    Engine.AddRage(domino.RageGain * mut.ComboEffectMult);
                     if (ComboFrenzyFX != null)
-                        ComboFrenzyFX.ShowCombo(ScrapCombo.Domino, $"x{domino.ScrapMultiplier:0.##}");
+                        ComboFrenzyFX.ShowCombo(ScrapCombo.Domino, $"x{scrapExtraMult:0.##}");
                 }
 
                 if (unit.Kind == ScrapEnemyKind.Kamikaze)
@@ -1295,6 +1318,9 @@ namespace MotorBrawl.Scrap
             bool causedByChainOrExplosion = false)
         {
             if (EnemyPool == null) return 0;
+            ScrapMutatorModifiers mut = Engine != null ? Engine.GetMutatorModifiers() : ScrapMutatorModifiers.Default;
+            float forceScale = casterSlot >= 0 ? mut.PlayerImpactForceMult : 1.0f;
+            float enemyKbScale = mut.EnemyKnockbackTakenMult;
             int hitCount = 0;
             var active = EnemyPool.ActiveUnits;
             for (int i = active.Count - 1; i >= 0; i--)
@@ -1308,9 +1334,9 @@ namespace MotorBrawl.Scrap
 
                 float dmg = ScrapCombatMath.ComputeAreaDamage(dist, radius, centerDamage, edgeDamage);
                 Vector3 dir = dist > 0.05f ? (delta / dist) : Vector3.forward;
-                float kb = ScrapCatalog.IsBossOrHeavyUnringoutable(u.Kind) ? 0f : u.Def.KnockbackTaken;
+                float kb = ScrapCatalog.IsBossOrHeavyUnringoutable(u.Kind) ? 0f : (u.Def.KnockbackTaken * enemyKbScale * forceScale);
                 Vector3 imp = kb > 0.01f
-                    ? new Vector3(dir.x * pushSpeed * kb, upwardSpeed * Mathf.Clamp(kb, 0.2f, 1.2f), dir.z * pushSpeed * kb)
+                    ? new Vector3(dir.x * pushSpeed * kb, upwardSpeed * Mathf.Clamp(kb, 0.2f, 1.3f), dir.z * pushSpeed * kb)
                     : Vector3.zero;
                 ApplyHitToEnemyInternal(
                     casterSlot, u, dmg, imp, kb > 0.01f ? stunSec : 0f,
@@ -1355,6 +1381,7 @@ namespace MotorBrawl.Scrap
         {
             var hits = new List<ScrapEnemyUnit>(8);
             FindEnemiesInSpatulaZone(caster, tipPos, reach, hits);
+            ScrapMutatorModifiers mut = Engine != null ? Engine.GetMutatorModifiers() : ScrapMutatorModifiers.Default;
             for (int i = 0; i < hits.Count; i++)
             {
                 ScrapEnemyUnit u = hits[i];
@@ -1363,9 +1390,9 @@ namespace MotorBrawl.Scrap
                 dir.y = 0f;
                 if (dir.sqrMagnitude < 0.01f) dir = caster.forward;
                 dir.Normalize();
-                float kb = ScrapCatalog.IsBossOrHeavyUnringoutable(u.Kind) ? 0f : u.Def.KnockbackTaken;
+                float kb = ScrapCatalog.IsBossOrHeavyUnringoutable(u.Kind) ? 0f : (u.Def.KnockbackTaken * mut.EnemyKnockbackTakenMult * mut.PlayerImpactForceMult);
                 Vector3 imp = kb > 0.01f
-                    ? new Vector3(dir.x * 38f * kb, 21f * Mathf.Clamp(kb, 0.25f, 1.1f), dir.z * 38f * kb)
+                    ? new Vector3(dir.x * 38f * kb, 21f * Mathf.Clamp(kb, 0.25f, 1.25f), dir.z * 38f * kb)
                     : Vector3.zero;
                 ApplyDirectItemHitToEnemy(casterSlot, u, 45f, imp, kb > 0.01f ? 0.75f : 0f);
             }
@@ -1753,18 +1780,19 @@ namespace MotorBrawl.Scrap
             }
 
             int nextWave = Engine.IsEndlessMode ? (Engine.Wave + 1) : Mathf.Min(Engine.Wave + 1, Engine.TotalWaves);
-            ScrapWaveSpec nextSpec = ScrapWaveTable.GetWaveSpec(nextWave, Engine.MatchSeed);
+            ScrapWaveSpec nextSpec = ScrapWaveTable.GetWaveSpec(nextWave, Engine.MatchSeed, Engine.IsCampaignFinale);
             List<ScrapWaveGroup> groups = ScrapWaveTable.GetWavePreviewCounts(
-                nextWave, Engine.ActivePlayerCount, Engine.Difficulty, Engine.MatchSeed, Engine.Mutators.ActiveBits);
+                nextWave, Engine.ActivePlayerCount, Engine.Difficulty, Engine.MatchSeed, Engine.Mutators.ActiveBits, Engine.IsCampaignFinale);
             var previewEntries = new ScrapShopUI.WavePreviewEntry[groups.Count];
             for (int i = 0; i < groups.Count; i++)
                 previewEntries[i] = new ScrapShopUI.WavePreviewEntry { Kind = groups[i].Kind, Count = groups[i].Count };
 
             BuildPlayerShopViews();
+            int effectiveRepairHp = Mathf.RoundToInt(ScrapUpgradeLedger.ReactorRepairHp * Engine.GetMutatorModifiers().ReactorRepairMult);
             ShopUI.Open(
                 nextWave, Engine.IsEndlessMode ? 0 : Engine.TotalWaves, nextSpec.Objective,
                 previewEntries, Engine.GetPhaseRemainingSeconds(),
-                Engine.ReactorHp, Engine.ReactorMaxHp, _shopViews, _playerInputsBuf);
+                Engine.ReactorHp, Engine.ReactorMaxHp, _shopViews, _playerInputsBuf, effectiveRepairHp);
         }
 
         private void RefreshShopUI()
@@ -1843,9 +1871,23 @@ namespace MotorBrawl.Scrap
             if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("ModifierBox_SFX", 1.3f);
         }
 
+        private void HandlePlayerHealed(int slot, float healAmount)
+        {
+            if (slot < 0 || slot >= _bindings.Length || _bindings[slot] == null || _bindings[slot].CarTransform == null) return;
+            Vector3 pos = _bindings[slot].CarTransform.position;
+            if (Hud != null)
+                Hud.ShowPlayerHealFeedback(slot, healAmount, pos);
+            if (FxPool != null && healAmount >= 3f)
+                FxPool.PlayRepairPulse(pos + Vector3.up * 0.7f);
+        }
+
         private void HandleLastChanceSaved()
         {
+            Vector3 arenaCenter = DerbyArenaManager.Instance != null ? DerbyArenaManager.Instance.ArenaCenter : Vector3.zero;
             if (Reactor != null) Reactor.TriggerRepairPulse();
+            if (FxPool != null) FxPool.PlayKamikazeBlast(arenaCenter + Vector3.up * 1.4f);
+            // F-213: Fire a real protective shockwave around the Reactor so camping enemies get blasted clear!
+            ApplyAreaItemBlast(-1, arenaCenter, 14f, 65f, 30f, 26f, 9f, 0.75f, causedByChainOrExplosion: true);
             if (Hud != null)
                 Hud.ShowBanner(LocalizationManager.Get("scrap.mutator.last_chance_saved", "LAST CHANCE! REACTOR SAVED!"), CartoonUITheme.SunGold, 2.6f);
             DerbyArenaManager.TriggerCameraShake(0.95f, 0.30f);
@@ -2100,6 +2142,18 @@ namespace MotorBrawl.Scrap
             if (AudioManager.Instance != null)
                 AudioManager.Instance.Play_SFX(victory ? "ModifierBox_SFX" : "PlayerEliminated_SFX");
 
+            // F-211: In Campaign Stage 9 (Scrapyard Siege), hand Victory (and final out-of-retries Defeat)
+            // directly to CampaignRuntimeManager so the full Golden Hat celebration / Level Failed modal opens cleanly!
+            if (CampaignSession.IsActive && MotorBrawl.Campaign.CampaignRuntimeManager.Instance != null)
+            {
+                if (victory || !Engine.CanRetryWave)
+                {
+                    MotorBrawl.Campaign.CampaignRuntimeManager.Instance.HandleScrapCampaignOutcome(
+                        victory, Engine.Wave, Engine.TotalKills, Engine.DefeatReasonKey);
+                    return;
+                }
+            }
+
             float ratio = Engine.ReactorMaxHp > 0.1f ? (Engine.ReactorHp / Engine.ReactorMaxHp) : 0f;
             ResultUI.Show(
                 victory,
@@ -2125,6 +2179,11 @@ namespace MotorBrawl.Scrap
         private void OnPlayAgainClicked()
         {
             if (ResultUI != null) ResultUI.Hide();
+            if (CampaignSession.IsActive && MotorBrawl.Campaign.CampaignRuntimeManager.Instance != null)
+            {
+                MotorBrawl.Campaign.CampaignRuntimeManager.Instance.RetryCurrentLevel();
+                return;
+            }
             if (_finishMenu != null)
                 _finishMenu.ResetGame();
             else
@@ -2134,6 +2193,11 @@ namespace MotorBrawl.Scrap
         private void OnBackToLobbyClicked()
         {
             if (ResultUI != null) ResultUI.Hide();
+            if (CampaignSession.IsActive && MotorBrawl.Campaign.CampaignRuntimeManager.Instance != null)
+            {
+                MotorBrawl.Campaign.CampaignRuntimeManager.Instance.ReturnToCampaignMap();
+                return;
+            }
             if (_finishMenu != null)
                 _finishMenu.ExitButton();
             else
@@ -2392,7 +2456,10 @@ namespace MotorBrawl.Scrap
                     Engine.RetriesRemaining, _hudSnapshots);
             }
 
-            bool showCombatOverlays = !Engine.IsEnded && Engine.Phase != ScrapPhase.Shop && Engine.Phase != ScrapPhase.Vote;
+            bool showCombatOverlays = !Engine.IsEnded
+                && Engine.Phase != ScrapPhase.Shop
+                && Engine.Phase != ScrapPhase.Vote
+                && (ResultUI == null || !ResultUI.IsOpen);
 
             if (ComboFrenzyFX != null)
             {

@@ -2248,7 +2248,7 @@
     },
     {
       "key": "scrap.mutator.vampirism.gain",
-      "value": "ELIMINAR CURA +6 HP"
+      "value": "+8% ROBAVIDA I +6 HP/BAIXA"
     },
     {
       "key": "scrap.mutator.vampirism.cost",
@@ -2369,6 +2369,90 @@
     {
       "key": "scrap.tip.combat_rules",
       "value": "ENVESTEIX RÀPID PER ATACAR SEGUR  •  ESQUIVA CÀRREGUES I EXPLOSIONS!"
+    },
+    {
+      "key": "Beat every map and mode to unlock hats. Complete all 9 for the GOLDEN HAT!",
+      "value": "Supera tots els mapes i modes per desbloquejar barrets. Completa els 9 pel BARRET DAURAT!"
+    },
+    {
+      "key": "HEX COLLAPSE",
+      "value": "COL·LAPSE HEX"
+    },
+    {
+      "key": "COASTAL GRAND PRIX",
+      "value": "GRAN PREMI COSTANER"
+    },
+    {
+      "key": "CONSTRUCTION RALLY",
+      "value": "RAL·LI D'OBRES"
+    },
+    {
+      "key": "SCRAPYARD SIEGE",
+      "value": "SETGE DE FERRALLA"
+    },
+    {
+      "key": "1P + 1 CO-OP AI",
+      "value": "1J + 1 IA CO-OP"
+    },
+    {
+      "key": "3 WAVES",
+      "value": "3 ONADES"
+    },
+    {
+      "key": "Hard Hat",
+      "value": "Casc d'Obra"
+    },
+    {
+      "key": "Racing Helmet",
+      "value": "Casc de Carreres"
+    },
+    {
+      "key": "Scrap Welder",
+      "value": "Casc Soldador"
+    },
+    {
+      "key": "Clear Campaign Lv 6",
+      "value": "Supera Campanya Nv 6"
+    },
+    {
+      "key": "Clear Campaign Lv 7",
+      "value": "Supera Campanya Nv 7"
+    },
+    {
+      "key": "Clear Campaign Lv 8",
+      "value": "Supera Campanya Nv 8"
+    },
+    {
+      "key": "scrap.upgrade.lifesteal",
+      "value": "ROBAVIDA"
+    },
+    {
+      "key": "scrap.result.reached_wave",
+      "value": "CAIGUT A {0}"
+    },
+    {
+      "key": "scrap.result.survived_one",
+      "value": "{0} ONADA SOBREVIVIDA"
+    },
+    {
+      "key": "scrap.result.survived_many",
+      "value": "{0} ONADES SOBREVIVIDES"
+    },
+    {
+      "key": "scrap.result.cleared_one",
+      "value": "{0} ONADA SUPERADA!"
+    },
+    {
+      "key": "scrap.result.cleared_many",
+      "value": "{0} ONADES SUPERADES!"
+    },
+    {
+      "key": "scrap.result.endless_tag",
+      "value": "∞  MODE INFINIT"
+    },
+    {
+      "key": "D-PAD / ARROWS: Move  |  A / ENTER: Select",
+      "value": "D-PAD / FLETXES: Moure  |  A / ENTER: Triar"
     }
   ]
 }

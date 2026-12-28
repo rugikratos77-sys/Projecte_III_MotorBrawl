@@ -164,15 +164,23 @@ namespace MotorBrawl.Scrap
         {
             internal MutatorOptionView Option;
             private readonly TextMeshProUGUI _name, _gainTitle, _gain, _costTitle, _cost;
+            private readonly Image _icon;
 
             internal Card(ScrapVoteUI ui, int index)
             {
                 Image face = ScrapUi.Panel("Option " + (index + 1), ui._layout, CardX(index), CardY, 540, 540, Theme.NavyPanel);
                 Transform root = face.transform;
-                Image number = ScrapUi.Graphic("Badge", root, -208, 211, 72, 72);
+                // F-214: Prominent framed Mutator Artwork Medallion with crisp option number pip!
+                Image iconFrame = ScrapUi.Panel("MutatorIconFrame", root, -198, 211, 90, 90, Theme.CreamCard, true);
+                _icon = ScrapUi.Graphic("MutatorIcon", iconFrame.transform, 0, 0, 74, 74);
+                _icon.preserveAspect = true;
+                _icon.color = Color.white;
+
+                Image number = ScrapUi.Graphic("Badge", iconFrame.transform, -36, 36, 34, 34);
                 Theme.StyleComicCircle(number, Theme.SunGold);
-                ScrapUi.Text("Number", number.transform, 0, 0, 58, 62, 54, Theme.InkNavy, false).SetText("{0}", index + 1);
-                _name = ScrapUi.Text("Mutator", root, 40, 211, 402, 82, 50, Theme.SunGold);
+                ScrapUi.Text("Number", number.transform, 0, 0, 28, 30, 24, Theme.InkNavy, false).SetText("{0}", index + 1);
+
+                _name = ScrapUi.Text("Mutator", root, 50, 211, 384, 82, 48, Theme.SunGold);
                 _name.enableWordWrapping = true;
                 _gain = Effect(root, "Gain", 87, Theme.Emerald, out _gainTitle);
                 _cost = Effect(root, "Cost", -77, Theme.HotCrimson, out _costTitle);
@@ -202,6 +210,11 @@ namespace MotorBrawl.Scrap
                 _costTitle.text = cost;
                 _gain.text = LocalizationManager.Get(Option.GainKey, Option.GainFallback);
                 _cost.text = LocalizationManager.Get(Option.CostKey, Option.CostFallback);
+                if (_icon != null)
+                {
+                    int bit = Mathf.Clamp(Option.MutatorBit, 0, ScrapMutatorState.TotalMutatorCount - 1);
+                    _icon.sprite = ScrapIconFactory.GetMutatorIcon((ScrapMutator)bit);
+                }
             }
         }
 

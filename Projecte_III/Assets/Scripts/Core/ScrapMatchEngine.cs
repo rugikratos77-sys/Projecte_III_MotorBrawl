@@ -36,7 +36,7 @@ namespace MotorBrawl.Core
         public const float ShopDurationSec = 35.0f;
         public const float WaveClearedFreeReactorHealFraction = 0.03f;
         public const float WaveLostPauseSec = 2.6f;
-        public const float RegenOutOfCombatDelaySec = 5.0f;
+        public const float RegenOutOfCombatDelaySec = 2.5f;
         public const int WaveClearReviveHelperSlot = -2;
         public const float WaveClearReviveHpFraction = 0.50f;
 
@@ -45,6 +45,7 @@ namespace MotorBrawl.Core
         public int Wave { get; private set; } = 1;
         public int TotalWaves { get; private set; } = ScrapWaveTable.CurrentTotalWaves;
         public bool IsEndlessMode => Difficulty == ScrapDifficulty.Endless;
+        public bool IsCampaignFinale { get; private set; }
         public ScrapObjective CurrentObjective { get; private set; } = ScrapObjective.Elimination;
         public float ReactorHp { get; private set; } = ScrapCatalog.BaseReactorMaxHp;
         public float ReactorMaxHp { get; private set; } = ScrapCatalog.BaseReactorMaxHp;
@@ -73,6 +74,7 @@ namespace MotorBrawl.Core
         public event Action<ScrapPhase> OnPhaseChanged;
         public event Action<int> OnPlayerDowned;
         public event Action<int, float> OnPlayerDamaged; // slot, damageAmount
+        public event Action<int, float> OnPlayerHealed; // slot, healAmount (lifesteal / vampirism)
         public event Action<int, int> OnPlayerRevived; // revivedSlot, helperSlot (-1 = auto respawn, -2 = wave clear)
         public event Action<ScrapEnemyKind, int> OnSpawnRequested; // kind, gateIndex
         public event Action<int> OnScrapAwarded; // amount per player
@@ -136,11 +138,14 @@ namespace MotorBrawl.Core
                 _slotIsHuman[i] = isHuman != null && i < isHuman.Length ? isHuman[i] : (i == 0);
         }
 
-        public void Begin(ScrapDifficulty difficulty, bool[] activeSlots, int seed, int totalWaves = ScrapWaveTable.CurrentTotalWaves)
+        public void Begin(ScrapDifficulty difficulty, bool[] activeSlots, int seed, int totalWaves = ScrapWaveTable.CurrentTotalWaves, bool campaignFinale = false)
         {
             Difficulty = difficulty;
             MatchSeed = seed;
-            TotalWaves = difficulty == ScrapDifficulty.Endless ? 999 : Mathf.Max(1, totalWaves);
+            IsCampaignFinale = campaignFinale && difficulty != ScrapDifficulty.Endless;
+            TotalWaves = difficulty == ScrapDifficulty.Endless
+                ? 999
+                : (IsCampaignFinale ? ScrapWaveTable.CampaignFinaleTotalWaves : Mathf.Max(1, totalWaves));
             Wave = 1;
             RetriesRemaining = ScrapCatalog.GetDifficulty(difficulty).Retries;
             AliveEnemiesCount = 0;
@@ -198,7 +203,7 @@ namespace MotorBrawl.Core
         private void PrepareWave(int waveNumber, bool captureSnapshot)
         {
             Wave = waveNumber;
-            ScrapWaveSpec spec = ScrapWaveTable.GetWaveSpec(waveNumber, MatchSeed);
+            ScrapWaveSpec spec = ScrapWaveTable.GetWaveSpec(waveNumber, MatchSeed, IsCampaignFinale);
             CurrentObjective = spec.Objective;
             SurvivalDuration = spec.DurationSec;
             CombatElapsed = 0f;
@@ -214,7 +219,7 @@ namespace MotorBrawl.Core
             }
 
             _waveSchedule.Clear();
-            _waveSchedule.AddRange(ScrapWaveTable.BuildSpawnSchedule(waveNumber, _activeTeamSize, Difficulty, MatchSeed, Mutators.ActiveBits));
+            _waveSchedule.AddRange(ScrapWaveTable.BuildSpawnSchedule(waveNumber, _activeTeamSize, Difficulty, MatchSeed, Mutators.ActiveBits, IsCampaignFinale));
             Combos.Reset();
 
             bool resetFullHp = waveNumber <= 1 || !captureSnapshot;
@@ -504,7 +509,7 @@ namespace MotorBrawl.Core
                 OnPlayerRevived?.Invoke(i, WaveClearReviveHelperSlot);
             }
 
-            ScrapWaveSpec spec = ScrapWaveTable.GetWaveSpec(Wave, MatchSeed);
+            ScrapWaveSpec spec = ScrapWaveTable.GetWaveSpec(Wave, MatchSeed, IsCampaignFinale);
             if (spec.CompletionBonusScrap > 0)
                 CollectScrap(spec.CompletionBonusScrap);
 
@@ -662,16 +667,31 @@ namespace MotorBrawl.Core
         // COMBAT, COMBOS, RAGE, MUTATORS & RETRY
         // =========================================================================
 
-        public void NotifyPlayerDealtDamage(int slot)
+        /// <summary>
+        /// F-213: Dealing damage no longer cancels Regeneration (only taking damage resets the 2.5s Regen timer!)
+        /// and applies both Shop Lifesteal (+6%/+12%/+18%) and Vampirism mutator (+8%) hit healing!
+        /// </summary>
+        public float NotifyPlayerDealtDamage(int slot, float damageDealt = 0f)
         {
-            if (slot >= 0 && slot < MaxPlayers && _players[slot].Active)
-                _players[slot].TimeSinceCombatSec = 0f;
+            if (slot < 0 || slot >= MaxPlayers || !_players[slot].Active || _players[slot].IsDowned) return 0f;
+            if (damageDealt <= 0f) return 0f;
+
+            float stealPct = Upgrades.GetEffectiveStats(slot).LifestealPct + Mutators.ComputeModifiers().HitLifestealPct;
+            if (stealPct <= 0f) return 0f;
+
+            float healAmt = damageDealt * stealPct;
+            return HealPlayer(slot, healAmt, notifyPopup: true);
         }
 
-        public void HealPlayer(int slot, float amount)
+        public float HealPlayer(int slot, float amount, bool notifyPopup = false)
         {
-            if (slot < 0 || slot >= MaxPlayers || !_players[slot].Active || _players[slot].IsDowned || amount <= 0f) return;
-            _players[slot].Hp = Mathf.Min(_players[slot].MaxHp, _players[slot].Hp + amount);
+            if (slot < 0 || slot >= MaxPlayers || !_players[slot].Active || _players[slot].IsDowned || amount <= 0f) return 0f;
+            float before = _players[slot].Hp;
+            _players[slot].Hp = Mathf.Min(_players[slot].MaxHp, before + amount);
+            float applied = _players[slot].Hp - before;
+            if (notifyPopup && applied >= 1.5f)
+                OnPlayerHealed?.Invoke(slot, applied);
+            return applied;
         }
 
         public void AddRage(float amount)
@@ -758,7 +778,7 @@ namespace MotorBrawl.Core
             {
                 _players[killerSlot].Kills++;
                 float vampHeal = Mutators.ComputeModifiers().KillHealHp;
-                if (vampHeal > 0f) HealPlayer(killerSlot, vampHeal);
+                if (vampHeal > 0f) HealPlayer(killerSlot, vampHeal, notifyPopup: true);
             }
 
             if (kind == ScrapEnemyKind.Convoy) ObjectiveState.NotifyConvoyDestroyed();

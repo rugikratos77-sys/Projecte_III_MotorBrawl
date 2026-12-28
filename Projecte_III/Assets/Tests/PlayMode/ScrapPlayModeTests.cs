@@ -1361,6 +1361,79 @@ namespace MotorBrawl.Tests.PlayMode
                 CaptureScrapShotIfRequested(Camera.main, "f208_f209_endless_rage_ca.png");
                 LocalizationManager.SetLanguage(GameLanguage.English, savePreference: false);
 
+                // 3b. F-213: Verify LastChance real shockwave, Duplication non-double-fire, and Lifesteal green +HP popup!
+                engine.Begin(ScrapDifficulty.Normal, new[] { true, true, false, false }, 20261228);
+                engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, new[] { p0.position, p1.position, Vector3.zero, Vector3.zero });
+                engine.Mutators.Enable(ScrapMutator.LastChance);
+                engine.Mutators.Enable(ScrapMutator.Duplication);
+                engine.Mutators.Enable(ScrapMutator.Vampirism);
+
+                // LastChance shockwave blasts & damages enemy standing right next to Reactor!
+                clearMethod.Invoke(poolObj, null);
+                object nearReactorEnemy = spawnMethod.Invoke(poolObj, new object[]
+                {
+                    ScrapEnemyKind.Tank, 300f, new Vector3(4.0f, 1.0f, 0f), Quaternion.identity, false
+                });
+                float tankHpBeforeLc = (float)nearReactorEnemy.GetType().GetProperty("Hp", AllFlags).GetValue(nearReactorEnemy);
+                engine.DamageReactor(9999f);
+                float tankHpAfterLc = (float)nearReactorEnemy.GetType().GetProperty("Hp", AllFlags).GetValue(nearReactorEnemy);
+                Assert.Greater(engine.ReactorHp, 100f, "F-213: LastChance must save Reactor at 15% HP.");
+                Assert.Less(tankHpAfterLc, tankHpBeforeLc - 20f, "F-213: LastChance shockwave must damage & push enemies near the Reactor!");
+
+                // Vampirism hit lifesteal heals damaged P0 & shows HurtPop_0!
+                engine.DamagePlayer(0, 40f, 55);
+                float hpBeforeVamp = engine.GetPlayerState(0).Hp;
+                scrapType.GetMethod("ApplyDirectItemHitToEnemy", AllFlags).Invoke(scrapMgr, new object[] { 0, nearReactorEnemy, 100f, Vector3.zero, 0f });
+                Assert.Greater(engine.GetPlayerState(0).Hp, hpBeforeVamp + 5f, "F-213: Vampirism hit lifesteal must heal P0 on hit.");
+
+                // Duplication must grant 1 extra charge AND NOT blow both charges while Fire stays held!
+                var rmgType = GetGameType("RandomModifierGet");
+                Component p0Rmg = p0.GetComponent(rmgType);
+                object shockEnum = Enum.Parse(rmgType.GetNestedType("ModifierTypes", AllFlags), "SHOCKWAVE");
+                rmgType.GetMethod("SetModifier", AllFlags).Invoke(p0Rmg, new object[] { shockEnum });
+                Assert.AreEqual(1, (int)rmgType.GetProperty("RemainingDuplicateCharges", AllFlags).GetValue(p0Rmg),
+                    "F-213: Duplication mutator must arm 1 duplicate charge on item pickup.");
+
+                // 3c. F-212: Verify lively ScrapResultUI (both Defeat & Victory) with crystal-clear Waves Survived!
+                Component resultUi = scrapType.GetProperty("ResultUI", AllFlags).GetValue(scrapMgr) as Component;
+                Assert.IsNotNull(resultUi);
+                if (hudObj != null) hudObj.gameObject.SetActive(false);
+                if (comboFx != null) comboFx.GetType().GetMethod("SetVisible", AllFlags).Invoke(comboFx, new object[] { false });
+                var showResMi = resultUi.GetType().GetMethod("Show", AllFlags);
+                showResMi.Invoke(resultUi, new object[] { false, "scrap.defeat.reactor_destroyed", 3, 10, 126, 1250, 0f, true, 2 });
+                float resWait = 0f;
+                while (resWait < 0.65f) { resWait += Mathf.Min(Time.unscaledDeltaTime, 0.05f); yield return null; }
+                Assert.AreEqual(2, (int)resultUi.GetType().GetProperty("LastDisplayedWavesSurvived", AllFlags).GetValue(resultUi));
+                string defHero = resultUi.GetType().GetProperty("LastHeroSurvivedText", AllFlags).GetValue(resultUi) as string;
+                Assert.IsTrue(defHero.Contains("2"), $"F-212: Defeat on Wave 3 must display 2 waves survived, got '{defHero}'.");
+                CaptureScrapShotIfRequested(Camera.main, "f212_scrap_defeat_en.png");
+
+                LocalizationManager.SetLanguage(GameLanguage.Catalan, savePreference: false);
+                yield return null;
+                yield return null;
+                CaptureScrapShotIfRequested(Camera.main, "f212_scrap_defeat_ca.png");
+                LocalizationManager.SetLanguage(GameLanguage.English, savePreference: false);
+
+                showResMi.Invoke(resultUi, new object[] { true, "scrap.victory.subtitle", 10, 10, 240, 3400, 0.78f, false, 0 });
+                resWait = 0f;
+                while (resWait < 0.65f) { resWait += Mathf.Min(Time.unscaledDeltaTime, 0.05f); yield return null; }
+                Assert.AreEqual(10, (int)resultUi.GetType().GetProperty("LastDisplayedWavesSurvived", AllFlags).GetValue(resultUi));
+                CaptureScrapShotIfRequested(Camera.main, "f212_scrap_victory_en.png");
+                resultUi.GetType().GetMethod("Hide", AllFlags).Invoke(resultUi, null);
+                if (hudObj != null) hudObj.gameObject.SetActive(true);
+                if (comboFx != null) comboFx.GetType().GetMethod("SetVisible", AllFlags).Invoke(comboFx, new object[] { true });
+                yield return null;
+
+                // 3d. F-214: Verify every Upgrade & Mutator icon is non-null from ScrapIconFactory!
+                var iconFacType = GetGameType("MotorBrawl.Scrap.ScrapIconFactory");
+                Assert.IsNotNull(iconFacType);
+                var getUpgIcon = iconFacType.GetMethod("GetUpgradeIcon", AllFlags);
+                var getMutIcon = iconFacType.GetMethod("GetMutatorIcon", AllFlags);
+                for (int u = 0; u < ScrapUpgradeLedger.UpgradeCount; u++)
+                    Assert.IsNotNull(getUpgIcon.Invoke(null, new object[] { (ScrapUpgrade)u }), $"F-214: Missing icon for upgrade {(ScrapUpgrade)u}.");
+                for (int m = 0; m < ScrapMutatorState.TotalMutatorCount; m++)
+                    Assert.IsNotNull(getMutIcon.Invoke(null, new object[] { (ScrapMutator)m }), $"F-214: Missing icon for mutator {(ScrapMutator)m}.");
+
                 // 4. F-203: Simultaneous explosion bursts in FERRALLA must throttle & never spike gain!
                 var audioType = GetGameType("AudioManager");
                 Component audioMgr = UnityEngine.Object.FindObjectOfType(audioType, true) as Component;

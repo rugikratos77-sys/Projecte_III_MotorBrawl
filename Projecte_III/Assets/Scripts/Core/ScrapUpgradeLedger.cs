@@ -38,9 +38,10 @@ namespace MotorBrawl.Core
         public float DamageTakenMult;   // 1 - 0.10 * Resistance
         public float KnockbackTakenMult;// 1 - 0.15 * Stability
         public float TurboCooldownMult; // 1 - 0.10 * Turbo
-        public float RegenPctPerSec;    // 0.01 * Regeneration (after 5s out of combat)
+        public float RegenPctPerSec;    // 0.025 * Regeneration (after 2.5s without taking damage)
         public float ReviveSpeedMult;   // 1 + 0.25 * Repair
         public float RamDamageMult;     // 1 + 0.15 * Destruction
+        public float LifestealPct;      // 0.06 * Lifesteal (steals % of damage dealt as HP!)
 
         public static ScrapPlayerEffectiveStats Default => new ScrapPlayerEffectiveStats
         {
@@ -53,7 +54,8 @@ namespace MotorBrawl.Core
             TurboCooldownMult = 1f,
             RegenPctPerSec = 0f,
             ReviveSpeedMult = 1f,
-            RamDamageMult = 1f
+            RamDamageMult = 1f,
+            LifestealPct = 0f
         };
     }
 
@@ -63,7 +65,7 @@ namespace MotorBrawl.Core
     /// </summary>
     public sealed class ScrapUpgradeLedger
     {
-        public const int UpgradeCount = 10;
+        public const int UpgradeCount = 11;
         public const int MaxUpgradeLevel = 5;
         public const int ReactorRepairCost = 10;
         public const float ReactorRepairHp = 40f;
@@ -74,22 +76,24 @@ namespace MotorBrawl.Core
 
         private static readonly ScrapUpgradeDef[] Defs =
         {
-            new ScrapUpgradeDef(ScrapUpgrade.Engine,       5, 30, 0.08f, false, "scrap.upgrade.engine"),
-            new ScrapUpgradeDef(ScrapUpgrade.Acceleration, 5, 25, 0.12f, false, "scrap.upgrade.acceleration"),
-            new ScrapUpgradeDef(ScrapUpgrade.Armor,        5, 35, 0.20f, false, "scrap.upgrade.armor"),
-            new ScrapUpgradeDef(ScrapUpgrade.Mass,         5, 30, 0.15f, false, "scrap.upgrade.mass"),
-            new ScrapUpgradeDef(ScrapUpgrade.Resistance,   4, 40, 0.10f, true,  "scrap.upgrade.resistance"),
-            new ScrapUpgradeDef(ScrapUpgrade.Stability,    5, 25, 0.15f, true,  "scrap.upgrade.stability"),
-            new ScrapUpgradeDef(ScrapUpgrade.Turbo,        5, 25, 0.10f, true,  "scrap.upgrade.turbo"),
-            new ScrapUpgradeDef(ScrapUpgrade.Regeneration, 3, 45, 0.01f, false, "scrap.upgrade.regeneration"),
-            new ScrapUpgradeDef(ScrapUpgrade.Repair,       3, 25, 0.25f, false, "scrap.upgrade.repair"),
-            new ScrapUpgradeDef(ScrapUpgrade.Destruction,  5, 40, 0.15f, false, "scrap.upgrade.destruction")
+            new ScrapUpgradeDef(ScrapUpgrade.Engine,       5, 30, 0.08f,  false, "scrap.upgrade.engine"),
+            new ScrapUpgradeDef(ScrapUpgrade.Acceleration, 5, 25, 0.12f,  false, "scrap.upgrade.acceleration"),
+            new ScrapUpgradeDef(ScrapUpgrade.Armor,        5, 35, 0.20f,  false, "scrap.upgrade.armor"),
+            new ScrapUpgradeDef(ScrapUpgrade.Mass,         5, 30, 0.15f,  false, "scrap.upgrade.mass"),
+            new ScrapUpgradeDef(ScrapUpgrade.Resistance,   4, 40, 0.10f,  true,  "scrap.upgrade.resistance"),
+            new ScrapUpgradeDef(ScrapUpgrade.Stability,    5, 25, 0.15f,  true,  "scrap.upgrade.stability"),
+            new ScrapUpgradeDef(ScrapUpgrade.Turbo,        5, 25, 0.10f,  true,  "scrap.upgrade.turbo"),
+            new ScrapUpgradeDef(ScrapUpgrade.Regeneration, 3, 40, 0.025f, false, "scrap.upgrade.regeneration"),
+            new ScrapUpgradeDef(ScrapUpgrade.Repair,       3, 25, 0.25f,  false, "scrap.upgrade.repair"),
+            new ScrapUpgradeDef(ScrapUpgrade.Destruction,  5, 40, 0.15f,  false, "scrap.upgrade.destruction"),
+            new ScrapUpgradeDef(ScrapUpgrade.Lifesteal,    3, 40, 0.06f,  false, "scrap.upgrade.lifesteal")
         };
 
         // Bot shopping priority order per Section 2.8
         public static readonly ScrapUpgrade[] AiBuyOrder =
         {
             ScrapUpgrade.Destruction,
+            ScrapUpgrade.Lifesteal,
             ScrapUpgrade.Armor,
             ScrapUpgrade.Engine,
             ScrapUpgrade.Mass,
@@ -231,9 +235,10 @@ namespace MotorBrawl.Core
                 DamageTakenMult = Mathf.Max(0.25f, 1f - 0.10f * _levels[slot, (int)ScrapUpgrade.Resistance]),
                 KnockbackTakenMult = Mathf.Max(0.10f, 1f - 0.15f * _levels[slot, (int)ScrapUpgrade.Stability]),
                 TurboCooldownMult = Mathf.Max(0.30f, 1f - 0.10f * _levels[slot, (int)ScrapUpgrade.Turbo]),
-                RegenPctPerSec = 0.01f * _levels[slot, (int)ScrapUpgrade.Regeneration],
+                RegenPctPerSec = 0.025f * _levels[slot, (int)ScrapUpgrade.Regeneration],
                 ReviveSpeedMult = 1f + 0.25f * _levels[slot, (int)ScrapUpgrade.Repair],
-                RamDamageMult = 1f + 0.15f * _levels[slot, (int)ScrapUpgrade.Destruction]
+                RamDamageMult = 1f + 0.15f * _levels[slot, (int)ScrapUpgrade.Destruction],
+                LifestealPct = 0.06f * _levels[slot, (int)ScrapUpgrade.Lifesteal]
             };
         }
 
@@ -241,28 +246,42 @@ namespace MotorBrawl.Core
         {
             ScrapUpgradeDef def = GetDef(upgrade);
             int lvl = GetLevel(slot, upgrade);
-            int pct = Mathf.RoundToInt(def.PerLevelDelta * lvl * 100f);
+            float pctVal = def.PerLevelDelta * lvl * 100f;
             if (upgrade == ScrapUpgrade.Regeneration)
-                return $"+{pct}%/s";
+                return $"+{pctVal:0.#}%/s";
+            int pct = Mathf.RoundToInt(pctVal);
             return def.IsReduction ? $"-{pct}%" : $"+{pct}%";
         }
+
+        // Exact compact bit widths (maxLevel <= 3 uses 2 bits; maxLevel 4..5 uses 3 bits) -> 30 bits total inside uint32!
+        private static int BitWidthForUpgrade(int u) => Defs[u].MaxLevel <= 3 ? 2 : 3;
 
         public uint PackLevelsForNetwork(int slot)
         {
             if (slot < 0 || slot >= ScrapMatchEngine.MaxPlayers) return 0u;
             uint bits = 0u;
+            int shift = 0;
             for (int u = 0; u < UpgradeCount; u++)
-                bits |= ((uint)(_levels[slot, u] & 0x7)) << (u * 3);
+            {
+                int w = BitWidthForUpgrade(u);
+                uint mask = (1u << w) - 1u;
+                bits |= ((uint)_levels[slot, u] & mask) << shift;
+                shift += w;
+            }
             return bits;
         }
 
         public void UnpackLevelsFromNetwork(int slot, uint bits)
         {
             if (slot < 0 || slot >= ScrapMatchEngine.MaxPlayers) return;
+            int shift = 0;
             for (int u = 0; u < UpgradeCount; u++)
             {
+                int w = BitWidthForUpgrade(u);
+                uint mask = (1u << w) - 1u;
                 int max = Defs[u].MaxLevel;
-                _levels[slot, u] = Mathf.Clamp((int)((bits >> (u * 3)) & 0x7u), 0, max);
+                _levels[slot, u] = Mathf.Clamp((int)((bits >> shift) & mask), 0, max);
+                shift += w;
             }
         }
     }

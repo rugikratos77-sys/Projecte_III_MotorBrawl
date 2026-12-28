@@ -21,7 +21,9 @@ namespace MotorBrawl.Scrap
         {
             if (scene.name == null || !scene.name.Contains("ProceduralMapScene")) return;
             if (!GameModeConfig.IsScrapMode) return;
-            if (CampaignSession.IsActive || TournamentSession.IsActive) return;
+            if (TournamentSession.IsActive) return;
+            if (CampaignSession.IsActive && (CampaignSession.CurrentLevel == null || CampaignSession.CurrentLevel.Mode != MatchMode.Scrap))
+                return;
 
             if (Object.FindObjectOfType<ScrapGameManager>() == null)
             {

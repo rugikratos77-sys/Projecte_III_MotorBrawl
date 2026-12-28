@@ -15,7 +15,10 @@ namespace MotorBrawl.Core
         RoyalCrown = 5,
         ChampionHalo = 6,
         GoldenHat = 7,
-        UnusualHat = 8
+        UnusualHat = 8,
+        HardHat = 9,
+        RacingHelmet = 10,
+        ScrapWelder = 11
     }
 
     public enum HatUnlockMetric
@@ -100,7 +103,10 @@ namespace MotorBrawl.Core
             new HatDefinition(HatId.PropellerCap, "Propeller Cap", HatUnlockMetric.CampaignLevel, 3, "Clear Campaign Lv 3"),
             new HatDefinition(HatId.RoyalCrown, "Royal Crown", HatUnlockMetric.CampaignLevel, 4, "Clear Campaign Lv 4"),
             new HatDefinition(HatId.ChampionHalo, "Champion Halo", HatUnlockMetric.CampaignLevel, 5, "Clear Campaign Lv 5"),
-            new HatDefinition(HatId.GoldenHat, "Golden Hat", HatUnlockMetric.CampaignLevel, 6, "Complete Campaign"),
+            new HatDefinition(HatId.HardHat, "Hard Hat", HatUnlockMetric.CampaignLevel, 6, "Clear Campaign Lv 6"),
+            new HatDefinition(HatId.RacingHelmet, "Racing Helmet", HatUnlockMetric.CampaignLevel, 7, "Clear Campaign Lv 7"),
+            new HatDefinition(HatId.ScrapWelder, "Scrap Welder", HatUnlockMetric.CampaignLevel, 8, "Clear Campaign Lv 8"),
+            new HatDefinition(HatId.GoldenHat, "Golden Hat", HatUnlockMetric.CampaignLevel, 9, "Complete Campaign"),
             new HatDefinition(HatId.UnusualHat, "Unusual Flame Hat", HatUnlockMetric.RoadEasterEgg, 1, "Rare Road Campaign Secret")
         };
 

@@ -38,6 +38,9 @@ namespace MotorBrawl.Tests.EditMode
             Assert.IsFalse(store.IsUnlocked(HatId.PropellerCap));
             Assert.IsFalse(store.IsUnlocked(HatId.RoyalCrown));
             Assert.IsFalse(store.IsUnlocked(HatId.ChampionHalo));
+            Assert.IsFalse(store.IsUnlocked(HatId.HardHat));
+            Assert.IsFalse(store.IsUnlocked(HatId.RacingHelmet));
+            Assert.IsFalse(store.IsUnlocked(HatId.ScrapWelder));
             Assert.IsFalse(store.IsUnlocked(HatId.GoldenHat));
             Assert.IsFalse(store.IsUnlocked(HatId.UnusualHat));
 
@@ -54,7 +57,7 @@ namespace MotorBrawl.Tests.EditMode
             Assert.IsFalse(store.IsUnlocked(HatId.TopHat));
             Assert.IsFalse(store.IsUnlocked(HatId.GoldenHat));
 
-            // Campaign levels 1..6 sequentially unlock TopHat, VikingHelmet, PropellerCap, RoyalCrown, ChampionHalo, and final GoldenHat!
+            // Campaign levels 1..9 sequentially unlock all 9 hats ending with the Golden Hat!
             HatId[] expectedPerLevel =
             {
                 HatId.TopHat,
@@ -62,9 +65,13 @@ namespace MotorBrawl.Tests.EditMode
                 HatId.PropellerCap,
                 HatId.RoyalCrown,
                 HatId.ChampionHalo,
+                HatId.HardHat,
+                HatId.RacingHelmet,
+                HatId.ScrapWelder,
                 HatId.GoldenHat
             };
 
+            Assert.AreEqual(9, CampaignEngine.TotalLevels);
             for (int lv = 1; lv <= CampaignEngine.TotalLevels; lv++)
             {
                 Assert.IsTrue(CampaignEngine.IsLevelUnlocked(lv, store.Data.highestCampaignLevelCleared));
@@ -77,7 +84,7 @@ namespace MotorBrawl.Tests.EditMode
             }
 
             Assert.IsTrue(CampaignEngine.IsCampaignComplete(store.Data.highestCampaignLevelCleared));
-            Assert.IsTrue(store.IsUnlocked(HatId.GoldenHat), "Completing all 6 Campaign levels must unlock the Golden Hat.");
+            Assert.IsTrue(store.IsUnlocked(HatId.GoldenHat), "Completing all 9 Campaign levels must unlock the Golden Hat.");
             Assert.IsFalse(store.IsUnlocked(HatId.UnusualHat), "Secret Road Campaign Unusual Hat stays locked until collected.");
 
             // Road Mode Campaign Easter Egg unlocks Unusual Flame Hat cleanly
@@ -91,26 +98,43 @@ namespace MotorBrawl.Tests.EditMode
         {
             var seenModes = new HashSet<MatchMode>();
             var seenMaps = new HashSet<ArenaMapType>();
+            var seenRaceMaps = new HashSet<RaceMapType>();
             foreach (var lv in CampaignEngine.Levels)
             {
                 seenModes.Add(lv.Mode);
                 seenMaps.Add(lv.MapType);
+                if (lv.Mode == MatchMode.RaceMode)
+                    seenRaceMaps.Add(lv.RaceMap);
             }
 
             Assert.IsTrue(seenModes.Contains(MatchMode.Deathmatch), "Campaign must include Deathmatch.");
             Assert.IsTrue(seenModes.Contains(MatchMode.CrownRush), "Campaign must include Crown Rush.");
             Assert.IsTrue(seenModes.Contains(MatchMode.RaceMode), "Campaign must include Race Mode.");
+            Assert.IsTrue(seenModes.Contains(MatchMode.Scrap), "F-211: Campaign must include SCRAP / FERRALLA.");
             Assert.IsTrue(seenMaps.Contains(ArenaMapType.Road), "Campaign must include Road Mode.");
             Assert.IsTrue(seenMaps.Contains(ArenaMapType.DerbyArena), "Campaign must include Derby Arena.");
             Assert.IsTrue(seenMaps.Contains(ArenaMapType.ToiletArena), "Campaign must include Toilet Arena.");
+            Assert.IsTrue(seenMaps.Contains(ArenaMapType.FallingPlatforms), "F-211: Campaign must include Falling Platforms.");
+            Assert.IsTrue(seenRaceMaps.Contains(RaceMapType.CoastalCircuit), "F-211: Campaign must include Coastal Circuit.");
+            Assert.IsTrue(seenRaceMaps.Contains(RaceMapType.ConstructionYard), "F-211: Campaign must include Construction Yard.");
             Assert.AreEqual(HatId.GoldenHat, CampaignEngine.GetLevel(CampaignEngine.TotalLevels).RewardHat,
                 "Final Campaign level must reward the Golden Hat.");
+
+            // Verify Campaign Lv 8 applies ConstructionYard and Lv 9 applies SCRAP 3-wave Boss Siege
+            CampaignSession.PrepareLevel(8, pendingAutoLaunch: false);
+            Assert.AreEqual(MatchMode.RaceMode, GameModeConfig.CurrentMode);
+            Assert.AreEqual(RaceMapType.ConstructionYard, GameModeConfig.CurrentRaceMapType);
+            CampaignSession.PrepareLevel(9, pendingAutoLaunch: false);
+            Assert.AreEqual(MatchMode.Scrap, GameModeConfig.CurrentMode);
+            Assert.AreEqual(ScrapWaveTable.CampaignFinaleTotalWaves, CampaignSession.CurrentLevel.ScrapTotalWaves);
+            CampaignSession.ResetForTests();
 
             // Easter egg eligibility & probability bounds
             Assert.IsTrue(CampaignEngine.IsRoadCampaignEasterEggEligible(CampaignEngine.GetLevel(1)));
             Assert.IsTrue(CampaignEngine.IsRoadCampaignEasterEggEligible(CampaignEngine.GetLevel(2)));
             Assert.IsFalse(CampaignEngine.IsRoadCampaignEasterEggEligible(CampaignEngine.GetLevel(3)));
             Assert.IsFalse(CampaignEngine.IsRoadCampaignEasterEggEligible(CampaignEngine.GetLevel(6)));
+            Assert.IsFalse(CampaignEngine.IsRoadCampaignEasterEggEligible(CampaignEngine.GetLevel(9)));
 
             Assert.IsTrue(CampaignEngine.RollUnusualHatEasterEgg(0.01, alreadySpawnedThisMatch: false, alreadyOwned: false));
             Assert.IsFalse(CampaignEngine.RollUnusualHatEasterEgg(0.50, alreadySpawnedThisMatch: false, alreadyOwned: false));
@@ -130,7 +154,7 @@ namespace MotorBrawl.Tests.EditMode
         {
             var store = new CosmeticProgressStore(_tempSavePath);
             store.RecordMatchResult(playerWon: true, eliminationsEarned: 3);
-            store.RecordCampaignLevelCleared(6);
+            store.RecordCampaignLevelCleared(9);
             store.UnlockUnusualRoadEasterEggHat();
             Assert.IsTrue(store.SetEquippedHat(0, HatId.GoldenHat));
             Assert.IsTrue(store.SetEquippedHat(1, HatId.UnusualHat));
@@ -144,7 +168,7 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual(1, reloaded.Data.matchesPlayed);
             Assert.AreEqual(1, reloaded.Data.wins);
             Assert.AreEqual(3, reloaded.Data.eliminations);
-            Assert.AreEqual(6, reloaded.Data.highestCampaignLevelCleared);
+            Assert.AreEqual(9, reloaded.Data.highestCampaignLevelCleared);
             Assert.IsTrue(reloaded.Data.unusualHatFound);
             Assert.IsTrue(reloaded.IsUnlocked(HatId.GoldenHat));
             Assert.IsTrue(reloaded.IsUnlocked(HatId.UnusualHat));

@@ -60,6 +60,7 @@ namespace MotorBrawl.Core
         public float ReactorMaxHpMult;
         public bool HasLastChance;
         public float KillHealHp;
+        public float HitLifestealPct;
         public float ReviveHpFraction;
         public bool DoubleItemBoxUses;
         public float EnemyTwinSpawnChance;
@@ -81,6 +82,7 @@ namespace MotorBrawl.Core
             ReactorMaxHpMult = 1.0f,
             HasLastChance = false,
             KillHealHp = 0f,
+            HitLifestealPct = 0f,
             ReviveHpFraction = ScrapCatalog.ReviveHpFraction,
             DoubleItemBoxUses = false,
             EnemyTwinSpawnChance = 0f,
@@ -357,6 +359,7 @@ namespace MotorBrawl.Core
             if ((bits & (1 << (int)ScrapMutator.Vampirism)) != 0)
             {
                 m.KillHealHp += 6.0f;
+                m.HitLifestealPct += 0.08f;
                 m.ReviveHpFraction = 0.30f;
             }
             if ((bits & (1 << (int)ScrapMutator.Duplication)) != 0)

@@ -902,7 +902,7 @@ namespace MotorBrawl.Cosmetics
             wRt.anchorMin = new Vector2(0.5f, 0.5f);
             wRt.anchorMax = new Vector2(0.5f, 0.5f);
             wRt.pivot = new Vector2(0.5f, 0.5f);
-            wRt.sizeDelta = new Vector2(960f, 650f);
+            wRt.sizeDelta = new Vector2(960f, 720f);
             Image wBg = window.AddComponent<Image>();
             CartoonUITheme.StyleComicBox(wBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -12f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
 
@@ -932,8 +932,8 @@ namespace MotorBrawl.Cosmetics
             gRt.offsetMax = new Vector2(-30f, -48f);
 
             GridLayoutGroup grid = gridObj.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2(436f, 82f);
-            grid.spacing = new Vector2(20f, 12f);
+            grid.cellSize = new Vector2(436f, 78f);
+            grid.spacing = new Vector2(20f, 10f);
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             grid.constraintCount = 2;
             grid.childAlignment = TextAnchor.UpperCenter;
@@ -1000,6 +1000,9 @@ namespace MotorBrawl.Cosmetics
                 CartoonUITheme.CoralRed,
                 CartoonUITheme.NavyPanelMid,
                 CartoonUITheme.Emerald,
+                CartoonUITheme.HotOrange,
+                CartoonUITheme.CoralRed,
+                CartoonUITheme.ArcadeBlue,
                 CartoonUITheme.SunGold,
                 CartoonUITheme.RoyalPurple
             };

@@ -1164,6 +1164,62 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual("ONADA 3 / \u221E", ScrapCatalog.FormatWaveLabel("ONADA {0} / {1}", 3, 0));
             Assert.AreEqual("WAVE 3 / 10", ScrapCatalog.FormatWaveLabel("WAVE {0} / {1}", 3, 10));
             Assert.AreEqual("ONADA 1 / 10", ScrapCatalog.FormatWaveLabel("ONADA {0} / {1}", 1, 10));
+
+            // 6. F-211 + F-212: Curated 3-wave Campaign Finale & exact WavesSurvived math
+            Assert.AreEqual(ScrapObjective.Elimination, ScrapWaveTable.GetWaveSpec(1, 1, campaignFinale: true).Objective);
+            Assert.IsTrue(System.Array.Exists(ScrapWaveTable.GetWaveSpec(2, 1, campaignFinale: true).Groups, g => g.Kind == ScrapEnemyKind.Titan));
+            Assert.AreEqual(ScrapObjective.Boss, ScrapWaveTable.GetWaveSpec(3, 1, campaignFinale: true).Objective);
+            Assert.AreEqual(0, ScrapCatalog.ComputeWavesSurvived(victory: false, waveReached: 1));
+            Assert.AreEqual(2, ScrapCatalog.ComputeWavesSurvived(victory: false, waveReached: 3));
+            Assert.AreEqual(10, ScrapCatalog.ComputeWavesSurvived(victory: true, waveReached: 10));
+
+            // 7. F-213: Regeneration heals cleanly without being canceled by attacking, Lifesteal + Vampirism steal HP,
+            //    and all 11 upgrades round-trip through 30-bit PackLevelsForNetwork!
+            var eng = new ScrapMatchEngine();
+            eng.Begin(ScrapDifficulty.Normal, new[] { true, true, false, false }, 20261228);
+            eng.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, pos);
+            for (int t = 0; t < 80; t++)
+            {
+                eng.Tick(1f, pos);
+                while (eng.AliveEnemiesCount > 0) eng.NotifyEnemyKilled(ScrapEnemyKind.Rookie, 0);
+                if (eng.Phase == ScrapPhase.WaveCleared) break;
+            }
+            eng.Tick(ScrapMatchEngine.WaveClearedDurationSec + 0.1f, pos);
+            Assert.AreEqual(ScrapPhase.Shop, eng.Phase);
+            eng.CollectScrap(2000);
+            Assert.IsTrue(eng.TryBuyUpgrade(0, ScrapUpgrade.Regeneration));
+            Assert.IsTrue(eng.TryBuyUpgrade(0, ScrapUpgrade.Lifesteal));
+            Assert.IsTrue(eng.TryBuyUpgrade(0, ScrapUpgrade.Lifesteal));
+            Assert.AreEqual(0.025f, eng.GetPlayerEffectiveStats(0).RegenPctPerSec, 0.0001f);
+            Assert.AreEqual(0.12f, eng.GetPlayerEffectiveStats(0).LifestealPct, 0.0001f);
+
+            uint packed11 = eng.Upgrades.PackLevelsForNetwork(0);
+            var copy11 = new ScrapUpgradeLedger();
+            copy11.UnpackLevelsFromNetwork(0, packed11);
+            Assert.AreEqual(1, copy11.GetLevel(0, ScrapUpgrade.Regeneration));
+            Assert.AreEqual(2, copy11.GetLevel(0, ScrapUpgrade.Lifesteal));
+
+            eng.SetReady(0, true);
+            eng.SetReady(1, true);
+            eng.Tick(0.1f, pos);
+            eng.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, pos);
+            Assert.AreEqual(ScrapPhase.Combat, eng.Phase);
+
+            // Take 50 damage -> keep attacking enemies every 1s -> Regen STILL activates at 2.5s AND Lifesteal heals on hit!
+            eng.DamagePlayer(0, 50f, 1);
+            Assert.AreEqual(50f, eng.GetPlayerState(0).Hp, 0.1f);
+            float healedEventAmt = 0f;
+            eng.OnPlayerHealed += (s, a) => { if (s == 0) healedEventAmt += a; };
+            float stolen = eng.NotifyPlayerDealtDamage(0, 100f); // 12% of 100 = +12 HP!
+            Assert.AreEqual(12f, stolen, 0.1f, "F-213: Lifesteal L2 must steal 12% of damage dealt.");
+            Assert.AreEqual(12f, healedEventAmt, 0.1f);
+            Assert.AreEqual(62f, eng.GetPlayerState(0).Hp, 0.1f);
+
+            // Tick 3.5s while attacking midway -> Regen must NOT be reset by dealing damage and must heal >= 2.5 HP!
+            eng.Tick(1.5f, pos);
+            eng.NotifyPlayerDealtDamage(0, 0f);
+            eng.Tick(2.0f, pos); // 3.5s since last hit taken -> 1.0s of active regen (+2.5 HP)!
+            Assert.GreaterOrEqual(eng.GetPlayerState(0).Hp, 64.4f, "F-213: Dealing damage must NOT cancel Regeneration.");
         }
     }
 }
