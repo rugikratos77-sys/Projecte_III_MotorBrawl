@@ -1,24 +1,31 @@
 using System.Collections.Generic;
 using MotorBrawl.Core;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace MotorBrawl.Scrap
 {
     /// <summary>
     /// F-187: Fixed-capacity zero-allocation enemy object pool (32 units max).
-    /// Shares ONE ScrapEnemyMeshFactory and ONE zero-friction PhysicMaterial across all enemies -> 0 leaks.
+    /// Shares ONE ScrapEnemyMeshFactory, ONE zero-friction PhysicMaterial, and shared indicator meshes/materials
+    /// across all enemies -> 0 runtime allocations and 0 leaks on unload.
     /// </summary>
     public sealed class ScrapEnemyPool
     {
         private readonly Transform _parent;
         private readonly ScrapEnemyMeshFactory _meshFactory;
         private readonly PhysicMaterial _slidePhysicMat;
+        private readonly Mesh _telegraphStripeMesh;
+        private readonly Mesh _guardianRingMesh;
+        private readonly Material _telegraphMat;
+        private readonly Material _guardianAuraMat;
         private readonly ScrapEnemyUnit[] _pool;
         private readonly List<ScrapEnemyUnit> _active = new List<ScrapEnemyUnit>(ScrapCatalog.EnemyPoolCapacity);
         private int _nextEnemyId = 1;
 
         public IReadOnlyList<ScrapEnemyUnit> ActiveUnits => _active;
         public int ActiveCount => _active.Count;
+        public int FreeSlotsCount => _pool.Length - _active.Count;
         public ScrapEnemyMeshFactory MeshFactory => _meshFactory;
 
         public ScrapEnemyPool(Transform parent, int capacity = ScrapCatalog.EnemyPoolCapacity)
@@ -33,6 +40,11 @@ namespace MotorBrawl.Scrap
                 frictionCombine = PhysicMaterialCombine.Minimum,
                 bounceCombine = PhysicMaterialCombine.Average
             };
+
+            _telegraphStripeMesh = BuildTelegraphStripeMesh(1.8f, 14.5f);
+            _guardianRingMesh = BuildRingMesh(ScrapEnemyBrain.GuardianAuraRadius - 0.55f, ScrapEnemyBrain.GuardianAuraRadius, 28);
+            _telegraphMat = CreateTransparentOverlayMaterial("ScrapRammerTelegraphMat", new Color(1f, 0.22f, 0.14f, 0.62f));
+            _guardianAuraMat = CreateTransparentOverlayMaterial("ScrapGuardianAuraMat", new Color(0.05f, 0.85f, 1f, 0.34f));
 
             int cap = Mathf.Clamp(capacity, 8, ScrapCatalog.EnemyPoolCapacity);
             _pool = new ScrapEnemyUnit[cap];
@@ -50,7 +62,7 @@ namespace MotorBrawl.Scrap
             MeshFilter mf = go.AddComponent<MeshFilter>();
             MeshRenderer mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = _meshFactory.SharedMaterial;
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            mr.shadowCastingMode = ShadowCastingMode.On;
 
             BoxCollider bc = go.AddComponent<BoxCollider>();
             bc.sharedMaterial = _slidePhysicMat;
@@ -59,12 +71,34 @@ namespace MotorBrawl.Scrap
             rb.interpolation = RigidbodyInterpolation.Interpolate;
             rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
 
+            // Pooled Rammer ground telegraph stripe (inactive unless Rammer is telegraphing)
+            GameObject stripe = new GameObject("TelegraphStripe");
+            stripe.transform.SetParent(go.transform, false);
+            stripe.AddComponent<MeshFilter>().sharedMesh = _telegraphStripeMesh;
+            MeshRenderer stripeMr = stripe.AddComponent<MeshRenderer>();
+            stripeMr.sharedMaterial = _telegraphMat;
+            stripeMr.shadowCastingMode = ShadowCastingMode.Off;
+            stripeMr.receiveShadows = false;
+            stripe.SetActive(false);
+
+            // Pooled Guardian 6m aura ring (inactive unless this unit is a Guardian)
+            GameObject aura = new GameObject("GuardianAuraRing");
+            aura.transform.SetParent(go.transform, false);
+            aura.AddComponent<MeshFilter>().sharedMesh = _guardianRingMesh;
+            MeshRenderer auraMr = aura.AddComponent<MeshRenderer>();
+            auraMr.sharedMaterial = _guardianAuraMat;
+            auraMr.shadowCastingMode = ShadowCastingMode.Off;
+            auraMr.receiveShadows = false;
+            aura.SetActive(false);
+
             ScrapEnemyUnit unit = go.AddComponent<ScrapEnemyUnit>();
             unit.PoolIndex = index;
             unit.Rb = rb;
             unit.BoxCol = bc;
             unit.MeshFilterRef = mf;
             unit.MeshRendererRef = mr;
+            unit.TelegraphStripeObj = stripe;
+            unit.GuardianAuraRingObj = aura;
             unit.Deactivate();
             return unit;
         }
@@ -121,6 +155,17 @@ namespace MotorBrawl.Scrap
                     _active[i].Deactivate();
             }
             _active.Clear();
+        }
+
+        public int CountActiveSplitters()
+        {
+            int count = 0;
+            for (int i = 0; i < _active.Count; i++)
+            {
+                if (_active[i] != null && _active[i].IsActive && _active[i].Kind == ScrapEnemyKind.Splitter)
+                    count++;
+            }
+            return count;
         }
 
         public ScrapEnemyUnit FindNearestEnemy(Vector3 fromPos, float maxRadius = float.MaxValue)
@@ -180,8 +225,78 @@ namespace MotorBrawl.Scrap
         {
             ClearAll();
             _meshFactory.Dispose();
-            if (_slidePhysicMat != null)
-                Object.Destroy(_slidePhysicMat);
+            if (_slidePhysicMat != null) Object.Destroy(_slidePhysicMat);
+            if (_telegraphStripeMesh != null) Object.Destroy(_telegraphStripeMesh);
+            if (_guardianRingMesh != null) Object.Destroy(_guardianRingMesh);
+            if (_telegraphMat != null) Object.Destroy(_telegraphMat);
+            if (_guardianAuraMat != null) Object.Destroy(_guardianAuraMat);
+        }
+
+        private static Mesh BuildTelegraphStripeMesh(float width, float length)
+        {
+            float hw = width * 0.5f;
+            var mesh = new Mesh { name = "ScrapTelegraphStripe" };
+            mesh.vertices = new[]
+            {
+                new Vector3(-hw, 0f, 0.8f),
+                new Vector3( hw, 0f, 0.8f),
+                new Vector3( hw, 0f, 0.8f + length),
+                new Vector3(-hw, 0f, 0.8f + length)
+            };
+            mesh.triangles = new[] { 0, 2, 1, 0, 3, 2 };
+            mesh.normals = new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up };
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh BuildRingMesh(float innerR, float outerR, int segments)
+        {
+            var mesh = new Mesh { name = "ScrapGuardianRing" };
+            var verts = new Vector3[segments * 2];
+            var norms = new Vector3[segments * 2];
+            var tris = new int[segments * 6];
+
+            for (int i = 0; i < segments; i++)
+            {
+                float a = (i / (float)segments) * Mathf.PI * 2f;
+                float c = Mathf.Cos(a);
+                float s = Mathf.Sin(a);
+                verts[i * 2] = new Vector3(c * innerR, 0f, s * innerR);
+                verts[i * 2 + 1] = new Vector3(c * outerR, 0f, s * outerR);
+                norms[i * 2] = Vector3.up;
+                norms[i * 2 + 1] = Vector3.up;
+
+                int next = (i + 1) % segments;
+                int t = i * 6;
+                tris[t] = i * 2;
+                tris[t + 1] = next * 2 + 1;
+                tris[t + 2] = i * 2 + 1;
+                tris[t + 3] = i * 2;
+                tris[t + 4] = next * 2;
+                tris[t + 5] = next * 2 + 1;
+            }
+
+            mesh.vertices = verts;
+            mesh.normals = norms;
+            mesh.triangles = tris;
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Material CreateTransparentOverlayMaterial(string name, Color color)
+        {
+            Shader sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color");
+            var mat = new Material(sh) { name = name };
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f); // URP Transparent
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0f);
+            if (mat.HasProperty("_SrcBlend")) mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+            if (mat.HasProperty("_ZWrite")) mat.SetInt("_ZWrite", 0);
+            if (mat.HasProperty("_Cull")) mat.SetInt("_Cull", (int)CullMode.Off);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
+            mat.renderQueue = (int)RenderQueue.Transparent;
+            return mat;
         }
     }
 }

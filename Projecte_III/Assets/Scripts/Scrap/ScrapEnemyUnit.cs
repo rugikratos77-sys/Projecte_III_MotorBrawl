@@ -22,6 +22,8 @@ namespace MotorBrawl.Scrap
         public BoxCollider BoxCol { get; internal set; }
         public MeshFilter MeshFilterRef { get; internal set; }
         public MeshRenderer MeshRendererRef { get; internal set; }
+        public GameObject TelegraphStripeObj { get; internal set; }
+        public GameObject GuardianAuraRingObj { get; internal set; }
 
         // Combat & status state (all updated centrally by ScrapGameManager.FixedUpdate)
         public Vector3 CachedVelocity;
@@ -32,8 +34,18 @@ namespace MotorBrawl.Scrap
         public float ReactorAttackCooldown;
         public float KamikazeBlinkTimer;
         public bool ForceTargetReactor;
+        public bool IsThreateningReactor;
         public int LastAttackerSlot = -1;
         public float LastAttackerTime = -99f;
+
+        // M2 Special Enemy state (Rammer / Mechanic / Guardian / Splitter)
+        public ScrapRammerPhase RammerPhase;
+        public float RammerTimer;
+        public Vector3 RammerChargeDir;
+        public float MechanicHealSuppressTimer;
+        public float MechanicHealFxCooldown;
+        public bool IsGuardianShielded;
+        public bool HasSplit;
 
         // Hot Potato Bomb handed onto this enemy (explodes after 2.0s!)
         public bool HasHotPotatoBomb;
@@ -63,6 +75,7 @@ namespace MotorBrawl.Scrap
             MaxHp = Mathf.Max(1f, scaledHp);
             Hp = MaxHp;
             ForceTargetReactor = forceTargetReactor;
+            IsThreateningReactor = false;
 
             StunTimer = 0f;
             OilTimer = 0f;
@@ -72,6 +85,15 @@ namespace MotorBrawl.Scrap
             KamikazeBlinkTimer = 0f;
             LastAttackerSlot = -1;
             LastAttackerTime = -99f;
+
+            RammerPhase = ScrapRammerPhase.Approach;
+            RammerTimer = 0f;
+            RammerChargeDir = worldRot * Vector3.forward;
+            MechanicHealSuppressTimer = 0f;
+            MechanicHealFxCooldown = 0f;
+            IsGuardianShielded = false;
+            HasSplit = false;
+
             HasHotPotatoBomb = false;
             HotPotatoFuseRemaining = 0f;
             HotPotatoOwnerSlot = -1;
@@ -81,6 +103,14 @@ namespace MotorBrawl.Scrap
 
             if (MeshFilterRef != null) MeshFilterRef.sharedMesh = mesh;
             if (MeshRendererRef != null) MeshRendererRef.sharedMaterial = sharedMat;
+
+            if (TelegraphStripeObj != null) TelegraphStripeObj.SetActive(false);
+            if (GuardianAuraRingObj != null)
+            {
+                GuardianAuraRingObj.SetActive(kind == ScrapEnemyKind.Guardian);
+                if (kind == ScrapEnemyKind.Guardian)
+                    GuardianAuraRingObj.transform.localPosition = new Vector3(0f, -colliderSize.y * 0.5f + 0.08f, 0f);
+            }
 
             if (BoxCol != null)
             {
@@ -109,11 +139,28 @@ namespace MotorBrawl.Scrap
             gameObject.SetActive(true);
         }
 
+        public void SetTelegraphVisible(bool visible, Vector3 chargeDir)
+        {
+            if (TelegraphStripeObj == null) return;
+            if (TelegraphStripeObj.activeSelf != visible)
+                TelegraphStripeObj.SetActive(visible);
+            if (visible && chargeDir.sqrMagnitude > 0.01f)
+            {
+                float halfY = BoxCol != null ? BoxCol.size.y * 0.5f : 0.6f;
+                TelegraphStripeObj.transform.localPosition = new Vector3(0f, -halfY + 0.09f, 0f);
+                TelegraphStripeObj.transform.rotation = Quaternion.LookRotation(new Vector3(chargeDir.x, 0f, chargeDir.z).normalized, Vector3.up);
+            }
+        }
+
         public void Deactivate()
         {
             IsActive = false;
+            IsThreateningReactor = false;
+            IsGuardianShielded = false;
             HasHotPotatoBomb = false;
             HotPotatoFuseRemaining = 0f;
+            if (TelegraphStripeObj != null) TelegraphStripeObj.SetActive(false);
+            if (GuardianAuraRingObj != null) GuardianAuraRingObj.SetActive(false);
             if (Rb != null && !Rb.isKinematic)
             {
                 Rb.velocity = Vector3.zero;

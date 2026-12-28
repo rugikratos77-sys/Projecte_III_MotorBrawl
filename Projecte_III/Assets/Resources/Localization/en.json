@@ -2005,6 +2005,114 @@
     {
       "key": "scrap.result.lobby",
       "value": "BACK TO LOBBY"
+    },
+    {
+      "key": "scrap.shop.title",
+      "value": "UPGRADE SHOP"
+    },
+    {
+      "key": "scrap.shop.next_wave",
+      "value": "NEXT: WAVE {0} - {1}"
+    },
+    {
+      "key": "scrap.shop.repair",
+      "value": "REPAIR (+40 HP / 10)"
+    },
+    {
+      "key": "scrap.shop.refund_all",
+      "value": "REFUND ALL"
+    },
+    {
+      "key": "scrap.shop.ready",
+      "value": "READY"
+    },
+    {
+      "key": "scrap.shop.ready_done",
+      "value": "READY!"
+    },
+    {
+      "key": "scrap.shop.not_ready",
+      "value": "NOT READY"
+    },
+    {
+      "key": "scrap.shop.max",
+      "value": "MAX"
+    },
+    {
+      "key": "scrap.shop.cpu_auto",
+      "value": "CPU AUTO-UPGRADE"
+    },
+    {
+      "key": "scrap.upgrade.engine",
+      "value": "ENGINE"
+    },
+    {
+      "key": "scrap.upgrade.acceleration",
+      "value": "ACCELERATION"
+    },
+    {
+      "key": "scrap.upgrade.armor",
+      "value": "ARMOR"
+    },
+    {
+      "key": "scrap.upgrade.mass",
+      "value": "MASS"
+    },
+    {
+      "key": "scrap.upgrade.resistance",
+      "value": "RESISTANCE"
+    },
+    {
+      "key": "scrap.upgrade.stability",
+      "value": "STABILITY"
+    },
+    {
+      "key": "scrap.upgrade.turbo",
+      "value": "TURBO"
+    },
+    {
+      "key": "scrap.upgrade.regeneration",
+      "value": "REGENERATION"
+    },
+    {
+      "key": "scrap.upgrade.repair",
+      "value": "REPAIR"
+    },
+    {
+      "key": "scrap.upgrade.destruction",
+      "value": "DESTRUCTION"
+    },
+    {
+      "key": "scrap.rage",
+      "value": "RAGE"
+    },
+    {
+      "key": "scrap.frenzy",
+      "value": "FRENZY!"
+    },
+    {
+      "key": "scrap.combo.sandwich",
+      "value": "SANDWICH!"
+    },
+    {
+      "key": "scrap.combo.pass",
+      "value": "ALLEY-OOP!"
+    },
+    {
+      "key": "scrap.combo.pinball",
+      "value": "PINBALL!"
+    },
+    {
+      "key": "scrap.combo.save",
+      "value": "SAVE!"
+    },
+    {
+      "key": "scrap.combo.domino",
+      "value": "DOMINO!"
+    },
+    {
+      "key": "scrap.combo.revenge",
+      "value": "REVENGE!"
     }
   ]
 }

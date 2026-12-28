@@ -116,7 +116,6 @@ namespace MotorBrawl.Tests.PlayMode
                 yield return null;
                 yield return null;
 
-                // Verify exactly 1 card visible and 6 dots exist
                 int visibleCount = (int)uiType.GetProperty("VisibleModeCardCount", AllFlags).GetValue(menuUi);
                 Assert.AreEqual(1, visibleCount, "SCRAP carousel page must display strictly 1 card.");
                 Assert.IsNotNull(GameObject.Find("CarouselDot_5"), "6th carousel dot must exist for SCRAP.");
@@ -128,7 +127,6 @@ namespace MotorBrawl.Tests.PlayMode
                 yield return null;
                 CaptureScrapShotIfRequested(Camera.main, "f187_m1_menu_ca.png");
 
-                // Confirm Random and Tournament cards still select cleanly after SCRAP!
                 uiType.GetMethod("SelectRandomMode", AllFlags).Invoke(menuUi, null);
                 Assert.IsTrue(GameModeConfig.IsRandomMatchEnabled);
                 uiType.GetMethod("SelectTournamentMode", AllFlags).Invoke(menuUi, null);
@@ -171,22 +169,20 @@ namespace MotorBrawl.Tests.PlayMode
                 if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
                 Time.timeScale = 1f;
 
-                // 1. ScrapGameManager active, RoundManager disabled, Reactor spawned, Sweeper disabled!
                 var scrapType = GetGameType("MotorBrawl.Scrap.ScrapGameManager");
                 Assert.IsNotNull(scrapType);
                 var scrapMgr = UnityEngine.Object.FindObjectOfType(scrapType, true) as Component;
-                Assert.IsNotNull(scrapMgr, "ScrapGameManager must auto-spawn in SCRAP mode.");
+                Assert.IsNotNull(scrapMgr);
 
                 var rmType = GetGameType("RoundManager");
                 var rm = UnityEngine.Object.FindObjectOfType(rmType, true) as MonoBehaviour;
                 if (rm != null)
-                    Assert.IsFalse(rm.enabled, "RoundManager must be disabled during SCRAP co-op.");
+                    Assert.IsFalse(rm.enabled);
 
-                Assert.IsNull(GameObject.Find("DerbySweeperPivot"), "Derby Sweeper must NOT spawn inside SCRAP Reactor center.");
+                Assert.IsNull(GameObject.Find("DerbySweeperPivot"));
                 var reactorProp = scrapType.GetProperty("Reactor", AllFlags).GetValue(scrapMgr) as Component;
-                Assert.IsNotNull(reactorProp, "Central ScrapReactor must be constructed.");
+                Assert.IsNotNull(reactorProp);
 
-                // 2. Verify 60 Derby respawn positions NEVER land inside the central Reactor exclusion zone!
                 var derbyType = GetGameType("MotorBrawl.Derby.DerbyArenaManager");
                 var derby = UnityEngine.Object.FindObjectOfType(derbyType, true) as Component;
                 Assert.IsNotNull(derby);
@@ -195,11 +191,9 @@ namespace MotorBrawl.Tests.PlayMode
                 {
                     Vector3 spot = (Vector3)pickRespawn.Invoke(derby, new object[] { null });
                     float dist = DerbyArenaEngine.DistanceFromCenterXZ(spot, Vector3.zero);
-                    Assert.GreaterOrEqual(dist, ScrapCatalog.ReactorExclusionRadius - 0.1f,
-                        $"Respawn spot {spot} landed inside Reactor radius ({dist:F2}m)!");
+                    Assert.GreaterOrEqual(dist, ScrapCatalog.ReactorExclusionRadius - 0.1f);
                 }
 
-                // 3. Start race & combat immediately, spawn all 5 M1 archetypes for visual & combat verification!
                 var pvType = GetGameType("PlayerVehicleScript");
                 Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
                 Transform p1 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 1 });
@@ -218,12 +212,10 @@ namespace MotorBrawl.Tests.PlayMode
                 var poolType = poolObj.GetType();
                 var spawnMethod = poolType.GetMethod("Spawn", AllFlags);
 
-                // Advance Intro -> Combat
                 yield return null;
                 engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.2f, null);
                 Assert.AreEqual(ScrapPhase.Combat, engine.Phase);
 
-                // Spawn all 5 M1 enemy types around the Reactor so we verify silhouettes & items!
                 ScrapEnemyKind[] m1Kinds =
                 {
                     ScrapEnemyKind.Rookie,
@@ -243,7 +235,6 @@ namespace MotorBrawl.Tests.PlayMode
                 yield return new WaitForFixedUpdate();
                 CaptureScrapShotIfRequested(Camera.main, "f187_m1_combat_en.png");
 
-                // 4. Test Shockwave & Bomb Jump hit enemies cleanly without hurting/launching P1 ally!
                 p0.position = new Vector3(0f, 1.0f, -12f);
                 p1.position = new Vector3(3.5f, 1.0f, -12f);
                 Rigidbody rb1 = p1.GetComponent<Rigidbody>();
@@ -256,38 +247,223 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.GreaterOrEqual(swHits, 0);
                 Assert.Less(rb1.velocity.magnitude, 2.0f, "Shockwave must NEVER launch allied P1 in SCRAP co-op!");
 
-                // 5. Test Downed lock -> Rescue restores control & unlocks isKinematic cleanly!
                 engine.DamagePlayer(0, 200f, 1);
                 Assert.IsTrue(engine.GetPlayerState(0).IsDowned);
-                Assert.IsTrue((bool)pvType.GetProperty("ExternalControlLock", AllFlags).GetValue(p0.GetComponent(pvType)),
-                    "Downed car must lock driving controls.");
+                Assert.IsTrue((bool)pvType.GetProperty("ExternalControlLock", AllFlags).GetValue(p0.GetComponent(pvType)));
 
-                // Move P1 right next to P0 and tick 2.2s to rescue!
                 p1.position = p0.position + new Vector3(1.5f, 0f, 0f);
                 yield return null;
                 engine.Tick(2.2f, new[] { p0.position, p1.position, Vector3.one * 25f, Vector3.one * -25f });
-                Assert.IsFalse(engine.GetPlayerState(0).IsDowned, "Teammate proximity must rescue downed ally in 2s.");
-                Assert.IsFalse((bool)pvType.GetProperty("ExternalControlLock", AllFlags).GetValue(p0.GetComponent(pvType)),
-                    "Revived car must restore driving controls cleanly.");
-                Assert.IsFalse(p0.GetComponent<Rigidbody>().isKinematic, "Revived car must never stay kinematic.");
+                Assert.IsFalse(engine.GetPlayerState(0).IsDowned);
+                Assert.IsFalse((bool)pvType.GetProperty("ExternalControlLock", AllFlags).GetValue(p0.GetComponent(pvType)));
+                Assert.IsFalse(p0.GetComponent<Rigidbody>().isKinematic);
 
-                // 6. Test Catalan HUD live switch & zero asset leaks over repeated cleanup!
                 LocalizationManager.SetLanguage(GameLanguage.Catalan, savePreference: false);
                 yield return null;
                 yield return null;
                 CaptureScrapShotIfRequested(Camera.main, "f187_m1_combat_ca.png");
 
-                // 7. Verify leaving SCRAP leaves standard Derby Arena completely untouched!
                 int matsBeforeUnload = Resources.FindObjectsOfTypeAll<Material>().Length;
                 GameModeConfig.SelectExplicitMode(MatchMode.Deathmatch);
                 GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
                 SceneManager.LoadScene("ProceduralMapSceneTest");
                 yield return null;
                 yield return null;
-                Assert.IsNull(UnityEngine.Object.FindObjectOfType(scrapType, true), "ScrapGameManager must not spawn in Deathmatch Derby.");
-                Assert.IsNotNull(GameObject.Find("DerbySweeperPivot"), "Derby Sweeper must return cleanly after leaving SCRAP.");
+                Assert.IsNull(UnityEngine.Object.FindObjectOfType(scrapType, true));
+                Assert.IsNotNull(GameObject.Find("DerbySweeperPivot"));
                 int matsAfter = Resources.FindObjectsOfTypeAll<Material>().Length;
                 Assert.LessOrEqual(matsAfter - matsBeforeUnload, 12, $"Leaving SCRAP leaked materials ({matsBeforeUnload} -> {matsAfter}).");
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator F187_M2_ShopUpgradesSpecialEnemiesCombosAndFrenzy_WorkAndRenderCleanly()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.ResetToDefaults();
+                LocalizationManager.ResetToEnglishForTests();
+                GameModeConfig.SelectExplicitMode(MatchMode.Scrap);
+                GameModeConfig.AiPlayerCount = 2;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                Assert.IsNotNull(pm);
+                // 1 human (P1) + 2 AI teammates (CPU 2, CPU 3) so we verify both human shop bay AND CPU auto-upgrade cards!
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 3);
+                var pvTypeInit = GetGameType("PlayerVehicleScript");
+                for (int ai = 1; ai <= 2; ai++)
+                {
+                    Transform pAi = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { ai });
+                    if (pAi != null)
+                    {
+                        var pvAi = pAi.GetComponent(pvTypeInit);
+                        if (pvAi != null) pvTypeInit.GetField("iaEnabled", AllFlags).SetValue(pvAi, true);
+                    }
+                }
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+
+                var scrapType = GetGameType("MotorBrawl.Scrap.ScrapGameManager");
+                var scrapMgr = UnityEngine.Object.FindObjectOfType(scrapType, true) as Component;
+                Assert.IsNotNull(scrapMgr);
+
+                var pvType = GetGameType("PlayerVehicleScript");
+                Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                var pv0 = p0.GetComponent(pvType);
+                float initialVehicleMaxSpeed = (float)pvType.GetField("vehicleMaxSpeed", AllFlags).GetValue(pv0);
+
+                for (int i = 0; i < 3; i++)
+                {
+                    Transform pi = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { i });
+                    if (pi == null) continue;
+                    var pvi = pi.GetComponent(pvType);
+                    pvType.GetField("raceStarted", AllFlags).SetValue(pvi, true);
+                    pvType.GetField("timerStartRace", AllFlags).SetValue(pvi, -1f);
+                    pvType.GetField("startAcceleration", AllFlags).SetValue(pvi, true);
+                }
+
+                var engine = (ScrapMatchEngine)scrapType.GetProperty("Engine", AllFlags).GetValue(scrapMgr);
+                var shopObj = scrapType.GetProperty("ShopUI", AllFlags).GetValue(scrapMgr) as Component;
+                var comboFxObj = scrapType.GetProperty("ComboFrenzyFX", AllFlags).GetValue(scrapMgr) as Component;
+                var poolObj = scrapType.GetProperty("EnemyPool", AllFlags).GetValue(scrapMgr);
+                Assert.IsNotNull(shopObj, "M2 ShopUI must be created.");
+                Assert.IsNotNull(comboFxObj, "M2 ComboFrenzyFX must be created.");
+
+                // 1. Complete Wave 1 -> enter Shop phase!
+                yield return null;
+                engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, null);
+                engine.DamageReactor(320f);
+                engine.CollectScrap(260);
+                for (int t = 0; t < 60; t++)
+                {
+                    engine.Tick(1f, null);
+                    while (engine.AliveEnemiesCount > 0) engine.NotifyEnemyKilled(ScrapEnemyKind.Rookie, 0);
+                    if (engine.Phase == ScrapPhase.WaveCleared) break;
+                }
+                engine.Tick(ScrapMatchEngine.WaveClearedDurationSec + 0.1f, null);
+                Assert.AreEqual(ScrapPhase.Shop, engine.Phase);
+                yield return null;
+                yield return null;
+
+                var isOpenProp = shopObj.GetType().GetProperty("IsOpen", AllFlags);
+                Assert.IsTrue((bool)isOpenProp.GetValue(shopObj), "Shop UI must open on ScrapPhase.Shop.");
+
+                // Buy Engine L2, Armor L1, Destruction L1 & Repair Reactor via manager callbacks!
+                var buyMethod = scrapType.GetMethod("HandleShopBuyUpgrade", AllFlags);
+                var refundMethod = scrapType.GetMethod("HandleShopRefundUpgrade", AllFlags);
+                var repairMethod = scrapType.GetMethod("HandleShopRepairReactor", AllFlags);
+                var readyMethod = scrapType.GetMethod("HandleShopToggleReady", AllFlags);
+
+                Assert.IsTrue((bool)buyMethod.Invoke(scrapMgr, new object[] { 0, ScrapUpgrade.Engine }));
+                Assert.IsTrue((bool)buyMethod.Invoke(scrapMgr, new object[] { 0, ScrapUpgrade.Engine }));
+                Assert.IsTrue((bool)buyMethod.Invoke(scrapMgr, new object[] { 0, ScrapUpgrade.Armor }));
+                Assert.IsTrue((bool)buyMethod.Invoke(scrapMgr, new object[] { 0, ScrapUpgrade.Destruction }));
+                Assert.IsTrue((bool)repairMethod.Invoke(scrapMgr, new object[] { 0 }));
+                yield return null;
+                CaptureScrapShotIfRequested(Camera.main, "f187_m2_shop_en.png");
+
+                LocalizationManager.SetLanguage(GameLanguage.Catalan, savePreference: false);
+                yield return null;
+                yield return null;
+                CaptureScrapShotIfRequested(Camera.main, "f187_m2_shop_ca.png");
+
+                LocalizationManager.SetLanguage(GameLanguage.English, savePreference: false);
+                Assert.AreEqual(120f, engine.GetPlayerState(0).MaxHp, 0.1f);
+
+                // Refund Engine L2 -> exact 45 scrap returned; keep Engine L1 (+8%)
+                int beforeRefund = engine.GetPlayerState(0).Scrap;
+                Assert.IsTrue((bool)refundMethod.Invoke(scrapMgr, new object[] { 0, ScrapUpgrade.Engine }));
+                Assert.AreEqual(beforeRefund + 45, engine.GetPlayerState(0).Scrap);
+
+                // Mark P0 ready -> since CPU slots auto-ready, Shop closes and Wave 2 Intro starts!
+                readyMethod.Invoke(scrapMgr, new object[] { 0 });
+                yield return null;
+                yield return null;
+                Assert.AreEqual(ScrapPhase.Intro, engine.Phase, "Ready from P0 + auto-ready CPUs must close Shop and advance to Wave 2.");
+                Assert.IsFalse((bool)isOpenProp.GetValue(shopObj), "Shop UI must close upon leaving Shop phase.");
+
+                // Verify Engine L1 (+8%) speed multiplier applies cleanly and does NOT stack across multiple frames!
+                engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, null);
+                Assert.AreEqual(ScrapPhase.Combat, engine.Phase);
+                yield return null;
+                yield return null;
+                float speedFrame1 = (float)pvType.GetField("vehicleMaxSpeed", AllFlags).GetValue(pv0);
+                yield return null;
+                float speedFrame2 = (float)pvType.GetField("vehicleMaxSpeed", AllFlags).GetValue(pv0);
+                Assert.AreEqual(initialVehicleMaxSpeed * 1.08f, speedFrame1, 0.25f, "Engine L1 must boost vehicleMaxSpeed by +8%.");
+                Assert.AreEqual(speedFrame1, speedFrame2, 0.01f, "Engine speed multiplier must never stack across frames.");
+
+                // 2. Spawn all 4 M2 special enemies: Mechanic, Rammer, Guardian, Splitter!
+                var poolType = poolObj.GetType();
+                var spawnMethod = poolType.GetMethod("Spawn", AllFlags);
+                var activeProp = poolType.GetProperty("ActiveCount", AllFlags);
+                var clearMethod = poolType.GetMethod("ClearAll", AllFlags);
+                clearMethod.Invoke(poolObj, null);
+
+                object rammer = spawnMethod.Invoke(poolObj, new object[] { ScrapEnemyKind.Rammer, 180f, new Vector3(9f, 1f, 0f), Quaternion.LookRotation(Vector3.left, Vector3.up), true });
+                object splitter = spawnMethod.Invoke(poolObj, new object[] { ScrapEnemyKind.Splitter, 120f, new Vector3(-9f, 1f, 5f), Quaternion.identity, false });
+                object guardian = spawnMethod.Invoke(poolObj, new object[] { ScrapEnemyKind.Guardian, 240f, new Vector3(0f, 1f, 9f), Quaternion.identity, false });
+                object mechanic = spawnMethod.Invoke(poolObj, new object[] { ScrapEnemyKind.Mechanic, 120f, new Vector3(6f, 1f, 9f), Quaternion.identity, false });
+                Assert.IsNotNull(rammer);
+                Assert.IsNotNull(splitter);
+                Assert.IsNotNull(guardian);
+                Assert.IsNotNull(mechanic);
+
+                // FixedUpdate ticks put Rammer into Telegraph (red-orange ground stripe visible!)
+                yield return new WaitForFixedUpdate();
+                yield return new WaitForFixedUpdate();
+                var rammerPhaseField = rammer.GetType().GetField("RammerPhase", AllFlags);
+                Assert.AreEqual(ScrapRammerPhase.Telegraph, (ScrapRammerPhase)rammerPhaseField.GetValue(rammer), "Rammer within 15m of Reactor must enter Telegraph.");
+
+                // 3. Trigger Sandwich combo toast + fill Rage to 100 -> Frenzy!
+                var showCombo = comboFxObj.GetType().GetMethod("ShowCombo", AllFlags);
+                showCombo.Invoke(comboFxObj, new object[] { ScrapCombo.Sandwich, "x3" });
+                showCombo.Invoke(comboFxObj, new object[] { ScrapCombo.Pinball, "BOOM!" });
+                engine.AddRage(100f);
+                Assert.IsTrue(engine.RageMeter.IsFrenzyActive, "100 Rage must auto-activate Frenzy.");
+                yield return null;
+                yield return null;
+                CaptureScrapShotIfRequested(Camera.main, "f187_m2_combat_frenzy_en.png");
+
+                LocalizationManager.SetLanguage(GameLanguage.Catalan, savePreference: false);
+                yield return null;
+                yield return null;
+                CaptureScrapShotIfRequested(Camera.main, "f187_m2_combat_frenzy_ca.png");
+
+                // Verify Frenzy applies permanent Turbo speed (Engine L1 1.08 * Turbo 1.45 = 1.566x) and restores after 12s!
+                float frenzySpeed = (float)pvType.GetField("vehicleMaxSpeed", AllFlags).GetValue(pv0);
+                Assert.Greater(frenzySpeed, speedFrame1 * 1.35f, "Frenzy must grant permanent Turbo speed.");
+                engine.RageMeter.Tick(12.5f);
+                Assert.IsFalse(engine.RageMeter.IsFrenzyActive);
+                yield return null;
+                float restoredSpeed = (float)pvType.GetField("vehicleMaxSpeed", AllFlags).GetValue(pv0);
+                Assert.AreEqual(speedFrame1, restoredSpeed, 0.25f, "Ending Frenzy must restore upgraded speed cleanly.");
+
+                // 4. Kill Splitter in combat -> must spawn 2 Minis (ActiveCount goes 4 -> 5)!
+                int countBeforeSplit = (int)activeProp.GetValue(poolObj);
+                var applyHit = scrapType.GetMethod("ApplyDirectItemHitToEnemy", AllFlags);
+                applyHit.Invoke(scrapMgr, new object[] { 0, splitter, 500f, Vector3.zero, 0f });
+                int countAfterSplit = (int)activeProp.GetValue(poolObj);
+                Assert.AreEqual(countBeforeSplit + 1, countAfterSplit, "Killing Splitter in combat must despawn 1 Splitter and spawn 2 Minis (+1 net).");
             }
             finally
             {

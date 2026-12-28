@@ -119,24 +119,19 @@ namespace MotorBrawl.Tests.EditMode
             engine.Begin(ScrapDifficulty.Normal, new[] { true, true, false, false }, 999);
             Vector3[] pos = { new Vector3(10f, 0f, 0f), new Vector3(11.5f, 0f, 0f), Vector3.zero, Vector3.zero };
 
-            // Advance Intro -> Combat
             engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, pos);
             Assert.AreEqual(ScrapPhase.Combat, engine.Phase);
 
-            // Down P1
             Assert.IsTrue(engine.DamagePlayer(0, 150f, 1));
             Assert.IsTrue(engine.GetPlayerState(0).IsDowned);
 
-            // Helper nearby for 1.0s -> 50% progress
             engine.Tick(1.0f, pos);
             Assert.AreEqual(1.0f, engine.GetPlayerState(0).ReviveProgressSec, 0.05f);
 
-            // Helper leaves for 0.6s -> drains at 2x speed back to 0!
             Vector3[] farPos = { new Vector3(10f, 0f, 0f), new Vector3(25f, 0f, 0f), Vector3.zero, Vector3.zero };
             engine.Tick(0.6f, farPos);
             Assert.AreEqual(0f, engine.GetPlayerState(0).ReviveProgressSec, 0.01f);
 
-            // Helper returns for 2.05s -> P1 revived at 50% HP + 15 scrap to both!
             int revivedSlot = -1, helperSlot = -1;
             engine.OnPlayerRevived += (r, h) => { revivedSlot = r; helperSlot = h; };
             engine.Tick(2.05f, pos);
@@ -146,8 +141,8 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual(50f, engine.GetPlayerState(0).Hp, 0.1f);
             Assert.AreEqual(15, engine.GetPlayerState(0).Scrap);
             Assert.AreEqual(15, engine.GetPlayerState(1).Scrap);
+            Assert.AreEqual(ScrapRageMeter.RagePerRevive, engine.RageMeter.Rage, 0.01f, "Revive must add +12 Rage.");
 
-            // Down P1 again with nobody nearby -> auto-respawns at 15s with 35% HP!
             engine.DamagePlayer(0, 150f, 2);
             Assert.IsTrue(engine.GetPlayerState(0).IsDowned);
             for (int step = 0; step < 31; step++)
@@ -160,32 +155,27 @@ namespace MotorBrawl.Tests.EditMode
         public void F187_AllDowned_LosesWave_AndRetryRestoresSnapshot_AndReactorPersistsBetweenWaves()
         {
             var engine = new ScrapMatchEngine();
-            engine.Begin(ScrapDifficulty.Hard, new[] { true, true, false, false }, 42, totalWaves: 5);
+            engine.Begin(ScrapDifficulty.Hard, new[] { true, true, false, false }, 42, totalWaves: 8);
             Vector3[] pos = { new Vector3(10f, 0f, 0f), new Vector3(-10f, 0f, 0f), Vector3.zero, Vector3.zero };
             engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, pos);
 
-            // Take Reactor damage and collect scrap mid-wave
-            engine.DamageReactor(1600f); // Reactor now at 400 HP (< 35% of 2000 = 700)
+            engine.DamageReactor(1600f); // 400 HP
             engine.CollectScrap(50);
             Assert.AreEqual(50, engine.GetPlayerState(0).Scrap);
 
-            // Down both players -> WaveLost!
             engine.DamagePlayer(0, 200f, 1);
             engine.DamagePlayer(1, 200f, 2);
             Assert.AreEqual(ScrapPhase.WaveLost, engine.Phase);
 
-            // Retry consumes 1 retry (Hard 3 -> 2), restores wallet to wave-1 start (0), and restores wave-1 start Reactor HP (2000)!
             engine.Tick(ScrapMatchEngine.WaveLostPauseSec + 0.1f, pos);
             Assert.AreEqual(ScrapPhase.Intro, engine.Phase);
             Assert.AreEqual(2, engine.RetriesRemaining);
             Assert.AreEqual(0, engine.GetPlayerState(0).Scrap);
-            Assert.AreEqual(2000f, engine.ReactorHp, 0.5f, "Retry on Wave 1 restores Wave 1 starting Reactor HP (2000).");
+            Assert.AreEqual(2000f, engine.ReactorHp, 0.5f);
 
-            // Reactor damage persists cleanly into Wave 2 (no hidden full reset!), and retrying Wave 2 when < 35% clamps >= 35% (700)!
             engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, pos);
-            engine.DamageReactor(1600f); // 400 HP (< 35% of 2000 = 700)
+            engine.DamageReactor(1600f); // 400 HP
             float hpBeforeClear = engine.ReactorHp;
-            // Spawn & kill all wave 1 enemies
             int spawned = 0;
             engine.OnSpawnRequested += (_, __) => spawned++;
             for (int t = 0; t < 60; t++)
@@ -197,15 +187,17 @@ namespace MotorBrawl.Tests.EditMode
             }
             Assert.AreEqual(ScrapPhase.WaveCleared, engine.Phase);
             Assert.Greater(spawned, 0);
-            Assert.AreEqual(hpBeforeClear, engine.ReactorHp, 0.1f, "Reactor HP must persist cleanly upon clearing a wave.");
+            Assert.AreEqual(hpBeforeClear, engine.ReactorHp, 0.1f);
 
-            // Advance into Wave 2 (intermission gives +15% = +300 -> 700 HP; damage below 35% before Wave 2 clear? No, test Wave 2 retry clamp directly!)
+            // WaveCleared -> Shop restores 5% free Reactor HP (+100 -> 500 HP)
             engine.Tick(ScrapMatchEngine.WaveClearedDurationSec + 0.1f, pos);
             Assert.AreEqual(ScrapPhase.Shop, engine.Phase);
-            engine.Tick(ScrapMatchEngine.M1BreakDurationSec + 0.1f, pos);
+            Assert.AreEqual(500f, engine.ReactorHp, 0.5f, "M2 WaveCleared restores 5% Reactor HP (+100 -> 500 HP).");
+
+            // Shop lasts 35s unless all players ready up
+            engine.Tick(ScrapMatchEngine.ShopDurationSec + 0.1f, pos);
             Assert.AreEqual(ScrapPhase.Intro, engine.Phase);
             Assert.AreEqual(2, engine.Wave);
-            Assert.AreEqual(700f, engine.ReactorHp, 0.5f, "Wave 2 starts with persisted 400 + 15% free maintenance = 700 HP.");
         }
 
         [Test]
@@ -222,20 +214,20 @@ namespace MotorBrawl.Tests.EditMode
                 new Vector3(3f, 0f, 0f), Vector3.zero,
                 rookie, 1, ScrapDifficulty.Normal, playerDashing: false);
             Assert.Greater(playerAttack.DamageToEnemy, 40f);
-            Assert.AreEqual(0f, playerAttack.DamageToPlayer, 0.001f, "Hitting first must never hurt the player.");
+            Assert.AreEqual(0f, playerAttack.DamageToPlayer, 0.001f);
 
             ScrapImpact enemyAttack = ScrapCombatMath.ResolvePlayerEnemyCollision(
                 Vector3.zero, Vector3.zero,
                 new Vector3(3f, 0f, 0f), new Vector3(-12f, 0f, 0f),
                 rookie, 1, ScrapDifficulty.Normal, playerDashing: false);
-            Assert.Greater(enemyAttack.DamageToPlayer, 0f, "Stationary player rammed by enemy must take contact damage.");
+            Assert.Greater(enemyAttack.DamageToPlayer, 0f);
         }
 
         [Test]
         public void F187_SpawnSchedule_IsDeterministic_AndRespectsAliveCap()
         {
-            var s1 = ScrapWaveTable.BuildSpawnSchedule(5, 4, ScrapDifficulty.Hard, 77777);
-            var s2 = ScrapWaveTable.BuildSpawnSchedule(5, 4, ScrapDifficulty.Hard, 77777);
+            var s1 = ScrapWaveTable.BuildSpawnSchedule(8, 4, ScrapDifficulty.Hard, 77777);
+            var s2 = ScrapWaveTable.BuildSpawnSchedule(8, 4, ScrapDifficulty.Hard, 77777);
             Assert.AreEqual(s1.Count, s2.Count);
             for (int i = 0; i < s1.Count; i++)
             {
@@ -245,13 +237,288 @@ namespace MotorBrawl.Tests.EditMode
             }
 
             var engine = new ScrapMatchEngine();
-            engine.Begin(ScrapDifficulty.Hard, new[] { true, true, true, true }, 77777, totalWaves: 5);
+            engine.Begin(ScrapDifficulty.Hard, new[] { true, true, true, true }, 77777, totalWaves: 8);
             Vector3[] pos = { Vector3.right * 10f, Vector3.left * 10f, Vector3.forward * 10f, Vector3.back * 10f };
             engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, pos);
             for (int step = 0; step < 120; step++)
             {
                 engine.Tick(0.5f, pos, maxAliveCap: ScrapCatalog.DefaultMaxAliveEnemies);
                 Assert.LessOrEqual(engine.AliveEnemiesCount, ScrapCatalog.DefaultMaxAliveEnemies);
+            }
+        }
+
+        // =========================================================================
+        // MILESTONE 2 TESTS: SHOP, UPGRADES, 6 COMBOS, RAGE/FRENZY & SPECIAL ENEMIES
+        // =========================================================================
+
+        [Test]
+        public void F187_M2_UpgradeLedger_PricesCapsExactRefunds_ArmorRatio_AndReactorRepair()
+        {
+            // Verify exact price formula for Engine (base 30 -> 30, 45, 66, 90, 120)
+            Assert.AreEqual(30, ScrapUpgradeLedger.LevelCost(30, 1));
+            Assert.AreEqual(45, ScrapUpgradeLedger.LevelCost(30, 2));
+            Assert.AreEqual(66, ScrapUpgradeLedger.LevelCost(30, 3));
+            Assert.AreEqual(90, ScrapUpgradeLedger.LevelCost(30, 4));
+            Assert.AreEqual(120, ScrapUpgradeLedger.LevelCost(30, 5));
+
+            var engine = new ScrapMatchEngine();
+            engine.Begin(ScrapDifficulty.Normal, new[] { true, true, false, false }, 555);
+            Vector3[] pos = { new Vector3(10f, 0f, 0f), new Vector3(-10f, 0f, 0f), Vector3.zero, Vector3.zero };
+
+            // Buying & refunding blocked in Intro/Combat!
+            engine.CollectScrap(500);
+            Assert.IsFalse(engine.TryBuyUpgrade(0, ScrapUpgrade.Engine), "Must NOT buy upgrades during Intro.");
+
+            engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, pos);
+            Assert.AreEqual(ScrapPhase.Combat, engine.Phase);
+            Assert.IsFalse(engine.TryBuyUpgrade(0, ScrapUpgrade.Engine), "Must NOT buy upgrades during Combat.");
+
+            // Damage P0 to 50% HP and damage Reactor to 1500 HP, clear wave 1 -> enter Shop!
+            engine.DamagePlayer(0, 50f, 1);
+            engine.DamageReactor(500f);
+            for (int t = 0; t < 60; t++)
+            {
+                engine.Tick(1f, pos);
+                while (engine.AliveEnemiesCount > 0) engine.NotifyEnemyKilled(ScrapEnemyKind.Rookie, 0);
+                if (engine.Phase == ScrapPhase.WaveCleared) break;
+            }
+            engine.Tick(ScrapMatchEngine.WaveClearedDurationSec + 0.1f, pos);
+            Assert.AreEqual(ScrapPhase.Shop, engine.Phase);
+
+            // Note: Reactor received +5% free (+100 -> 1600 HP) and wave 1 bonus +30 scrap (wallet = 530)
+            int walletBefore = engine.GetPlayerState(0).Scrap;
+            Assert.AreEqual(1600f, engine.ReactorHp, 0.5f);
+
+            // Buy Engine L1 (30) + L2 (45) + Armor L1 (35) = 110 scrap
+            Assert.IsTrue(engine.TryBuyUpgrade(0, ScrapUpgrade.Engine));
+            Assert.IsTrue(engine.TryBuyUpgrade(0, ScrapUpgrade.Engine));
+            Assert.IsTrue(engine.TryBuyUpgrade(0, ScrapUpgrade.Armor));
+            Assert.AreEqual(walletBefore - 110, engine.GetPlayerState(0).Scrap);
+            Assert.AreEqual(2, engine.Upgrades.GetLevel(0, ScrapUpgrade.Engine));
+            Assert.AreEqual(120f, engine.GetPlayerState(0).MaxHp, 0.1f, "Armor L1 raises MaxHP to 120.");
+            Assert.AreEqual(60f, engine.GetPlayerState(0).Hp, 0.5f, "Armor L1 must preserve 50% HP ratio (50/100 -> 60/120)!");
+
+            // Single refund returns exact paid price (45 for Engine L2)!
+            Assert.IsTrue(engine.TryRefundUpgrade(0, ScrapUpgrade.Engine));
+            Assert.AreEqual(walletBefore - 65, engine.GetPlayerState(0).Scrap);
+
+            // Full refund returns remaining 65 (30 + 35) and restores MaxHP to 100 preserving 50% ratio!
+            int refunded = engine.TryRefundAllUpgrades(0);
+            Assert.AreEqual(65, refunded);
+            Assert.AreEqual(walletBefore, engine.GetPlayerState(0).Scrap);
+            Assert.AreEqual(100f, engine.GetPlayerState(0).MaxHp, 0.1f);
+            Assert.AreEqual(50f, engine.GetPlayerState(0).Hp, 0.5f);
+
+            // Reactor repair: 10 scrap -> +40 HP (non-refundable), clamped at ReactorMaxHp (2000)
+            Assert.IsTrue(engine.TryRepairReactor(0));
+            Assert.AreEqual(1640f, engine.ReactorHp, 0.5f);
+            Assert.AreEqual(walletBefore - 10, engine.GetPlayerState(0).Scrap);
+            for (int r = 0; r < 20; r++) engine.TryRepairReactor(0);
+            Assert.AreEqual(2000f, engine.ReactorHp, 0.1f, "Reactor repair must clamp cleanly at ReactorMaxHp.");
+            Assert.IsFalse(engine.TryRepairReactor(0), "Repair must refuse when Reactor is already full.");
+
+            // Network 30-bit packing round-trip across all 10 upgrades
+            engine.CollectScrap(3000);
+            engine.TryBuyUpgrade(0, ScrapUpgrade.Engine);
+            engine.TryBuyUpgrade(0, ScrapUpgrade.Destruction);
+            engine.TryBuyUpgrade(0, ScrapUpgrade.Destruction);
+            engine.TryBuyUpgrade(0, ScrapUpgrade.Repair);
+            uint packed = engine.Upgrades.PackLevelsForNetwork(0);
+            var copy = new ScrapUpgradeLedger();
+            copy.UnpackLevelsFromNetwork(0, packed);
+            Assert.AreEqual(1, copy.GetLevel(0, ScrapUpgrade.Engine));
+            Assert.AreEqual(2, copy.GetLevel(0, ScrapUpgrade.Destruction));
+            Assert.AreEqual(1, copy.GetLevel(0, ScrapUpgrade.Repair));
+        }
+
+        [Test]
+        public void F187_M2_Combos_AllSixDetectInsideAndRejectOutsideWindows_AndNeverStackDamageMult()
+        {
+            var tracker = new ScrapComboTracker();
+
+            // 1. SANDWICH: opposite directions (180 deg) within 0.60s -> 3x!
+            var h1 = tracker.RecordPlayerHit(10, 0, 1.00f, Vector3.right, false, true, 2, false, Vector3.zero, Vector3.zero);
+            Assert.AreEqual(ScrapCombo.None, h1.PrimaryCombo);
+            // Also pass enemyAirborneOrStunned=true so BOTH Sandwich AND Pass qualify -> must NOT stack (must be 3x, not 6x!)
+            var h2 = tracker.RecordPlayerHit(10, 1, 1.45f, Vector3.left, enemyAirborneOrStunned: true, false, 2, false, Vector3.zero, Vector3.zero);
+            Assert.AreEqual(ScrapCombo.Sandwich, h2.PrimaryCombo);
+            Assert.AreEqual(3.0f, h2.DamageMultiplier, 0.001f, "Combo damage multipliers must NEVER stack (max 3x).");
+
+            // Outside 0.60s window or parallel direction -> NO Sandwich
+            tracker.Reset();
+            tracker.RecordPlayerHit(11, 0, 1.00f, Vector3.right, false, false, 2, false, Vector3.zero, Vector3.zero);
+            var tooLate = tracker.RecordPlayerHit(11, 1, 1.80f, Vector3.left, false, false, 2, false, Vector3.zero, Vector3.zero);
+            Assert.AreEqual(ScrapCombo.None, tooLate.PrimaryCombo);
+
+            tracker.Reset();
+            tracker.RecordPlayerHit(110, 0, 1.00f, Vector3.right, false, false, 2, false, Vector3.zero, Vector3.zero);
+            var sameDir = tracker.RecordPlayerHit(110, 1, 1.20f, Vector3.right, false, false, 2, false, Vector3.zero, Vector3.zero);
+            Assert.AreEqual(ScrapCombo.None, sameDir.PrimaryCombo);
+
+            // 2. PASS / ALLEY-OOP: ally launches -> other player hits airborne/stunned within 1.5s -> 2x!
+            tracker.Reset();
+            tracker.RecordPlayerHit(12, 0, 5.00f, Vector3.forward, false, thisHitLaunches: true, 2, false, Vector3.zero, Vector3.zero);
+            var passHit = tracker.RecordPlayerHit(12, 1, 6.10f, Vector3.forward, enemyAirborneOrStunned: true, false, 2, false, Vector3.zero, Vector3.zero);
+            Assert.AreEqual(ScrapCombo.Pass, passHit.PrimaryCombo);
+            Assert.AreEqual(2.0f, passHit.DamageMultiplier, 0.001f);
+
+            // 3. PINBALL: 2P (P0 -> P1 -> P0 within 4s) triggers blast; consecutive same player does NOT; 3P requires 3 distinct players!
+            tracker.Reset();
+            tracker.RecordPlayerHit(13, 0, 10.0f, Vector3.right, false, false, teamSize: 2, false, Vector3.zero, Vector3.zero);
+            tracker.RecordPlayerHit(13, 1, 11.2f, Vector3.right, false, false, teamSize: 2, false, Vector3.zero, Vector3.zero);
+            var pin2p = tracker.RecordPlayerHit(13, 0, 12.5f, Vector3.right, false, false, teamSize: 2, false, Vector3.zero, Vector3.zero);
+            Assert.IsTrue(pin2p.TriggerPinballBlast, "Pinball must work in 2-player teams (P0 -> P1 -> P0).");
+
+            tracker.Reset();
+            tracker.RecordPlayerHit(14, 0, 10.0f, Vector3.right, false, false, teamSize: 3, false, Vector3.zero, Vector3.zero);
+            tracker.RecordPlayerHit(14, 1, 11.0f, Vector3.right, false, false, teamSize: 3, false, Vector3.zero, Vector3.zero);
+            var notEnough3p = tracker.RecordPlayerHit(14, 0, 12.0f, Vector3.right, false, false, teamSize: 3, false, Vector3.zero, Vector3.zero);
+            Assert.IsFalse(notEnough3p.TriggerPinballBlast, "In 3-player team, Pinball requires 3 distinct players.");
+            var pin3p = tracker.RecordPlayerHit(14, 2, 12.5f, Vector3.right, false, false, teamSize: 3, false, Vector3.zero, Vector3.zero);
+            Assert.IsTrue(pin3p.TriggerPinballBlast);
+
+            // 4. SAVE: enemy within 12m threatening Reactor knocked > 60 deg away -> +10 team scrap ONCE per enemy!
+            tracker.Reset();
+            Vector3 nearReactor = new Vector3(8f, 0f, 0f); // toReactor = (-1, 0, 0)
+            var saveHit = tracker.RecordPlayerHit(15, 0, 20.0f, Vector3.right, false, true, 2, enemyThreateningReactor: true, nearReactor, Vector3.zero);
+            Assert.IsTrue(saveHit.TriggerSaveBonus);
+            var saveRepeat = tracker.RecordPlayerHit(15, 1, 20.5f, Vector3.right, false, true, 2, enemyThreateningReactor: true, nearReactor, Vector3.zero);
+            Assert.IsFalse(saveRepeat.TriggerSaveBonus, "Save bonus must trigger at most once per enemy.");
+
+            // 5. DOMINO: chain kills <= 2.0s apart scale 1.25x, 1.5x, ..., capped at 2.5x; reset after > 2s
+            tracker.Reset();
+            Assert.IsFalse(tracker.RecordChainKill(1.0f, true).Triggered);
+            var d2 = tracker.RecordChainKill(2.0f, true);
+            Assert.IsTrue(d2.Triggered);
+            Assert.AreEqual(1.25f, d2.ScrapMultiplier, 0.001f);
+            ScrapDominoResult dLast = default;
+            for (int k = 0; k < 8; k++) dLast = tracker.RecordChainKill(2.5f + k * 0.5f, true);
+            Assert.AreEqual(2.5f, dLast.ScrapMultiplier, 0.001f, "Domino scrap multiplier must cap at 2.5x.");
+            Assert.IsFalse(tracker.RecordChainKill(20.0f, true).Triggered, "Domino chain must reset after > 2s gap.");
+
+            // 6. REVENGE: killing exact enemy that downed ally cuts AutoRespawnRemaining by 6s (min 1s) + 10 Rage!
+            var engine = new ScrapMatchEngine();
+            engine.Begin(ScrapDifficulty.Normal, new[] { true, true, false, false }, 77);
+            Vector3[] pos = { new Vector3(10f, 0f, 0f), new Vector3(-10f, 0f, 0f), Vector3.zero, Vector3.zero };
+            engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, pos);
+            engine.DamagePlayer(0, 200f, enemyId: 42);
+            Assert.AreEqual(15f, engine.GetPlayerState(0).AutoRespawnRemaining, 0.01f);
+
+            ScrapCombo firedCombo = ScrapCombo.None;
+            engine.OnComboTriggered += (c, _) => firedCombo = c;
+            engine.NotifyEnemyKilled(ScrapEnemyKind.Hunter, 1, enemyId: 42);
+            Assert.AreEqual(ScrapCombo.Revenge, firedCombo);
+            Assert.AreEqual(9f, engine.GetPlayerState(0).AutoRespawnRemaining, 0.1f, "Revenge must cut respawn timer by 6s.");
+            Assert.AreEqual(11f, engine.RageMeter.Rage, 0.1f, "Kill (+1) + Revenge (+10) = 11 Rage.");
+        }
+
+        [Test]
+        public void F187_M2_RageAndFrenzy_FillsTo100_Lasts12s_BlocksGainDuring_AndRetryHalves()
+        {
+            var engine = new ScrapMatchEngine();
+            engine.Begin(ScrapDifficulty.Hard, new[] { true, true, false, false }, 101);
+            Vector3[] pos = { new Vector3(10f, 0f, 0f), new Vector3(-10f, 0f, 0f), Vector3.zero, Vector3.zero };
+            engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, pos);
+
+            engine.AddRage(60f);
+            Assert.AreEqual(60f, engine.RageMeter.Rage, 0.01f);
+            Assert.IsFalse(engine.RageMeter.IsFrenzyActive);
+
+            // Hit 100 -> auto-activates 12s Frenzy!
+            engine.AddRage(40f);
+            Assert.IsTrue(engine.RageMeter.IsFrenzyActive);
+            Assert.AreEqual(0f, engine.RageMeter.Rage, 0.01f);
+            Assert.AreEqual(12f, engine.RageMeter.FrenzyRemainingSec, 0.01f);
+            Assert.AreEqual(15, engine.ComputeEffectiveScrapDrop(10), "Frenzy grants 1.5x scrap.");
+
+            // Rage must NOT accumulate during Frenzy!
+            engine.AddRage(50f);
+            Assert.AreEqual(0f, engine.RageMeter.Rage, 0.01f);
+
+            // After 12.1s, Frenzy ends cleanly
+            engine.RageMeter.Tick(12.1f);
+            Assert.IsFalse(engine.RageMeter.IsFrenzyActive);
+            Assert.AreEqual(10, engine.ComputeEffectiveScrapDrop(10));
+
+            // Retry halves current Rage
+            engine.AddRage(80f);
+            engine.RetryCurrentWave();
+            Assert.AreEqual(40f, engine.RageMeter.Rage, 0.01f, "Retrying wave must halve Rage.");
+        }
+
+        [Test]
+        public void F187_M2_SpecialEnemies_GuardianRammerMechanic_PureRules()
+        {
+            // 1. Guardian: protects allies within 6m, never itself, does not stack!
+            Vector3[] positions = { Vector3.zero, new Vector3(4f, 0f, 0f), new Vector3(3f, 0f, 0f), new Vector3(12f, 0f, 0f) };
+            ScrapEnemyKind[] kinds = { ScrapEnemyKind.Guardian, ScrapEnemyKind.Rookie, ScrapEnemyKind.Guardian, ScrapEnemyKind.Hunter };
+            bool[] active = { true, true, true, true };
+            Assert.IsFalse(ScrapEnemyBrain.IsProtectedByGuardian(0, positions, kinds, active, 4), "Guardian must NOT protect itself.");
+            Assert.IsFalse(ScrapEnemyBrain.IsProtectedByGuardian(2, positions, kinds, active, 4), "Guardian must NOT protect another Guardian.");
+            Assert.IsTrue(ScrapEnemyBrain.IsProtectedByGuardian(1, positions, kinds, active, 4), "Rookie within 6m must be shielded.");
+            Assert.IsFalse(ScrapEnemyBrain.IsProtectedByGuardian(3, positions, kinds, active, 4), "Hunter at 12m must NOT be shielded.");
+
+            // 2. Rammer: Approach -> 0.9s Telegraph -> 1.4s 22 m/s Charge -> 1.5s Stunned -> Approach
+            ScrapEnemyDef ramDef = ScrapCatalog.GetEnemy(ScrapEnemyKind.Rammer);
+            Vector3[] pPos = { new Vector3(0f, 0f, 0f) };
+            bool[] pAlive = { true };
+            var s1 = ScrapEnemyBrain.StepRammer(ramDef, ScrapRammerPhase.Approach, 0f, Vector3.forward, new Vector3(10f, 0f, 0f), Vector3.zero, pPos, pAlive, false, 0.1f);
+            Assert.AreEqual(ScrapRammerPhase.Telegraph, s1.NextPhase);
+            Assert.IsTrue(s1.EnteredTelegraph);
+
+            var s2 = ScrapEnemyBrain.StepRammer(ramDef, s1.NextPhase, s1.NextPhaseTimer, s1.NextChargeDir, new Vector3(10f, 0f, 0f), Vector3.zero, pPos, pAlive, false, 0.95f);
+            Assert.AreEqual(ScrapRammerPhase.Charge, s2.NextPhase);
+            Assert.AreEqual(ScrapEnemyBrain.RammerChargeSpeed, s2.DesiredVelocity.magnitude, 0.1f);
+
+            var s3 = ScrapEnemyBrain.StepRammer(ramDef, s2.NextPhase, s2.NextPhaseTimer, s2.NextChargeDir, new Vector3(18f, 0f, 0f), Vector3.zero, pPos, pAlive, false, 1.5f);
+            Assert.AreEqual(ScrapRammerPhase.Stunned, s3.NextPhase);
+
+            var s4 = ScrapEnemyBrain.StepRammer(ramDef, s3.NextPhase, s3.NextPhaseTimer, s3.NextChargeDir, new Vector3(18f, 0f, 0f), Vector3.zero, pPos, pAlive, false, 1.6f);
+            Assert.AreEqual(ScrapRammerPhase.Approach, s4.NextPhase);
+
+            // 3. Mechanic: heals most-damaged ally within 7m (12 HP/s), pauses when suppressed
+            float[] hp = { 120f, 30f, 80f };
+            float[] maxHp = { 120f, 120f, 120f };
+            ScrapEnemyKind[] mKinds = { ScrapEnemyKind.Mechanic, ScrapEnemyKind.Tank, ScrapEnemyKind.Hunter };
+            Vector3[] mPos = { new Vector3(10f, 0f, 0f), new Vector3(14f, 0f, 0f), new Vector3(13f, 0f, 0f) };
+            bool[] mAct = { true, true, true };
+            var healRes = ScrapEnemyBrain.ComputeMechanicStep(0, ScrapCatalog.GetEnemy(ScrapEnemyKind.Mechanic), mPos[0], Vector3.zero, mPos, hp, maxHp, mKinds, mAct, 3, new[] { new Vector3(-20f, 0f, 0f) }, pAlive, 0f, 1.0f);
+            Assert.AreEqual(1, healRes.HealTargetIndex, "Mechanic must heal the most-damaged ally within 7m.");
+            Assert.AreEqual(12f, healRes.HealAmount, 0.01f);
+
+            var suppressed = ScrapEnemyBrain.ComputeMechanicStep(0, ScrapCatalog.GetEnemy(ScrapEnemyKind.Mechanic), mPos[0], Vector3.zero, mPos, hp, maxHp, mKinds, mAct, 3, new[] { new Vector3(-20f, 0f, 0f) }, pAlive, 1.5f, 1.0f);
+            Assert.AreEqual(-1, suppressed.HealTargetIndex, "Suppressed Mechanic must NOT heal.");
+        }
+
+        [Test]
+        public void F187_M2_WavePreview_MatchesExactRealSpawns_AcrossAll8WavesAndDifficulties()
+        {
+            foreach (ScrapDifficulty diff in new[] { ScrapDifficulty.Normal, ScrapDifficulty.Hard, ScrapDifficulty.Expert })
+            {
+                for (int wave = 1; wave <= ScrapWaveTable.CurrentTotalWaves; wave++)
+                {
+                    for (int team = 2; team <= 4; team++)
+                    {
+                        var schedule = ScrapWaveTable.BuildSpawnSchedule(wave, team, diff, 20261228);
+                        var preview = ScrapWaveTable.GetWavePreviewCounts(wave, team, diff, 20261228);
+
+                        var realCounts = new Dictionary<ScrapEnemyKind, int>();
+                        for (int i = 0; i < schedule.Count; i++)
+                        {
+                            if (!realCounts.ContainsKey(schedule[i].Kind)) realCounts[schedule[i].Kind] = 0;
+                            realCounts[schedule[i].Kind]++;
+                        }
+
+                        Assert.AreEqual(realCounts.Count, preview.Count, $"Preview kind count mismatch wave={wave} team={team} diff={diff}.");
+                        int previewSum = 0;
+                        for (int i = 0; i < preview.Count; i++)
+                        {
+                            Assert.AreEqual(realCounts[preview[i].Kind], preview[i].Count, $"Count mismatch for {preview[i].Kind}.");
+                            previewSum += preview[i].Count;
+                        }
+                        Assert.AreEqual(schedule.Count, previewSum);
+                    }
+                }
             }
         }
     }

@@ -2005,6 +2005,114 @@
     {
       "key": "scrap.result.lobby",
       "value": "TORNA AL LOBBY"
+    },
+    {
+      "key": "scrap.shop.title",
+      "value": "BOTIGA DE MILLORES"
+    },
+    {
+      "key": "scrap.shop.next_wave",
+      "value": "SEGÜENT: ONADA {0} - {1}"
+    },
+    {
+      "key": "scrap.shop.repair",
+      "value": "REPARA (+40 HP / 10)"
+    },
+    {
+      "key": "scrap.shop.refund_all",
+      "value": "REEMBORSA TOT"
+    },
+    {
+      "key": "scrap.shop.ready",
+      "value": "LLEST"
+    },
+    {
+      "key": "scrap.shop.ready_done",
+      "value": "LLEST!"
+    },
+    {
+      "key": "scrap.shop.not_ready",
+      "value": "NO LLEST"
+    },
+    {
+      "key": "scrap.shop.max",
+      "value": "MÀX"
+    },
+    {
+      "key": "scrap.shop.cpu_auto",
+      "value": "AUTO-MILLORA CPU"
+    },
+    {
+      "key": "scrap.upgrade.engine",
+      "value": "MOTOR"
+    },
+    {
+      "key": "scrap.upgrade.acceleration",
+      "value": "ACCELERACIÓ"
+    },
+    {
+      "key": "scrap.upgrade.armor",
+      "value": "BLINDATGE"
+    },
+    {
+      "key": "scrap.upgrade.mass",
+      "value": "MASSA"
+    },
+    {
+      "key": "scrap.upgrade.resistance",
+      "value": "RESISTÈNCIA"
+    },
+    {
+      "key": "scrap.upgrade.stability",
+      "value": "ESTABILITAT"
+    },
+    {
+      "key": "scrap.upgrade.turbo",
+      "value": "TURBO"
+    },
+    {
+      "key": "scrap.upgrade.regeneration",
+      "value": "REGENERACIÓ"
+    },
+    {
+      "key": "scrap.upgrade.repair",
+      "value": "REPARACIÓ"
+    },
+    {
+      "key": "scrap.upgrade.destruction",
+      "value": "DESTRUCCIÓ"
+    },
+    {
+      "key": "scrap.rage",
+      "value": "FÚRIA"
+    },
+    {
+      "key": "scrap.frenzy",
+      "value": "FRENESÍ!"
+    },
+    {
+      "key": "scrap.combo.sandwich",
+      "value": "ENTREPÀ!"
+    },
+    {
+      "key": "scrap.combo.pass",
+      "value": "PASSADA!"
+    },
+    {
+      "key": "scrap.combo.pinball",
+      "value": "PINBALL!"
+    },
+    {
+      "key": "scrap.combo.save",
+      "value": "SALVADA!"
+    },
+    {
+      "key": "scrap.combo.domino",
+      "value": "DOMINÓ!"
+    },
+    {
+      "key": "scrap.combo.revenge",
+      "value": "VENJANÇA!"
     }
   ]
 }

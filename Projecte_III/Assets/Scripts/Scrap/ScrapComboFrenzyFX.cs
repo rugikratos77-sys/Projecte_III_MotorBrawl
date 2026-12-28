@@ -103,7 +103,7 @@ namespace MotorBrawl.Scrap
             {
                 float pulse = .5f + .5f * Mathf.Sin(Time.time * 7f);
                 _glow.alpha = .17f + .1f * pulse;
-                ScrapUi.Fill(_fill, 1, Color.Lerp(Theme.HotCrimson, Theme.SunGold, pulse));
+                ScrapUi.Fill(_fill, 1, Color.Lerp(Theme.HotCrimson, Theme.HotOrange, pulse));
             }
             else
             {

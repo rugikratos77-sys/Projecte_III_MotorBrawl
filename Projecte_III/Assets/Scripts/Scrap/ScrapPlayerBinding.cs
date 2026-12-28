@@ -6,7 +6,8 @@ namespace MotorBrawl.Scrap
     /// <summary>
     /// F-187: Binds a PlayersManager slot (0..3) to SCRAP co-op mechanics:
     /// - Downed kinematic/control lock with guaranteed cleanup on revive, wave reset, and OnDestroy.
-    /// - Drift-key Turbo burst (1.45x speed, 1.60x accel for 1.2s on 8s cooldown) via SetExternalDriveMultipliers.
+    /// - Shop control lock (cars stay put while shopping; time is never paused).
+    /// - Drift-key Turbo burst (1.45x speed, 1.60x accel for 1.2s on upgraded cooldown) + permanent Turbo in Frenzy.
     /// </summary>
     public sealed class ScrapPlayerBinding
     {
@@ -17,18 +18,20 @@ namespace MotorBrawl.Scrap
         public readonly RandomModifierGet ModifierHolder;
         public readonly PlayerInputs Inputs;
         public readonly Rigidbody Rb;
-        public readonly bool IsCpu;
         public readonly Color AccentColor;
-        public readonly string DisplayLabel;
+        public bool IsCpu => Vehicle != null && Vehicle.iaEnabled;
+        public string DisplayLabel => IsCpu ? $"CPU {SlotIndex + 1}" : $"P{SlotIndex + 1}";
 
         public float TurboActiveRemaining { get; private set; }
         public float TurboCooldownRemaining { get; private set; }
+        public float EffectiveTurboCooldown { get; private set; } = ScrapCatalog.TurboBaseCooldownSec;
         public float DownedElapsed { get; private set; }
         public bool IsDownedLocked { get; private set; }
+        public bool IsShopLocked { get; private set; }
 
         public float TurboCooldownRatio01 =>
-            ScrapCatalog.TurboBaseCooldownSec > 0.01f
-                ? 1f - Mathf.Clamp01(TurboCooldownRemaining / ScrapCatalog.TurboBaseCooldownSec)
+            EffectiveTurboCooldown > 0.01f
+                ? 1f - Mathf.Clamp01(TurboCooldownRemaining / EffectiveTurboCooldown)
                 : 1f;
 
         public ScrapPlayerBinding(int slotIndex, Transform carTransform, Color accentColor)
@@ -43,8 +46,6 @@ namespace MotorBrawl.Scrap
             Rb = Vehicle != null && Vehicle.vehicleRB != null
                 ? Vehicle.vehicleRB
                 : (carTransform != null ? carTransform.GetComponent<Rigidbody>() : null);
-            IsCpu = Vehicle != null && Vehicle.iaEnabled;
-            DisplayLabel = IsCpu ? $"CPU {slotIndex + 1}" : $"P{slotIndex + 1}";
 
             if (Events != null)
                 Events.infiniteLifes = true;
@@ -53,6 +54,15 @@ namespace MotorBrawl.Scrap
                 Vehicle.ExternalControlLock = false;
                 Vehicle.SetExternalDriveMultipliers(1f, 1f);
             }
+        }
+
+        public void SetShopLocked(bool locked)
+        {
+            IsShopLocked = locked;
+            if (Vehicle != null)
+                Vehicle.ExternalControlLock = IsDownedLocked || IsShopLocked;
+            if (locked && Rb != null && !Rb.isKinematic)
+                Rb.velocity = new Vector3(0f, Rb.velocity.y, 0f);
         }
 
         public void SetDowned(bool downed, bool teleportToSafeRespawn = false, Vector3 respawnPos = default, Quaternion respawnRot = default)
@@ -99,7 +109,7 @@ namespace MotorBrawl.Scrap
                 }
                 if (Vehicle != null)
                 {
-                    Vehicle.ExternalControlLock = false;
+                    Vehicle.ExternalControlLock = IsShopLocked;
                     Vehicle.SetExternalDriveMultipliers(1f, 1f);
                 }
                 if (ModifierHolder != null)
@@ -109,9 +119,11 @@ namespace MotorBrawl.Scrap
             }
         }
 
-        public void Tick(float dt, bool combatActive, float baseSpeedUpgradeMult = 1f, float baseAccelUpgradeMult = 1f)
+        public void Tick(float dt, bool combatActive, ScrapPlayerEffectiveStats stats, bool frenzyActive)
         {
             if (Vehicle == null || CarTransform == null || !CarTransform.gameObject.activeInHierarchy) return;
+
+            EffectiveTurboCooldown = Mathf.Max(1.0f, ScrapCatalog.TurboBaseCooldownSec * Mathf.Clamp(stats.TurboCooldownMult, 0.3f, 1.5f));
 
             if (IsDownedLocked)
             {
@@ -126,14 +138,34 @@ namespace MotorBrawl.Scrap
                 return;
             }
 
+            if (IsShopLocked)
+            {
+                Vehicle.ExternalControlLock = true;
+                Vehicle.SetExternalDriveMultipliers(stats.SpeedMult, stats.AccelMult);
+                if (Rb != null && !Rb.isKinematic)
+                    Rb.velocity = new Vector3(Rb.velocity.x * 0.85f, Rb.velocity.y, Rb.velocity.z * 0.85f);
+                return;
+            }
+
             if (TurboCooldownRemaining > 0f)
                 TurboCooldownRemaining = Mathf.Max(0f, TurboCooldownRemaining - dt);
+
+            if (combatActive && frenzyActive)
+            {
+                // Section 3.8: Frenzy grants permanent Turbo for 12s!
+                TurboCooldownRemaining = 0f;
+                TurboActiveRemaining = 0f;
+                Vehicle.SetExternalDriveMultipliers(
+                    stats.SpeedMult * ScrapCatalog.TurboSpeedMult,
+                    stats.AccelMult * ScrapCatalog.TurboAccelMult);
+                return;
+            }
 
             bool wantsTurbo = combatActive && Vehicle.raceStarted && !IsCpu && Inputs != null && Inputs.Drift;
             if (wantsTurbo && TurboCooldownRemaining <= 0f && TurboActiveRemaining <= 0f)
             {
                 TurboActiveRemaining = ScrapCatalog.TurboDurationSec;
-                TurboCooldownRemaining = ScrapCatalog.TurboBaseCooldownSec;
+                TurboCooldownRemaining = EffectiveTurboCooldown;
                 if (AudioManager.Instance != null)
                     AudioManager.Instance.Play_SFX("Boost_SFX", 1.25f);
             }
@@ -142,18 +174,19 @@ namespace MotorBrawl.Scrap
             {
                 TurboActiveRemaining = Mathf.Max(0f, TurboActiveRemaining - dt);
                 Vehicle.SetExternalDriveMultipliers(
-                    baseSpeedUpgradeMult * ScrapCatalog.TurboSpeedMult,
-                    baseAccelUpgradeMult * ScrapCatalog.TurboAccelMult);
+                    stats.SpeedMult * ScrapCatalog.TurboSpeedMult,
+                    stats.AccelMult * ScrapCatalog.TurboAccelMult);
             }
             else
             {
-                Vehicle.SetExternalDriveMultipliers(baseSpeedUpgradeMult, baseAccelUpgradeMult);
+                Vehicle.SetExternalDriveMultipliers(stats.SpeedMult, stats.AccelMult);
             }
         }
 
         public void RestoreOnDestroy()
         {
             IsDownedLocked = false;
+            IsShopLocked = false;
             TurboActiveRemaining = 0f;
             if (Rb != null)
             {
