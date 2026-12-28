@@ -13,6 +13,74 @@ namespace MotorBrawl.Scrap
     {
         private static readonly Dictionary<ScrapUpgrade, Sprite> UpgradeCache = new Dictionary<ScrapUpgrade, Sprite>();
         private static readonly Dictionary<ScrapMutator, Sprite> MutatorCache = new Dictionary<ScrapMutator, Sprite>();
+        private static Sprite _hudClockSprite;
+        private static Sprite _hudEnemySprite;
+
+        /// <summary>F-216: Crisp cartoon stopwatch icon for timed SCRAP waves &amp; countdowns.</summary>
+        public static Sprite GetHudClockIcon()
+        {
+            if (_hudClockSprite != null) return _hudClockSprite;
+            int s = 128;
+            Color[] buf = NewCanvas(s);
+            Color ink = new Color(0.08f, 0.11f, 0.21f, 1f);
+            Color white = new Color(0.99f, 0.98f, 0.94f, 1f);
+            Color gold = new Color(1.00f, 0.82f, 0.16f, 1f);
+            Color cyan = new Color(0.24f, 0.92f, 1.00f, 1f);
+            Color crimson = new Color(0.96f, 0.20f, 0.28f, 1f);
+
+            // Top stopwatch crown & side pusher buttons
+            FillRoundedRectOutlined(buf, s, 0.50f, 0.87f, 0.10f, 0.055f, 0.025f, gold, ink, 0.028f);
+            FillRoundedRectOutlined(buf, s, 0.50f, 0.80f, 0.045f, 0.045f, 0.015f, gold, ink, 0.024f);
+            FillCircleOutlined(buf, s, 0.77f, 0.74f, 0.065f, gold, ink, 0.028f);
+            FillCircleOutlined(buf, s, 0.23f, 0.74f, 0.065f, gold, ink, 0.028f);
+            // Outer bezel & crisp white face
+            FillCircleOutlined(buf, s, 0.50f, 0.45f, 0.35f, cyan, ink, 0.044f);
+            FillCircleOutlined(buf, s, 0.50f, 0.45f, 0.265f, white, ink, 0.024f);
+            // 12 / 3 / 6 / 9 tick dots
+            FillCircleOutlined(buf, s, 0.50f, 0.655f, 0.028f, ink, ink, 0f);
+            FillCircleOutlined(buf, s, 0.705f, 0.45f, 0.024f, ink, ink, 0f);
+            FillCircleOutlined(buf, s, 0.50f, 0.245f, 0.024f, ink, ink, 0f);
+            FillCircleOutlined(buf, s, 0.295f, 0.45f, 0.024f, ink, ink, 0f);
+            // Bold clock hands + red center pin
+            DrawLine(buf, s, 0.50f, 0.45f, 0.50f, 0.62f, 0.042f, ink, ink, 0.010f);
+            DrawLine(buf, s, 0.50f, 0.45f, 0.65f, 0.54f, 0.036f, crimson, ink, 0.016f);
+            FillCircleOutlined(buf, s, 0.50f, 0.45f, 0.055f, gold, ink, 0.022f);
+
+            _hudClockSprite = BakeSprite(buf, s, "MB_ScrapHudIcon_Clock");
+            return _hudClockSprite;
+        }
+
+        /// <summary>F-216: Crisp cartoon spiked enemy target icon for enemy-count SCRAP waves.</summary>
+        public static Sprite GetHudEnemyIcon()
+        {
+            if (_hudEnemySprite != null) return _hudEnemySprite;
+            int s = 128;
+            Color[] buf = NewCanvas(s);
+            Color ink = new Color(0.08f, 0.11f, 0.21f, 1f);
+            Color white = new Color(0.99f, 0.98f, 0.94f, 1f);
+            Color gold = new Color(1.00f, 0.84f, 0.18f, 1f);
+            Color crimson = new Color(0.96f, 0.20f, 0.28f, 1f);
+            Color dark = new Color(0.18f, 0.20f, 0.30f, 1f);
+
+            // Outer target ring & crosshair prongs
+            FillCircleOutlined(buf, s, 0.50f, 0.50f, 0.34f, crimson, ink, 0.044f);
+            FillCircleOutlined(buf, s, 0.50f, 0.50f, 0.22f, dark, ink, 0.028f);
+            // Crosshair ticks N/S/E/W
+            FillRoundedRectOutlined(buf, s, 0.50f, 0.86f, 0.045f, 0.095f, 0.020f, white, ink, 0.026f);
+            FillRoundedRectOutlined(buf, s, 0.50f, 0.14f, 0.045f, 0.095f, 0.020f, white, ink, 0.026f);
+            FillRoundedRectOutlined(buf, s, 0.14f, 0.50f, 0.095f, 0.045f, 0.020f, white, ink, 0.026f);
+            FillRoundedRectOutlined(buf, s, 0.86f, 0.50f, 0.095f, 0.045f, 0.020f, white, ink, 0.026f);
+            // Fierce glowing enemy eyes inside center reticle!
+            FillCircleOutlined(buf, s, 0.41f, 0.53f, 0.068f, gold, ink, 0.020f);
+            FillCircleOutlined(buf, s, 0.59f, 0.53f, 0.068f, gold, ink, 0.020f);
+            // Angry brow slash & center pip
+            DrawLine(buf, s, 0.34f, 0.62f, 0.47f, 0.56f, 0.032f, ink, ink, 0.008f);
+            DrawLine(buf, s, 0.66f, 0.62f, 0.53f, 0.56f, 0.032f, ink, ink, 0.008f);
+            FillRoundedRectOutlined(buf, s, 0.50f, 0.38f, 0.11f, 0.035f, 0.015f, white, ink, 0.016f);
+
+            _hudEnemySprite = BakeSprite(buf, s, "MB_ScrapHudIcon_Enemy");
+            return _hudEnemySprite;
+        }
 
         public static Sprite GetUpgradeIcon(ScrapUpgrade upgrade)
         {

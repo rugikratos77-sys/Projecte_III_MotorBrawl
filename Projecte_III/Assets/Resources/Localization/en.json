@@ -2248,7 +2248,7 @@
     },
     {
       "key": "scrap.mutator.vampirism.gain",
-      "value": "+8% LIFESTEAL & +6 HP/KILL"
+      "value": "+4% LIFESTEAL & +6 HP/KILL"
     },
     {
       "key": "scrap.mutator.vampirism.cost",
@@ -2453,6 +2453,22 @@
     {
       "key": "D-PAD / ARROWS: Move  |  A / ENTER: Select",
       "value": "D-PAD / ARROWS: Move  |  A / ENTER: Select"
+    },
+    {
+      "key": "scrap.hud.time",
+      "value": "TIME {0}"
+    },
+    {
+      "key": "scrap.hud.enemies_ratio",
+      "value": "ENEMIES {0}/{1}"
+    },
+    {
+      "key": "scrap.hud.ready_countdown",
+      "value": "READY {0}"
+    },
+    {
+      "key": "scrap.hud.clear_short",
+      "value": "CLEAR!"
     }
   ]
 }

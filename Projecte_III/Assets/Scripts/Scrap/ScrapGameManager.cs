@@ -627,7 +627,9 @@ namespace MotorBrawl.Scrap
                     continue;
                 }
 
-                float spdMult = (unit.PaintTimer > 0f ? 0.68f : 1.0f) * mut.EnemySpeedMult;
+                float spdMult = (unit.PaintTimer > 0f ? 0.68f : 1.0f)
+                    * mut.EnemySpeedMult
+                    * ScrapCatalog.GetEnemySpeedScale(Engine.Wave, Engine.Difficulty);
                 bool forceReactor = unit.ForceTargetReactor || (defenseWave && (unit.PoolIndex & 1) == 0);
 
                 // 8A. INTERCEPTION CONVOY: spirals in from rim over ~70s, deals 400 Reactor damage on arrival!

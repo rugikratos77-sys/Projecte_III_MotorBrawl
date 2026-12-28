@@ -1384,7 +1384,48 @@ namespace MotorBrawl.Tests.PlayMode
                 engine.DamagePlayer(0, 40f, 55);
                 float hpBeforeVamp = engine.GetPlayerState(0).Hp;
                 scrapType.GetMethod("ApplyDirectItemHitToEnemy", AllFlags).Invoke(scrapMgr, new object[] { 0, nearReactorEnemy, 100f, Vector3.zero, 0f });
-                Assert.Greater(engine.GetPlayerState(0).Hp, hpBeforeVamp + 5f, "F-213: Vampirism hit lifesteal must heal P0 on hit.");
+                Assert.Greater(engine.GetPlayerState(0).Hp, hpBeforeVamp + 2.5f, "F-213/F-217: Vampirism 4% hit lifesteal must heal P0 on hit.");
+
+                // 3b2. F-216: Verify rich Wave Timer & Remaining-Enemy HUD feedback (labels, icons, drain bar, urgency & climax)!
+                if (hudObj != null)
+                {
+                    var iconFacT = GetGameType("MotorBrawl.Scrap.ScrapIconFactory");
+                    Assert.IsNotNull(iconFacT.GetMethod("GetHudClockIcon", AllFlags).Invoke(null, null));
+                    Assert.IsNotNull(iconFacT.GetMethod("GetHudEnemyIcon", AllFlags).Invoke(null, null));
+
+                    MonoBehaviour scrapMb = scrapMgr as MonoBehaviour;
+                    if (scrapMb != null) scrapMb.enabled = false;
+                    try
+                    {
+                        var refreshMi = hudObj.GetType().GetMethod("Refresh", AllFlags);
+                        var snaps = scrapType.GetField("_hudSnapshots", AllFlags).GetValue(scrapMgr);
+                        // Timed wave (Survival) starting at 45s -> drops to 4s urgent countdown in Catalan!
+                        LocalizationManager.SetLanguage(GameLanguage.Catalan, savePreference: false);
+                        refreshMi.Invoke(hudObj, new object[] { ScrapPhase.Combat, 3, 10, ScrapObjective.Survival, 1200f, 1500f, 8, 45f, 3, snaps });
+                        refreshMi.Invoke(hudObj, new object[] { ScrapPhase.Combat, 3, 10, ScrapObjective.Survival, 1200f, 1500f, 8, 4.0f, 3, snaps });
+                        yield return null;
+                        string timedTxt = hudObj.GetType().GetProperty("LastCounterText", AllFlags).GetValue(hudObj) as string;
+                        Assert.IsTrue(timedTxt.Contains("TEMPS") && timedTxt.Contains("0:04"), $"F-216: Timed HUD must show 'TEMPS 0:04', got '{timedTxt}'.");
+                        Assert.IsTrue((bool)hudObj.GetType().GetProperty("LastCounterIsUrgent", AllFlags).GetValue(hudObj), "F-216: <=5s timer must enter urgent state.");
+                        Assert.Greater((float)hudObj.GetType().GetProperty("LastCounterScale", AllFlags).GetValue(hudObj), 1.01f, "F-216: Urgent timer tick must animate scale pulse.");
+                        CaptureScrapShotIfRequested(Camera.main, "f216_hud_timed_urgent_ca.png");
+
+                        // Enemy-count wave (Elimination) starting at 12 -> drops to 3 final enemies climax in English!
+                        LocalizationManager.SetLanguage(GameLanguage.English, savePreference: false);
+                        refreshMi.Invoke(hudObj, new object[] { ScrapPhase.Combat, 1, 10, ScrapObjective.Elimination, 1450f, 1500f, 12, 0f, 3, snaps });
+                        refreshMi.Invoke(hudObj, new object[] { ScrapPhase.Combat, 1, 10, ScrapObjective.Elimination, 1450f, 1500f, 3, 0f, 3, snaps });
+                        yield return null;
+                        string enemyTxt = hudObj.GetType().GetProperty("LastCounterText", AllFlags).GetValue(hudObj) as string;
+                        Assert.IsTrue(enemyTxt.Contains("3/12"), $"F-216: Enemy HUD must show remaining/total ratio '3/12', got '{enemyTxt}'.");
+                        Assert.IsTrue((bool)hudObj.GetType().GetProperty("LastCounterIsClimax", AllFlags).GetValue(hudObj), "F-216: <=3 remaining enemies must trigger climax state.");
+                        Assert.AreEqual(0.25f, (float)hudObj.GetType().GetProperty("LastCounterFillRatio", AllFlags).GetValue(hudObj), 0.02f);
+                        CaptureScrapShotIfRequested(Camera.main, "f216_hud_enemies_climax_en.png");
+                    }
+                    finally
+                    {
+                        if (scrapMb != null) scrapMb.enabled = true;
+                    }
+                }
 
                 // Duplication must grant 1 extra charge AND NOT blow both charges while Fire stays held!
                 var rmgType = GetGameType("RandomModifierGet");

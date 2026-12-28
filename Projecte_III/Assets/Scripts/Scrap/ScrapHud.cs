@@ -31,17 +31,30 @@ namespace MotorBrawl.Scrap
         private Canvas _canvas;
         private Camera _camera;
         private Image _reactorFill, _banner, _tipPill;
-        private TextMeshProUGUI _waveText, _objectiveText, _counter, _reactorText, _bannerText, _tipText;
+        private Image _counterPill, _counterBorder, _counterFill, _counterFlash, _counterIcon;
+        private RectTransform _counterRt;
+        private TextMeshProUGUI _waveText, _objectiveText, _counter, _counterDeltaText, _reactorText, _bannerText, _tipText;
         private float _bannerTime, _tipTime, _vignetteTimer;
-        private bool _timed, _started;
+        private float _counterPunchTimer, _counterFlashTimer, _counterDeltaTimer;
+        private float _counterDisplayFill = 1f, _counterTargetFill = 1f, _counterPulsePhase;
+        private int _waveInitialTotal;
+        private bool _timed, _started, _counterUrgent, _counterClimax;
         private ScrapPhase _phase;
         private ScrapObjective _objective;
         private int _wave, _total, _retries, _count, _hp, _maxHp, _activeMask = -1;
-        private string _waveFormat, _reactorFormat, _enemyFormat, _walletFormat, _downFormat, _turbo, _cpu, _revivePrompt, _reviveProgressFmt;
+        private string _waveFormat, _reactorFormat, _enemyFormat, _enemyRatioFormat, _timeFormat, _readyCountdownFormat, _clearShort;
+        private string _walletFormat, _downFormat, _turbo, _cpu, _revivePrompt, _reviveProgressFmt;
         private readonly string[] _objectives = new string[8];
         private readonly string[] _introFormats = new string[8];
         private enum Toast { External, Intro, Cleared, Retry }
         private Toast _toast;
+
+        public string LastCounterText => _counter != null ? _counter.text : string.Empty;
+        public float LastCounterFillRatio => _counterTargetFill;
+        public bool LastCounterIsTimed => _timed;
+        public bool LastCounterIsUrgent => _counterUrgent;
+        public bool LastCounterIsClimax => _counterClimax;
+        public float LastCounterScale => _counterRt != null ? _counterRt.localScale.x : 1f;
 
         public static ScrapHud Create()
         {
@@ -59,15 +72,44 @@ namespace MotorBrawl.Scrap
         {
             // Existing player medallions start around +510 from screen centre.
             var top = new Vector2(.5f, 1);
-            Image dash = ScrapUi.Panel("Dashboard", transform, 0, -67, 656, 106, Theme.NavyPanel, false, top);
-            Image header = ScrapUi.Panel("Wave", dash.transform, 0, 23, 632, 42, Theme.NavyDeep, true);
-            _waveText = ScrapUi.Text("Wave Number", header.transform, -215, 0, 178, 36, 28, Theme.SunGold);
-            ScrapUi.Text("Divider", header.transform, -119, 0, 16, 36, 27, Theme.SoftSlate).text = "|";
-            _objectiveText = ScrapUi.Text("Objective", header.transform, 6, 0, 222, 36, 28, Color.white);
-            Image counter = ScrapUi.Panel("Remaining", header.transform, 219, 0, 181, 35, Theme.ArcadeBlue, true);
-            _counter = ScrapUi.Text("Count", counter.transform, 0, 0, 163, 32, 25, Theme.InkNavy, false);
-            _reactorFill = ScrapUi.Bar(dash.transform, -22, 622, 40);
-            _reactorText = ScrapUi.Text("Reactor HP", dash.transform, 0, -22, 586, 38, 29, Color.white);
+            Image dash = ScrapUi.Panel("Dashboard", transform, 0, -67, 736, 108, Theme.NavyPanel, false, top);
+            Image header = ScrapUi.Panel("Wave", dash.transform, 0, 24, 712, 44, Theme.NavyDeep, true);
+            _waveText = ScrapUi.Text("Wave Number", header.transform, -250, 0, 186, 36, 28, Theme.SunGold);
+            ScrapUi.Text("Divider", header.transform, -148, 0, 16, 36, 27, Theme.SoftSlate).text = "|";
+            _objectiveText = ScrapUi.Text("Objective", header.transform, -29, 0, 214, 36, 28, Color.white);
+
+            // F-216: High-contrast lively Wave Timer / Enemy Counter pill with cartoon icon, draining bar, flash & delta pop!
+            _counterPill = ScrapUi.Panel("Remaining", header.transform, 224, 0, 246, 38, Theme.NavyDeep, true);
+            _counterRt = _counterPill.rectTransform;
+            Transform cbTr = _counterPill.transform.Find("MB_ComicBorder");
+            _counterBorder = cbTr != null ? cbTr.GetComponent<Image>() : null;
+
+            _counterFill = ScrapUi.Graphic("Fill", _counterPill.transform, 4, 0, 238, 30, new Vector2(0, .5f));
+            _counterFill.rectTransform.pivot = new Vector2(0, .5f);
+            _counterFill.sprite = Theme.PillFillSprite;
+            _counterFill.type = Image.Type.Sliced;
+            _counterFill.pixelsPerUnitMultiplier = 2.6f;
+            _counterFill.color = Theme.ArcadeBlue;
+
+            _counterFlash = ScrapUi.Graphic("Flash", _counterPill.transform, 0, 0, 238, 30);
+            _counterFlash.sprite = Theme.PillFillSprite;
+            _counterFlash.type = Image.Type.Sliced;
+            _counterFlash.pixelsPerUnitMultiplier = 2.6f;
+            _counterFlash.color = Color.clear;
+
+            _counterIcon = ScrapUi.Graphic("CounterIcon", _counterPill.transform, -96, 0, 28, 28);
+            _counterIcon.preserveAspect = true;
+            _counterIcon.sprite = ScrapIconFactory.GetHudEnemyIcon();
+
+            _counter = ScrapUi.Text("Count", _counterPill.transform, 16, 0, 188, 34, 24, Color.white, outline: true);
+            if (_counterBorder != null) _counterBorder.transform.SetAsLastSibling();
+
+            _counterDeltaText = ScrapUi.Text("CounterDelta", dash.transform, 412, 24, 110, 34, 26, Theme.SunGold, outline: true);
+            _counterDeltaText.alignment = TextAlignmentOptions.Left;
+            _counterDeltaText.gameObject.SetActive(false);
+
+            _reactorFill = ScrapUi.Bar(dash.transform, -23, 702, 40);
+            _reactorText = ScrapUi.Text("Reactor HP", dash.transform, 0, -23, 666, 38, 29, Color.white);
 
             // F-209: Sit cleanly below the top-docked Rage bar (y = -139, bottom -153) so alerts never cover Rage!
             _banner = ScrapUi.Panel("Alert", transform, 0, -188, 568, 56, Theme.HotCrimson, true, top);
@@ -156,6 +198,10 @@ namespace MotorBrawl.Scrap
             _waveFormat = LocalizationManager.Get("scrap.hud.wave", "WAVE {0} / {1}");
             _reactorFormat = LocalizationManager.Get("scrap.reactor", "REACTOR") + "   {0} / {1}";
             _enemyFormat = LocalizationManager.Get("scrap.hud.enemies", "ENEMIES {0}");
+            _enemyRatioFormat = LocalizationManager.Get("scrap.hud.enemies_ratio", "ENEMIES {0}/{1}");
+            _timeFormat = LocalizationManager.Get("scrap.hud.time", "TIME {0}");
+            _readyCountdownFormat = LocalizationManager.Get("scrap.hud.ready_countdown", "READY {0}");
+            _clearShort = LocalizationManager.Get("scrap.hud.clear_short", "CLEAR!");
             _walletFormat = LocalizationManager.Get("scrap.hud.wallet", "SCRAP: {0}");
             _downFormat = LocalizationManager.Get("scrap.downed", "DOWN! HELP!") + "  {0}%";
             _revivePrompt = LocalizationManager.Get("scrap.revive.prompt", "DRIVE NEAR TO REVIVE!");
@@ -184,10 +230,35 @@ namespace MotorBrawl.Scrap
             if (details || totalWaves != _total) _waveText.text = ScrapCatalog.FormatWaveLabel(_waveFormat, wave, totalWaves);
             if (details) _objectiveText.text = _objectives[(int)objective];
 
+            bool prevTimed = _timed;
+            int prevCount = _count;
+            ScrapPhase prevPhase = _phase;
             _timed = phase != ScrapPhase.Combat || objective == ScrapObjective.Survival
                 || objective == ScrapObjective.Territory || objective == ScrapObjective.Hunt;
             int count = Mathf.Max(0, _timed ? Mathf.CeilToInt(phaseTimerSec) : enemiesRemaining);
-            if (details || count != _count) SetCounter(_timed, count);
+
+            // F-216: Track each wave/phase's starting total so both time & enemy progress bars drain smoothly (local & online)!
+            if (details || _timed != prevTimed)
+            {
+                _waveInitialTotal = count;
+                _counterDisplayFill = 1f;
+            }
+            else if (phase == ScrapPhase.Combat && count > _waveInitialTotal)
+            {
+                _waveInitialTotal = count;
+            }
+
+            _wave = wave;
+            _total = totalWaves;
+            _phase = phase;
+            _objective = objective;
+            _retries = retriesRemaining;
+
+            bool countDropped = _started && !details && prevPhase == phase && count < prevCount;
+            if (details || count != _count || _timed != prevTimed)
+            {
+                SetCounter(_timed, count, countDropped ? (prevCount - count) : 0);
+            }
 
             int hp = Mathf.Max(0, Mathf.CeilToInt(reactorHp));
             int maxHp = Mathf.Max(0, Mathf.CeilToInt(reactorMaxHp));
@@ -198,11 +269,6 @@ namespace MotorBrawl.Scrap
                 ScrapUi.Fill(_reactorFill, ratio, HealthColor(ratio));
             }
 
-            _wave = wave;
-            _total = totalWaves;
-            _phase = phase;
-            _objective = objective;
-            _retries = retriesRemaining;
             _hp = hp;
             _maxHp = maxHp;
             _count = count;
@@ -212,7 +278,15 @@ namespace MotorBrawl.Scrap
                 if (retry && (phase == ScrapPhase.Intro || phase == ScrapPhase.Combat))
                     PhaseBanner(Toast.Retry, Theme.HotOrange);
                 else if (phase == ScrapPhase.Intro) PhaseBanner(Toast.Intro, Theme.RoyalPurpleDark);
-                else if (phase == ScrapPhase.WaveCleared) PhaseBanner(Toast.Cleared, Theme.EmeraldDark);
+                else if (phase == ScrapPhase.WaveCleared)
+                {
+                    PhaseBanner(Toast.Cleared, Theme.EmeraldDark);
+                    TriggerCounterPunch(Theme.Emerald, _clearShort, playClearGo: true);
+                }
+                else if (phase == ScrapPhase.Combat && prevPhase == ScrapPhase.Intro)
+                {
+                    TriggerCounterPunch(Theme.SunGold, null, playClearGo: true);
+                }
             }
 
             int mask = 0, active = 0;
@@ -238,10 +312,146 @@ namespace MotorBrawl.Scrap
             _activeMask = mask;
         }
 
-        private void SetCounter(bool timed, int count)
+        private void SetCounter(bool timed, int count, int droppedDelta = 0)
         {
-            if (!timed) _counter.SetText(_enemyFormat, count);
-            else _counter.SetText(count % 60 < 10 ? "{0}:0{1}" : "{0}:{1}", count / 60, count % 60);
+            if (_counterIcon != null)
+                _counterIcon.sprite = timed ? ScrapIconFactory.GetHudClockIcon() : ScrapIconFactory.GetHudEnemyIcon();
+
+            _counterUrgent = false;
+            _counterClimax = false;
+
+            if (_phase == ScrapPhase.WaveCleared)
+            {
+                _counter.text = _clearShort;
+                _counterTargetFill = 1f;
+                ApplyCounterPalette(Theme.Emerald, Theme.SunGold, Color.white);
+                return;
+            }
+
+            if (_phase == ScrapPhase.Intro)
+            {
+                int sec = Mathf.Max(1, count);
+                _counter.text = string.Format(_readyCountdownFormat, sec);
+                _counterTargetFill = _waveInitialTotal > 0 ? Mathf.Clamp01((float)count / _waveInitialTotal) : 1f;
+                ApplyCounterPalette(Theme.SunGoldDark, Theme.SunGold, Color.white);
+                if (droppedDelta > 0)
+                {
+                    TriggerCounterPunch(Theme.SunGold, null);
+                    PlayHudTickSfx("Psx98_CountdownBeep_SFX", 0.92f + Mathf.Clamp(3 - sec, 0, 3) * 0.10f);
+                }
+                return;
+            }
+
+            _counterTargetFill = _waveInitialTotal > 0 ? Mathf.Clamp01((float)count / _waveInitialTotal) : (count > 0 ? 1f : 0f);
+
+            if (timed)
+            {
+                string mmss = count % 60 < 10 ? $"{count / 60}:0{count % 60}" : $"{count / 60}:{count % 60}";
+                _counter.text = string.Format(_timeFormat, mmss);
+
+                if (count <= 5 && count > 0)
+                {
+                    _counterUrgent = true;
+                    ApplyCounterPalette(Theme.HotCrimson, Theme.SunGold, Color.white);
+                    if (droppedDelta > 0)
+                    {
+                        TriggerCounterPunch(Theme.HotCrimson, $"{count}!");
+                        PlayHudTickSfx("Psx98_CountdownBeep_SFX", 1.0f + (5 - count) * 0.12f);
+                    }
+                }
+                else if (count <= 15 && count > 0)
+                {
+                    _counterClimax = true;
+                    ApplyCounterPalette(Theme.HotOrange, Theme.SunGold, Color.white);
+                    if (droppedDelta > 0)
+                        TriggerCounterPunch(Theme.SunGold, null);
+                }
+                else if (count == 0)
+                {
+                    ApplyCounterPalette(Theme.Emerald, Theme.SunGold, Color.white);
+                }
+                else
+                {
+                    ApplyCounterPalette(Theme.ArcadeBlue, Theme.InkNavy, Color.white);
+                }
+            }
+            else
+            {
+                if (_waveInitialTotal > 0 && count > 0)
+                    _counter.text = string.Format(_enemyRatioFormat, count, _waveInitialTotal);
+                else if (count == 0)
+                    _counter.text = _clearShort;
+                else
+                    _counter.text = string.Format(_enemyFormat, count);
+
+                if (count == 0)
+                {
+                    ApplyCounterPalette(Theme.Emerald, Theme.SunGold, Color.white);
+                    if (droppedDelta > 0)
+                        TriggerCounterPunch(Theme.Emerald, _clearShort, playClearGo: true);
+                }
+                else if (count <= 3)
+                {
+                    _counterClimax = true;
+                    ApplyCounterPalette(Theme.SunGoldDark, Theme.SunGold, Color.white);
+                    if (droppedDelta > 0)
+                    {
+                        TriggerCounterPunch(Theme.SunGold, $"-{droppedDelta}");
+                        PlayHudTickSfx("Psx98_UiClick_SFX", 1.15f + (3 - count) * 0.16f);
+                    }
+                }
+                else
+                {
+                    ApplyCounterPalette(new Color(0.95f, 0.34f, 0.14f, 1f), Theme.InkNavy, Color.white);
+                    if (droppedDelta > 0)
+                        TriggerCounterPunch(Theme.SunGold, $"-{droppedDelta}");
+                }
+            }
+
+            if (_counterFill != null && droppedDelta == 0)
+                SetCounterFillWidth(_counterTargetFill);
+        }
+
+        private void ApplyCounterPalette(Color fillColor, Color borderColor, Color textColor)
+        {
+            if (_counterFill != null) _counterFill.color = fillColor;
+            if (_counterBorder != null) _counterBorder.color = borderColor;
+            if (_counter != null) _counter.color = textColor;
+        }
+
+        private void SetCounterFillWidth(float ratio)
+        {
+            if (_counterFill == null) return;
+            RectTransform rt = _counterFill.rectTransform;
+            float clamped = Mathf.Clamp01(ratio);
+            rt.sizeDelta = new Vector2(Mathf.Max(clamped > 0.001f ? 14f : 0f, 238f * clamped), rt.sizeDelta.y);
+        }
+
+        private void TriggerCounterPunch(Color flashColor, string deltaPopup, bool playClearGo = false)
+        {
+            _counterPunchTimer = 0.22f;
+            _counterFlashTimer = 0.18f;
+            if (_counterFlash != null)
+                _counterFlash.color = new Color(flashColor.r, flashColor.g, flashColor.b, 0.65f);
+
+            if (!string.IsNullOrEmpty(deltaPopup) && _counterDeltaText != null)
+            {
+                _counterDeltaText.text = deltaPopup;
+                _counterDeltaText.color = flashColor == Theme.HotCrimson ? Theme.HotCrimson
+                    : flashColor == Theme.Emerald ? Theme.Emerald : Theme.SunGold;
+                _counterDeltaText.rectTransform.anchoredPosition = new Vector2(412f, 24f);
+                _counterDeltaText.gameObject.SetActive(true);
+                _counterDeltaTimer = 0.55f;
+            }
+
+            if (playClearGo)
+                PlayHudTickSfx("Psx98_CountdownGo_SFX", 1.08f);
+        }
+
+        private static void PlayHudTickSfx(string clipName, float pitch)
+        {
+            if (InGameMenu.IsPauseOpenStatic || AudioManager.Instance == null) return;
+            AudioManager.Instance.Play_SFX(clipName, pitch);
         }
 
         private static Color HealthColor(float ratio) => ratio < .25f ? Theme.HotCrimson
@@ -322,6 +532,53 @@ namespace MotorBrawl.Scrap
                     if (_vignetteTimer <= 0f) _vignetteEdges[i].gameObject.SetActive(false);
                 }
             }
+            // F-216: Animate counter drain bar, kill/countdown scale punch, flash & floating delta pop!
+            _counterPulsePhase += dt;
+            if (_counterFill != null)
+            {
+                _counterDisplayFill = Mathf.MoveTowards(_counterDisplayFill, _counterTargetFill, dt * 5.0f);
+                SetCounterFillWidth(_counterDisplayFill);
+            }
+            if (_counterRt != null)
+            {
+                float s = 1f;
+                if (_counterPunchTimer > 0f)
+                {
+                    _counterPunchTimer = Mathf.Max(0f, _counterPunchTimer - dt);
+                    float u = 1f - (_counterPunchTimer / 0.22f);
+                    // Instant arcade punch at t=0 decaying smoothly to 1.0 over 0.22s!
+                    s += Mathf.Cos(u * Mathf.PI * 0.5f) * (_counterUrgent ? 0.20f : 0.16f);
+                }
+                else if (_counterUrgent)
+                {
+                    s += Mathf.Abs(Mathf.Sin(_counterPulsePhase * 7.2f)) * 0.085f;
+                    if (_counterBorder != null)
+                        _counterBorder.color = Color.Lerp(Theme.HotCrimson, Theme.SunGold, 0.5f + 0.5f * Mathf.Sin(_counterPulsePhase * 12f));
+                }
+                else if (_counterClimax)
+                {
+                    s += Mathf.Abs(Mathf.Sin(_counterPulsePhase * 5.2f)) * 0.055f;
+                }
+                _counterRt.localScale = Vector3.one * s;
+            }
+            if (_counterFlashTimer > 0f && _counterFlash != null)
+            {
+                _counterFlashTimer = Mathf.Max(0f, _counterFlashTimer - dt);
+                Color fc = _counterFlash.color;
+                fc.a = (_counterFlashTimer / 0.18f) * 0.65f;
+                _counterFlash.color = fc;
+            }
+            if (_counterDeltaTimer > 0f && _counterDeltaText != null)
+            {
+                _counterDeltaTimer = Mathf.Max(0f, _counterDeltaTimer - dt);
+                float u = 1f - (_counterDeltaTimer / 0.55f);
+                _counterDeltaText.rectTransform.anchoredPosition = new Vector2(412f + u * 16f, 24f + u * 14f);
+                Color dc = _counterDeltaText.color;
+                dc.a = u < 0.55f ? 1f : Mathf.Clamp01(1f - (u - 0.55f) / 0.45f);
+                _counterDeltaText.color = dc;
+                if (_counterDeltaTimer <= 0f) _counterDeltaText.gameObject.SetActive(false);
+            }
+
             if (!_canvas.enabled) return;
             Vector2 size = _screen.rect.size;
             float scale = Mathf.Min(1f, size.x / 1350f);
@@ -341,6 +598,8 @@ namespace MotorBrawl.Scrap
         {
             LoadLanguage();
             if (_bannerTime > 0) SetPhaseText();
+            if (_tipTime > 0 && _tipText != null)
+                _tipText.text = LocalizationManager.Get("scrap.tip.combat_rules", "RAM FAST TO ATTACK SAFELY  •  DODGE ENEMY CHARGES & BLASTS!");
             if (!_started) return;
 
             // Language can change from the pause menu while the manager isn't ticking.

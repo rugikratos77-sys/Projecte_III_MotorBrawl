@@ -2248,7 +2248,7 @@
     },
     {
       "key": "scrap.mutator.vampirism.gain",
-      "value": "+8% ROBAVIDA I +6 HP/BAIXA"
+      "value": "+4% ROBAVIDA I +6 HP/BAIXA"
     },
     {
       "key": "scrap.mutator.vampirism.cost",
@@ -2453,6 +2453,22 @@
     {
       "key": "D-PAD / ARROWS: Move  |  A / ENTER: Select",
       "value": "D-PAD / FLETXES: Moure  |  A / ENTER: Triar"
+    },
+    {
+      "key": "scrap.hud.time",
+      "value": "TEMPS {0}"
+    },
+    {
+      "key": "scrap.hud.enemies_ratio",
+      "value": "ENEMICS {0}/{1}"
+    },
+    {
+      "key": "scrap.hud.ready_countdown",
+      "value": "LLEST {0}"
+    },
+    {
+      "key": "scrap.hud.clear_short",
+      "value": "SUPERADA!"
     }
   ]
 }

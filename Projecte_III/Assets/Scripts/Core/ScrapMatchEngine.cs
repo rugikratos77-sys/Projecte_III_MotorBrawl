@@ -36,7 +36,7 @@ namespace MotorBrawl.Core
         public const float ShopDurationSec = 35.0f;
         public const float WaveClearedFreeReactorHealFraction = 0.03f;
         public const float WaveLostPauseSec = 2.6f;
-        public const float RegenOutOfCombatDelaySec = 2.5f;
+        public const float RegenOutOfCombatDelaySec = 4.5f;
         public const int WaveClearReviveHelperSlot = -2;
         public const float WaveClearReviveHpFraction = 0.50f;
 
@@ -376,16 +376,19 @@ namespace MotorBrawl.Core
                 OnSpawnRequested?.Invoke(sp.Kind, sp.GateIndex);
             }
 
-            // 2. Tick out-of-combat Regeneration (+1% HP/s per level after 5s)
+            // 2. Tick out-of-damage Regeneration (1%/2%/3% HP/s after 4.5s without taking damage)
             for (int i = 0; i < MaxPlayers; i++)
             {
                 if (!_players[i].Active || _players[i].IsDowned) continue;
                 _players[i].TimeSinceCombatSec += dt;
-                if (_players[i].TimeSinceCombatSec >= RegenOutOfCombatDelaySec && _players[i].Hp < _players[i].MaxHp)
+                if (_players[i].TimeSinceCombatSec > RegenOutOfCombatDelaySec && _players[i].Hp < _players[i].MaxHp)
                 {
                     float regenPct = Upgrades.GetEffectiveStats(i).RegenPctPerSec;
                     if (regenPct > 0f)
-                        _players[i].Hp = Mathf.Min(_players[i].MaxHp, _players[i].Hp + _players[i].MaxHp * regenPct * dt);
+                    {
+                        float activeDt = Mathf.Min(dt, _players[i].TimeSinceCombatSec - RegenOutOfCombatDelaySec);
+                        _players[i].Hp = Mathf.Min(_players[i].MaxHp, _players[i].Hp + _players[i].MaxHp * regenPct * activeDt);
+                    }
                 }
             }
 

@@ -38,10 +38,10 @@ namespace MotorBrawl.Core
         public float DamageTakenMult;   // 1 - 0.10 * Resistance
         public float KnockbackTakenMult;// 1 - 0.15 * Stability
         public float TurboCooldownMult; // 1 - 0.10 * Turbo
-        public float RegenPctPerSec;    // 0.025 * Regeneration (after 2.5s without taking damage)
+        public float RegenPctPerSec;    // 0.01 * Regeneration (after 4.5s without taking damage)
         public float ReviveSpeedMult;   // 1 + 0.25 * Repair
         public float RamDamageMult;     // 1 + 0.15 * Destruction
-        public float LifestealPct;      // 0.06 * Lifesteal (steals % of damage dealt as HP!)
+        public float LifestealPct;      // 0.03 * Lifesteal (steals % of damage dealt as HP)
 
         public static ScrapPlayerEffectiveStats Default => new ScrapPlayerEffectiveStats
         {
@@ -83,10 +83,10 @@ namespace MotorBrawl.Core
             new ScrapUpgradeDef(ScrapUpgrade.Resistance,   4, 40, 0.10f,  true,  "scrap.upgrade.resistance"),
             new ScrapUpgradeDef(ScrapUpgrade.Stability,    5, 25, 0.15f,  true,  "scrap.upgrade.stability"),
             new ScrapUpgradeDef(ScrapUpgrade.Turbo,        5, 25, 0.10f,  true,  "scrap.upgrade.turbo"),
-            new ScrapUpgradeDef(ScrapUpgrade.Regeneration, 3, 40, 0.025f, false, "scrap.upgrade.regeneration"),
+            new ScrapUpgradeDef(ScrapUpgrade.Regeneration, 3, 65, 0.01f,  false, "scrap.upgrade.regeneration"),
             new ScrapUpgradeDef(ScrapUpgrade.Repair,       3, 25, 0.25f,  false, "scrap.upgrade.repair"),
             new ScrapUpgradeDef(ScrapUpgrade.Destruction,  5, 40, 0.15f,  false, "scrap.upgrade.destruction"),
-            new ScrapUpgradeDef(ScrapUpgrade.Lifesteal,    3, 40, 0.06f,  false, "scrap.upgrade.lifesteal")
+            new ScrapUpgradeDef(ScrapUpgrade.Lifesteal,    3, 55, 0.03f,  false, "scrap.upgrade.lifesteal")
         };
 
         // Bot shopping priority order per Section 2.8
@@ -228,17 +228,17 @@ namespace MotorBrawl.Core
 
             return new ScrapPlayerEffectiveStats
             {
-                SpeedMult = 1f + 0.08f * _levels[slot, (int)ScrapUpgrade.Engine],
-                AccelMult = 1f + 0.12f * _levels[slot, (int)ScrapUpgrade.Acceleration],
-                MaxHpMult = 1f + 0.20f * _levels[slot, (int)ScrapUpgrade.Armor],
-                ImpactForceMult = 1f + 0.15f * _levels[slot, (int)ScrapUpgrade.Mass],
-                DamageTakenMult = Mathf.Max(0.25f, 1f - 0.10f * _levels[slot, (int)ScrapUpgrade.Resistance]),
-                KnockbackTakenMult = Mathf.Max(0.10f, 1f - 0.15f * _levels[slot, (int)ScrapUpgrade.Stability]),
-                TurboCooldownMult = Mathf.Max(0.30f, 1f - 0.10f * _levels[slot, (int)ScrapUpgrade.Turbo]),
-                RegenPctPerSec = 0.025f * _levels[slot, (int)ScrapUpgrade.Regeneration],
-                ReviveSpeedMult = 1f + 0.25f * _levels[slot, (int)ScrapUpgrade.Repair],
-                RamDamageMult = 1f + 0.15f * _levels[slot, (int)ScrapUpgrade.Destruction],
-                LifestealPct = 0.06f * _levels[slot, (int)ScrapUpgrade.Lifesteal]
+                SpeedMult = 1f + Defs[(int)ScrapUpgrade.Engine].PerLevelDelta * _levels[slot, (int)ScrapUpgrade.Engine],
+                AccelMult = 1f + Defs[(int)ScrapUpgrade.Acceleration].PerLevelDelta * _levels[slot, (int)ScrapUpgrade.Acceleration],
+                MaxHpMult = 1f + Defs[(int)ScrapUpgrade.Armor].PerLevelDelta * _levels[slot, (int)ScrapUpgrade.Armor],
+                ImpactForceMult = 1f + Defs[(int)ScrapUpgrade.Mass].PerLevelDelta * _levels[slot, (int)ScrapUpgrade.Mass],
+                DamageTakenMult = Mathf.Max(0.25f, 1f - Defs[(int)ScrapUpgrade.Resistance].PerLevelDelta * _levels[slot, (int)ScrapUpgrade.Resistance]),
+                KnockbackTakenMult = Mathf.Max(0.10f, 1f - Defs[(int)ScrapUpgrade.Stability].PerLevelDelta * _levels[slot, (int)ScrapUpgrade.Stability]),
+                TurboCooldownMult = Mathf.Max(0.30f, 1f - Defs[(int)ScrapUpgrade.Turbo].PerLevelDelta * _levels[slot, (int)ScrapUpgrade.Turbo]),
+                RegenPctPerSec = Defs[(int)ScrapUpgrade.Regeneration].PerLevelDelta * _levels[slot, (int)ScrapUpgrade.Regeneration],
+                ReviveSpeedMult = 1f + Defs[(int)ScrapUpgrade.Repair].PerLevelDelta * _levels[slot, (int)ScrapUpgrade.Repair],
+                RamDamageMult = 1f + Defs[(int)ScrapUpgrade.Destruction].PerLevelDelta * _levels[slot, (int)ScrapUpgrade.Destruction],
+                LifestealPct = Defs[(int)ScrapUpgrade.Lifesteal].PerLevelDelta * _levels[slot, (int)ScrapUpgrade.Lifesteal]
             };
         }
 

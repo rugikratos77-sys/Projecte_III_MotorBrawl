@@ -1173,8 +1173,14 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual(2, ScrapCatalog.ComputeWavesSurvived(victory: false, waveReached: 3));
             Assert.AreEqual(10, ScrapCatalog.ComputeWavesSurvived(victory: true, waveReached: 10));
 
-            // 7. F-213: Regeneration heals cleanly without being canceled by attacking, Lifesteal + Vampirism steal HP,
-            //    and all 11 upgrades round-trip through 30-bit PackLevelsForNetwork!
+            // 7. F-213 / F-217: Balanced Regeneration (1%/s after 4.5s, never canceled by attacking),
+            //    balanced Lifesteal (3%/6%/9%), tougher Normal difficulty, and exact 30-bit 11-upgrade packing!
+            Assert.GreaterOrEqual(ScrapCatalog.GetDifficulty(ScrapDifficulty.Normal).EnemyHpMult, 1.45f, "F-217: Normal HP scale must be tougher.");
+            Assert.GreaterOrEqual(ScrapCatalog.GetDifficulty(ScrapDifficulty.Normal).EnemyDamageMult, 1.65f, "F-217: Normal damage scale must be tougher.");
+            Assert.GreaterOrEqual(ScrapCatalog.GetEnemySpeedScale(1, ScrapDifficulty.Normal), 1.08f, "F-217: Normal enemy speed must keep pressure.");
+            Assert.Greater(ScrapCatalog.GetEnemySpeedScale(1, ScrapDifficulty.Hard), ScrapCatalog.GetEnemySpeedScale(1, ScrapDifficulty.Normal));
+            Assert.GreaterOrEqual(ScrapUpgradeLedger.GetDef(ScrapUpgrade.Regeneration).BaseCost, 65, "F-217: Regeneration must be a meaningful investment.");
+
             var eng = new ScrapMatchEngine();
             eng.Begin(ScrapDifficulty.Normal, new[] { true, true, false, false }, 20261228);
             eng.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, pos);
@@ -1190,8 +1196,8 @@ namespace MotorBrawl.Tests.EditMode
             Assert.IsTrue(eng.TryBuyUpgrade(0, ScrapUpgrade.Regeneration));
             Assert.IsTrue(eng.TryBuyUpgrade(0, ScrapUpgrade.Lifesteal));
             Assert.IsTrue(eng.TryBuyUpgrade(0, ScrapUpgrade.Lifesteal));
-            Assert.AreEqual(0.025f, eng.GetPlayerEffectiveStats(0).RegenPctPerSec, 0.0001f);
-            Assert.AreEqual(0.12f, eng.GetPlayerEffectiveStats(0).LifestealPct, 0.0001f);
+            Assert.AreEqual(0.01f, eng.GetPlayerEffectiveStats(0).RegenPctPerSec, 0.0001f);
+            Assert.AreEqual(0.06f, eng.GetPlayerEffectiveStats(0).LifestealPct, 0.0001f);
 
             uint packed11 = eng.Upgrades.PackLevelsForNetwork(0);
             var copy11 = new ScrapUpgradeLedger();
@@ -1205,21 +1211,23 @@ namespace MotorBrawl.Tests.EditMode
             eng.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, pos);
             Assert.AreEqual(ScrapPhase.Combat, eng.Phase);
 
-            // Take 50 damage -> keep attacking enemies every 1s -> Regen STILL activates at 2.5s AND Lifesteal heals on hit!
+            // Take 50 damage -> Lifesteal L2 steals 6% (+6 HP on 100 dmg), and Regen waits 4.5s without being canceled by attacking!
             eng.DamagePlayer(0, 50f, 1);
             Assert.AreEqual(50f, eng.GetPlayerState(0).Hp, 0.1f);
             float healedEventAmt = 0f;
             eng.OnPlayerHealed += (s, a) => { if (s == 0) healedEventAmt += a; };
-            float stolen = eng.NotifyPlayerDealtDamage(0, 100f); // 12% of 100 = +12 HP!
-            Assert.AreEqual(12f, stolen, 0.1f, "F-213: Lifesteal L2 must steal 12% of damage dealt.");
-            Assert.AreEqual(12f, healedEventAmt, 0.1f);
-            Assert.AreEqual(62f, eng.GetPlayerState(0).Hp, 0.1f);
+            float stolen = eng.NotifyPlayerDealtDamage(0, 100f); // 6% of 100 = +6 HP!
+            Assert.AreEqual(6f, stolen, 0.1f, "F-217: Balanced Lifesteal L2 must steal 6% of damage dealt.");
+            Assert.AreEqual(6f, healedEventAmt, 0.1f);
+            Assert.AreEqual(56f, eng.GetPlayerState(0).Hp, 0.1f);
 
-            // Tick 3.5s while attacking midway -> Regen must NOT be reset by dealing damage and must heal >= 2.5 HP!
-            eng.Tick(1.5f, pos);
+            // At 3.0s (below 4.5s delay), Regen has NOT started yet!
+            eng.Tick(3.0f, pos);
+            Assert.AreEqual(56f, eng.GetPlayerState(0).Hp, 0.05f, "F-217: Regeneration must wait full 4.5s without taking damage.");
+            // Attack midway + tick 2.5s more (total 5.5s -> 1.0s of active 1%/s regen = +1.0 HP)!
             eng.NotifyPlayerDealtDamage(0, 0f);
-            eng.Tick(2.0f, pos); // 3.5s since last hit taken -> 1.0s of active regen (+2.5 HP)!
-            Assert.GreaterOrEqual(eng.GetPlayerState(0).Hp, 64.4f, "F-213: Dealing damage must NOT cancel Regeneration.");
+            eng.Tick(2.5f, pos);
+            Assert.AreEqual(57.0f, eng.GetPlayerState(0).Hp, 0.15f, "F-213/F-217: Dealing damage must NOT cancel balanced 1%/s Regeneration.");
         }
     }
 }

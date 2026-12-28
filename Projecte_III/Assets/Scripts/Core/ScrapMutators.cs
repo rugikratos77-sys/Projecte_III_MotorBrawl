@@ -359,7 +359,7 @@ namespace MotorBrawl.Core
             if ((bits & (1 << (int)ScrapMutator.Vampirism)) != 0)
             {
                 m.KillHealHp += 6.0f;
-                m.HitLifestealPct += 0.08f;
+                m.HitLifestealPct += 0.04f;
                 m.ReviveHpFraction = 0.30f;
             }
             if ((bits & (1 << (int)ScrapMutator.Duplication)) != 0)

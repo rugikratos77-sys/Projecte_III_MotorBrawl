@@ -223,11 +223,11 @@ namespace MotorBrawl.Core
 
         private static readonly ScrapDifficultyDef[] DifficultyDefs =
         {
-            new ScrapDifficultyDef(ScrapDifficulty.Normal,     3, 1.25f, 1.35f, 1.20f, 0.15f, "scrap.difficulty.normal"),
-            new ScrapDifficultyDef(ScrapDifficulty.Hard,       2, 1.45f, 1.55f, 1.30f, 0.30f, "scrap.difficulty.hard"),
-            new ScrapDifficultyDef(ScrapDifficulty.Expert,     1, 1.70f, 1.80f, 1.40f, 0.45f, "scrap.difficulty.expert"),
-            new ScrapDifficultyDef(ScrapDifficulty.Nightmare,  0, 2.00f, 2.15f, 1.50f, 0.60f, "scrap.difficulty.nightmare"),
-            new ScrapDifficultyDef(ScrapDifficulty.Endless,    0, 1.30f, 1.35f, 1.25f, 0.35f, "scrap.difficulty.endless")
+            new ScrapDifficultyDef(ScrapDifficulty.Normal,     3, 1.45f, 1.65f, 1.32f, 0.25f, "scrap.difficulty.normal"),
+            new ScrapDifficultyDef(ScrapDifficulty.Hard,       2, 1.68f, 1.90f, 1.42f, 0.40f, "scrap.difficulty.hard"),
+            new ScrapDifficultyDef(ScrapDifficulty.Expert,     1, 1.92f, 2.15f, 1.52f, 0.55f, "scrap.difficulty.expert"),
+            new ScrapDifficultyDef(ScrapDifficulty.Nightmare,  0, 2.25f, 2.50f, 1.62f, 0.70f, "scrap.difficulty.nightmare"),
+            new ScrapDifficultyDef(ScrapDifficulty.Endless,    0, 1.48f, 1.68f, 1.35f, 0.40f, "scrap.difficulty.endless")
         };
 
         public static ScrapEnemyDef GetEnemy(ScrapEnemyKind kind)
@@ -275,15 +275,33 @@ namespace MotorBrawl.Core
             ScrapEnemyDef def = GetEnemy(kind);
             if (IsAlliedActor(kind)) return def.Hp;
             ScrapDifficultyDef diff = GetDifficulty(difficulty);
-            float waveMult = 1f + 0.10f * Mathf.Max(0, wave1Based - 1);
+            float waveMult = 1f + 0.12f * Mathf.Max(0, wave1Based - 1);
             return Mathf.Round(def.Hp * GetTeamHpScale(teamSize) * diff.EnemyHpMult * waveMult);
         }
 
         public static float ComputeScaledEnemyDamage(float baseDamage, int wave1Based, ScrapDifficulty difficulty)
         {
             ScrapDifficultyDef diff = GetDifficulty(difficulty);
-            float waveMult = 1f + 0.08f * Mathf.Max(0, wave1Based - 1);
+            float waveMult = 1f + 0.11f * Mathf.Max(0, wave1Based - 1);
             return baseDamage * diff.EnemyDamageMult * waveMult;
+        }
+
+        /// <summary>
+        /// F-217: Difficulty &amp; wave-scaled enemy movement pace so Normal+ keeps real pressure on kiting/regen builds.
+        /// </summary>
+        public static float GetEnemySpeedScale(int wave1Based, ScrapDifficulty difficulty)
+        {
+            float baseMult;
+            switch (difficulty)
+            {
+                case ScrapDifficulty.Hard: baseMult = 1.14f; break;
+                case ScrapDifficulty.Expert: baseMult = 1.20f; break;
+                case ScrapDifficulty.Nightmare: baseMult = 1.26f; break;
+                case ScrapDifficulty.Endless: baseMult = 1.10f; break;
+                default: baseMult = 1.08f; break;
+            }
+            float waveBonus = Mathf.Min(0.15f, 0.015f * Mathf.Max(0, wave1Based - 1));
+            return baseMult + waveBonus;
         }
 
         public static Vector3 GetSpawnGatePosition(int gateIndex, Vector3 arenaCenter, float y = 1.0f)
