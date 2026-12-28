@@ -1176,7 +1176,20 @@ namespace MotorBrawl.Tests.PlayMode
                 engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.2f, null);
                 Assert.AreEqual(ScrapPhase.Combat, engine.Phase);
 
-                // 1. F-202: Verify authentic MotorBrawl Toon Vehicles Free kit loaded for ALL 15 enemy kinds!
+                // 1. F-206: Top-right PlayersHUD cards must hide the 3 car life icons and compact to item-only badges in SCRAP!
+                var pHudType = GetGameType("PlayersHUD");
+                var scrapHuds = UnityEngine.Object.FindObjectsOfType(pHudType, true);
+                Assert.Greater(scrapHuds.Length, 0, "F-206: PlayersHUD cards must exist in SCRAP arena.");
+                foreach (Component h in scrapHuds)
+                {
+                    if (h.transform.childCount < 4) continue;
+                    Assert.IsFalse(h.transform.GetChild(1).gameObject.activeSelf, $"F-206: Life icons on {h.name} must be hidden in SCRAP co-op.");
+                    RectTransform bgRt = h.transform.GetChild(0).GetComponent<RectTransform>();
+                    Assert.LessOrEqual(bgRt.sizeDelta.x, 130f, $"F-206: {h.name} background must compact to item-only width in SCRAP.");
+                    Assert.IsTrue(h.transform.GetChild(2).gameObject.activeSelf, $"F-206: Item slot on {h.name} must remain visible in SCRAP.");
+                }
+
+                // 2. F-202: Verify authentic MotorBrawl Toon Vehicles Free kit loaded for ALL 15 enemy kinds!
                 bool hasKit = (bool)factoryObj.GetType().GetProperty("HasAuthenticKit", AllFlags).GetValue(factoryObj);
                 Assert.IsTrue(hasKit, "F-202: ScrapVehicleKit must load all 4 authentic MotorBrawl Toon Vehicles Free prefabs!");
                 var getSpecMethod = factoryObj.GetType().GetMethod("GetSpec", AllFlags);
@@ -1313,6 +1326,29 @@ namespace MotorBrawl.Tests.PlayMode
                 {
                     onSfxEvt.RemoveEventHandler(null, listener);
                 }
+
+                // 4. F-206: Also verify Crown Rush hides stock life icons & compacts PlayersHUD cards cleanly!
+                GameModeConfig.SelectExplicitMode(MatchMode.CrownRush);
+                GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                var crTut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (crTut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(crTut, null);
+                Time.timeScale = 1f;
+                yield return null;
+                yield return null;
+                var crownHuds = UnityEngine.Object.FindObjectsOfType(pHudType, true);
+                Assert.Greater(crownHuds.Length, 0, "F-206: PlayersHUD cards must exist in Crown Rush.");
+                foreach (Component h in crownHuds)
+                {
+                    if (h.transform.childCount < 4) continue;
+                    Assert.IsFalse(h.transform.GetChild(1).gameObject.activeSelf, $"F-206: Life icons on {h.name} must be hidden in Crown Rush.");
+                    RectTransform bgRt = h.transform.GetChild(0).GetComponent<RectTransform>();
+                    Assert.LessOrEqual(bgRt.sizeDelta.x, 130f, $"F-206: {h.name} background must compact to item-only width in Crown Rush.");
+                    Assert.IsTrue(h.transform.GetChild(2).gameObject.activeSelf, $"F-206: Item slot on {h.name} must remain visible in Crown Rush.");
+                }
+                CaptureScrapShotIfRequested(Camera.main, "f206_crownrush_hud.png");
             }
             finally
             {

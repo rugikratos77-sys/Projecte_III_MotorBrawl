@@ -1875,3 +1875,12 @@
 - **F-204 (Unmistakable Player Damage Feedback in FERRALLA — Local & Online)**:
   - `ScrapMatchEngine.cs` / `ScrapEnemyMeshFactory.cs` / `ScrapPlayerBinding.cs` / `ScrapHud.cs` / `ScrapGameManager.cs` / `ScrapNetSync.cs` / `en.json` / `ca.json`: wired `Engine.OnPlayerDamaged` to synchronized hurt feedback: crimson car flash (`0.22s`, shared zero-leak material) + `0.40s` post-hit damage grace, pooled overhead floating `"-HP"` damage popups, bottom HUD player card red flash + scale punch, crimson hit sparks, subtle human screen-edge red damage vignette, distinct heavy hull-thud hurt SFX, and a concise Wave 1 combat rule tip (`"RAM FAST TO ATTACK SAFELY • DODGE ENEMY CHARGES & BLASTS!"`).
 - **Verification Results**: Visually inspected live Apple Metal GPU renders of the redesigned enemy fleet and EN/CA Shop Car Heal UI; `99/99` EditMode passed (`0` failures), `99/99` PlayMode passed (`MemoryBudgetPlayModeTests`: `233 -> 233` materials, `delta=0`, `568.1 -> 568.1 MB`), `589/589` EN/CA JSON parity, `0` Linux case clashes, and macOS Universal build (`2026-12-28/MotorBrawl.app`, `444 MB`) succeeded with `0` errors.
+
+---
+
+## Visual Polish F-206 (`feature/tournamentMode`): Compact Item-Only Player HUD Cards in Co-op (FERRALLA) & Crown Rush + Non-Overlapping Wave 1 Combat Tip
+- **F-206 (Hide 3 Stock Life Icons in Infinite-Lives Modes)**:
+  - `GameModeConfig.cs`: added `ShouldHidePlayerLivesHud => IsScrapMode || IsCrownRush`.
+  - `PlayersHUD.cs` / `SceneUIBeautifier.cs`: in FERRALLA / SCRAP (co-op) and Crown Rush (Corones), hid the 3 stock car life icons (`Child 1`) and `deadLine` (`Child 3`), and compacted each top-right player card (`408x98` -> `112x98` anchored at `x = 878`, preserving exact `26px` right margin) into a sleek item-only badge (`[P1..P4]` medallion + `80x80` item slot) while keeping the full 3-life card intact in Deathmatch and Race Mode.
+  - `ScrapHud.cs`: moved the Wave 1 combat rule tip pill (`CombatTip`) from `y = -226` (top, where it overlapped the `Rage 0%` bar) cleanly above the bottom team bar (`anchor (0.5, 0), y = 132`) with zero overlap.
+- **Verification Results**: Visually verified live Apple Metal GPU captures of both SCRAP co-op and Crown Rush HUD layouts; `99/99` EditMode passed (`0` failures), `99/99` PlayMode passed (`MemoryBudgetPlayModeTests`: `234 -> 234` materials, `delta=0`, `557.2 -> 557.2 MB`), `0` Linux case clashes, and macOS Universal build (`2026-12-28/MotorBrawl.app`) succeeded with `0` errors.

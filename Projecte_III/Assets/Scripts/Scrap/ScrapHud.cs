@@ -73,9 +73,10 @@ namespace MotorBrawl.Scrap
             _bannerText = ScrapUi.Text("Message", _banner.transform, 0, 0, 526, 53, 38, Color.white);
             _banner.gameObject.SetActive(false);
 
-            // F-204: Compact Wave 1 combat clarity tip pill (explains safe fast ramming vs dodging enemy hits/blasts)
-            _tipPill = ScrapUi.Panel("CombatTip", transform, 0, -226, 780, 38, Theme.NavyDeep, true, top);
-            _tipText = ScrapUi.Text("TipMsg", _tipPill.transform, 0, 0, 744, 32, 22, Theme.SunGold);
+            // F-204 / F-206: Compact Wave 1 combat clarity tip pill positioned cleanly above the bottom team bar
+            // (zero overlap with the top-center Rage bar at y = -222!).
+            _tipPill = ScrapUi.Panel("CombatTip", transform, 0, 132, 780, 36, Theme.NavyDeep, true, new Vector2(.5f, 0));
+            _tipText = ScrapUi.Text("TipMsg", _tipPill.transform, 0, 0, 744, 30, 21, Theme.SunGold);
             _tipPill.gameObject.SetActive(false);
 
             // F-204: Subtle crimson screen-edge hurt vignette (4 thin edge borders, zero center clutter!)

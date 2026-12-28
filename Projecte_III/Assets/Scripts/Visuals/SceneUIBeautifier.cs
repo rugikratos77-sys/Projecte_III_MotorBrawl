@@ -986,15 +986,18 @@ namespace MotorBrawl.Visuals
 
             // 1. Sleek cartoon PlayersHUD cards (Player_1..Player_4) — tucked cleanly inside right margin (zero clipping!)
             //    with generous 28px vertical spacing so medallions never touch neighboring cards, and preserveAspect on every icon!
+            //    F-206: In Co-op (FERRALLA / SCRAP) & Crown Rush, hide the 3 stock life icons and compact each card
+            //    into a crisp 112x98 item-only badge flush against the right edge!
             PlayersHUD[] playerHuds = Object.FindObjectsOfType<PlayersHUD>(true);
             float[] compactRowYs = { 442f, 316f, 190f, 64f };
+            bool hideLives = MotorBrawl.Core.GameModeConfig.ShouldHidePlayerLivesHud;
 
             for (int i = 0; i < playerHuds.Length; i++)
             {
                 PlayersHUD hud = playerHuds[i];
                 if (hud == null || hud.transform.childCount < 4) continue;
 
-                // Right edge = 588 + 142 + 204 = 934 -> clean 26px right margin inside 1920/2 = 960!
+                // Full card right edge = 588 + 142 + 204 = 934; compact item-only right edge = 878 + 56 = 934 (26px margin!)
                 // F-028: Use sibling index when hud.id hasn't been assigned yet (before TutorialWindow unhides HUD)
                 // so P1..P4 never stack on row 0 or drift off-screen when playersNum < 4!
                 int rowIdx = hud.transform.GetSiblingIndex();
@@ -1006,23 +1009,23 @@ namespace MotorBrawl.Visuals
                 RectTransform hudRt = hud.GetComponent<RectTransform>();
                 if (hudRt != null && rowIdx >= 0 && rowIdx < compactRowYs.Length)
                 {
-                    hudRt.anchoredPosition = new Vector2(588f, compactRowYs[rowIdx]);
+                    hudRt.anchoredPosition = new Vector2(hideLives ? 878f : 588f, compactRowYs[rowIdx]);
                 }
 
                 Color playerCol = ResolvePlayerCarColor(pm, hud);
 
-                // Child 0: PlayersHUD_Background -> crisp 408x98 cream comic pill
+                // Child 0: PlayersHUD_Background -> crisp 408x98 pill (with lives) or 112x98 compact card (item-only)
                 Transform bgT = hud.transform.GetChild(0);
                 RectTransform bgRt = bgT.GetComponent<RectTransform>();
                 if (bgRt != null)
                 {
                     bgRt.localScale = Vector3.one;
-                    bgRt.sizeDelta = new Vector2(408f, 98f);
-                    bgRt.anchoredPosition = new Vector2(142f, 0f);
+                    bgRt.sizeDelta = hideLives ? new Vector2(112f, 98f) : new Vector2(408f, 98f);
+                    bgRt.anchoredPosition = hideLives ? Vector2.zero : new Vector2(142f, 0f);
                 }
                 Image bgImg = bgT.GetComponent<Image>();
                 if (bgImg != null)
-                    CartoonUITheme.StyleComicBox(bgImg, new Color(1f, 0.973f, 0.91f, 0.96f), pill: true, shadowOffsetY: -6f, addInkBorder: true);
+                    CartoonUITheme.StyleComicBox(bgImg, new Color(1f, 0.973f, 0.91f, 0.96f), pill: !hideLives, shadowOffsetY: -6f, addInkBorder: true);
 
                 // Child 2: CurrentModifier container -> crisp 80x80 colored square item badge + preserveAspect item glyph!
                 Transform modBoxT = hud.transform.GetChild(2);
@@ -1052,8 +1055,9 @@ namespace MotorBrawl.Visuals
                         CartoonUITheme.EnsurePreserveAspect(icImg);
                 }
 
-                // Child 1: Health car life icons (White_car.PNG 692x639 = 1.08:1) -> enforce preserveAspect (no squash!)
+                // Child 1: Health car life icons (White_car.PNG 692x639 = 1.08:1) -> hidden in Co-op & Crown Rush (F-206)!
                 Transform healthT = hud.transform.GetChild(1);
+                healthT.gameObject.SetActive(!hideLives);
                 float[] lifeXs = { 104f, 186f, 268f };
                 for (int h = 0; h < healthT.childCount; h++)
                 {
@@ -1094,6 +1098,7 @@ namespace MotorBrawl.Visuals
 
                 // Child 3: DeadHUD overlay -> trim legacy 408x378.1 (-1,-1) box down to sleek 408x98 dark KO banner + crisp skull!
                 Transform deadT = hud.transform.GetChild(3);
+                if (hideLives) deadT.gameObject.SetActive(false);
                 for (int d = 0; d < deadT.childCount; d++)
                 {
                     Transform dc = deadT.GetChild(d);
@@ -1138,7 +1143,7 @@ namespace MotorBrawl.Visuals
                     bRt.anchorMin = new Vector2(0.5f, 0.5f);
                     bRt.anchorMax = new Vector2(0.5f, 0.5f);
                     bRt.pivot = new Vector2(0.5f, 0.5f);
-                    bRt.anchoredPosition = new Vector2(-42f, 36f);
+                    bRt.anchoredPosition = new Vector2(hideLives ? -48f : -42f, 36f);
                     bRt.sizeDelta = new Vector2(42f, 42f);
                     Image bImg = badge.AddComponent<Image>();
                     bImg.raycastTarget = false;
@@ -1147,6 +1152,11 @@ namespace MotorBrawl.Visuals
                     CartoonUITheme.CreateComicText("PNum", badge.transform,
                         Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
                         $"P{hud.id + 1}", 17f, Color.white, TextAlignmentOptions.Center, true, true);
+                }
+                else
+                {
+                    RectTransform bRt = existingBadge.GetComponent<RectTransform>();
+                    if (bRt != null) bRt.anchoredPosition = new Vector2(hideLives ? -48f : -42f, 36f);
                 }
             }
 

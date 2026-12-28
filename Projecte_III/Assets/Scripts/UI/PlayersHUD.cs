@@ -76,9 +76,12 @@ public class PlayersHUD : MonoBehaviour
             if (modBg != null) modBg.color = new Color(mainColor.r, mainColor.g, mainColor.b, 1.0f);
         }
 
+        bool hideLives = MotorBrawl.Core.GameModeConfig.ShouldHidePlayerLivesHud;
+
         if (transform.childCount > 1)
         {
             Transform lifeContainer = transform.GetChild(1);
+            lifeContainer.gameObject.SetActive(!hideLives);
             lifes = new Image[lifeContainer.childCount];
             for (int i = 0; i < lifes.Length; i++)
             {
@@ -94,7 +97,7 @@ public class PlayersHUD : MonoBehaviour
         if (transform.childCount > 3)
         {
             deadLine = transform.GetChild(3);
-            deadLine.gameObject.SetActive(currentLifes <= 0);
+            deadLine.gameObject.SetActive(!hideLives && currentLifes <= 0);
         }
 
         PlayersHUDManager mgr = transform.parent != null ? transform.parent.GetComponent<PlayersHUDManager>() : null;
@@ -199,6 +202,15 @@ public class PlayersHUD : MonoBehaviour
 
     public void UpdateLifes(int _currentLifes)
     {
+        if (MotorBrawl.Core.GameModeConfig.ShouldHidePlayerLivesHud)
+        {
+            if (transform.childCount > 1 && transform.GetChild(1).gameObject.activeSelf)
+                transform.GetChild(1).gameObject.SetActive(false);
+            if (deadLine != null && deadLine.gameObject.activeSelf)
+                deadLine.gameObject.SetActive(false);
+            return;
+        }
+
         int maxLifes = lifes != null && lifes.Length > 0 ? lifes.Length : 3;
         int clampedLifes = Mathf.Clamp(_currentLifes, 0, maxLifes);
         if (clampedLifes == currentLifes && lifes != null) return;

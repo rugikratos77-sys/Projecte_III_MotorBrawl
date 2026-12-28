@@ -1148,6 +1148,16 @@ namespace MotorBrawl.Tests.EditMode
             Assert.IsTrue(ScrapCommandPacket.TryDeserialize(bytes, out ScrapCommandPacket parsed));
             Assert.AreEqual(ScrapCommandType.HealCar, parsed.CommandType);
             Assert.AreEqual(5, parsed.Sequence);
+
+            // 4. F-206: Stock life icons must be hidden in SCRAP (co-op) & Crown Rush, and shown in Deathmatch & Race Mode!
+            GameModeConfig.SelectExplicitMode(MatchMode.Scrap);
+            Assert.IsTrue(GameModeConfig.ShouldHidePlayerLivesHud, "F-206: SCRAP co-op must hide stock lives HUD.");
+            GameModeConfig.SelectExplicitMode(MatchMode.CrownRush);
+            Assert.IsTrue(GameModeConfig.ShouldHidePlayerLivesHud, "F-206: Crown Rush must hide stock lives HUD.");
+            GameModeConfig.SelectExplicitMode(MatchMode.Deathmatch);
+            Assert.IsFalse(GameModeConfig.ShouldHidePlayerLivesHud, "F-206: Deathmatch must keep stock lives HUD.");
+            GameModeConfig.SelectExplicitMode(MatchMode.RaceMode);
+            Assert.IsFalse(GameModeConfig.ShouldHidePlayerLivesHud, "F-206: Race Mode must keep stock lives HUD.");
         }
     }
 }

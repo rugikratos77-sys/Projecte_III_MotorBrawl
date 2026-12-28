@@ -430,6 +430,11 @@ namespace MotorBrawl.Core
         public static bool IsCrownRush => CurrentMode == MatchMode.CrownRush;
         public static bool IsRaceMode => CurrentMode == MatchMode.RaceMode;
         public static bool IsScrapMode => CurrentMode == MatchMode.Scrap;
+        /// <summary>
+        /// F-206: Co-op (FERRALLA / SCRAP) and Crown Rush use infinite lives (HP/revive or Crown timer),
+        /// so top-right PlayersHUD cards hide the 3 stock life icons and compact down to item-only badges.
+        /// </summary>
+        public static bool ShouldHidePlayerLivesHud => IsScrapMode || IsCrownRush;
         public static bool IsConstructionRaceMap => CurrentRaceMapType == RaceMapType.ConstructionYard;
         public static bool IsAnyDerbyArenaMap =>
             IsScrapMode
