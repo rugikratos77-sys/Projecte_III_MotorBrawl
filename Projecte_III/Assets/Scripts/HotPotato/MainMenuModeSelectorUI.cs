@@ -1551,36 +1551,28 @@ namespace MotorBrawl.HotPotato
             _panelBg = _panelRoot.AddComponent<Image>();
             CartoonUITheme.StyleComicBox(_panelBg, CartoonUITheme.CreamCard, pill: false, shadowOffsetY: -7f, addInkBorder: true);
 
-            // Left "MODE [SELECT]" toggle pill (F-150: clickable + shows gamepad Select shortcut!)
-            CartoonUITheme.CreateComicButton(
-                "ModeTag", _panelRoot.transform,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(12f, -12f), new Vector2(150f, 44f),
-                CartoonUITheme.NavyPanel, "MODE [SELECT]", 16.5f, CartoonUITheme.SunGold,
-                () => SetLobbyModePanelFocused(!IsLobbyModePanelFocused),
-                out _lobbyModeTagBg, out _lobbyModeTagText, pill: true, shadowY: -3f);
-
-            // Center-left mode toggle pill
+            // F-196: Clean 3-button Lobby header ribbon (< MODE > | MAP | AI) — removed redundant [B] DONE / MODE [SELECT] pill!
+            // (Gamepad Select / B shortcut still toggles ribbon focus seamlessly via the gold border highlight.)
             CartoonUITheme.CreateComicButton(
                 "ModeToggleButton", _panelRoot.transform,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(170f, -12f), new Vector2(242f, 44f),
+                new Vector2(14f, -12f), new Vector2(290f, 44f),
                 CartoonUITheme.ArcadeBlue, "<  DEATHMATCH  >", 18f, Color.white,
                 OnToggleModeClicked, out _modeButtonBg, out _modeButtonText, pill: true, shadowY: -4f);
 
-            // Center-right map style toggle pill
+            // Center map / difficulty toggle pill
             CartoonUITheme.CreateComicButton(
                 "MapTypeToggleButton", _panelRoot.transform,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(420f, -12f), new Vector2(202f, 44f),
+                new Vector2(316f, -12f), new Vector2(276f, 44f),
                 CartoonUITheme.Emerald, "MAP: ROAD", 17f, Color.white,
                 OnToggleMapTypeClicked, out _lobbyMapButtonBg, out _lobbyMapButtonText, pill: true, shadowY: -4f);
 
-            // Far-right AI Bots (0..3) toggle pill (F-021)
+            // Far-right AI Bots (0..3) toggle pill (F-021 / F-195)
             CartoonUITheme.CreateComicButton(
                 "LobbyAiCountButton", _panelRoot.transform,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-12f, -12f), new Vector2(138f, 44f),
+                new Vector2(-14f, -12f), new Vector2(162f, 44f),
                 CartoonUITheme.SunGold, "AI: 3", 17.5f, CartoonUITheme.InkNavy,
                 OnCycleAiCountClicked, out _lobbyAiButtonBg, out _lobbyAiButtonText, pill: true, shadowY: -4f);
 
@@ -2157,9 +2149,18 @@ namespace MotorBrawl.HotPotato
                 if (_lobbyAiButtonBg != null && _lobbyAiButtonText != null)
                 {
                     int aiCount = GameModeConfig.EffectiveAiPlayerCount;
-                    _lobbyAiButtonBg.color = aiCount == 0 ? CartoonUITheme.CoralRed : CartoonUITheme.SunGold;
-                    _lobbyAiButtonText.text = aiCount == 0 ? "AI: OFF" : $"AI: {aiCount}";
-                    _lobbyAiButtonText.color = aiCount == 0 ? Color.white : CartoonUITheme.InkNavy;
+                    if (GameModeConfig.IsScrapMode && aiCount == 0)
+                    {
+                        _lobbyAiButtonBg.color = CartoonUITheme.NavyPanelMid;
+                        _lobbyAiButtonText.text = LocalizationManager.TranslateText("AI: AUTO");
+                        _lobbyAiButtonText.color = CartoonUITheme.SunGold;
+                    }
+                    else
+                    {
+                        _lobbyAiButtonBg.color = aiCount == 0 ? CartoonUITheme.CoralRed : CartoonUITheme.SunGold;
+                        _lobbyAiButtonText.text = aiCount == 0 ? "AI: OFF" : $"AI: {aiCount}";
+                        _lobbyAiButtonText.color = aiCount == 0 ? Color.white : CartoonUITheme.InkNavy;
+                    }
                 }
 
                 if (_modeButtonText != null)
@@ -2215,10 +2216,10 @@ namespace MotorBrawl.HotPotato
             if (_scrapAlliesButtonText != null)
             {
                 int scrapAi = GameModeConfig.ScrapAiPlayerCount;
-                _scrapAlliesButtonText.text = LocalizationManager.TranslateText(GameModeConfig.GetAiCountDisplayLabel(scrapAi));
+                _scrapAlliesButtonText.text = LocalizationManager.TranslateText(GameModeConfig.GetScrapAiCountDisplayLabel(scrapAi));
                 if (_scrapAlliesButtonBg != null)
-                    _scrapAlliesButtonBg.color = scrapAi == 0 ? CartoonUITheme.CoralRed : CartoonUITheme.SunGold;
-                _scrapAlliesButtonText.color = scrapAi == 0 ? Color.white : CartoonUITheme.InkNavy;
+                    _scrapAlliesButtonBg.color = scrapAi == 0 ? CartoonUITheme.NavyPanelMid : CartoonUITheme.SunGold;
+                _scrapAlliesButtonText.color = scrapAi == 0 ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
             }
 
             if (_ruleButtonText != null)

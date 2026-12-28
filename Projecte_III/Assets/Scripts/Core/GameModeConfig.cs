@@ -61,6 +61,8 @@ namespace MotorBrawl.Core
         public const int MaxAiPlayers = 3;
         public const int DefaultAiPlayers = 3;
         public const int DefaultScrapAiPlayers = 0; // F-194: FERRALLA / SCRAP defaults to 0 AI bots (pure 1-4 player co-op; opt-in 1-3 bots!)
+        public const int HotPotatoBombPvpRollWeight = 18;   // F-198: Rare ~2.2% roll weight in Derby & Road Mode (vs ~100 for standard items)
+        public const int HotPotatoBombScrapRollWeight = 100; // Standard weight in SCRAP co-op (passes onto enemies for 120 AoE!)
         public const bool ScrapOnlineEnabled = true; // F-187 (M4): Online co-op SCRAP enabled!
 
         private static bool _loaded;
@@ -448,19 +450,33 @@ namespace MotorBrawl.Core
             AiPlayerCount = next;
         }
 
+        public static int GetHotPotatoBombRollWeight(bool isScrapMode)
+        {
+            return isScrapMode ? HotPotatoBombScrapRollWeight : HotPotatoBombPvpRollWeight;
+        }
+
         public static string GetAiCountDisplayLabel(int aiCount)
         {
             int clamped = Mathf.Clamp(aiCount, MinAiPlayers, MaxAiPlayers);
             return clamped == 0 ? "AI BOTS: OFF (0)" : $"AI BOTS: {clamped}";
         }
 
+        public static string GetScrapAiCountDisplayLabel(int aiCount)
+        {
+            int clamped = Mathf.Clamp(aiCount, MinAiPlayers, MaxAiPlayers);
+            return clamped == 0 ? "AI BOTS: AUTO (1 SOLO)" : $"AI BOTS: {clamped}";
+        }
+
         /// <summary>
         /// Computes total active players (1..4) from joined human players and the configured AI bot count (0..3).
+        /// F-195: In SCRAP co-op, solo play (1 human) always includes at least 1 co-op AI teammate,
+        /// while 2-4 human players can play with 0 CPUs.
         /// </summary>
         public static int ComputeTotalActivePlayers(int humanCount, int aiCount)
         {
             int humans = Mathf.Clamp(humanCount, 1, 4);
-            int bots = Mathf.Clamp(aiCount, MinAiPlayers, Mathf.Min(MaxAiPlayers, 4 - humans));
+            int minBots = (IsScrapMode && humans == 1) ? 1 : MinAiPlayers;
+            int bots = Mathf.Clamp(aiCount, minBots, Mathf.Min(MaxAiPlayers, 4 - humans));
             return Mathf.Clamp(humans + bots, 1, 4);
         }
 

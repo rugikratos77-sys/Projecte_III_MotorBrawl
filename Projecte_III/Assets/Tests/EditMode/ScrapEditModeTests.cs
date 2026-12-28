@@ -81,13 +81,17 @@ namespace MotorBrawl.Tests.EditMode
         public void F187_TotalPlayers_AlwaysOneToFourInScrapMode()
         {
             GameModeConfig.SelectExplicitMode(MatchMode.Scrap);
-            Assert.AreEqual(1, GameModeConfig.ComputeTotalActivePlayers(1, 0), "F-192: Solo 1P with 0 AI bots must be allowed in SCRAP.");
+            // F-195: Solo play (1 human) always includes at least 1 co-op AI teammate; 2-4 humans can play with 0 CPUs!
+            Assert.AreEqual(2, GameModeConfig.ComputeTotalActivePlayers(1, 0), "F-195: Solo SCRAP must include at least 1 co-op AI teammate.");
+            Assert.AreEqual(2, GameModeConfig.ComputeTotalActivePlayers(2, 0), "F-195: 2 humans in SCRAP must allow 0 CPUs.");
+            Assert.AreEqual(3, GameModeConfig.ComputeTotalActivePlayers(3, 0), "F-195: 3 humans in SCRAP must allow 0 CPUs.");
+            Assert.AreEqual(4, GameModeConfig.ComputeTotalActivePlayers(4, 0), "F-195: 4 humans in SCRAP must allow 0 CPUs.");
             for (int humans = 1; humans <= 4; humans++)
             {
                 for (int ai = 0; ai <= 3; ai++)
                 {
                     int total = GameModeConfig.ComputeTotalActivePlayers(humans, ai);
-                    Assert.GreaterOrEqual(total, 1, $"SCRAP must field 1-4 players (humans={humans}, ai={ai}).");
+                    Assert.GreaterOrEqual(total, 2, $"SCRAP must field 2-4 total cars (humans={humans}, ai={ai}).");
                     Assert.LessOrEqual(total, 4);
                 }
             }
@@ -166,9 +170,11 @@ namespace MotorBrawl.Tests.EditMode
 
             engine.DamagePlayer(0, 200f, 1);
             engine.DamagePlayer(1, 200f, 2);
-            Assert.AreEqual(ScrapPhase.WaveLost, engine.Phase);
+            Assert.AreEqual(ScrapPhase.Defeat, engine.Phase, "F-195: Team wipe must immediately enter Defeat so the loss screen opens.");
+            Assert.AreEqual("scrap.defeat.team_wiped", engine.DefeatReasonKey);
+            Assert.IsTrue(engine.CanRetryWave);
 
-            engine.Tick(ScrapMatchEngine.WaveLostPauseSec + 0.1f, pos);
+            Assert.IsTrue(engine.RetryCurrentWave(), "Clicking Retry Wave from Defeat must restore wave snapshot cleanly.");
             Assert.AreEqual(ScrapPhase.Intro, engine.Phase);
             Assert.AreEqual(1, engine.RetriesRemaining);
             Assert.AreEqual(0, engine.GetPlayerState(0).Scrap);
@@ -735,12 +741,19 @@ namespace MotorBrawl.Tests.EditMode
             engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, pos);
             Assert.AreEqual(ScrapPhase.Combat, engine.Phase);
 
-            // Solo player downed -> immediate WaveLost, retry consumes 1 retry (3 -> 2)
+            // Solo player downed -> immediate Defeat screen, retry consumes 1 retry (3 -> 2)
             Assert.IsTrue(engine.DamagePlayer(0, 200f, 1));
-            Assert.AreEqual(ScrapPhase.WaveLost, engine.Phase, "Downing the sole player must trigger WaveLost.");
-            engine.Tick(ScrapMatchEngine.WaveLostPauseSec + 0.1f, pos);
+            Assert.AreEqual(ScrapPhase.Defeat, engine.Phase, "F-195: Downing all active players must immediately trigger Defeat.");
+            Assert.AreEqual("scrap.defeat.team_wiped", engine.DefeatReasonKey);
+            Assert.IsTrue(engine.RetryCurrentWave());
             Assert.AreEqual(ScrapPhase.Intro, engine.Phase);
             Assert.AreEqual(2, engine.RetriesRemaining);
+
+            // Reactor destroyed -> immediate Defeat screen with reactor_destroyed reason!
+            engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, pos);
+            engine.DamageReactor(2500f);
+            Assert.AreEqual(ScrapPhase.Defeat, engine.Phase, "F-195: Destroying Reactor must immediately trigger Defeat.");
+            Assert.AreEqual("scrap.defeat.reactor_destroyed", engine.DefeatReasonKey);
 
             // 2. Scaling monotonically rises 1P < 2P < 3P < 4P
             Assert.Less(ScrapCatalog.GetTeamCountScale(1), ScrapCatalog.GetTeamCountScale(2));
@@ -833,6 +846,14 @@ namespace MotorBrawl.Tests.EditMode
                 ReactorThreatEnemyPos = new Vector3(4.5f, 0f, 0f)
             });
             Assert.LessOrEqual(reactorAttackerGoal.magnitude, 4.7f, "F-194: AI teammate must reach Reactor attackers at 4.5m instead of stopping outside 6.5m.");
+
+            // 4. F-198: Hot Potato Bomb roll weight is drastically reduced in Derby & Road Mode (~2.2% vs ~11%)
+            int pvpWeight = GameModeConfig.GetHotPotatoBombRollWeight(isScrapMode: false);
+            int scrapWeight = GameModeConfig.GetHotPotatoBombRollWeight(isScrapMode: true);
+            Assert.LessOrEqual(pvpWeight, 20, "F-198: Hot Potato Bomb roll weight in Derby & Road Mode must be rare (<= 20 vs 100).");
+            Assert.Greater(pvpWeight, 0, "Hot Potato Bomb must remain rollable as a rare wildcard.");
+            Assert.Less(pvpWeight / (float)(8 * 100 + pvpWeight), 0.03f, "F-198: Hot Potato Bomb probability must be under 3% in Derby & Road Mode.");
+            Assert.AreEqual(100, scrapWeight);
         }
 
         [Test]

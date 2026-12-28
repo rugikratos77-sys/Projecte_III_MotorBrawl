@@ -243,8 +243,16 @@
       "value": "IA: NO"
     },
     {
+      "key": "AI: AUTO",
+      "value": "IA: AUTO"
+    },
+    {
       "key": "AI BOTS: OFF (0)",
       "value": "BOTS IA: NO (0)"
+    },
+    {
+      "key": "AI BOTS: AUTO (1 SOLO)",
+      "value": "BOTS IA: AUTO (1 SOL)"
     },
     {
       "key": "CLASSIC  |  3 LIVES",
@@ -1805,6 +1813,18 @@
     {
       "key": "scrap.reviving",
       "value": "RESCATANT..."
+    },
+    {
+      "key": "scrap.revive.prompt",
+      "value": "APROPA'T PER REANIMAR!"
+    },
+    {
+      "key": "scrap.revive.progress",
+      "value": "REANIMANT... {0}%"
+    },
+    {
+      "key": "scrap.revive.banner",
+      "value": "{0} A TERRA! ENTRA A L'ANELL PER REANIMAR!"
     },
     {
       "key": "scrap.wave_cleared",

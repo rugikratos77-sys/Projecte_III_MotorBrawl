@@ -121,10 +121,13 @@ public class IA : MonoBehaviour
                 }
             }
 
-            // F-177: Never allow CPU bots to move, steer, or run stuck-reverse before GO!
-            if (!vehicleScript.raceStarted || vehicleScript.timerStartRace > 0f)
+            // F-177 / F-197: Never allow CPU bots to move, steer, or run stuck-reverse before GO! or while locked/downed!
+            if (!vehicleScript.raceStarted || vehicleScript.timerStartRace > 0f || vehicleScript.ExternalControlLock)
             {
                 enableMovement = false;
+                forward = backward = left = right = false;
+                aiSteer = 0f;
+                aiThrottle = 0f;
                 stuckTimer = 0f;
                 unstuckReverseTimer = 0f;
                 return;

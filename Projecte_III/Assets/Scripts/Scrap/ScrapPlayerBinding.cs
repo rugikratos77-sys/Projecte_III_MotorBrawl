@@ -33,6 +33,11 @@ namespace MotorBrawl.Scrap
         public bool IsShopLocked { get; private set; }
         public bool IsDamageImmune => Events != null && Events.inmunity;
 
+        private Vector3 _downedAnchorPos;
+        private Quaternion _downedAnchorRot;
+        private bool _hasDownedAnchor;
+        private float _downedSparkTimer;
+
         public float TurboCooldownRatio01 =>
             EffectiveTurboCooldown > 0.01f
                 ? 1f - Mathf.Clamp01(TurboCooldownRemaining / EffectiveTurboCooldown)
@@ -78,21 +83,46 @@ namespace MotorBrawl.Scrap
         {
             IsDownedLocked = downed;
             FlippedElapsed = 0f;
+            WasRockingOverturned = false;
             if (downed)
             {
                 DownedElapsed = 0f;
+                _downedSparkTimer = 0.6f;
+                _hasDownedAnchor = false;
                 TurboActiveRemaining = 0f;
                 if (Vehicle != null)
                 {
                     Vehicle.ExternalControlLock = true;
+                    Vehicle.dash = false;
+                    Vehicle.ClearDerbyKnockbackStun();
                     Vehicle.SetExternalDriveMultipliers(1f, 1f);
+                    BoostModifierScript boost = Vehicle.GetComponent<BoostModifierScript>();
+                    if (boost != null) boost.CancelDashOnImpact(0f);
                 }
+                SetWheelBrakesLocked(true);
                 if (ModifierHolder != null)
                     ModifierHolder.canUseModifier = false;
+                if (Rb != null && CarTransform != null)
+                {
+                    // F-197: Stop dead cars immediately so downed players NEVER drive, roll, or drift!
+                    bool nearDeck = Vehicle != null && Vehicle.touchingGround
+                        || CarTransform.position.y <= arenaCenter.y + 1.85f;
+                    if (nearDeck)
+                    {
+                        LockDownedKinematicNow();
+                    }
+                    else if (!Rb.isKinematic)
+                    {
+                        Rb.velocity = new Vector3(0f, Mathf.Min(0f, Rb.velocity.y), 0f);
+                        Rb.angularVelocity = Vector3.zero;
+                    }
+                }
             }
             else
             {
                 DownedElapsed = 0f;
+                _hasDownedAnchor = false;
+                SetWheelBrakesLocked(false);
                 if (Rb != null)
                 {
                     Rb.isKinematic = false;
@@ -132,6 +162,44 @@ namespace MotorBrawl.Scrap
                 if (Events != null)
                     Events.GrantScrapReviveImmunity(2.0f);
             }
+        }
+
+        private void LockDownedKinematicNow()
+        {
+            if (Rb == null || CarTransform == null) return;
+            if (!Rb.isKinematic)
+            {
+                Rb.velocity = Vector3.zero;
+                Rb.angularVelocity = Vector3.zero;
+                Rb.isKinematic = true;
+            }
+            _downedAnchorPos = CarTransform.position;
+            _downedAnchorRot = CarTransform.rotation;
+            _hasDownedAnchor = true;
+        }
+
+        private void SetWheelBrakesLocked(bool locked)
+        {
+            if (Vehicle == null || Vehicle.wheelCollider == null) return;
+            for (int i = 0; i < Vehicle.wheelCollider.Length; i++)
+            {
+                WheelCollider wc = Vehicle.wheelCollider[i];
+                if (wc == null) continue;
+                wc.motorTorque = 0f;
+                wc.brakeTorque = locked ? 5000f : 0f;
+            }
+        }
+
+        public bool ConsumeDownedDistressSparkDue(float dt)
+        {
+            if (!IsDownedLocked) return false;
+            _downedSparkTimer -= dt;
+            if (_downedSparkTimer <= 0f)
+            {
+                _downedSparkTimer = 1.15f;
+                return true;
+            }
+            return false;
         }
 
         /// <summary>
@@ -211,12 +279,36 @@ namespace MotorBrawl.Scrap
             {
                 DownedElapsed += dt;
                 FlippedElapsed = 0f;
-                // Lock kinematic once settled on deck (or after 1.5s) so enemies can't shove downed allies off the map
-                if (Rb != null && !Rb.isKinematic && ((Vehicle.touchingGround && DownedElapsed > 0.25f) || DownedElapsed >= 1.5f))
+                Vehicle.ExternalControlLock = true;
+                Vehicle.dash = false;
+                SetWheelBrakesLocked(true);
+
+                // F-197: Keep downed cars 100% immobilized in place so they never drift, drive, or get shoved!
+                if (Rb != null)
                 {
-                    Rb.velocity = Vector3.zero;
-                    Rb.angularVelocity = Vector3.zero;
-                    Rb.isKinematic = true;
+                    if (!Rb.isKinematic)
+                    {
+                        if (Vehicle.touchingGround || CarTransform.position.y <= arenaCenter.y + 1.65f || DownedElapsed >= 0.45f)
+                        {
+                            LockDownedKinematicNow();
+                        }
+                        else
+                        {
+                            Rb.velocity = new Vector3(0f, Mathf.Min(0f, Rb.velocity.y), 0f);
+                            Rb.angularVelocity = Vector3.zero;
+                        }
+                    }
+                    else if (_hasDownedAnchor)
+                    {
+                        CarTransform.position = _downedAnchorPos;
+                        CarTransform.rotation = _downedAnchorRot;
+                        if (CarTransform.parent != null && CarTransform.parent.childCount > 1)
+                        {
+                            Transform wheels = CarTransform.parent.GetChild(1);
+                            wheels.localPosition = CarTransform.localPosition;
+                            wheels.localRotation = CarTransform.localRotation;
+                        }
+                    }
                 }
                 return;
             }
@@ -390,7 +482,9 @@ namespace MotorBrawl.Scrap
         {
             IsDownedLocked = false;
             IsShopLocked = false;
+            _hasDownedAnchor = false;
             TurboActiveRemaining = 0f;
+            SetWheelBrakesLocked(false);
             if (Rb != null)
             {
                 Rb.isKinematic = false;

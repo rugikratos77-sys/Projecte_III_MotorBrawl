@@ -46,6 +46,8 @@ namespace MotorBrawl.Scrap
         private readonly bool[] _humanFlagsBuf = new bool[ScrapMatchEngine.MaxPlayers];
         private readonly Vector3[] _carPositionsBuf = new Vector3[ScrapMatchEngine.MaxPlayers];
         private readonly bool[] _carAliveBuf = new bool[ScrapMatchEngine.MaxPlayers];
+        private readonly bool[] _carDownedBuf = new bool[ScrapMatchEngine.MaxPlayers];
+        private readonly float[] _carReviveProgBuf = new float[ScrapMatchEngine.MaxPlayers];
         private readonly ScrapHud.PlayerHudSnapshot[] _hudSnapshots = new ScrapHud.PlayerHudSnapshot[ScrapMatchEngine.MaxPlayers];
         private readonly ScrapShopUI.PlayerShopView[] _shopViews = new ScrapShopUI.PlayerShopView[ScrapMatchEngine.MaxPlayers];
         private readonly ScrapVoteUI.PlayerVoteView[] _voteViews = new ScrapVoteUI.PlayerVoteView[ScrapMatchEngine.MaxPlayers];
@@ -189,6 +191,7 @@ namespace MotorBrawl.Scrap
         private void BindActivePlayers()
         {
             bool[] activeSlots = new bool[ScrapMatchEngine.MaxPlayers];
+            int boundCount = 0;
             if (_playersManager != null && _playersManager.players != null)
             {
                 int limit = Mathf.Min(ScrapMatchEngine.MaxPlayers, _playersManager.players.Length);
@@ -201,6 +204,29 @@ namespace MotorBrawl.Scrap
                     Color accent = GetSlotAccentColor(i);
                     _bindings[i] = new ScrapPlayerBinding(i, car, accent);
                     _playerInputsBuf[i] = _bindings[i].Inputs;
+                    boundCount++;
+                }
+
+                // F-195: When playing solo (1 human), ALWAYS bring at least 1 co-op AI teammate!
+                if (boundCount == 1 && limit >= 2)
+                {
+                    for (int i = 0; i < limit; i++)
+                    {
+                        if (activeSlots[i]) continue;
+                        Transform aiCar = _playersManager.GetPlayer(i);
+                        if (aiCar == null) continue;
+                        GameObject slotRoot = aiCar.parent != null ? aiCar.parent.gameObject : aiCar.gameObject;
+                        slotRoot.SetActive(true);
+                        PlayerVehicleScript aiPv = aiCar.GetComponent<PlayerVehicleScript>();
+                        if (aiPv != null) aiPv.iaEnabled = true;
+                        _playersManager.numOfPlayers = Mathf.Max(2, _playersManager.numOfPlayers);
+                        activeSlots[i] = true;
+                        Color accent = GetSlotAccentColor(i);
+                        _bindings[i] = new ScrapPlayerBinding(i, aiCar, accent);
+                        _playerInputsBuf[i] = _bindings[i].Inputs;
+                        boundCount++;
+                        break;
+                    }
                 }
             }
 
@@ -317,6 +343,8 @@ namespace MotorBrawl.Scrap
                     {
                         ScrapPlayerEffectiveStats stats = Engine.GetPlayerEffectiveStats(i);
                         _bindings[i].Tick(dt, combatActive, stats, frenzyActive, mut.PlayerSpeedMult, mut.PlayerBrakeReverseMult, arenaCenter);
+                        if (combatActive && _bindings[i].ConsumeDownedDistressSparkDue(dt) && FxPool != null && _bindings[i].CarTransform != null)
+                            FxPool.PlayImpactSparks(_bindings[i].CarTransform.position + Vector3.up * 0.9f, CartoonUITheme.HotCrimson);
                     }
                 }
 
@@ -354,6 +382,17 @@ namespace MotorBrawl.Scrap
                     ObjectiveActors.UpdateTerritoryVisuals(Engine.ObjectiveState.TerritoryZoneMask, Time.time);
                 if (Engine.Phase == ScrapPhase.Combat && Engine.CurrentObjective == ScrapObjective.Hunt)
                     ObjectiveActors.UpdateHuntBeacon(_activeFugitive != null && _activeFugitive.IsActive ? (Vector3?)_activeFugitive.transform.position : null, Time.time);
+
+                // F-197: Always draw 3D 3.6m Rescue Rings & SOS Beacons around downed teammates during Combat!
+                for (int i = 0; i < ScrapMatchEngine.MaxPlayers; i++)
+                {
+                    ScrapPlayerState pst = Engine.GetPlayerState(i);
+                    _carDownedBuf[i] = pst.Active && pst.IsDowned;
+                    _carReviveProgBuf[i] = ScrapCatalog.ReviveDurationSec > 0.01f
+                        ? Mathf.Clamp01(pst.ReviveProgressSec / ScrapCatalog.ReviveDurationSec)
+                        : 0f;
+                }
+                ObjectiveActors.UpdateDownedRescueRings(_carPositionsBuf, _carDownedBuf, _carReviveProgBuf, arenaCenter, Time.time, Engine.Phase == ScrapPhase.Combat);
             }
 
             if (BossController != null && _activeBoss != null && _activeBoss.IsActive)
@@ -1862,9 +1901,24 @@ namespace MotorBrawl.Scrap
 
         private void HandlePlayerDowned(int slot)
         {
+            Vector3 arenaCenter = DerbyArenaManager.Instance != null ? DerbyArenaManager.Instance.ArenaCenter : Vector3.zero;
             if (slot >= 0 && slot < _bindings.Length && _bindings[slot] != null)
-                _bindings[slot].SetDowned(true);
+            {
+                _bindings[slot].SetDowned(true, arenaCenter: arenaCenter);
+                if (FxPool != null && _bindings[slot].CarTransform != null)
+                    FxPool.PlayEnemyExplosion(_bindings[slot].CarTransform.position + Vector3.up * 0.6f, 0.75f);
+            }
             if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("HitCar_SFX", 0.72f);
+
+            // F-197: Unmistakable top alert telling teammates to drive into the rescue ring to revive!
+            if (Hud != null && Engine != null && !Engine.IsEnded)
+            {
+                string label = (slot >= 0 && slot < _bindings.Length && _bindings[slot] != null)
+                    ? _bindings[slot].DisplayLabel
+                    : $"P{slot + 1}";
+                string fmt = LocalizationManager.Get("scrap.revive.banner", "{0} DOWN! DRIVE INTO THE RING TO REVIVE!");
+                Hud.ShowBanner(string.Format(fmt, label), CartoonUITheme.HotCrimson, 3.0f);
+            }
         }
 
         private void HandlePlayerRevived(int revivedSlot, int helperSlot)
@@ -1944,8 +1998,16 @@ namespace MotorBrawl.Scrap
         private void ShowResultModal(bool victory)
         {
             if (ResultUI == null || Engine == null) return;
+            if (Hud != null) Hud.gameObject.SetActive(false);
             if (ComboFrenzyFX != null) ComboFrenzyFX.SetVisible(false);
             if (BossHud != null) BossHud.SetVisible(false);
+            for (int i = 0; i < _bindings.Length; i++)
+            {
+                if (_bindings[i] != null) _bindings[i].SetShopLocked(true);
+            }
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.Play_SFX(victory ? "ModifierBox_SFX" : "PlayerEliminated_SFX");
+
             float ratio = Engine.ReactorMaxHp > 0.1f ? (Engine.ReactorHp / Engine.ReactorMaxHp) : 0f;
             ResultUI.Show(
                 victory,
@@ -1955,7 +2017,8 @@ namespace MotorBrawl.Scrap
                 Engine.TotalKills,
                 Engine.TotalScrapEarned,
                 ratio,
-                canRetryWave: !victory && Engine.CanRetryWave);
+                canRetryWave: !victory && Engine.CanRetryWave,
+                retriesRemaining: Engine.RetriesRemaining);
         }
 
         private void OnRetryWaveClicked()

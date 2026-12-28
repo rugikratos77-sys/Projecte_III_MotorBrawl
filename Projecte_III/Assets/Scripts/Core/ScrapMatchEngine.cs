@@ -770,11 +770,10 @@ namespace MotorBrawl.Core
 
         private void TriggerWaveLost(string reasonKey)
         {
+            // F-195: Always show the Defeat screen immediately when the Reactor breaks,
+            // all players are downed, or an objective fails (players can choose Retry Wave from it if retries remain!).
             DefeatReasonKey = reasonKey;
-            if (CanRetryWave)
-                SetPhase(ScrapPhase.WaveLost);
-            else
-                SetPhase(ScrapPhase.Defeat);
+            SetPhase(ScrapPhase.Defeat);
         }
 
         private bool AreAllActivePlayersDowned()

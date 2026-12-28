@@ -18,6 +18,9 @@ namespace MotorBrawl.Scrap
         private readonly List<Object> _ownedAssets = new List<Object>(12);
         private readonly MeshRenderer[] _zoneRings = new MeshRenderer[ScrapObjectiveTracker.TerritoryZoneCount];
         private readonly MeshRenderer[] _zoneDiamonds = new MeshRenderer[ScrapObjectiveTracker.TerritoryZoneCount];
+        private readonly GameObject[] _rescueRoots = new GameObject[ScrapMatchEngine.MaxPlayers];
+        private readonly MeshRenderer[] _rescueRings = new MeshRenderer[ScrapMatchEngine.MaxPlayers];
+        private readonly MeshRenderer[] _rescueBeacons = new MeshRenderer[ScrapMatchEngine.MaxPlayers];
         private GameObject _territoryRoot;
         private GameObject _escortTrackObj;
         private GameObject _huntBeaconObj;
@@ -52,6 +55,36 @@ namespace MotorBrawl.Scrap
             Mesh diamondMesh = BuildDiamondMesh("ScrapZoneDiamondMesh", 0.55f, 1.15f);
             Mesh escortTrackMesh = BuildRingMesh("ScrapEscortRingMesh", ScrapObjectiveTracker.EscortOrbitRadius - 0.45f, ScrapObjectiveTracker.EscortOrbitRadius + 0.45f, 56);
             Mesh huntRingMesh = BuildRingMesh("ScrapHuntBeaconMesh", 1.5f, 2.0f, 20);
+            Mesh rescueRingMesh = BuildRingMesh("ScrapRescueRingMesh", ScrapCatalog.ReviveRadius - 0.50f, ScrapCatalog.ReviveRadius, 32);
+
+            // 4. F-197: 4 pooled 3D Rescue Rings (exact 3.6m ReviveRadius) + SOS Beacons for downed players
+            for (int p = 0; p < ScrapMatchEngine.MaxPlayers; p++)
+            {
+                var rRoot = new GameObject($"RescueZone_P{p + 1}");
+                rRoot.transform.SetParent(transform, false);
+
+                var rRing = new GameObject("Ring");
+                rRing.transform.SetParent(rRoot.transform, false);
+                rRing.AddComponent<MeshFilter>().sharedMesh = rescueRingMesh;
+                var rMr = rRing.AddComponent<MeshRenderer>();
+                rMr.sharedMaterial = _enemyHeldMat;
+                rMr.shadowCastingMode = ShadowCastingMode.Off;
+                rMr.receiveShadows = false;
+
+                var rBeacon = new GameObject("SosBeacon");
+                rBeacon.transform.SetParent(rRoot.transform, false);
+                rBeacon.transform.localPosition = new Vector3(0f, 2.5f, 0f);
+                rBeacon.AddComponent<MeshFilter>().sharedMesh = diamondMesh;
+                var bMr = rBeacon.AddComponent<MeshRenderer>();
+                bMr.sharedMaterial = _enemyHeldMat;
+                bMr.shadowCastingMode = ShadowCastingMode.Off;
+                bMr.receiveShadows = false;
+
+                rRoot.SetActive(false);
+                _rescueRoots[p] = rRoot;
+                _rescueRings[p] = rMr;
+                _rescueBeacons[p] = bMr;
+            }
 
             // 1. Territory 3 capture zones (r = 14m, radius 5m)
             _territoryRoot = new GameObject("TerritoryZones");
@@ -131,6 +164,48 @@ namespace MotorBrawl.Scrap
                     _zoneDiamonds[z].sharedMaterial = mat;
                     _zoneDiamonds[z].transform.localPosition = new Vector3(0f, 2.2f + Mathf.Sin(timeSec * 3.5f + z) * 0.25f, 0f);
                     _zoneDiamonds[z].transform.localRotation = Quaternion.Euler(0f, timeSec * 110f + z * 45f, 0f);
+                }
+            }
+        }
+
+        public void UpdateDownedRescueRings(
+            Vector3[] carPositions,
+            bool[] isDowned,
+            float[] reviveProgress01,
+            Vector3 arenaCenter,
+            float timeSec,
+            bool combatActive)
+        {
+            for (int p = 0; p < ScrapMatchEngine.MaxPlayers; p++)
+            {
+                GameObject root = _rescueRoots[p];
+                if (root == null) continue;
+                bool show = combatActive && isDowned != null && p < isDowned.Length && isDowned[p]
+                    && carPositions != null && p < carPositions.Length;
+                if (root.activeSelf != show) root.SetActive(show);
+                if (!show) continue;
+
+                Vector3 pos = carPositions[p];
+                root.transform.position = new Vector3(pos.x, arenaCenter.y + 0.14f, pos.z);
+
+                float prog = (reviveProgress01 != null && p < reviveProgress01.Length) ? reviveProgress01[p] : 0f;
+                bool activelyReviving = prog > 0.01f;
+                bool flashGold = !activelyReviving && ((((int)(timeSec * 4.5f)) & 1) == 0);
+                Material mat = activelyReviving ? _playerHeldMat : (flashGold ? _contestedMat : _enemyHeldMat);
+
+                if (_rescueRings[p] != null)
+                {
+                    _rescueRings[p].sharedMaterial = mat;
+                    float ringPulse = activelyReviving
+                        ? (1.0f - prog * 0.12f)
+                        : (1.0f + 0.05f * Mathf.Sin(timeSec * 6.5f));
+                    _rescueRings[p].transform.localScale = new Vector3(ringPulse, 1f, ringPulse);
+                }
+                if (_rescueBeacons[p] != null)
+                {
+                    _rescueBeacons[p].sharedMaterial = mat;
+                    _rescueBeacons[p].transform.localPosition = new Vector3(0f, 2.5f + Mathf.Sin(timeSec * 5.0f + p) * 0.35f, 0f);
+                    _rescueBeacons[p].transform.localRotation = Quaternion.Euler(0f, timeSec * (activelyReviving ? 220f : 120f), 0f);
                 }
             }
         }

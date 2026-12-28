@@ -35,7 +35,7 @@ namespace MotorBrawl.Scrap
         private ScrapPhase _phase;
         private ScrapObjective _objective;
         private int _wave, _total, _retries, _count, _hp, _maxHp, _activeMask = -1;
-        private string _waveFormat, _reactorFormat, _enemyFormat, _walletFormat, _downFormat, _turbo, _cpu;
+        private string _waveFormat, _reactorFormat, _enemyFormat, _walletFormat, _downFormat, _turbo, _cpu, _revivePrompt, _reviveProgressFmt;
         private readonly string[] _objectives = new string[8];
         private readonly string[] _introFormats = new string[8];
         private enum Toast { External, Intro, Cleared, Retry }
@@ -86,6 +86,8 @@ namespace MotorBrawl.Scrap
             _enemyFormat = LocalizationManager.Get("scrap.hud.enemies", "ENEMIES {0}");
             _walletFormat = LocalizationManager.Get("scrap.hud.wallet", "SCRAP: {0}");
             _downFormat = LocalizationManager.Get("scrap.downed", "DOWN! HELP!") + "  {0}%";
+            _revivePrompt = LocalizationManager.Get("scrap.revive.prompt", "DRIVE NEAR TO REVIVE!");
+            _reviveProgressFmt = LocalizationManager.Get("scrap.revive.progress", "REVIVING... {0}%");
             _turbo = LocalizationManager.Get("scrap.hud.turbo", "TURBO");
             _cpu = LocalizationManager.Get("scrap.hud.cpu", "CPU");
             _objectives[(int)ScrapObjective.Elimination] = LocalizationManager.Get("scrap.objective.elimination", "ELIMINATION");
@@ -242,8 +244,8 @@ namespace MotorBrawl.Scrap
         private sealed class Card
         {
             private readonly RectTransform _root, _marker;
-            private readonly Image _badge, _pip, _bar, _ring;
-            private readonly TextMeshProUGUI _name, _wallet, _turbo, _health;
+            private readonly Image _badge, _pip, _bar, _ring, _markerPromptBg;
+            private readonly TextMeshProUGUI _name, _wallet, _turbo, _health, _markerPromptText;
             private readonly string _defaultName;
             private PlayerHudSnapshot _last;
             private int _hp, _maxHp, _progress, _seconds;
@@ -272,6 +274,9 @@ namespace MotorBrawl.Scrap
                 _ring.fillOrigin = (int)Image.Origin360.Top;
                 _ring.color = Theme.Emerald;
                 ScrapUi.Text("Help", _marker, 0, 0, 58, 43, 26, Color.white).text = _defaultName + "!";
+                // F-197: Unmistakable comic rescue prompt pill right below the overhead badge!
+                _markerPromptBg = ScrapUi.Panel("RevivePrompt", _marker, 0, -56, 240, 34, Theme.HotCrimson, true);
+                _markerPromptText = ScrapUi.Text("PromptTxt", _markerPromptBg.transform, 0, 0, 224, 28, 19, Theme.SunGold);
                 Place(false, 0);
             }
 
@@ -317,7 +322,18 @@ namespace MotorBrawl.Scrap
                 int percent = Mathf.RoundToInt(progress * 100);
                 if (p.IsDowned)
                 {
-                    if (dirty || percent != _progress) _health.SetText(hud._downFormat, percent);
+                    if (dirty || percent != _progress)
+                    {
+                        _health.SetText(hud._downFormat, percent);
+                        bool rescuing = progress > 0.01f;
+                        if (_markerPromptBg != null) _markerPromptBg.color = rescuing ? Theme.EmeraldDark : Theme.HotCrimson;
+                        if (_markerPromptText != null)
+                        {
+                            _markerPromptText.color = rescuing ? Color.white : Theme.SunGold;
+                            if (rescuing) _markerPromptText.SetText(hud._reviveProgressFmt, percent);
+                            else _markerPromptText.text = hud._revivePrompt;
+                        }
+                    }
                     if (dirty || progress != _last.ReviveProgress01) _ring.fillAmount = progress;
                 }
                 else if (dirty || hp != _hp || max != _maxHp) _health.SetText("{0}/{1}", hp, max);

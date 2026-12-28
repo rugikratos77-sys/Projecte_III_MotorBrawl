@@ -252,7 +252,7 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             player.timerReversed = 0f;
         }
 
-        if (player.vehicleReversed)
+        if (player.vehicleReversed && !MotorBrawl.Core.GameModeConfig.IsDerbyArena)
         {
             if (playerHud == null && playersHUDManager != null && transform.parent != null)
             {

@@ -114,6 +114,9 @@ public class PlayerVehicleScript : MonoBehaviour
     public float DerbyKnockbackStunRemaining => _derbyKnockbackStunTimer;
     public Vector3 PreCollisionVelocity { get; private set; }
 
+    private float _overturnedElapsed;
+    private float _overturnedSelfRightCooldown;
+    private bool _wasRockingOverturned;
     private float _externalSpeedMult = 1f;
     private float _externalAccelMult = 1f;
     private float _baseConfiguredSpeed;
@@ -423,6 +426,9 @@ public class PlayerVehicleScript : MonoBehaviour
         startTurboTimer = -1f;
         vehicleReversed = false;
         timerReversed = 0f;
+        _overturnedElapsed = 0f;
+        _overturnedSelfRightCooldown = 0f;
+        _wasRockingOverturned = false;
         dash = false;
         dashCollided = false;
         StartBoost.Reset();
@@ -788,6 +794,141 @@ public class PlayerVehicleScript : MonoBehaviour
         }
 
         //ReinitTorqueOverTime();
+        // F-199: Physics rock-to-roll self-righting for Race Mode and all Derby arenas
+        // (Derby, Toilet, Falling Platforms; SCRAP runs its own in ScrapPlayerBinding).
+        if (raceStarted
+            && MotorBrawl.Core.GameModeConfig.IsDerbyArena
+            && !MotorBrawl.Core.GameModeConfig.IsScrapMode)
+        {
+            TickOverturnedRockToRoll(Time.fixedDeltaTime);
+        }
+    }
+
+    /// <summary>
+    /// F-199: Physics-driven rock-to-roll overturned recovery across Race Mode and all Derby arenas.
+    /// Moving/steering while flipped rocks and rolls the car physically back onto its wheels,
+    /// damps landing roll spin, and includes a wedged/untouched in-place safety hop.
+    /// </summary>
+    public void TickOverturnedRockToRoll(float fixedDt)
+    {
+        if (_overturnedSelfRightCooldown > 0f)
+            _overturnedSelfRightCooldown = Mathf.Max(0f, _overturnedSelfRightCooldown - fixedDt);
+
+        if (ExternalControlLock || vehicleRB == null || vehicleRB.isKinematic
+            || MotorBrawl.Derby.DerbyArenaManager.IsCarBeingFlushed(transform)
+            || transform.position.y <= MotorBrawl.Core.DerbyArenaEngine.FallDeathHeightY + 2.0f)
+        {
+            _overturnedElapsed = 0f;
+            _wasRockingOverturned = false;
+            return;
+        }
+
+        float upDot = Vector3.Dot(transform.up, Vector3.up);
+        float absVertSpeed = Mathf.Abs(vehicleRB.velocity.y);
+
+        if (upDot >= 0.72f)
+        {
+            if (_wasRockingOverturned)
+            {
+                Vector3 ang = vehicleRB.angularVelocity;
+                vehicleRB.angularVelocity = new Vector3(ang.x * 0.25f, ang.y * 0.7f, ang.z * 0.25f);
+                _wasRockingOverturned = false;
+            }
+            _overturnedElapsed = Mathf.Max(0f, _overturnedElapsed - fixedDt * 3f);
+            return;
+        }
+
+        bool stuckTilted = upDot < MotorBrawl.Core.ScrapCombatMath.SelfRightTiltDotThreshold
+            && (!touchingGround || upDot < MotorBrawl.Core.ScrapCombatMath.SelfRightSevereTiltDotThreshold)
+            && absVertSpeed <= MotorBrawl.Core.ScrapCombatMath.SelfRightMaxVerticalSpeed;
+        if (!stuckTilted)
+        {
+            _overturnedElapsed = Mathf.Max(0f, _overturnedElapsed - fixedDt * 2f);
+            return;
+        }
+
+        _overturnedElapsed += fixedDt;
+
+        float steerInput = 0f;
+        bool throttleOrDrift = false;
+        if (iaEnabled)
+        {
+            throttleOrDrift = true;
+        }
+        else if (inputs != null)
+        {
+            bool steerL = inputs.Left || inputs.parsecP.left;
+            bool steerR = inputs.Right || inputs.parsecP.right;
+            if (steerR) steerInput += 1f;
+            if (steerL) steerInput -= 1f;
+            throttleOrDrift = inputs.Forward || inputs.Backward || inputs.Drift
+                || inputs.parsecP.forward || inputs.parsecP.backward || inputs.parsecP.drift;
+        }
+
+        bool hasActiveInput = Mathf.Abs(steerInput) > 0.05f || throttleOrDrift;
+        if (hasActiveInput)
+        {
+            if (MotorBrawl.Core.ScrapCombatMath.ComputeOverturnedRollAssist(
+                transform.forward, transform.up, transform.right,
+                steerInput, throttleOrDrift, fixedDt,
+                out Vector3 angDelta, out float upAssist))
+            {
+                vehicleRB.WakeUp();
+                Vector3 nextAng = vehicleRB.angularVelocity + angDelta;
+                float mag = nextAng.magnitude;
+                if (mag > MotorBrawl.Core.ScrapCombatMath.RockRollMaxAngularSpeed)
+                    nextAng = nextAng * (MotorBrawl.Core.ScrapCombatMath.RockRollMaxAngularSpeed / mag);
+                vehicleRB.angularVelocity = nextAng;
+
+                if (vehicleRB.velocity.y < 1.8f)
+                    vehicleRB.velocity = new Vector3(vehicleRB.velocity.x, vehicleRB.velocity.y + upAssist, vehicleRB.velocity.z);
+                _wasRockingOverturned = true;
+            }
+        }
+
+        if (_overturnedSelfRightCooldown <= 0f
+            && MotorBrawl.Core.ScrapCombatMath.ShouldTriggerSelfRight(upDot, touchingGround, absVertSpeed, _overturnedElapsed, hasActiveInput))
+        {
+            RightVehicleInPlaceNow();
+        }
+    }
+
+    private void RightVehicleInPlaceNow()
+    {
+        Vector3 flatFwd = new Vector3(transform.forward.x, 0f, transform.forward.z);
+        float yaw = flatFwd.sqrMagnitude > 0.01f
+            ? Mathf.Atan2(flatFwd.x, flatFwd.z) * Mathf.Rad2Deg
+            : transform.eulerAngles.y;
+        Quaternion uprightRot = Quaternion.Euler(0f, yaw, 0f);
+        Vector3 liftedPos = new Vector3(transform.position.x, transform.position.y + 0.45f, transform.position.z);
+
+        transform.position = liftedPos;
+        transform.rotation = uprightRot;
+        if (vehicleRB != null && !vehicleRB.isKinematic)
+        {
+            vehicleRB.constraints = RigidbodyConstraints.None;
+            vehicleRB.position = liftedPos;
+            vehicleRB.rotation = uprightRot;
+            vehicleRB.angularVelocity = Vector3.zero;
+            vehicleRB.velocity = new Vector3(vehicleRB.velocity.x * 0.25f, 3.8f, vehicleRB.velocity.z * 0.25f);
+        }
+        if (transform.parent != null && transform.parent.childCount > 1)
+        {
+            Transform wheels = transform.parent.GetChild(1);
+            wheels.localPosition = transform.localPosition;
+            wheels.localRotation = transform.localRotation;
+        }
+
+        ClearDerbyKnockbackStun();
+        vehicleReversed = false;
+        timerReversed = 0f;
+        _overturnedElapsed = 0f;
+        _wasRockingOverturned = false;
+        _overturnedSelfRightCooldown = 0.65f;
+        Physics.SyncTransforms();
+
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("JumpSpring_SFX", 1.45f);
     }
 
     // Local player input uses the same physics as CPU and remote input.

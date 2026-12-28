@@ -1401,7 +1401,10 @@ namespace MotorBrawl.Online
                     {
                         int maxSlots = Mathf.Min(OnlineLobbyState.MaxSlots, pm.players.Length);
                         int humans = Mathf.Max(1, LobbyState.OccupiedCount);
-                        int requestedBots = LobbyState.AiPlayerCount;
+                        // F-195: In online SCRAP, solo host (1 human) always gets at least 1 co-op AI; 2+ humans can play with 0 CPUs!
+                        int requestedBots = (LobbyState.Mode == MatchMode.Scrap && humans == 1)
+                            ? Mathf.Max(1, (int)LobbyState.AiPlayerCount)
+                            : LobbyState.AiPlayerCount;
                         int botsAllowed = Mathf.Clamp(requestedBots, GameModeConfig.MinAiPlayers, Mathf.Min(GameModeConfig.MaxAiPlayers, OnlineLobbyState.MaxSlots - humans));
                         int botsAssigned = 0;
                         int activeSlots = 0;

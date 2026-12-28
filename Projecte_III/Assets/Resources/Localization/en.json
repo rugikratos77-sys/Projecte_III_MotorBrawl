@@ -243,8 +243,16 @@
       "value": "AI: OFF"
     },
     {
+      "key": "AI: AUTO",
+      "value": "AI: AUTO"
+    },
+    {
       "key": "AI BOTS: OFF (0)",
       "value": "AI BOTS: OFF (0)"
+    },
+    {
+      "key": "AI BOTS: AUTO (1 SOLO)",
+      "value": "AI BOTS: AUTO (1 SOLO)"
     },
     {
       "key": "CLASSIC  |  3 LIVES",
@@ -1805,6 +1813,18 @@
     {
       "key": "scrap.reviving",
       "value": "RESCUING..."
+    },
+    {
+      "key": "scrap.revive.prompt",
+      "value": "DRIVE NEAR TO REVIVE!"
+    },
+    {
+      "key": "scrap.revive.progress",
+      "value": "REVIVING... {0}%"
+    },
+    {
+      "key": "scrap.revive.banner",
+      "value": "{0} DOWN! DRIVE INTO THE RING TO REVIVE!"
     },
     {
       "key": "scrap.wave_cleared",

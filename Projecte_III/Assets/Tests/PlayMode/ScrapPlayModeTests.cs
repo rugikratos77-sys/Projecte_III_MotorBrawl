@@ -858,14 +858,30 @@ namespace MotorBrawl.Tests.PlayMode
 
                 var engine = (ScrapMatchEngine)scrapType.GetProperty("Engine", AllFlags).GetValue(scrapMgr);
                 var shopObj = scrapType.GetProperty("ShopUI", AllFlags).GetValue(scrapMgr) as Component;
-                Assert.AreEqual(1, engine.ActivePlayerCount, "Solo SCRAP must run with exactly 1 active player.");
+                var resultObj = scrapType.GetProperty("ResultUI", AllFlags).GetValue(scrapMgr) as Component;
+                // F-195: Solo human in SCRAP automatically brings 1 co-op AI teammate (slot 0 human + slot 1 CPU)!
+                Assert.AreEqual(2, engine.ActivePlayerCount, "F-195: Solo SCRAP must automatically include 1 co-op AI teammate.");
+                Assert.IsFalse((bool)scrapType.GetMethod("IsSlotCpu", AllFlags).Invoke(scrapMgr, new object[] { 0 }));
+                Assert.IsTrue((bool)scrapType.GetMethod("IsSlotCpu", AllFlags).Invoke(scrapMgr, new object[] { 1 }));
                 Assert.AreEqual(1500f, engine.ReactorMaxHp, 0.5f, "F-192 tighter Reactor HP must apply at runtime.");
 
                 yield return null;
                 engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, null);
                 Assert.AreEqual(ScrapPhase.Combat, engine.Phase);
 
-                // Clear Wave 1 -> open centered 1P Shop -> buy Engine L1 -> Ready -> Wave 2 Intro!
+                // F-195: Breaking the Reactor MUST immediately open the Defeat ResultUI (even when retries remain!), and Retry resumes cleanly!
+                engine.DamageReactor(2000f);
+                yield return null;
+                Assert.AreEqual(ScrapPhase.Defeat, engine.Phase, "F-195: Breaking the Reactor must enter Defeat immediately.");
+                Assert.IsTrue((bool)resultObj.GetType().GetProperty("IsOpen", AllFlags).GetValue(resultObj), "F-195: Defeat screen must open immediately when Reactor breaks.");
+                scrapType.GetMethod("OnRetryWaveClicked", AllFlags).Invoke(scrapMgr, null);
+                yield return null;
+                Assert.IsFalse((bool)resultObj.GetType().GetProperty("IsOpen", AllFlags).GetValue(resultObj), "Retry Wave must close Defeat screen.");
+                Assert.AreEqual(ScrapPhase.Intro, engine.Phase);
+                engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, null);
+                Assert.AreEqual(ScrapPhase.Combat, engine.Phase);
+
+                // Clear Wave 1 -> open Shop -> buy Engine L1 -> Ready -> Wave 2 Intro!
                 engine.CollectScrap(100);
                 for (int t = 0; t < 60; t++)
                 {
@@ -878,12 +894,12 @@ namespace MotorBrawl.Tests.PlayMode
                 yield return null;
                 yield return null;
 
-                Assert.IsTrue((bool)shopObj.GetType().GetProperty("IsOpen", AllFlags).GetValue(shopObj), "Centered 1P ShopUI must open.");
+                Assert.IsTrue((bool)shopObj.GetType().GetProperty("IsOpen", AllFlags).GetValue(shopObj), "ShopUI must open.");
                 Assert.IsTrue((bool)scrapType.GetMethod("HandleShopBuyUpgrade", AllFlags).Invoke(scrapMgr, new object[] { 0, ScrapUpgrade.Engine }));
                 scrapType.GetMethod("HandleShopToggleReady", AllFlags).Invoke(scrapMgr, new object[] { 0 });
                 yield return null;
                 yield return null;
-                Assert.AreEqual(ScrapPhase.Intro, engine.Phase, "Solo player toggling Ready must immediately advance to Wave 2.");
+                Assert.AreEqual(ScrapPhase.Intro, engine.Phase, "Solo human + auto-ready co-op AI must immediately advance to Wave 2.");
                 Assert.AreEqual(2, engine.Wave);
 
                 int matsBefore = Resources.FindObjectsOfTypeAll<Material>().Length;
@@ -986,8 +1002,12 @@ namespace MotorBrawl.Tests.PlayMode
 
                 engine.DamagePlayer(0, 250f, 1);
                 Assert.IsTrue(engine.GetPlayerState(0).IsDowned);
+                // F-197: Downed car on deck must freeze immediately (kinematic, zero velocity) so dead cars NEVER move!
+                Rigidbody p0DownedRb = p0.GetComponent<Rigidbody>();
+                Assert.IsTrue(p0DownedRb.isKinematic, "F-197: Downed car on deck must immediately lock kinematic so it cannot move.");
                 engine.Tick(2.2f, new[] { p0.position, p1.position, Vector3.zero, Vector3.zero });
                 Assert.IsFalse(engine.GetPlayerState(0).IsDowned);
+                Assert.IsFalse(p0DownedRb.isKinematic, "Revived car must restore dynamic physics cleanly.");
                 Assert.AreEqual(3, p0.gameObject.layer, "F-193: Revived SCRAP player MUST stay solid on layer 3 (never layer-9 ghost locked!).");
                 Assert.Greater(Vector3.Dot(p0.up, Vector3.up), 0.90f, "F-193: In-place revive must right an overturned player car.");
 
@@ -1051,6 +1071,29 @@ namespace MotorBrawl.Tests.PlayMode
                 Collider c1 = p1.GetComponentInChildren<Collider>();
                 if (c0 != null && c1 != null && !c0.isTrigger && !c1.isTrigger)
                     Assert.IsTrue(Physics.GetIgnoreCollision(c0, c1), "F-194: Allied player/AI cars must ignore each other physically in SCRAP.");
+
+                // 5. F-199: Verify PlayerVehicleScript.TickOverturnedRockToRoll also works in Derby & Race modes!
+                GameModeConfig.SelectExplicitMode(MatchMode.RaceMode);
+                p0.position = new Vector3(12f, 1.0f, 5f);
+                p0.rotation = Quaternion.Euler(180f, 0f, 0f);
+                rb0.velocity = Vector3.zero;
+                rb0.angularVelocity = Vector3.zero;
+                pvType.GetField("touchingGround", AllFlags).SetValue(pv0, false);
+                parsecStruct.GetType().GetField("left", AllFlags).SetValue(parsecStruct, true);
+                inputsType.GetField("parsecP", AllFlags).SetValue(p0Inputs, parsecStruct);
+                var pvsRoll = pvType.GetMethod("TickOverturnedRockToRoll", AllFlags);
+                pvsRoll.Invoke(pv0, new object[] { 0.05f });
+                Assert.Greater(rb0.angularVelocity.magnitude, 0.5f, "F-199: Steering overturned in Race/Derby must spin car to roll upright.");
+                for (int step = 0; step < 30; step++)
+                {
+                    pvType.GetField("touchingGround", AllFlags).SetValue(pv0, false);
+                    rb0.velocity = Vector3.zero;
+                    pvsRoll.Invoke(pv0, new object[] { 0.1f });
+                    if (Vector3.Dot(p0.up, Vector3.up) > 0.90f) break;
+                }
+                parsecStruct.GetType().GetField("left", AllFlags).SetValue(parsecStruct, false);
+                inputsType.GetField("parsecP", AllFlags).SetValue(p0Inputs, parsecStruct);
+                Assert.Greater(Vector3.Dot(p0.up, Vector3.up), 0.95f, "F-199: Overturned car in Race/Derby must finish upright in-place.");
             }
             finally
             {

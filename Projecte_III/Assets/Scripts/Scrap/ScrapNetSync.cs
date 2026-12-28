@@ -507,6 +507,18 @@ namespace MotorBrawl.Scrap
                 _mgr.ObjectiveActors.SetActiveObjective(pkt.Objective, pkt.Phase == ScrapPhase.Combat);
                 if (pkt.Phase == ScrapPhase.Combat && pkt.Objective == ScrapObjective.Territory)
                     _mgr.ObjectiveActors.UpdateTerritoryVisuals(pkt.ObjectiveProgressB, Time.time);
+
+                var cPos = new Vector3[ScrapMatchEngine.MaxPlayers];
+                var cDown = new bool[ScrapMatchEngine.MaxPlayers];
+                var cProg = new float[ScrapMatchEngine.MaxPlayers];
+                for (int i = 0; i < ScrapMatchEngine.MaxPlayers; i++)
+                {
+                    cPos[i] = _clientHudBuf[i].WorldPos;
+                    cDown[i] = _clientHudBuf[i].Active && _clientHudBuf[i].IsDowned;
+                    cProg[i] = _clientHudBuf[i].ReviveProgress01;
+                }
+                Vector3 arenaCenter = DerbyArenaManager.Instance != null ? DerbyArenaManager.Instance.ArenaCenter : Vector3.zero;
+                _mgr.ObjectiveActors.UpdateDownedRescueRings(cPos, cDown, cProg, arenaCenter, Time.time, pkt.Phase == ScrapPhase.Combat);
             }
 
             if (_mgr.BossHud != null)
@@ -582,10 +594,15 @@ namespace MotorBrawl.Scrap
             if (phaseChanged && (pkt.Phase == ScrapPhase.Victory || pkt.Phase == ScrapPhase.Defeat) && _mgr.ResultUI != null)
             {
                 float ratio = pkt.ReactorMaxHp > 0 ? pkt.ReactorHp / (float)pkt.ReactorMaxHp : 0f;
+                string defeatKey = pkt.ReactorHp == 0 ? "scrap.defeat.reactor_destroyed" : "scrap.defeat.team_wiped";
                 _mgr.ResultUI.Show(
                     pkt.Phase == ScrapPhase.Victory,
-                    pkt.Phase == ScrapPhase.Victory ? "scrap.victory.subtitle" : "scrap.defeat.reactor_destroyed",
-                    pkt.Wave, displayTotal, 0, 0, ratio, canRetryWave: false);
+                    pkt.Phase == ScrapPhase.Victory ? "scrap.victory.subtitle" : defeatKey,
+                    pkt.Wave, displayTotal, 0, 0, ratio, canRetryWave: false, retriesRemaining: retries);
+            }
+            else if (phaseChanged && pkt.Phase != ScrapPhase.Victory && pkt.Phase != ScrapPhase.Defeat && _mgr.ResultUI != null && _mgr.ResultUI.IsOpen)
+            {
+                _mgr.ResultUI.Hide();
             }
         }
 

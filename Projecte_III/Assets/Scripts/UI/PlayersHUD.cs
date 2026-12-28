@@ -380,7 +380,9 @@ public class PlayersHUD : MonoBehaviour
 
             if (modifiersRollValues == null || modifiersRollValues.Modifiers == null || i >= modifiersRollValues.Modifiers.Length)
             {
-                pair.percentage = 100;
+                pair.percentage = pair.modifier == RandomModifierGet.ModifierTypes.HOT_POTATO_BOMB
+                    ? MotorBrawl.Core.GameModeConfig.GetHotPotatoBombRollWeight(MotorBrawl.Core.GameModeConfig.IsScrapMode)
+                    : 100;
                 percentages.Add(pair);
                 continue;
             }
@@ -403,6 +405,10 @@ public class PlayersHUD : MonoBehaviour
                         pair.percentage += 100;
                         break;
                 }
+            }
+            if (pair.modifier == RandomModifierGet.ModifierTypes.HOT_POTATO_BOMB && !MotorBrawl.Core.GameModeConfig.IsScrapMode)
+            {
+                pair.percentage = Mathf.Min(pair.percentage, MotorBrawl.Core.GameModeConfig.HotPotatoBombPvpRollWeight);
             }
             
             percentages.Add(pair);

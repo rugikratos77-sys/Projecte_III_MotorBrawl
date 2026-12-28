@@ -19,7 +19,7 @@ namespace MotorBrawl.Scrap
         private TextMeshProUGUI _title, _reason, _wave, _kills, _scrap, _reactor;
         private bool _victory, _stickHeld;
         private string _reasonKey;
-        private int _waveReached, _totalWaves, _totalKills, _earned, _percent;
+        private int _waveReached, _totalWaves, _totalKills, _earned, _percent, _retriesRemaining;
         private int _first, _selected, _shownFrame;
 
         public bool IsOpen { get; private set; }
@@ -74,7 +74,7 @@ namespace MotorBrawl.Scrap
         }
 
         public void Show(bool victory, string reasonKey, int waveReached, int totalWaves, int totalKills,
-            int totalScrapEarned, float reactorHpRatio, bool canRetryWave)
+            int totalScrapEarned, float reactorHpRatio, bool canRetryWave, int retriesRemaining = 0)
         {
             _victory = victory;
             _reasonKey = reasonKey;
@@ -82,6 +82,7 @@ namespace MotorBrawl.Scrap
             _totalWaves = totalWaves;
             _totalKills = totalKills;
             _earned = totalScrapEarned;
+            _retriesRemaining = retriesRemaining;
             float ratio = Mathf.Clamp01(reactorHpRatio);
             _percent = Mathf.CeilToInt(ratio * 100);
             _ribbon.color = victory ? Theme.EmeraldDark : Theme.HotCrimson;
@@ -116,7 +117,8 @@ namespace MotorBrawl.Scrap
             _kills.SetText(LocalizationManager.Get("scrap.result.kills", "KILLS {0}"), _totalKills);
             _scrap.SetText(LocalizationManager.Get("scrap.result.earned", "SCRAP +{0}"), _earned);
             _reactor.SetText(LocalizationManager.Get("scrap.reactor", "REACTOR") + "   {0}%", _percent);
-            _labels[0].text = LocalizationManager.Get("scrap.result.retry", "RETRY WAVE");
+            string retryBase = LocalizationManager.Get("scrap.result.retry", "RETRY WAVE");
+            _labels[0].text = _retriesRemaining > 0 ? $"{retryBase} ({_retriesRemaining})" : retryBase;
             _labels[1].text = LocalizationManager.Get("scrap.result.again", LocalizationManager.Get("PLAY AGAIN", "PLAY AGAIN"));
             _labels[2].text = LocalizationManager.Get("scrap.result.lobby", LocalizationManager.Get("BACK TO LOBBY", "BACK TO LOBBY"));
         }
@@ -133,9 +135,9 @@ namespace MotorBrawl.Scrap
             if (!IsOpen || Time.frameCount == _shownFrame) return;
 
             Keyboard kb = Keyboard.current;
-            bool left = kb != null && kb.leftArrowKey.wasPressedThisFrame;
-            bool right = kb != null && kb.rightArrowKey.wasPressedThisFrame;
-            bool accept = kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame);
+            bool left = kb != null && (kb.leftArrowKey.wasPressedThisFrame || kb.aKey.wasPressedThisFrame);
+            bool right = kb != null && (kb.rightArrowKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame);
+            bool accept = kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame);
             bool held = false;
             var pads = Gamepad.all;
             for (int i = 0; i < pads.Count; i++)
