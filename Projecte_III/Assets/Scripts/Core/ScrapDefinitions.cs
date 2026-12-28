@@ -270,24 +270,42 @@ namespace MotorBrawl.Core
             return 1.00f;
         }
 
+        /// <summary>
+        /// F-218: Smooth early-wave ramp so Wave 1 (zero Shop upgrades, 100 HP) is fair and approachable
+        /// while Wave 3+ delivers full F-217 Normal+ challenge once players have upgrades.
+        /// </summary>
+        public static float GetEarlyWaveDamageRamp(int wave1Based)
+        {
+            if (wave1Based <= 1) return 0.55f;
+            if (wave1Based == 2) return 0.80f;
+            return 1.00f;
+        }
+
+        public static float GetEarlyWaveHpRamp(int wave1Based)
+        {
+            if (wave1Based <= 1) return 0.78f;
+            if (wave1Based == 2) return 0.90f;
+            return 1.00f;
+        }
+
         public static float ComputeScaledEnemyHp(ScrapEnemyKind kind, int wave1Based, int teamSize, ScrapDifficulty difficulty)
         {
             ScrapEnemyDef def = GetEnemy(kind);
             if (IsAlliedActor(kind)) return def.Hp;
             ScrapDifficultyDef diff = GetDifficulty(difficulty);
-            float waveMult = 1f + 0.12f * Mathf.Max(0, wave1Based - 1);
+            float waveMult = (1f + 0.12f * Mathf.Max(0, wave1Based - 1)) * GetEarlyWaveHpRamp(wave1Based);
             return Mathf.Round(def.Hp * GetTeamHpScale(teamSize) * diff.EnemyHpMult * waveMult);
         }
 
         public static float ComputeScaledEnemyDamage(float baseDamage, int wave1Based, ScrapDifficulty difficulty)
         {
             ScrapDifficultyDef diff = GetDifficulty(difficulty);
-            float waveMult = 1f + 0.11f * Mathf.Max(0, wave1Based - 1);
+            float waveMult = (1f + 0.11f * Mathf.Max(0, wave1Based - 1)) * GetEarlyWaveDamageRamp(wave1Based);
             return baseDamage * diff.EnemyDamageMult * waveMult;
         }
 
         /// <summary>
-        /// F-217: Difficulty &amp; wave-scaled enemy movement pace so Normal+ keeps real pressure on kiting/regen builds.
+        /// F-217 / F-218: Difficulty &amp; wave-scaled enemy movement pace — gentler on Wave 1, full pace from Wave 3+.
         /// </summary>
         public static float GetEnemySpeedScale(int wave1Based, ScrapDifficulty difficulty)
         {
@@ -300,8 +318,9 @@ namespace MotorBrawl.Core
                 case ScrapDifficulty.Endless: baseMult = 1.10f; break;
                 default: baseMult = 1.08f; break;
             }
+            float earlyScale = wave1Based <= 1 ? 0.92f : (wave1Based == 2 ? 0.97f : 1.00f);
             float waveBonus = Mathf.Min(0.15f, 0.015f * Mathf.Max(0, wave1Based - 1));
-            return baseMult + waveBonus;
+            return (baseMult + waveBonus) * earlyScale;
         }
 
         public static Vector3 GetSpawnGatePosition(int gateIndex, Vector3 arenaCenter, float y = 1.0f)

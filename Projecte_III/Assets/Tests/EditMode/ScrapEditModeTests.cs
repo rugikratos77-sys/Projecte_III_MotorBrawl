@@ -1173,13 +1173,28 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual(2, ScrapCatalog.ComputeWavesSurvived(victory: false, waveReached: 3));
             Assert.AreEqual(10, ScrapCatalog.ComputeWavesSurvived(victory: true, waveReached: 10));
 
-            // 7. F-213 / F-217: Balanced Regeneration (1%/s after 4.5s, never canceled by attacking),
-            //    balanced Lifesteal (3%/6%/9%), tougher Normal difficulty, and exact 30-bit 11-upgrade packing!
+            // 7. F-213 / F-217 / F-218: Balanced Regeneration (1%/s after 4.5s, never canceled by attacking),
+            //    balanced Lifesteal (3%/6%/9%), fair Wave 1 warm-up ramp -> tough Wave 3+ Normal difficulty, and exact 30-bit 11-upgrade packing!
             Assert.GreaterOrEqual(ScrapCatalog.GetDifficulty(ScrapDifficulty.Normal).EnemyHpMult, 1.45f, "F-217: Normal HP scale must be tougher.");
             Assert.GreaterOrEqual(ScrapCatalog.GetDifficulty(ScrapDifficulty.Normal).EnemyDamageMult, 1.65f, "F-217: Normal damage scale must be tougher.");
-            Assert.GreaterOrEqual(ScrapCatalog.GetEnemySpeedScale(1, ScrapDifficulty.Normal), 1.08f, "F-217: Normal enemy speed must keep pressure.");
-            Assert.Greater(ScrapCatalog.GetEnemySpeedScale(1, ScrapDifficulty.Hard), ScrapCatalog.GetEnemySpeedScale(1, ScrapDifficulty.Normal));
+            Assert.GreaterOrEqual(ScrapCatalog.GetEnemySpeedScale(3, ScrapDifficulty.Normal), 1.08f, "F-217: Wave 3+ Normal enemy speed must keep pressure.");
+            Assert.Less(ScrapCatalog.GetEnemySpeedScale(1, ScrapDifficulty.Normal), ScrapCatalog.GetEnemySpeedScale(3, ScrapDifficulty.Normal), "F-218: Wave 1 speed must ease in cleanly.");
+            Assert.Greater(ScrapCatalog.GetEnemySpeedScale(3, ScrapDifficulty.Hard), ScrapCatalog.GetEnemySpeedScale(3, ScrapDifficulty.Normal));
             Assert.GreaterOrEqual(ScrapUpgradeLedger.GetDef(ScrapUpgrade.Regeneration).BaseCost, 65, "F-217: Regeneration must be a meaningful investment.");
+
+            // F-218: Wave 1 must stay fair for zero-upgrade 100 HP players (no Rammer/Kamikaze swaps, <=18 dmg Hunter hit, faster player ram stays safe!)
+            var w1NormalSchedule = ScrapWaveTable.BuildSpawnSchedule(1, 2, ScrapDifficulty.Normal, 20261229);
+            Assert.IsFalse(w1NormalSchedule.Exists(s => s.Kind == ScrapEnemyKind.Rammer || s.Kind == ScrapEnemyKind.Kamikaze),
+                "F-218: Wave 1 must NEVER swap Rookies into one-shot Rammers or Kamikazes.");
+            Assert.LessOrEqual(ScrapCatalog.ComputeScaledEnemyDamage(18f, 1, ScrapDifficulty.Normal), 18f,
+                "F-218: Wave 1 Normal Hunter damage must stay forgiving (<=18 HP).");
+            Assert.Greater(ScrapCatalog.ComputeScaledEnemyDamage(18f, 3, ScrapDifficulty.Normal), 32f,
+                "F-217/F-218: Wave 3+ Normal damage must ramp up to full F-217 challenge.");
+            ScrapImpact fasterRam = ScrapCombatMath.ResolvePlayerEnemyCollision(
+                Vector3.zero, new Vector3(14f, 0f, 0f),
+                new Vector3(3f, 0f, 0f), new Vector3(-9f, 0f, 0f),
+                ScrapCatalog.GetEnemy(ScrapEnemyKind.Hunter), 1, ScrapDifficulty.Normal, playerDashing: false);
+            Assert.AreEqual(0f, fasterRam.DamageToPlayer, 0.001f, "F-218: Winning a ram with higher closing speed must be safe!");
 
             var eng = new ScrapMatchEngine();
             eng.Begin(ScrapDifficulty.Normal, new[] { true, true, false, false }, 20261228);

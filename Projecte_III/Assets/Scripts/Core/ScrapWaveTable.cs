@@ -107,12 +107,12 @@ namespace MotorBrawl.Core
 
         private static readonly ScrapWaveSpec[] Waves =
         {
-            // Wave 1: Elimination (75s) — 12 Rookie, 3 Sprinter, 2 Hunter (immediate pressure!)
+            // Wave 1: Elimination (75s) — 11 Rookie, 3 Sprinter, 2 Hunter paced over 26s (fair zero-upgrade opener!)
             new ScrapWaveSpec(
-                1, ScrapObjective.Elimination, 75f, 0f, 20f, 30,
+                1, ScrapObjective.Elimination, 75f, 0f, 26f, 35,
                 new[]
                 {
-                    new ScrapWaveGroup(ScrapEnemyKind.Rookie, 12),
+                    new ScrapWaveGroup(ScrapEnemyKind.Rookie, 11),
                     new ScrapWaveGroup(ScrapEnemyKind.Sprinter, 3),
                     new ScrapWaveGroup(ScrapEnemyKind.Hunter, 2)
                 }),
@@ -332,7 +332,10 @@ namespace MotorBrawl.Core
             ScrapWaveSpec spec = GetWaveSpec(wave1Based, matchSeed, campaignFinale);
             ScrapDifficultyDef diff = ScrapCatalog.GetDifficulty(difficulty);
             ScrapMutatorModifiers mut = ScrapMutatorState.ComputeModifiersFromBits(activeMutatorBits);
-            float countMult = ScrapCatalog.GetTeamCountScale(teamSize) * diff.EnemyCountMult * mut.EnemyCountMult;
+            float earlyCountRamp = wave1Based <= 1 ? 0.84f : 1.00f;
+            float countMult = ScrapCatalog.GetTeamCountScale(teamSize) * diff.EnemyCountMult * mut.EnemyCountMult * earlyCountRamp;
+            // F-218: Never swap Wave 1 Rookies into lethal Rammers/Kamikazes before players have a single Shop visit!
+            float effectiveSpecialSwap = wave1Based <= 1 ? 0f : (wave1Based == 2 ? diff.SpecialSwapFraction * 0.5f : diff.SpecialSwapFraction);
 
             var flatKinds = new List<ScrapEnemyKind>(72);
             var rng = new System.Random(unchecked(matchSeed * 7919 + wave1Based * 104729));
@@ -347,9 +350,9 @@ namespace MotorBrawl.Core
                 for (int k = 0; k < scaled; k++)
                 {
                     ScrapEnemyKind kind = grp.Kind;
-                    if (kind == ScrapEnemyKind.Rookie && diff.SpecialSwapFraction > 0f && rng.NextDouble() < diff.SpecialSwapFraction)
+                    if (kind == ScrapEnemyKind.Rookie && effectiveSpecialSwap > 0f && rng.NextDouble() < effectiveSpecialSwap)
                     {
-                        int roll = rng.Next(0, 5);
+                        int roll = wave1Based == 2 ? rng.Next(0, 2) : rng.Next(0, 5);
                         switch (roll)
                         {
                             case 0: kind = ScrapEnemyKind.Sprinter; break;

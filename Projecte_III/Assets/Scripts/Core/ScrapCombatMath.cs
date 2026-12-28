@@ -22,7 +22,7 @@ namespace MotorBrawl.Core
     {
         public const float MinRamClosingSpeed = 4.0f;
         public const float MaxHorizontalEnemyLaunch = 54.0f;
-        public const float PlayerContactDamageThreshold = 0.35f;
+        public const float PlayerContactDamageThreshold = 0.48f;
         public const float PairHitCooldownSec = 0.35f;
         public const float ActivePushMinClosingSpeed = 9.5f;
         public const float TurboPushMinClosingSpeed = 15.5f;
