@@ -311,6 +311,17 @@ namespace MotorBrawl.Core
             }
         }
 
+        /// <summary>
+        /// F-208: Formats wave counter as "WAVE 3 / 10" in finite runs or "WAVE 3 / ∞" in Endless mode (totalWaves &lt;= 0).
+        /// </summary>
+        public static string FormatWaveLabel(string waveFormat, int wave, int totalWaves)
+        {
+            string fmt = string.IsNullOrEmpty(waveFormat) ? "WAVE {0} / {1}" : waveFormat;
+            return totalWaves <= 0
+                ? string.Format(fmt, wave, "\u221E")
+                : string.Format(fmt, wave, totalWaves);
+        }
+
         public static string GetEnemyNameKey(ScrapEnemyKind kind)
         {
             switch (kind)

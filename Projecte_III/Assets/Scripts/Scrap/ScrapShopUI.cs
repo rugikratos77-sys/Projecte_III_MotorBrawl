@@ -177,7 +177,7 @@ namespace MotorBrawl.Scrap
 
         private void LateUpdate()
         {
-            if (!IsOpen) return;
+            if (!IsOpen || InGameMenu.IsPauseOpenStatic) return;
             FitScreen();
             // PlayerInputs samples held controls in Update. A ready callback may close the shop.
             for (int i = 0; i < _bays.Length && IsOpen; i++) _bays[i].Poll();
@@ -187,8 +187,9 @@ namespace MotorBrawl.Scrap
         {
             _title.text = LocalizationManager.Get("scrap.shop.title", "UPGRADE SHOP");
             string objective = LocalizationManager.Get(ScrapCatalog.GetObjectiveKey(_objective), _objective.ToString().ToUpperInvariant());
+            string wavePair = _totalWaves <= 0 ? (_nextWave + " / \u221E") : (_nextWave + " / " + _totalWaves);
             _next.text = string.Format(LocalizationManager.Get("scrap.shop.next_wave", "NEXT: WAVE {0} - {1}"),
-                _nextWave + " / " + _totalWaves, objective);
+                wavePair, objective);
             _walletFormat = LocalizationManager.Get("scrap.hud.wallet", "SCRAP: {0}");
             _reactorFormat = LocalizationManager.Get("scrap.reactor", "REACTOR") + "  {0} / {1}";
             _hpFormat = LocalizationManager.Get("scrap.shop.hp_pill", "HP {0}/{1}");

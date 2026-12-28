@@ -69,8 +69,9 @@ namespace MotorBrawl.Scrap
             _reactorFill = ScrapUi.Bar(dash.transform, -22, 622, 40);
             _reactorText = ScrapUi.Text("Reactor HP", dash.transform, 0, -22, 586, 38, 29, Color.white);
 
-            _banner = ScrapUi.Panel("Alert", transform, 0, -165, 568, 62, Theme.HotCrimson, true, top);
-            _bannerText = ScrapUi.Text("Message", _banner.transform, 0, 0, 526, 53, 38, Color.white);
+            // F-209: Sit cleanly below the top-docked Rage bar (y = -139, bottom -153) so alerts never cover Rage!
+            _banner = ScrapUi.Panel("Alert", transform, 0, -188, 568, 56, Theme.HotCrimson, true, top);
+            _bannerText = ScrapUi.Text("Message", _banner.transform, 0, 0, 526, 48, 35, Color.white);
             _banner.gameObject.SetActive(false);
 
             // F-204 / F-206: Compact Wave 1 combat clarity tip pill positioned cleanly above the bottom team bar
@@ -171,7 +172,7 @@ namespace MotorBrawl.Scrap
             bool stageChanged = !_started || _phase != phase || _wave != wave;
             bool retry = _started && (retriesRemaining < _retries || _phase == ScrapPhase.WaveLost && wave == _wave);
             bool details = stageChanged || objective != _objective;
-            if (details || totalWaves != _total) _waveText.SetText(_waveFormat, wave, totalWaves);
+            if (details || totalWaves != _total) _waveText.text = ScrapCatalog.FormatWaveLabel(_waveFormat, wave, totalWaves);
             if (details) _objectiveText.text = _objectives[(int)objective];
 
             _timed = phase != ScrapPhase.Combat || objective == ScrapObjective.Survival
@@ -269,6 +270,23 @@ namespace MotorBrawl.Scrap
 
         private void LateUpdate()
         {
+            // F-207: Whenever Pause / Settings / blocking modal is open, hide floating world-space revive badges,
+            // damage popups & hurt vignette so nothing ever draws over the PAUSED menu buttons!
+            bool blockedByOverlay = InGameMenu.IsPauseOpenStatic
+                || MotorBrawl.Visuals.SceneUIBeautifier.IsBlockingArenaModalOpen();
+            if (blockedByOverlay)
+            {
+                for (int i = 0; i < _cards.Length; i++)
+                {
+                    _cards[i].SetMarkerHiddenForOverlay();
+                    _damagePopups[i].SetHiddenForOverlay();
+                }
+                for (int i = 0; i < _vignetteEdges.Length; i++)
+                    if (_vignetteEdges[i] != null && _vignetteEdges[i].gameObject.activeSelf)
+                        _vignetteEdges[i].gameObject.SetActive(false);
+                return;
+            }
+
             float dt = Time.deltaTime;
             if (_bannerTime > 0)
             {
@@ -287,6 +305,8 @@ namespace MotorBrawl.Scrap
                 for (int i = 0; i < _vignetteEdges.Length; i++)
                 {
                     if (_vignetteEdges[i] == null) continue;
+                    if (_vignetteTimer > 0f && !_vignetteEdges[i].gameObject.activeSelf)
+                        _vignetteEdges[i].gameObject.SetActive(true);
                     Color c = _vignetteEdges[i].color;
                     c.a = alpha;
                     _vignetteEdges[i].color = c;
@@ -315,7 +335,7 @@ namespace MotorBrawl.Scrap
             if (!_started) return;
 
             // Language can change from the pause menu while the manager isn't ticking.
-            _waveText.SetText(_waveFormat, _wave, _total);
+            _waveText.text = ScrapCatalog.FormatWaveLabel(_waveFormat, _wave, _total);
             _objectiveText.text = _objectives[(int)_objective];
             SetCounter(_timed, _count);
             _reactorText.SetText(_reactorFormat, _hp, _maxHp);
@@ -447,6 +467,12 @@ namespace MotorBrawl.Scrap
                 _root.localScale = Vector3.one * (1f + t * 0.11f);
             }
 
+            internal void SetMarkerHiddenForOverlay()
+            {
+                if (_marker != null && _marker.gameObject.activeSelf)
+                    _marker.gameObject.SetActive(false);
+            }
+
             internal void Project(Camera camera, Vector2 size)
             {
                 bool visible = camera != null;
@@ -490,6 +516,12 @@ namespace MotorBrawl.Scrap
                 _text.gameObject.SetActive(true);
             }
 
+            internal void SetHiddenForOverlay()
+            {
+                if (_text != null && _text.gameObject.activeSelf)
+                    _text.gameObject.SetActive(false);
+            }
+
             internal void Tick(float dt, Camera camera, Vector2 size)
             {
                 if (_elapsed <= 0f) return;
@@ -500,6 +532,7 @@ namespace MotorBrawl.Scrap
                     _text.gameObject.SetActive(false);
                     return;
                 }
+                if (!_text.gameObject.activeSelf) _text.gameObject.SetActive(true);
                 float u = _elapsed / Duration;
                 Vector3 v = camera.WorldToViewportPoint(_worldPos + Vector3.up * (u * 2.2f));
                 if (v.z < 0f) { _text.gameObject.SetActive(false); return; }

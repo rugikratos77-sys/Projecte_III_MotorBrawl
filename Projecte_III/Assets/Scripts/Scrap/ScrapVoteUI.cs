@@ -137,7 +137,7 @@ namespace MotorBrawl.Scrap
 
         private void LateUpdate()
         {
-            if (!IsOpen) return;
+            if (!IsOpen || InGameMenu.IsPauseOpenStatic) return;
             FitScreen();
             // PlayerInputs updates held controls in Update. A vote can close the panel immediately.
             for (int i = 0; i < _voters.Length && IsOpen; i++) _voters[i].Poll();

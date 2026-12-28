@@ -47,12 +47,13 @@ namespace MotorBrawl.Scrap
             Edge("Right", new Vector2(1, .5f), false);
             _glow.gameObject.SetActive(false);
 
-            // ScrapHud's dashboard ends at 120 and the alert (including shadow) at 201.
-            Image dock = ScrapUi.Panel("Rage", transform, 0, -222, 426, 32, Theme.NavyPanel,
+            // F-209: Dock the Rage bar snugly underneath ScrapHud's top Reactor dashboard (bottom at -120)
+            // so it stays cleanly in the sky margin above the arena rim and never blocks cars or P1..P4 tags!
+            Image dock = ScrapUi.Panel("Rage", transform, 0, -139, 426, 28, Theme.NavyPanel,
                 true, new Vector2(.5f, 1));
-            _fill = ScrapUi.Bar(dock.transform, 0, 420, 26);
+            _fill = ScrapUi.Bar(dock.transform, 0, 420, 22);
             ScrapUi.Fill(_fill, 0, Theme.SunGoldDark);
-            _label = ScrapUi.Text("Rage or Frenzy", dock.transform, 0, 0, 392, 26, 24, Color.white);
+            _label = ScrapUi.Text("Rage or Frenzy", dock.transform, 0, 0, 392, 22, 21, Color.white);
             for (int i = 0; i < _toasts.Length; i++) _toasts[i] = new Toast(transform);
         }
 

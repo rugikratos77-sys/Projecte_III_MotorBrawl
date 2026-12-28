@@ -113,7 +113,7 @@ namespace MotorBrawl.Scrap
                 : _percent == 0 ? LocalizationManager.Get("scrap.result.reactor_lost", "REACTOR DESTROYED")
                 : LocalizationManager.Get("scrap.result.team_down", "TEAM DOWN");
             _reason.text = LocalizationManager.Get(_reasonKey, fallback);
-            _wave.SetText(LocalizationManager.Get("scrap.hud.wave", "WAVE {0} / {1}"), _waveReached, _totalWaves);
+            _wave.text = ScrapCatalog.FormatWaveLabel(LocalizationManager.Get("scrap.hud.wave", "WAVE {0} / {1}"), _waveReached, _totalWaves);
             _kills.SetText(LocalizationManager.Get("scrap.result.kills", "KILLS {0}"), _totalKills);
             _scrap.SetText(LocalizationManager.Get("scrap.result.earned", "SCRAP +{0}"), _earned);
             _reactor.SetText(LocalizationManager.Get("scrap.reactor", "REACTOR") + "   {0}%", _percent);

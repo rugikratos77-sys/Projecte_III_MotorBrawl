@@ -10,9 +10,16 @@ public class InGameMenu : MonoBehaviour
     [SerializeField] GameObject menuSet, menuSettings;
     [SerializeField] Color baseColor, hoverColor;
 
+    private static InGameMenu _activeInstance;
+
     public bool IsAnyPauseMenuOpen =>
         (menuSet != null && menuSet.activeInHierarchy)
         || (menuSettings != null && menuSettings.activeInHierarchy);
+
+    public static bool IsPauseOpenStatic => _activeInstance != null && _activeInstance.IsAnyPauseMenuOpen;
+
+    public const int PauseOverlaySortingOrder = 180;
+    public const int PauseSettingsSortingOrder = 185;
 
     GlobalMenuInputs inputs;
     PlayersManager playersManager;
@@ -28,6 +35,7 @@ public class InGameMenu : MonoBehaviour
 
     void Start()
     {
+        _activeInstance = this;
         inputs = GetComponent<GlobalMenuInputs>();
         GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
         if (pmObj != null) playersManager = pmObj.GetComponent<PlayersManager>();
@@ -40,12 +48,32 @@ public class InGameMenu : MonoBehaviour
             if ((t = menuSet.transform.Find("Replay Button")) != null) buttons[(int)InGameButton.REPLAY] = t.GetComponent<Button>();
             if ((t = menuSet.transform.Find("Settings Button")) != null) buttons[(int)InGameButton.SETTINGS] = t.GetComponent<Button>();
             if ((t = menuSet.transform.Find("Exit Button")) != null) buttons[(int)InGameButton.EXIT] = t.GetComponent<Button>();
+            EnsureTopOverlaySorting(menuSet, PauseOverlaySortingOrder);
             menuSet.SetActive(false);
         }
+        if (menuSettings != null)
+            EnsureTopOverlaySorting(menuSettings, PauseSettingsSortingOrder);
+    }
+
+    /// <summary>
+    /// F-207: Ensures Pause & in-game Settings render strictly above all mode HUDs (SCRAP HUD/Shop/Vote/Results,
+    /// Derby, Race, Crown Rush, Overhead tags) and intercept pointer clicks cleanly.
+    /// </summary>
+    public static void EnsureTopOverlaySorting(GameObject panel, int sortingOrder)
+    {
+        if (panel == null) return;
+        Canvas c = panel.GetComponent<Canvas>();
+        if (c == null) c = panel.AddComponent<Canvas>();
+        c.overrideSorting = true;
+        c.sortingOrder = sortingOrder;
+        if (panel.GetComponent<GraphicRaycaster>() == null)
+            panel.AddComponent<GraphicRaycaster>();
     }
 
     private void OnDestroy()
     {
+        if (_activeInstance == this)
+            _activeInstance = null;
         if (_pausedTimeScale && Time.timeScale == 0.0f)
         {
             Time.timeScale = 1.0f;
@@ -120,6 +148,7 @@ public class InGameMenu : MonoBehaviour
                 bool isOnlineActive = onlineNet != null && onlineNet.IsOnlineSessionActive;
                 if (menuSet.activeSelf)
                 {
+                    EnsureTopOverlaySorting(menuSet, PauseOverlaySortingOrder);
                     _openedFrame = Time.frameCount;
                     idx = 0;
                     ResetButtonColors();
@@ -341,6 +370,7 @@ public class InGameMenu : MonoBehaviour
     {
         if (_transitioning || menuSettings == null) return;
         menuSettings.SetActive(true);
+        EnsureTopOverlaySorting(menuSettings, PauseSettingsSortingOrder);
         SettingsMenuScript sms = menuSettings.GetComponent<SettingsMenuScript>();
         if (sms != null) sms.Init(inputs, playerManaging);
         idx = (int)InGameButton.SETTINGS;

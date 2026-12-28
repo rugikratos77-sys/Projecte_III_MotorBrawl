@@ -1252,6 +1252,36 @@ namespace MotorBrawl.Tests.PlayMode
                 Rigidbody rb0 = p0.GetComponent<Rigidbody>();
                 Assert.IsTrue(rb0.isKinematic, "Downed P0 must lock kinematic during Wave 1.");
 
+                // F-207: Open Pause menu while P0 is downed + damaged -> Pause MUST sort above ALL SCRAP canvases
+                // and floating revive/damage markers MUST hide cleanly while paused!
+                var pauseType = GetGameType("InGameMenu");
+                var pauseMgr = UnityEngine.Object.FindObjectOfType(pauseType, true) as Component;
+                if (pauseMgr != null)
+                {
+                    GameObject pausePanel = pauseType.GetField("menuSet", AllFlags).GetValue(pauseMgr) as GameObject;
+                    if (pausePanel != null)
+                    {
+                        pausePanel.SetActive(true);
+                        pauseType.GetMethod("EnsureTopOverlaySorting", AllFlags).Invoke(null, new object[] { pausePanel, 180 });
+                        yield return null;
+                        yield return null;
+
+                        Canvas pauseCanvas = pausePanel.GetComponent<Canvas>();
+                        Assert.IsNotNull(pauseCanvas, "F-207: Pause menuSet must carry its own top-sorting Canvas.");
+                        Assert.IsTrue(pauseCanvas.overrideSorting, "F-207: Pause menuSet Canvas must enable overrideSorting.");
+                        Assert.GreaterOrEqual(pauseCanvas.sortingOrder, 180, "F-207: Pause menuSet must render above all SCRAP UI canvases.");
+
+                        GameObject rescueMarker = GameObject.Find("Rescue P1");
+                        Assert.IsNull(rescueMarker, "F-207: Overhead 'Rescue P1' marker must be hidden while Pause menu is open.");
+                        GameObject hurtPop = GameObject.Find("HurtPop_0");
+                        Assert.IsNull(hurtPop, "F-207: Floating '-HP' damage popup must be hidden while Pause menu is open.");
+
+                        CaptureScrapShotIfRequested(Camera.main, "f207_pause_over_scrap.png");
+                        pausePanel.SetActive(false);
+                        yield return null;
+                    }
+                }
+
                 // Finish Wave 1 while P0 is still dead!
                 engine.NotifyEnemyKilled(ScrapEnemyKind.Rookie, 1);
                 engine.Tick(0.1f, new[] { p0.position, p1.position, Vector3.zero, Vector3.zero });
@@ -1301,7 +1331,37 @@ namespace MotorBrawl.Tests.PlayMode
                         if (wheels[w] != null) Assert.AreEqual(0f, wheels[w].brakeTorque, 0.01f, "F-201: Downed wheel brake lock must be cleared in Wave 2.");
                 }
 
-                // 3. F-203: Simultaneous explosion bursts in FERRALLA must throttle & never spike gain!
+                // 3. F-208 + F-209: Verify Rage bar sits snugly under top Reactor dashboard (never floating over arena)
+                // and Endless mode displays "WAVE 3 / ∞" / "ONADA 3 / ∞" instead of "WAVE 3 / 3"!
+                Component comboFx = scrapType.GetProperty("ComboFrenzyFX", AllFlags).GetValue(scrapMgr) as Component;
+                Assert.IsNotNull(comboFx, "F-209: ComboFrenzyFX must be active.");
+                Transform rageDock = comboFx.transform.Find("Rage");
+                Assert.IsNotNull(rageDock, "F-209: Rage dock panel must exist under ComboFrenzyFX.");
+                RectTransform rageRt = rageDock.GetComponent<RectTransform>();
+                Assert.GreaterOrEqual(rageRt.anchoredPosition.y, -150f, "F-209: Rage dock must sit snugly below top Reactor dashboard (y >= -150), not down over the arena!");
+
+                engine.Begin(ScrapDifficulty.Endless, new[] { true, true, false, false }, 20261228);
+                typeof(ScrapMatchEngine).GetMethod("PrepareWave", AllFlags).Invoke(engine, new object[] { 3, false });
+                typeof(ScrapMatchEngine).GetMethod("SetPhase", AllFlags).Invoke(engine, new object[] { ScrapPhase.Combat });
+                yield return null;
+                yield return null;
+                Component hudObj = scrapType.GetProperty("Hud", AllFlags).GetValue(scrapMgr) as Component;
+                object waveTmp = hudObj.GetType().GetField("_waveText", AllFlags).GetValue(hudObj);
+                Assert.IsNotNull(waveTmp);
+                PropertyInfo tmpTextProp = waveTmp.GetType().GetProperty("text", AllFlags);
+                string enWaveText = tmpTextProp.GetValue(waveTmp) as string ?? string.Empty;
+                Assert.IsTrue(enWaveText.Contains("3 / \u221E"), $"F-208: Endless Wave 3 must display '3 / ∞', got '{enWaveText}'.");
+                CaptureScrapShotIfRequested(Camera.main, "f208_f209_endless_rage_en.png");
+
+                LocalizationManager.SetLanguage(GameLanguage.Catalan, savePreference: false);
+                yield return null;
+                yield return null;
+                string caWaveText = tmpTextProp.GetValue(waveTmp) as string ?? string.Empty;
+                Assert.IsTrue(caWaveText.Contains("3 / \u221E"), $"F-208: Catalan Endless Wave 3 must display '3 / ∞', got '{caWaveText}'.");
+                CaptureScrapShotIfRequested(Camera.main, "f208_f209_endless_rage_ca.png");
+                LocalizationManager.SetLanguage(GameLanguage.English, savePreference: false);
+
+                // 4. F-203: Simultaneous explosion bursts in FERRALLA must throttle & never spike gain!
                 var audioType = GetGameType("AudioManager");
                 Component audioMgr = UnityEngine.Object.FindObjectOfType(audioType, true) as Component;
                 Assert.IsNotNull(audioMgr);

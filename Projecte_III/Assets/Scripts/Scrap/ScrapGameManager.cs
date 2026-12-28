@@ -1762,7 +1762,7 @@ namespace MotorBrawl.Scrap
 
             BuildPlayerShopViews();
             ShopUI.Open(
-                nextWave, Engine.IsEndlessMode ? nextWave : Engine.TotalWaves, nextSpec.Objective,
+                nextWave, Engine.IsEndlessMode ? 0 : Engine.TotalWaves, nextSpec.Objective,
                 previewEntries, Engine.GetPhaseRemainingSeconds(),
                 Engine.ReactorHp, Engine.ReactorMaxHp, _shopViews, _playerInputsBuf);
         }
@@ -1903,8 +1903,8 @@ namespace MotorBrawl.Scrap
                     _activeFugitive = null;
                     string objLabel = LocalizationManager.Get(ScrapCatalog.GetObjectiveKey(Engine.CurrentObjective), Engine.CurrentObjective.ToString().ToUpperInvariant());
                     string waveFmt = LocalizationManager.Get("scrap.hud.wave", "WAVE {0} / {1}");
-                    int displayTotal = Engine.IsEndlessMode ? Engine.Wave : Engine.TotalWaves;
-                    Hud.ShowBanner($"{string.Format(waveFmt, Engine.Wave, displayTotal)}  |  {objLabel}", CartoonUITheme.ArcadeBlue, 2.8f);
+                    int displayTotal = Engine.IsEndlessMode ? 0 : Engine.TotalWaves;
+                    Hud.ShowBanner($"{ScrapCatalog.FormatWaveLabel(waveFmt, Engine.Wave, displayTotal)}  |  {objLabel}", CartoonUITheme.ArcadeBlue, 2.8f);
                     if (Engine.Wave == 1)
                         Hud.ShowCombatRuleTip(5.5f);
                     if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("CountdownNumbers_SFX", 1.1f);
@@ -2105,7 +2105,7 @@ namespace MotorBrawl.Scrap
                 victory,
                 victory ? "scrap.victory.subtitle" : Engine.DefeatReasonKey,
                 Engine.Wave,
-                Engine.IsEndlessMode ? Engine.Wave : Engine.TotalWaves,
+                Engine.IsEndlessMode ? 0 : Engine.TotalWaves,
                 Engine.TotalKills,
                 Engine.TotalScrapEarned,
                 ratio,
@@ -2386,7 +2386,7 @@ namespace MotorBrawl.Scrap
             if (Hud.gameObject.activeSelf)
             {
                 Hud.Refresh(
-                    Engine.Phase, Engine.Wave, Engine.IsEndlessMode ? Engine.Wave : Engine.TotalWaves,
+                    Engine.Phase, Engine.Wave, Engine.IsEndlessMode ? 0 : Engine.TotalWaves,
                     Engine.CurrentObjective, Engine.ReactorHp, Engine.ReactorMaxHp,
                     Engine.TotalEnemiesRemaining, Engine.GetPhaseRemainingSeconds(),
                     Engine.RetriesRemaining, _hudSnapshots);

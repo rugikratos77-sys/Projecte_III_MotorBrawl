@@ -1158,6 +1158,12 @@ namespace MotorBrawl.Tests.EditMode
             Assert.IsFalse(GameModeConfig.ShouldHidePlayerLivesHud, "F-206: Deathmatch must keep stock lives HUD.");
             GameModeConfig.SelectExplicitMode(MatchMode.RaceMode);
             Assert.IsFalse(GameModeConfig.ShouldHidePlayerLivesHud, "F-206: Race Mode must keep stock lives HUD.");
+
+            // 5. F-208: Endless mode formats wave total as infinity symbol instead of repeating wave/wave!
+            Assert.AreEqual("WAVE 3 / \u221E", ScrapCatalog.FormatWaveLabel("WAVE {0} / {1}", 3, 0));
+            Assert.AreEqual("ONADA 3 / \u221E", ScrapCatalog.FormatWaveLabel("ONADA {0} / {1}", 3, 0));
+            Assert.AreEqual("WAVE 3 / 10", ScrapCatalog.FormatWaveLabel("WAVE {0} / {1}", 3, 10));
+            Assert.AreEqual("ONADA 1 / 10", ScrapCatalog.FormatWaveLabel("ONADA {0} / {1}", 1, 10));
         }
     }
 }

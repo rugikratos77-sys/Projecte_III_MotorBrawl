@@ -495,7 +495,7 @@ namespace MotorBrawl.Scrap
             }
 
             // 4. Refresh HUD, ObjectiveActors & BossHud
-            int displayTotal = pkt.Difficulty == ScrapDifficulty.Endless ? pkt.Wave : ScrapWaveTable.CurrentTotalWaves;
+            int displayTotal = pkt.Difficulty == ScrapDifficulty.Endless ? 0 : ScrapWaveTable.CurrentTotalWaves;
             int retries = pkt.RetriesRemaining == 255 ? -1 : pkt.RetriesRemaining;
 
             if (_mgr.Hud != null)
