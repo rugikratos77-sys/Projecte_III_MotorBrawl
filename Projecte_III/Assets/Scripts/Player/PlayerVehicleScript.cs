@@ -1119,7 +1119,7 @@ public class PlayerVehicleScript : MonoBehaviour
         if (forward && !backward)
         {
             if (v.y <= vehicleMaxSpeed * 0.5f)
-                flatV += forwardHoriz * (vehicleAcceleration * accelScale * Mathf.Lerp(1f, raceCatchUpMult, 1.15f));
+                flatV += forwardHoriz * (vehicleAcceleration * accelScale * raceCatchUpMult);
         }
         else if (backward && !forward)
         {

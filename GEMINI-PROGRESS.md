@@ -1950,3 +1950,11 @@
 - **F-219**:
   - `en.json` / `ca.json` / `ScrapShopUI.cs`: renamed the ambiguous bottom Shop button (`REPAIR (+40 HP / 10)` / `REPARA (+40 HP / 10)`) to **`FIX REACTOR (+40 / 10)`** / **`REPARA REACTOR (+40/10)`** (preserving dynamic `+60` `ProMechanics` substitution) and the ally revive-speed upgrade (`REPAIR` / `REPARACIÓ`) to **`REVIVE SPEED`** / **`REANIMACIÓ`** so it is immediately distinct from `HEAL CAR (+50% / 15)` and `ARMOR`.
 - **Verification Results**: Visually verified EN & CA live Metal GPU Shop renders (`f200_shop_heal_en.png`, `f200_shop_heal_ca.png`, zero clipping); `99/99` EditMode passed, `99/99` PlayMode passed (`MemoryBudget`: `254 -> 254`, `delta=0`), `614/614` EN/CA parity, and macOS Universal build (`2026-12-29/MotorBrawl.app`) succeeded with `0` errors.
+
+---
+
+## Balance & Feel F-220 (`feature/tournamentMode`): Fast Race Mode Leader Pace & Balanced Position Catch-Up
+- **F-220**:
+  - `RaceCircuitEngine.cs` / `PlayerVehicleScript.cs`: raised 1st-place base top speed (`RaceMaxSpeedMultiplier`: `1.72 -> 2.15`, ~`25.8 -> 32.3 m/s`), acceleration (`1.95 -> 2.25`), and cornering grip/yaw (`LateralGrip 18.5 -> 20.5`, `Yaw 3.85/3.35 -> 4.05/3.55`), while tightening trailing catch-up from extreme `+32%` (`1.32x`) down to a crisp balanced `+14%` (`1.14x`) and removing the extra `1.15x` acceleration exaggeration so pulling into 1st place feels fast and smooth instead of slamming into mud.
+  - `RaceModeEditModeTests.cs` & `RaceModePlayModeTests.cs`: updated F-220 assertions verifying fast leader base speed (`>= 2.10x`) and balanced catch-up (`1.12x..1.18x`).
+- **Verification Results**: `99/99` EditMode passed, `99/99` PlayMode passed (`MemoryBudget`: `253 -> 253`, `delta=0`, `560.0 -> 560.0 MB`), and macOS Universal build (`2026-12-29/MotorBrawl.app`) succeeded with `0` errors.

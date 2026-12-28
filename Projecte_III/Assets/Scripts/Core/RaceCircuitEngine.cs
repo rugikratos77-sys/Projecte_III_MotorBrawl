@@ -60,21 +60,21 @@ namespace MotorBrawl.Core
         public const float CamMaxFov = 64.0f;
 
         // =========================================================================
-        // F-048: FAST, RAZOR-SHARP RACE-MODE-ONLY HANDLING & CONTROLLED BUMP TUNING
+        // F-048 / F-220: FAST, RAZOR-SHARP RACE-MODE-ONLY HANDLING & CONTROLLED BUMP TUNING
         // (Derby Mode and Road Mode remain 100% untouched!)
         // =========================================================================
-        public const float RaceMaxSpeedMultiplier = 1.72f;          // Much faster circuit racing pace vs Derby 1.16x
-        public const float RaceAccelerationMultiplier = 1.95f;      // Punchy corner-exit acceleration
+        public const float RaceMaxSpeedMultiplier = 2.15f;          // F-220: Genuinely fast leader pace (~32.3 m/s vs old sluggish 25.8 m/s)
+        public const float RaceAccelerationMultiplier = 2.25f;      // Punchy corner-exit acceleration even in 1st place
         public const float RaceTorqueMultiplier = 3.00f;
         public const float RaceMaxAngularVelocityMultiplier = 3.80f;
-        public const float RaceLowSpeedYawRate = 3.85f;             // rad/s (~220 deg/s) crisp hairpin turn-in
-        public const float RaceHighSpeedYawRate = 3.35f;            // rad/s (~192 deg/s) agile high-speed carving
+        public const float RaceLowSpeedYawRate = 4.05f;             // rad/s crisp hairpin turn-in at higher F-220 pace
+        public const float RaceHighSpeedYawRate = 3.55f;            // rad/s agile high-speed carving
         public const float RaceSteerResponseRate = 28.0f;           // rad/s^2 near-instant steering snap
         public const float RaceSteerDampingRate = 34.0f;            // rad/s^2 zero wobble on release
-        public const float RaceLateralGripRate = 18.5f;             // High rail-carving lateral grip for clean racing lines
+        public const float RaceLateralGripRate = 20.5f;             // High rail-carving lateral grip for clean racing lines
         public const float RaceBrakeMultiplier = 2.40f;             // Crisp corner braking
         public const float RaceDashRamVelocityMultiplier = 1.45f;   // Controlled Race Dash shove (vs Derby 2.3x)
-        public const float RaceLastPlaceCatchUpMaxMultiplier = 1.32f; // F-055 / F-058: Notorious +32% catch-up top speed for last place!
+        public const float RaceLastPlaceCatchUpMaxMultiplier = 1.14f; // F-220: Balanced +14% trailing boost (down from extreme +32% that made 1st feel slow!)
 
         // F-059: Nerfed Race-Mode-only oil slip parameters (brief controlled skid instead of a Derby cliff spinout!)
         public const float RaceOilSlipDurationMultiplier = 0.42f;
@@ -85,8 +85,9 @@ namespace MotorBrawl.Core
         public const float RaceOilMaxYawCap = 3.6f;
 
         /// <summary>
-        /// F-055 / F-058: Notorious Mario-Kart-style catch-up speed bonus for trailing positions in Race Mode.
-        /// 1st place = 1.00x; scales linearly up to 1.32x for last alive place so trailing cars can clearly overtake.
+        /// F-055 / F-220: Balanced Mario-Kart-style catch-up speed bonus for trailing positions in Race Mode.
+        /// 1st place drives at full fast 1.00x (2.15x base); trailing cars scale smoothly up to +14% (1.14x) so
+        /// comebacks stay exciting without making the leader feel sluggish!
         /// </summary>
         public static float GetRankCatchUpSpeedMultiplier(int rank, int totalAlive)
         {

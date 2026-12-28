@@ -268,7 +268,9 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual(Vector3.zero, lightRub, "Gentle side-by-side racing rubs should produce zero knockback.");
             Assert.AreEqual(0f, lightStun);
 
-            // F-055: Trailing racers in Race Mode receive a progressive catch-up speed bonus
+            // F-055 / F-220: Fast 1st-place base speed + balanced progressive catch-up (not extreme slowdown gap!)
+            Assert.GreaterOrEqual(RaceCircuitEngine.RaceMaxSpeedMultiplier, 2.10f, "F-220: 1st-place base Race speed must feel genuinely fast.");
+            Assert.LessOrEqual(RaceCircuitEngine.RaceLastPlaceCatchUpMaxMultiplier, 1.18f, "F-220: Catch-up gap must stay balanced so 1st place never feels slow.");
             float m1 = RaceCircuitEngine.GetRankCatchUpSpeedMultiplier(1, 4);
             float m2 = RaceCircuitEngine.GetRankCatchUpSpeedMultiplier(2, 4);
             float m3 = RaceCircuitEngine.GetRankCatchUpSpeedMultiplier(3, 4);
