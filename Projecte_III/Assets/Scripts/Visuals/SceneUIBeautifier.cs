@@ -526,9 +526,8 @@ namespace MotorBrawl.Visuals
                 }
             }
 
-            // 2. Top-right legacy Parsec button -> hide non-functional Parsec globe on macOS; normalize elsewhere
-            bool hideBrokenParsec = Application.platform == RuntimePlatform.OSXPlayer
-                || Application.platform == RuntimePlatform.OSXEditor;
+            // 2. F-210: Hide legacy Parsec globe button ("Online Button") on ALL platforms (Windows, macOS, Linux)
+            //    since standalone Online Multiplayer (OnlineMenuUI) replaces Parsec cleanly in the top-right slot!
             foreach (Button b in Object.FindObjectsOfType<Button>(true))
             {
                 if (b == null) continue;
@@ -537,38 +536,7 @@ namespace MotorBrawl.Visuals
                     || b.gameObject.name == "Online Button";
                 if (isLegacyParsecBtn)
                 {
-                    if (hideBrokenParsec)
-                    {
-                        b.gameObject.SetActive(false);
-                    }
-                    else
-                    {
-                        RectTransform pRt = b.GetComponent<RectTransform>();
-                        if (pRt != null)
-                        {
-                            pRt.anchorMin = new Vector2(1f, 1f);
-                            pRt.anchorMax = new Vector2(1f, 1f);
-                            pRt.pivot = new Vector2(1f, 1f);
-                            pRt.localScale = Vector3.one;
-                            pRt.anchoredPosition = new Vector2(-20f, -14f);
-                            pRt.sizeDelta = new Vector2(124f, 58f);
-                        }
-                        Image img = b.GetComponent<Image>();
-                        if (img != null)
-                            CartoonUITheme.StyleComicBox(img, CartoonUITheme.CreamCard, pill: true, shadowOffsetY: -5f, addInkBorder: true);
-                        Transform iconT = b.transform.Find("Icon");
-                        if (iconT != null)
-                        {
-                            RectTransform iRt = iconT.GetComponent<RectTransform>();
-                            if (iRt != null)
-                            {
-                                iRt.localScale = Vector3.one;
-                                iRt.sizeDelta = new Vector2(36f, 36f);
-                            }
-                            CartoonUITheme.EnsurePreserveAspect(iconT.GetComponent<Image>());
-                        }
-                        CartoonUITheme.AttachButtonJuice(b.gameObject, 1.06f);
-                    }
+                    b.gameObject.SetActive(false);
                 }
             }
 

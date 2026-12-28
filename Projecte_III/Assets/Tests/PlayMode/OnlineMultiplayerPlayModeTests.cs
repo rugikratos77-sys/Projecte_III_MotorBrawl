@@ -68,6 +68,14 @@ namespace MotorBrawl.Tests.PlayMode
                 var lobbyUi = UnityEngine.Object.FindObjectOfType(uiType, true) as Component;
                 Assert.IsNotNull(lobbyUi, "OnlineMenuUI should auto-spawn in Current Building Scene (Lobby).");
 
+                // F-210: Legacy Parsec globe button ("Online Button") must be hidden on ALL platforms
+                // and OnlineMultiplayerEntryBtn must dock flush at top-right (-20, -14).
+                Assert.IsNull(GameObject.Find("Online Button"), "F-210: Legacy Parsec 'Online Button' must be hidden in Lobby.");
+                GameObject entryBtnObj = GameObject.Find("OnlineMultiplayerEntryBtn");
+                Assert.IsNotNull(entryBtnObj, "OnlineMultiplayerEntryBtn must be visible in Lobby.");
+                RectTransform entryRt = entryBtnObj.GetComponent<RectTransform>();
+                Assert.AreEqual(-20f, entryRt.anchoredPosition.x, 0.5f, "F-210: Online button must dock flush at top-right (-20).");
+
                 Assert.IsFalse((bool)uiType.GetProperty("IsModalOpen", AllFlags).GetValue(lobbyUi));
                 uiType.GetMethod("OpenModal", AllFlags).Invoke(lobbyUi, null);
                 Assert.IsTrue((bool)uiType.GetProperty("IsModalOpen", AllFlags).GetValue(lobbyUi), "Online Server Browser modal should open cleanly from Lobby.");

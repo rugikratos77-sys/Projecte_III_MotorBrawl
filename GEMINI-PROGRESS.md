@@ -1897,3 +1897,12 @@
 - **F-209 (Top-Docked Rage Bar Above Arena Playfield)**:
   - `ScrapComboFrenzyFX.cs` / `ScrapHud.cs`: relocated the `Rage` dock from `y = -222` (`32px`, floating over the upper arena rim and car tags) up to `y = -139` (`28px`, bar `22px`) snugly tucked under the top Reactor dashboard (bottom at `-120`), and shifted the transient alert banner cleanly beneath it (`y = -188`, `56px`) with zero overlap.
 - **Verification Results**: Visually verified live Apple Metal GPU captures (`f207_pause_over_scrap.png`, `f208_f209_endless_rage_en.png`, `f208_f209_endless_rage_ca.png`, confirming crisp `∞` glyph rendering and unobstructed Pause & Rage positioning); `99/99` EditMode passed (`0` failures), `99/99` PlayMode passed (`MemoryBudgetPlayModeTests`: `233 -> 233` materials, `delta=0`, `561.4 -> 561.4 MB`), `589/589` EN/CA JSON parity, `0` Linux case clashes, and macOS Universal build (`2026-12-28/MotorBrawl.app`, `444 MB`) succeeded with `0` errors.
+
+---
+
+## Visual Polish F-210 (`feature/tournamentMode`): Hide Legacy Parsec Lobby Button on All Platforms
+- **F-210**:
+  - `SceneUIBeautifier.cs`: unconditionally hides the legacy Parsec globe button (`Online Button` / Parsec button) in the Lobby on Windows, macOS, and Linux instead of only macOS.
+  - `OnlineMenuUI.cs`: defensively hides `"Online Button"` on build and docks `OnlineMultiplayerEntryBtn` flush at the top-right corner (`(-20, -14)`) across all platforms.
+  - `OnlineMultiplayerPlayModeTests.cs`: added regression assertions confirming `"Online Button"` is hidden and `OnlineMultiplayerEntryBtn` docks flush at `x = -20`.
+- **Verification Results**: `99/99` EditMode passed (`0` failures), `99/99` PlayMode passed (`MemoryBudgetPlayModeTests`: `232 -> 232` materials, `delta=0`, `528.7 -> 528.7 MB`), and macOS Universal build (`2026-12-28/MotorBrawl.app`) succeeded with `0` errors.

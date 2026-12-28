@@ -330,11 +330,12 @@ namespace MotorBrawl.Online
             scaler.matchWidthOrHeight = 0.5f;
             _canvasObj.AddComponent<GraphicRaycaster>();
 
-            // Cleanly aligned to the Lobby top bar (same top edge y = -14 as the center GameModePanel & top-left Back button!)
-            bool parsecVisible = !(Application.platform == RuntimePlatform.OSXPlayer
-                || Application.platform == RuntimePlatform.OSXEditor);
+            // F-210: Legacy Parsec button ("Online Button") is hidden on all platforms; dock Online entry flush at top-right!
+            GameObject legacyOnlineBtn = GameObject.Find("Online Button");
+            if (legacyOnlineBtn != null) legacyOnlineBtn.SetActive(false);
+
             Vector2 entryAnchor = new Vector2(1f, 1f);
-            Vector2 entryPos = parsecVisible ? new Vector2(-156f, -14f) : new Vector2(-20f, -14f);
+            Vector2 entryPos = new Vector2(-20f, -14f);
             Vector2 entrySize = new Vector2(264f, 58f);
 
             Button entryBtn = CartoonUITheme.CreateComicButton(
