@@ -1767,3 +1767,10 @@
   - AGY runtime orchestrators & hooks: `ScrapBootstrap.cs`, `ScrapGameManager.cs`, `ScrapEnemyUnit.cs`, `ScrapEnemyPool.cs`, `ScrapPlayerBinding.cs` (Drift -> Turbo + downed control/kinematic lock), and `ScrapItemBridge.cs` wiring all 9 existing MotorBrawl items (`Shockwave`, `Spatula`, `Bomb Jump`, `Black Hole`, `Plunger`, `Oil`, `Paint`, `Boost`, `Hot Potato Bomb`) against enemies with zero friendly fire + AI teammate planning in `IA.cs`.
   - Menu & Localization: added 6th carousel card `SCRAP` / `FERRALLA` (`ScrapCardSlotIndex = 6`) in `MainMenuModeSelectorUI.cs`, `MatchMode.Scrap = 4` in `GameModeConfig.cs` (local-only until M4 via `ScrapOnlineEnabled = false`), Derby Reactor center exclusion in `DerbyArenaManager.cs`, and full `501/501` EN/CA JSON key parity.
 - **Verification Results**: Visually verified live Metal GPU captures (`f187_m1_menu_en/ca.png`, `f187_m1_combat_en/ca.png`); `79/79` EditMode passed (`0` failures), `93/93` PlayMode passed (`MemoryBudgetPlayModeTests`: `232 -> 232` materials, `delta=0`, `550.3 -> 550.3 MB`), and macOS Universal build succeeded with `0` errors.
+
+---
+
+## Fix F-189 (`feature/tournamentMode`): Linux Case-Sensitivity Unification (`Assets/scripts` -> `Assets/Scripts`)
+- **Root Cause**: The git index tracked 237 legacy files under `Projecte_III/Assets/scripts/` (plus `Assets/scripts.meta`) alongside 192+ newer files under `Projecte_III/Assets/Scripts/`. On case-sensitive Linux filesystems, Unity flagged *"same name, differs only in casing"* and ignored one of the folders.
+- **Fix**: Unified all 237 `Projecte_III/Assets/scripts/...` entries and `Assets/scripts.meta` cleanly via `git mv -f` into `Projecte_III/Assets/Scripts/...` (`Assets/Scripts.meta`), preserving 100% of `.meta` GUIDs and reducing repository-wide file and directory case clashes to **0 / 0**.
+- **Verification Results**: `79/79` EditMode passed (`0` failures); verified `0` case-insensitive file or directory collisions across all 6,800+ tracked paths.
