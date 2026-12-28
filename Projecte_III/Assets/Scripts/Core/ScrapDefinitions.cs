@@ -322,6 +322,10 @@ namespace MotorBrawl.Core
                 case ScrapEnemyKind.Guardian: return "scrap.enemy.guardian";
                 case ScrapEnemyKind.Splitter: return "scrap.enemy.splitter";
                 case ScrapEnemyKind.Titan: return "scrap.enemy.titan";
+                case ScrapEnemyKind.Convoy: return "scrap.enemy.convoy";
+                case ScrapEnemyKind.Fugitive: return "scrap.enemy.fugitive";
+                case ScrapEnemyKind.Mini: return "scrap.enemy.mini";
+                case ScrapEnemyKind.EscortTruck: return "scrap.enemy.escort_truck";
                 case ScrapEnemyKind.Boss: return "scrap.enemy.boss";
                 default: return "scrap.enemy.rookie";
             }

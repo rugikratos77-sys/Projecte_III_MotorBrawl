@@ -47,6 +47,10 @@ namespace MotorBrawl.Scrap
         public bool IsGuardianShielded;
         public bool HasSplit;
 
+        // M3 Objective path state (Convoy spiral / Escort / Fugitive / Boss)
+        public float PathProgress01;
+        public float PathStartAngleRad;
+
         // Hot Potato Bomb handed onto this enemy (explodes after 2.0s!)
         public bool HasHotPotatoBomb;
         public float HotPotatoFuseRemaining;
@@ -93,6 +97,8 @@ namespace MotorBrawl.Scrap
             MechanicHealFxCooldown = 0f;
             IsGuardianShielded = false;
             HasSplit = false;
+            PathProgress01 = 0f;
+            PathStartAngleRad = Mathf.Atan2(worldPos.z, worldPos.x);
 
             HasHotPotatoBomb = false;
             HotPotatoFuseRemaining = 0f;

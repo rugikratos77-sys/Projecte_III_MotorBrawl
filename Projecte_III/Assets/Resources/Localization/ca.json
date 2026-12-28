@@ -2113,6 +2113,226 @@
     {
       "key": "scrap.combo.revenge",
       "value": "VENJANÇA!"
+    },
+    {
+      "key": "scrap.enemy.convoy",
+      "value": "CONVOI"
+    },
+    {
+      "key": "scrap.enemy.fugitive",
+      "value": "FUGITIU"
+    },
+    {
+      "key": "scrap.enemy.mini",
+      "value": "MINI"
+    },
+    {
+      "key": "scrap.enemy.escort_truck",
+      "value": "CAMIÓ D'ESCORTA"
+    },
+    {
+      "key": "scrap.boss.phase1",
+      "value": "FASE 1: BLINDAT"
+    },
+    {
+      "key": "scrap.boss.phase2",
+      "value": "FASE 2: EXPOSAT"
+    },
+    {
+      "key": "scrap.boss.phase3",
+      "value": "FASE 3: FUSIÓ"
+    },
+    {
+      "key": "scrap.boss.titan_phase",
+      "value": "MINI-CAP"
+    },
+    {
+      "key": "scrap.defeat.convoys_escaped",
+      "value": "TOTS ELS CONVOIS HAN ARRIBAT!"
+    },
+    {
+      "key": "scrap.defeat.escort_destroyed",
+      "value": "CAMIÓ D'ESCORTA DESTRUÏT!"
+    },
+    {
+      "key": "scrap.defeat.territory_timeout",
+      "value": "TEMPS DE TERRITORI EXHAURIT!"
+    },
+    {
+      "key": "scrap.defeat.fugitive_escaped",
+      "value": "EL FUGITIU HA ESCAPAT!"
+    },
+    {
+      "key": "scrap.vote.title",
+      "value": "TRIA UN MUTADOR!"
+    },
+    {
+      "key": "scrap.vote.subtitle",
+      "value": "ONADA {0} SUPERADA  |  RISC I RECOMPENSA"
+    },
+    {
+      "key": "scrap.vote.hint",
+      "value": "ESQUERRA / DRETA PER TRIAR  -  ACCEPTA O CLICA PER VOTAR"
+    },
+    {
+      "key": "scrap.vote.gain",
+      "value": "AVANTATGE"
+    },
+    {
+      "key": "scrap.vote.cost",
+      "value": "COST"
+    },
+    {
+      "key": "scrap.mutator.last_chance_saved",
+      "value": "ÚLTIMA OPORTUNITAT! REACTOR SALVAT!"
+    },
+    {
+      "key": "scrap.mutator.heavyweight.name",
+      "value": "PES PESANT"
+    },
+    {
+      "key": "scrap.mutator.heavyweight.gain",
+      "value": "+40% FORÇA D'IMPACTE"
+    },
+    {
+      "key": "scrap.mutator.heavyweight.cost",
+      "value": "ENEMICS -20% EMPENTA"
+    },
+    {
+      "key": "scrap.mutator.war_economy.name",
+      "value": "ECONOMIA DE GUERRA"
+    },
+    {
+      "key": "scrap.mutator.war_economy.gain",
+      "value": "+50% FERRALLA"
+    },
+    {
+      "key": "scrap.mutator.war_economy.cost",
+      "value": "+20% ENEMICS"
+    },
+    {
+      "key": "scrap.mutator.last_chance.name",
+      "value": "ÚLTIMA OPORTUNITAT"
+    },
+    {
+      "key": "scrap.mutator.last_chance.gain",
+      "value": "EL REACTOR AGUANTA AL 15% 1 COP"
+    },
+    {
+      "key": "scrap.mutator.last_chance.cost",
+      "value": "VIDA MÀX. REACTOR -25%"
+    },
+    {
+      "key": "scrap.mutator.vampirism.name",
+      "value": "VAMPIRISME"
+    },
+    {
+      "key": "scrap.mutator.vampirism.gain",
+      "value": "ELIMINAR CURA +6 HP"
+    },
+    {
+      "key": "scrap.mutator.vampirism.cost",
+      "value": "REANIMAR DONA 30% HP"
+    },
+    {
+      "key": "scrap.mutator.duplication.name",
+      "value": "DUPLICACIÓ"
+    },
+    {
+      "key": "scrap.mutator.duplication.gain",
+      "value": "CAIXES D'OBJECTES X2 USOS"
+    },
+    {
+      "key": "scrap.mutator.duplication.cost",
+      "value": "15% ENEMICS AMB BESSÓ"
+    },
+    {
+      "key": "scrap.mutator.no_brakes.name",
+      "value": "SENSE FRENS"
+    },
+    {
+      "key": "scrap.mutator.no_brakes.gain",
+      "value": "JUGADORS +25% VELOCITAT"
+    },
+    {
+      "key": "scrap.mutator.no_brakes.cost",
+      "value": "FRENS 35%, ENEMICS +15% VEL."
+    },
+    {
+      "key": "scrap.mutator.pro_mechanics.name",
+      "value": "MECÀNICS PRO"
+    },
+    {
+      "key": "scrap.mutator.pro_mechanics.gain",
+      "value": "REANIMACIÓ X2, REPARACIÓ +50%"
+    },
+    {
+      "key": "scrap.mutator.pro_mechanics.cost",
+      "value": "AUTO-REAPARICIÓ EN 25s"
+    },
+    {
+      "key": "scrap.mutator.all_or_nothing.name",
+      "value": "TOT O RES"
+    },
+    {
+      "key": "scrap.mutator.all_or_nothing.gain",
+      "value": "COMBOS +50% EFECTE"
+    },
+    {
+      "key": "scrap.mutator.all_or_nothing.cost",
+      "value": "COPS SENSE COMBO -20%"
+    },
+    {
+      "key": "scrap.mutator.rusty_core.name",
+      "value": "NUCLI ROVELLAT"
+    },
+    {
+      "key": "scrap.mutator.rusty_core.gain",
+      "value": "MALEDICCIÓ MALSON"
+    },
+    {
+      "key": "scrap.mutator.rusty_core.cost",
+      "value": "VIDA MÀX. REACTOR -30%"
+    },
+    {
+      "key": "scrap.mutator.hot_engines.name",
+      "value": "MOTORS CALENTS"
+    },
+    {
+      "key": "scrap.mutator.hot_engines.gain",
+      "value": "MALEDICCIÓ MALSON"
+    },
+    {
+      "key": "scrap.mutator.hot_engines.cost",
+      "value": "ENEMICS +20% VELOCITAT"
+    },
+    {
+      "key": "scrap.mutator.scrap_tax.name",
+      "value": "IMPOST DE FERRALLA"
+    },
+    {
+      "key": "scrap.mutator.scrap_tax.gain",
+      "value": "MALEDICCIÓ MALSON"
+    },
+    {
+      "key": "scrap.mutator.scrap_tax.cost",
+      "value": "-25% FERRALLA"
+    },
+    {
+      "key": "scrap.obj.interception_detail",
+      "value": "CONVOIS: {0} / 3"
+    },
+    {
+      "key": "scrap.obj.escort_detail",
+      "value": "CAMIÓ {0}/{1}  |  VOLTA {2}/2"
+    },
+    {
+      "key": "scrap.obj.territory_detail",
+      "value": "PUNTS: {0} / 100"
+    },
+    {
+      "key": "scrap.obj.hunt_detail",
+      "value": "FUGITIU: {0} / {1}"
     }
   ]
 }

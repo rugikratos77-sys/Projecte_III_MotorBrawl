@@ -37,8 +37,8 @@ namespace MotorBrawl.Scrap
 
         private void BuildBoss()
         {
-            // The player cards end at y=101. Keep the lower edge at 102, without a drop shadow.
-            _boss = ScrapUi.Graphic("Boss", transform, 0, 138, 760, 72, new Vector2(.5f, 0));
+            // The player cards end at y=101. Give a crisp gap above the bottom player strip!
+            _boss = ScrapUi.Graphic("Boss", transform, 0, 156, 760, 72, new Vector2(.5f, 0));
             Theme.StyleComicBox(_boss, Theme.NavyPanel, false, 0);
             Transform root = _boss.transform;
             _name = new Label(ScrapUi.Text("Name", root, -232, 13, 256, 36, 31, Theme.SunGold));

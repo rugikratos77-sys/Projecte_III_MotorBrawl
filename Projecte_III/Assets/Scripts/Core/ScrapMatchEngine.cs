@@ -21,9 +21,10 @@ namespace MotorBrawl.Core
     }
 
     /// <summary>
-    /// F-187: Pure deterministic match state machine for FERRALLA / SCRAP (2-4 player co-op PvE).
-    /// Owns wave progression, persistent central Reactor HP, per-player HP/wallets/upgrades/downed/revive/auto-respawn,
-    /// shared Rage/Frenzy, combo tracking, deterministic spawn scheduling with alive-cap queuing, and wave retry snapshots.
+    /// F-187 (M3): Pure deterministic match state machine for FERRALLA / SCRAP (2-4 player co-op PvE).
+    /// Owns all 10 waves + seeded Endless mode, all 8 objectives, Titan + 3-phase Shredder boss state,
+    /// roguelite 1-of-3 mutator votes every 2 waves + Nightmare adverse mutators, persistent Reactor HP,
+    /// upgrades, combos, Rage/Frenzy, downed/rescue/auto-respawn, and wave retry snapshots.
     /// Zero Unity Transform/Scene access — 100% unit-testable and host-authoritative.
     /// </summary>
     public sealed class ScrapMatchEngine
@@ -31,6 +32,7 @@ namespace MotorBrawl.Core
         public const int MaxPlayers = 4;
         public const float IntroDurationSec = 3.2f;
         public const float WaveClearedDurationSec = 2.4f;
+        public const float VoteDurationSec = 12.0f;
         public const float ShopDurationSec = 35.0f;
         public const float WaveClearedFreeReactorHealFraction = 0.05f;
         public const float WaveLostPauseSec = 2.6f;
@@ -40,6 +42,7 @@ namespace MotorBrawl.Core
         public ScrapDifficulty Difficulty { get; private set; } = ScrapDifficulty.Normal;
         public int Wave { get; private set; } = 1;
         public int TotalWaves { get; private set; } = ScrapWaveTable.CurrentTotalWaves;
+        public bool IsEndlessMode => Difficulty == ScrapDifficulty.Endless;
         public ScrapObjective CurrentObjective { get; private set; } = ScrapObjective.Elimination;
         public float ReactorHp { get; private set; } = ScrapCatalog.BaseReactorMaxHp;
         public float ReactorMaxHp { get; private set; } = ScrapCatalog.BaseReactorMaxHp;
@@ -56,6 +59,9 @@ namespace MotorBrawl.Core
         public ScrapUpgradeLedger Upgrades { get; } = new ScrapUpgradeLedger();
         public ScrapComboTracker Combos { get; } = new ScrapComboTracker();
         public ScrapRageMeter RageMeter { get; } = new ScrapRageMeter();
+        public ScrapMutatorState Mutators { get; } = new ScrapMutatorState();
+        public ScrapObjectiveTracker ObjectiveState { get; } = new ScrapObjectiveTracker();
+        public ScrapBossState BossState { get; } = new ScrapBossState();
 
         public bool IsEnded => Phase == ScrapPhase.Victory || Phase == ScrapPhase.Defeat;
         public bool CanRetryWave => RetriesRemaining < 0 || RetriesRemaining > 0;
@@ -69,9 +75,12 @@ namespace MotorBrawl.Core
         public event Action<int> OnScrapAwarded; // amount per player
         public event Action OnSurvivalTimeUpClearEnemies;
         public event Action<ScrapCombo, string> OnComboTriggered;
+        public event Action<int> OnMutatorChosen; // winning mutator bit index
+        public event Action OnReactorLastChanceTriggered;
 
         private readonly ScrapPlayerState[] _players = new ScrapPlayerState[MaxPlayers];
-        private readonly List<ScrapScheduledSpawn> _waveSchedule = new List<ScrapScheduledSpawn>(64);
+        private readonly bool[] _slotIsHuman = new bool[MaxPlayers];
+        private readonly List<ScrapScheduledSpawn> _waveSchedule = new List<ScrapScheduledSpawn>(80);
         private int _nextSpawnCursor;
         private int _activeTeamSize = 2;
 
@@ -92,30 +101,44 @@ namespace MotorBrawl.Core
             return Upgrades.GetEffectiveStats(slot);
         }
 
+        public ScrapMutatorModifiers GetMutatorModifiers()
+        {
+            return Mutators.ComputeModifiers();
+        }
+
         public float GetPhaseRemainingSeconds()
         {
             switch (Phase)
             {
                 case ScrapPhase.Intro: return Mathf.Max(0f, IntroDurationSec - PhaseElapsed);
                 case ScrapPhase.WaveCleared: return Mathf.Max(0f, WaveClearedDurationSec - PhaseElapsed);
+                case ScrapPhase.Vote: return Mathf.Max(0f, VoteDurationSec - PhaseElapsed);
                 case ScrapPhase.Shop: return Mathf.Max(0f, ShopDurationSec - PhaseElapsed);
                 case ScrapPhase.WaveLost: return Mathf.Max(0f, WaveLostPauseSec - PhaseElapsed);
                 case ScrapPhase.Combat:
-                    return CurrentObjective == ScrapObjective.Survival
-                        ? Mathf.Max(0f, SurvivalDuration - CombatElapsed)
-                        : CombatElapsed;
+                    if (CurrentObjective == ScrapObjective.Survival)
+                        return Mathf.Max(0f, SurvivalDuration - CombatElapsed);
+                    if (CurrentObjective == ScrapObjective.Territory)
+                        return Mathf.Max(0f, ScrapObjectiveTracker.TerritoryTimeLimitSec - ObjectiveState.ElapsedSec);
+                    if (CurrentObjective == ScrapObjective.Hunt)
+                        return Mathf.Max(0f, ScrapObjectiveTracker.HuntEscapeTotalSec - ObjectiveState.ElapsedSec);
+                    return CombatElapsed;
                 default: return 0f;
             }
+        }
+
+        public void SetSlotHumanFlags(bool[] isHuman)
+        {
+            for (int i = 0; i < MaxPlayers; i++)
+                _slotIsHuman[i] = isHuman != null && i < isHuman.Length ? isHuman[i] : (i == 0);
         }
 
         public void Begin(ScrapDifficulty difficulty, bool[] activeSlots, int seed, int totalWaves = ScrapWaveTable.CurrentTotalWaves)
         {
             Difficulty = difficulty;
             MatchSeed = seed;
-            TotalWaves = Mathf.Max(1, totalWaves);
+            TotalWaves = difficulty == ScrapDifficulty.Endless ? 999 : Mathf.Max(1, totalWaves);
             Wave = 1;
-            ReactorMaxHp = ScrapCatalog.BaseReactorMaxHp;
-            ReactorHp = ReactorMaxHp;
             RetriesRemaining = ScrapCatalog.GetDifficulty(difficulty).Retries;
             AliveEnemiesCount = 0;
             TotalKills = 0;
@@ -125,11 +148,20 @@ namespace MotorBrawl.Core
             Upgrades.ResetAll();
             Combos.Reset();
             RageMeter.Reset();
+            Mutators.Reset();
+
+            // Section 3.9: Nightmare starts with 1 adverse mutator (and adds a 2nd after wave 5!)
+            if (difficulty == ScrapDifficulty.Nightmare)
+                Mutators.EnableRandomNightmareAdverse(MatchSeed, stageIndex: 0);
+
+            SyncReactorMaxHpFromMutators(preserveRatio: false);
+            ReactorHp = ReactorMaxHp;
 
             int activeCount = 0;
             for (int i = 0; i < MaxPlayers; i++)
             {
                 bool active = activeSlots != null && i < activeSlots.Length ? activeSlots[i] : (i < 2);
+                _slotIsHuman[i] = active;
                 _players[i] = new ScrapPlayerState
                 {
                     Active = active,
@@ -163,17 +195,25 @@ namespace MotorBrawl.Core
         private void PrepareWave(int waveNumber, bool captureSnapshot)
         {
             Wave = waveNumber;
-            ScrapWaveSpec spec = ScrapWaveTable.GetWaveSpec(waveNumber);
+            ScrapWaveSpec spec = ScrapWaveTable.GetWaveSpec(waveNumber, MatchSeed);
             CurrentObjective = spec.Objective;
             SurvivalDuration = spec.DurationSec;
             CombatElapsed = 0f;
             AliveEnemiesCount = 0;
             _nextSpawnCursor = 0;
+            Mutators.LastChanceUsedThisWave = false;
+            ObjectiveState.ResetForWave(CurrentObjective);
+
+            if (CurrentObjective == ScrapObjective.Boss)
+            {
+                float bossHp = ScrapCatalog.ComputeScaledEnemyHp(ScrapEnemyKind.Boss, waveNumber, _activeTeamSize, Difficulty);
+                BossState.Begin(bossHp);
+            }
+
             _waveSchedule.Clear();
-            _waveSchedule.AddRange(ScrapWaveTable.BuildSpawnSchedule(waveNumber, _activeTeamSize, Difficulty, MatchSeed));
+            _waveSchedule.AddRange(ScrapWaveTable.BuildSpawnSchedule(waveNumber, _activeTeamSize, Difficulty, MatchSeed, Mutators.ActiveBits));
             Combos.Reset();
 
-            // Revive/reset all active players to full upgraded MaxHP at wave start (Reactor HP intentionally persists!)
             for (int i = 0; i < MaxPlayers; i++)
             {
                 if (!_players[i].Active) continue;
@@ -199,6 +239,19 @@ namespace MotorBrawl.Core
 
         public void Tick(float dt, Vector3[] carPositions, int maxAliveCap = ScrapCatalog.DefaultMaxAliveEnemies)
         {
+            Tick(dt, carPositions, Vector3.zero, null, null, null, 0, maxAliveCap);
+        }
+
+        public void Tick(
+            float dt,
+            Vector3[] carPositions,
+            Vector3 arenaCenter,
+            Vector3[] enemyPositions,
+            ScrapEnemyKind[] enemyKinds,
+            bool[] enemyActive,
+            int enemyCount,
+            int maxAliveCap = ScrapCatalog.DefaultMaxAliveEnemies)
+        {
             if (dt <= 0f || IsEnded || Phase == ScrapPhase.Boot) return;
 
             PhaseElapsed += dt;
@@ -211,24 +264,49 @@ namespace MotorBrawl.Core
                     break;
 
                 case ScrapPhase.Combat:
-                    TickCombat(dt, carPositions, Mathf.Clamp(maxAliveCap, 1, ScrapCatalog.HardMaxAliveEnemies));
+                    TickCombat(dt, carPositions, arenaCenter, enemyPositions, enemyKinds, enemyActive, enemyCount,
+                        Mathf.Clamp(maxAliveCap, 1, ScrapCatalog.HardMaxAliveEnemies));
                     break;
 
                 case ScrapPhase.WaveCleared:
                     if (PhaseElapsed >= WaveClearedDurationSec)
                     {
-                        if (Wave >= TotalWaves)
+                        if (!IsEndlessMode && Wave >= TotalWaves)
                         {
                             SetPhase(ScrapPhase.Victory);
                         }
                         else
                         {
-                            // Section 3.6: WaveCleared restores 5% Reactor HP for free; Shop opens for 35s
+                            // Nightmare adds a 2nd adverse mutator after Wave 5!
+                            if (Difficulty == ScrapDifficulty.Nightmare && Wave == 5)
+                            {
+                                int added = Mutators.EnableRandomNightmareAdverse(MatchSeed, stageIndex: 1);
+                                if (added >= 0)
+                                {
+                                    SyncReactorMaxHpFromMutators(preserveRatio: true);
+                                    OnMutatorChosen?.Invoke(added);
+                                }
+                            }
+
+                            // Section 3.6: WaveCleared restores 5% Reactor HP for free
                             ReactorHp = Mathf.Min(ReactorMaxHp, ReactorHp + ReactorMaxHp * WaveClearedFreeReactorHealFraction);
                             for (int i = 0; i < MaxPlayers; i++)
                                 _players[i].Ready = false;
-                            SetPhase(ScrapPhase.Shop);
+
+                            // Section 3.8: Mutator vote after waves 2, 4, 6, 8 (and even Endless waves) before Shop!
+                            bool shouldVote = (Wave % 2 == 0) && Mutators.OpenVote(MatchSeed, Wave);
+                            if (shouldVote)
+                                SetPhase(ScrapPhase.Vote);
+                            else
+                                SetPhase(ScrapPhase.Shop);
                         }
+                    }
+                    break;
+
+                case ScrapPhase.Vote:
+                    if (AllActiveHumansVoted() || PhaseElapsed >= VoteDurationSec)
+                    {
+                        FinalizeVoteAndOpenShop();
                     }
                     break;
 
@@ -244,24 +322,29 @@ namespace MotorBrawl.Core
                     if (PhaseElapsed >= WaveLostPauseSec)
                     {
                         if (CanRetryWave)
-                        {
                             RetryCurrentWave();
-                        }
                         else
-                        {
                             SetPhase(ScrapPhase.Defeat);
-                        }
                     }
                     break;
             }
         }
 
-        private void TickCombat(float dt, Vector3[] carPositions, int maxAliveCap)
+        private void TickCombat(
+            float dt,
+            Vector3[] carPositions,
+            Vector3 arenaCenter,
+            Vector3[] enemyPositions,
+            ScrapEnemyKind[] enemyKinds,
+            bool[] enemyActive,
+            int enemyCount,
+            int maxAliveCap)
         {
             CombatElapsed += dt;
             RageMeter.Tick(dt);
+            ScrapMutatorModifiers mut = Mutators.ComputeModifiers();
 
-            // 1. Dispatch scheduled enemy spawns respecting the alive cap (which also accounts for Splitter reservations)
+            // 1. Dispatch scheduled enemy spawns respecting the alive cap
             while (_nextSpawnCursor < _waveSchedule.Count
                 && _waveSchedule[_nextSpawnCursor].TimeSec <= CombatElapsed
                 && AliveEnemiesCount < maxAliveCap)
@@ -271,7 +354,7 @@ namespace MotorBrawl.Core
                 OnSpawnRequested?.Invoke(sp.Kind, sp.GateIndex);
             }
 
-            // 2. Tick out-of-combat Regeneration (+1% HP/s per level after 5s without taking or dealing damage)
+            // 2. Tick out-of-combat Regeneration (+1% HP/s per level after 5s)
             for (int i = 0; i < MaxPlayers; i++)
             {
                 if (!_players[i].Active || _players[i].IsDowned) continue;
@@ -284,7 +367,11 @@ namespace MotorBrawl.Core
                 }
             }
 
-            // 3. Tick downed allies: 2s rescue by alive teammates within 3.6m (Repair upgrade accelerates rescue!)
+            // 3. Tick downed allies: 2s rescue (accelerated by Repair upgrade & Pro Mechanics 2x mutator!)
+            bool[] aliveFlags = new bool[MaxPlayers];
+            for (int i = 0; i < MaxPlayers; i++)
+                aliveFlags[i] = _players[i].Active && !_players[i].IsDowned;
+
             for (int i = 0; i < MaxPlayers; i++)
             {
                 if (!_players[i].Active || !_players[i].IsDowned) continue;
@@ -305,7 +392,7 @@ namespace MotorBrawl.Core
                             helperCount++;
                             if (primaryHelper < 0) primaryHelper = j;
                             if (helperCount <= 2)
-                                totalRate += Upgrades.GetEffectiveStats(j).ReviveSpeedMult;
+                                totalRate += Upgrades.GetEffectiveStats(j).ReviveSpeedMult * mut.ReviveSpeedMult;
                         }
                     }
                 }
@@ -331,28 +418,35 @@ namespace MotorBrawl.Core
                 }
             }
 
-            // 4. Check objective completion
-            if (CurrentObjective == ScrapObjective.Survival)
+            // 4. Tick & evaluate all 8 objectives cleanly!
+            ObjectiveState.TickObjective(dt, arenaCenter, carPositions, aliveFlags, enemyPositions, enemyKinds, enemyActive, enemyCount);
+            ScrapObjectiveOutcome outcome = ObjectiveState.EvaluateOutcome(
+                CombatElapsed, SurvivalDuration, PendingSpawnsCount, AliveEnemiesCount, out string failReason);
+
+            if (outcome == ScrapObjectiveOutcome.Won)
             {
-                if (CombatElapsed >= SurvivalDuration)
+                if (CurrentObjective == ScrapObjective.Survival
+                    || CurrentObjective == ScrapObjective.Escort
+                    || CurrentObjective == ScrapObjective.Territory
+                    || CurrentObjective == ScrapObjective.Hunt
+                    || CurrentObjective == ScrapObjective.Boss
+                    || CurrentObjective == ScrapObjective.Interception)
                 {
                     AliveEnemiesCount = 0;
                     _nextSpawnCursor = _waveSchedule.Count;
                     OnSurvivalTimeUpClearEnemies?.Invoke();
-                    CompleteCurrentWave();
                 }
+                CompleteCurrentWave();
             }
-            else
+            else if (outcome == ScrapObjectiveOutcome.Lost)
             {
-                if (_nextSpawnCursor >= _waveSchedule.Count && AliveEnemiesCount <= 0)
-                {
-                    CompleteCurrentWave();
-                }
+                TriggerWaveLost(string.IsNullOrEmpty(failReason) ? "scrap.defeat.reactor_destroyed" : failReason);
             }
         }
 
         private void CompleteRevive(int revivedSlot, int helperSlot)
         {
+            ScrapMutatorModifiers mut = Mutators.ComputeModifiers();
             _players[revivedSlot].IsDowned = false;
             _players[revivedSlot].ReviveProgressSec = 0f;
             _players[revivedSlot].AutoRespawnRemaining = 0f;
@@ -361,7 +455,7 @@ namespace MotorBrawl.Core
 
             if (helperSlot >= 0 && helperSlot < MaxPlayers)
             {
-                _players[revivedSlot].Hp = _players[revivedSlot].MaxHp * ScrapCatalog.ReviveHpFraction;
+                _players[revivedSlot].Hp = _players[revivedSlot].MaxHp * mut.ReviveHpFraction;
                 _players[revivedSlot].Scrap += ScrapCatalog.ReviveBonusScrap;
                 _players[helperSlot].Scrap += ScrapCatalog.ReviveBonusScrap;
                 _players[helperSlot].RevivesGiven++;
@@ -378,11 +472,57 @@ namespace MotorBrawl.Core
 
         private void CompleteCurrentWave()
         {
-            ScrapWaveSpec spec = ScrapWaveTable.GetWaveSpec(Wave);
+            ScrapWaveSpec spec = ScrapWaveTable.GetWaveSpec(Wave, MatchSeed);
             if (spec.CompletionBonusScrap > 0)
                 CollectScrap(spec.CompletionBonusScrap);
 
             SetPhase(ScrapPhase.WaveCleared);
+        }
+
+        // =========================================================================
+        // ROGUELITE MUTATOR VOTE (EVERY 2 WAVES)
+        // =========================================================================
+
+        public bool CastMutatorVote(int slot, int optionIndex)
+        {
+            if (Phase != ScrapPhase.Vote) return false;
+            if (slot < 0 || slot >= MaxPlayers || !_players[slot].Active) return false;
+            return Mutators.CastVote(slot, optionIndex);
+        }
+
+        public void FinalizeVoteAndOpenShop()
+        {
+            if (Phase != ScrapPhase.Vote) return;
+            int chosenBit = Mutators.ResolveVote(MatchSeed, Wave);
+            if (chosenBit >= 0)
+            {
+                SyncReactorMaxHpFromMutators(preserveRatio: true);
+                OnMutatorChosen?.Invoke(chosenBit);
+            }
+            SetPhase(ScrapPhase.Shop);
+        }
+
+        private bool AllActiveHumansVoted()
+        {
+            int humans = 0;
+            for (int i = 0; i < MaxPlayers; i++)
+            {
+                if (!_players[i].Active || !_slotIsHuman[i]) continue;
+                humans++;
+                if (Mutators.GetPlayerVote(i) < 0) return false;
+            }
+            return humans > 0;
+        }
+
+        private void SyncReactorMaxHpFromMutators(bool preserveRatio)
+        {
+            float ratio = ReactorMaxHp > 0.1f ? Mathf.Clamp01(ReactorHp / ReactorMaxHp) : 1f;
+            ScrapMutatorModifiers mut = Mutators.ComputeModifiers();
+            ReactorMaxHp = Mathf.Max(200f, Mathf.Round(ScrapCatalog.BaseReactorMaxHp * mut.ReactorMaxHpMult));
+            if (preserveRatio)
+                ReactorHp = Mathf.Clamp(Mathf.Round(ReactorMaxHp * ratio), 1f, ReactorMaxHp);
+            else
+                ReactorHp = Mathf.Min(ReactorHp, ReactorMaxHp);
         }
 
         // =========================================================================
@@ -420,8 +560,9 @@ namespace MotorBrawl.Core
             if (ReactorHp >= ReactorMaxHp - 0.01f) return false;
             if (_players[slot].Scrap < ScrapUpgradeLedger.ReactorRepairCost) return false;
 
+            float repairAmount = ScrapUpgradeLedger.ReactorRepairHp * Mutators.ComputeModifiers().ReactorRepairMult;
             _players[slot].Scrap -= ScrapUpgradeLedger.ReactorRepairCost;
-            ReactorHp = Mathf.Min(ReactorMaxHp, ReactorHp + ScrapUpgradeLedger.ReactorRepairHp);
+            ReactorHp = Mathf.Min(ReactorMaxHp, ReactorHp + repairAmount);
             return true;
         }
 
@@ -429,14 +570,12 @@ namespace MotorBrawl.Core
         {
             if (Phase != ScrapPhase.Shop || slot < 0 || slot >= MaxPlayers || !_players[slot].Active) return;
 
-            // Pitch in on Reactor repair first if Reactor is below 75% HP
             int repairBudgetSteps = 3;
             while (repairBudgetSteps-- > 0 && ReactorHp < ReactorMaxHp * 0.75f && _players[slot].Scrap >= ScrapUpgradeLedger.ReactorRepairCost)
             {
                 if (!TryRepairReactor(slot)) break;
             }
 
-            // Spend scrap following Plan Section 2.8 priority order
             bool boughtAny = true;
             int guard = 30;
             while (boughtAny && guard-- > 0)
@@ -465,13 +604,19 @@ namespace MotorBrawl.Core
         }
 
         // =========================================================================
-        // COMBAT, COMBOS, RAGE & RETRY
+        // COMBAT, COMBOS, RAGE, MUTATORS & RETRY
         // =========================================================================
 
         public void NotifyPlayerDealtDamage(int slot)
         {
             if (slot >= 0 && slot < MaxPlayers && _players[slot].Active)
                 _players[slot].TimeSinceCombatSec = 0f;
+        }
+
+        public void HealPlayer(int slot, float amount)
+        {
+            if (slot < 0 || slot >= MaxPlayers || !_players[slot].Active || _players[slot].IsDowned || amount <= 0f) return;
+            _players[slot].Hp = Mathf.Min(_players[slot].MaxHp, _players[slot].Hp + amount);
         }
 
         public void AddRage(float amount)
@@ -483,7 +628,7 @@ namespace MotorBrawl.Core
         public int ComputeEffectiveScrapDrop(int baseScrap, float extraMultiplier = 1.0f)
         {
             if (baseScrap <= 0) return 0;
-            float mult = Mathf.Max(0.1f, extraMultiplier);
+            float mult = Mathf.Max(0.1f, extraMultiplier) * Mutators.ComputeModifiers().ScrapMult;
             if (RageMeter.IsFrenzyActive)
                 mult *= ScrapRageMeter.FrenzyScrapMult;
             return Mathf.Max(1, Mathf.RoundToInt(baseScrap * mult));
@@ -499,9 +644,10 @@ namespace MotorBrawl.Core
             _players[slot].Hp = Mathf.Max(0f, _players[slot].Hp - amount);
             if (_players[slot].Hp <= 0f)
             {
+                ScrapMutatorModifiers mut = Mutators.ComputeModifiers();
                 _players[slot].IsDowned = true;
                 _players[slot].ReviveProgressSec = 0f;
-                _players[slot].AutoRespawnRemaining = ScrapCatalog.AutoRespawnDurationSec;
+                _players[slot].AutoRespawnRemaining = mut.AutoRespawnDurationSec;
                 _players[slot].DownedByEnemyId = enemyId;
                 OnPlayerDowned?.Invoke(slot);
 
@@ -526,14 +672,18 @@ namespace MotorBrawl.Core
             ReactorHp = Mathf.Max(0f, ReactorHp - amount);
             if (ReactorHp <= 0f)
             {
+                ScrapMutatorModifiers mut = Mutators.ComputeModifiers();
+                if (mut.HasLastChance && !Mutators.LastChanceUsedThisWave)
+                {
+                    Mutators.LastChanceUsedThisWave = true;
+                    ReactorHp = Mathf.Max(1f, Mathf.Round(ReactorMaxHp * 0.15f));
+                    OnReactorLastChanceTriggered?.Invoke();
+                    return;
+                }
                 TriggerWaveLost("scrap.defeat.reactor_destroyed");
             }
         }
 
-        /// <summary>
-        /// Tracks dynamic reinforcement spawns (e.g. Splitter spawning 2 Minis or Titan summons)
-        /// so wave completion waits until all spawned children are cleared.
-        /// </summary>
         public void NotifyDynamicEnemySpawned(ScrapEnemyKind kind)
         {
             if (!ScrapCatalog.IsAlliedActor(kind))
@@ -546,7 +696,15 @@ namespace MotorBrawl.Core
             AliveEnemiesCount = Mathf.Max(0, AliveEnemiesCount - 1);
             TotalKills++;
             if (killerSlot >= 0 && killerSlot < MaxPlayers && _players[killerSlot].Active)
+            {
                 _players[killerSlot].Kills++;
+                float vampHeal = Mutators.ComputeModifiers().KillHealHp;
+                if (vampHeal > 0f) HealPlayer(killerSlot, vampHeal);
+            }
+
+            if (kind == ScrapEnemyKind.Convoy) ObjectiveState.NotifyConvoyDestroyed();
+            else if (kind == ScrapEnemyKind.Fugitive) ObjectiveState.NotifyFugitiveDestroyed();
+            else if (kind == ScrapEnemyKind.Boss) ObjectiveState.NotifyBossDefeated();
 
             if (awardRage)
                 RageMeter.AddRage(ScrapRageMeter.RagePerKill);
@@ -554,7 +712,6 @@ namespace MotorBrawl.Core
             if (enemyId >= 0)
             {
                 Combos.ForgetEnemy(enemyId);
-                // Check REVENGE combo: killing the exact enemy that downed a still-downed teammate!
                 bool revengeTriggered = false;
                 for (int i = 0; i < MaxPlayers; i++)
                 {
@@ -575,9 +732,6 @@ namespace MotorBrawl.Core
             }
         }
 
-        /// <summary>
-        /// Awards identical shared scrap to EVERY active player's individual wallet!
-        /// </summary>
         public void CollectScrap(int amount)
         {
             if (amount <= 0) return;
@@ -602,7 +756,6 @@ namespace MotorBrawl.Core
             if (!CanRetryWave) return false;
             if (RetriesRemaining > 0) RetriesRemaining--;
 
-            // Restore wave-start wallets, upgrades & Reactor HP (minimum 35%); halve Rage per Plan 3.8!
             Upgrades.RestoreWaveSnapshot();
             RageMeter.OnWaveRetry();
             ReactorHp = Mathf.Max(_waveStartReactorHp, ReactorMaxHp * ScrapCatalog.RetryReactorMinFraction);

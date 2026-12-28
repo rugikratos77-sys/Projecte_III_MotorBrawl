@@ -53,7 +53,8 @@ namespace MotorBrawl.Core
             float destructionMult = 1.0f,
             float massForceMult = 1.0f,
             float playerResistanceMult = 1.0f,
-            float playerStabilityMult = 1.0f)
+            float playerStabilityMult = 1.0f,
+            float enemyKnockbackMutatorMult = 1.0f)
         {
             var impact = new ScrapImpact();
 
@@ -86,7 +87,7 @@ namespace MotorBrawl.Core
                 enemyPreVel,
                 out float enemyStun);
 
-            float kbScale = Mathf.Max(0f, massForceMult) * Mathf.Max(0f, enemyDef.KnockbackTaken) * (frenzyActive ? 2.0f : 1.0f);
+            float kbScale = Mathf.Max(0f, massForceMult) * Mathf.Max(0f, enemyDef.KnockbackTaken) * Mathf.Max(0f, enemyKnockbackMutatorMult) * (frenzyActive ? 2.0f : 1.0f);
             Vector3 scaledEnemyKb = new Vector3(rawEnemyKb.x * kbScale, rawEnemyKb.y * Mathf.Clamp(kbScale, 0f, 1.35f), rawEnemyKb.z * kbScale);
             float horizMag = new Vector2(scaledEnemyKb.x, scaledEnemyKb.z).magnitude;
             if (horizMag > MaxHorizontalEnemyLaunch && horizMag > 0.01f)

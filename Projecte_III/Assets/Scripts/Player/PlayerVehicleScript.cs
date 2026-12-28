@@ -126,12 +126,18 @@ public class PlayerVehicleScript : MonoBehaviour
     public bool ExternalControlLock { get; set; }
 
     /// <summary>
+    /// F-187 (M3): Scales Derby braking & reverse strength (e.g. 0.35x for No Brakes mutator; 1.0x default).
+    /// </summary>
+    public float ExternalBrakeReverseMult { get; set; } = 1.0f;
+
+    /// <summary>
     /// F-187: Recomputes speed & acceleration from configured baseline so repeated calls (Turbo/Upgrades) never stack.
     /// </summary>
-    public void SetExternalDriveMultipliers(float speedMult, float accelMult)
+    public void SetExternalDriveMultipliers(float speedMult, float accelMult, float brakeReverseMult = 1.0f)
     {
         float safeSpd = Mathf.Clamp(speedMult, 0.35f, 2.5f);
         float safeAcc = Mathf.Clamp(accelMult, 0.35f, 2.8f);
+        ExternalBrakeReverseMult = Mathf.Clamp(brakeReverseMult, 0.20f, 2.0f);
         _externalSpeedMult = safeSpd;
         _externalAccelMult = safeAcc;
         if (!_hasCapturedBaseDrive)
@@ -975,19 +981,20 @@ public class PlayerVehicleScript : MonoBehaviour
         }
         else if (backward && !forward)
         {
+            float brakeRevScale = Mathf.Clamp(ExternalBrakeReverseMult, 0.20f, 2.0f);
             if (forwardDot > 0.75f)
             {
                 // Smooth brake first while moving forward (steer stays normal!)
                 float brakeMult = isRaceMode ? MotorBrawl.Core.RaceCircuitEngine.RaceBrakeMultiplier : 1.85f;
-                float brakeStep = vehicleAcceleration * accelScale * brakeMult;
+                float brakeStep = vehicleAcceleration * accelScale * brakeMult * brakeRevScale;
                 flatV = Vector3.MoveTowards(flatV, Vector3.zero, brakeStep);
             }
             else
             {
                 // Reverse smoothly once slowed down, capped at Derby reverse speed
                 activelyReversing = true;
-                float maxRev = vehicleMaxSpeed * MotorBrawl.Core.DerbyArenaEngine.DerbyReverseSpeedFraction;
-                flatV -= forwardHoriz * (vehicleAcceleration * accelScale * 0.85f);
+                float maxRev = vehicleMaxSpeed * MotorBrawl.Core.DerbyArenaEngine.DerbyReverseSpeedFraction * brakeRevScale;
+                flatV -= forwardHoriz * (vehicleAcceleration * accelScale * 0.85f * brakeRevScale);
                 float revSpeed = flatV.magnitude;
                 if (revSpeed > maxRev && Vector3.Dot(flatV, forwardHoriz) < 0f)
                     flatV *= maxRev / revSpeed;

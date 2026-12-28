@@ -470,5 +470,167 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator F187_M3_VoteUiObjectivesTitanAndThreePhaseBoss_WorkAndRenderCleanly()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.ResetToDefaults();
+                LocalizationManager.ResetToEnglishForTests();
+                GameModeConfig.SelectExplicitMode(MatchMode.Scrap);
+                GameModeConfig.CurrentScrapDifficulty = ScrapDifficulty.Normal;
+                GameModeConfig.AiPlayerCount = 2;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                Assert.IsNotNull(pm);
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 3);
+                var pvType = GetGameType("PlayerVehicleScript");
+                for (int ai = 1; ai <= 2; ai++)
+                {
+                    Transform pAi = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { ai });
+                    if (pAi != null) pvType.GetField("iaEnabled", AllFlags).SetValue(pAi.GetComponent(pvType), true);
+                }
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+
+                var scrapType = GetGameType("MotorBrawl.Scrap.ScrapGameManager");
+                var scrapMgr = UnityEngine.Object.FindObjectOfType(scrapType, true) as Component;
+                Assert.IsNotNull(scrapMgr);
+
+                for (int i = 0; i < 3; i++)
+                {
+                    Transform pi = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { i });
+                    if (pi == null) continue;
+                    var pvi = pi.GetComponent(pvType);
+                    pvType.GetField("raceStarted", AllFlags).SetValue(pvi, true);
+                    pvType.GetField("timerStartRace", AllFlags).SetValue(pvi, -1f);
+                    pvType.GetField("startAcceleration", AllFlags).SetValue(pvi, true);
+                }
+
+                var engine = (ScrapMatchEngine)scrapType.GetProperty("Engine", AllFlags).GetValue(scrapMgr);
+                var voteUiObj = scrapType.GetProperty("VoteUI", AllFlags).GetValue(scrapMgr) as Component;
+                var bossHudObj = scrapType.GetProperty("BossHud", AllFlags).GetValue(scrapMgr) as Component;
+                var poolObj = scrapType.GetProperty("EnemyPool", AllFlags).GetValue(scrapMgr);
+                Assert.IsNotNull(voteUiObj, "M3 VoteUI must be created.");
+                Assert.IsNotNull(bossHudObj, "M3 BossHud must be created.");
+
+                // 1. Advance Wave 1 -> Shop -> Wave 2 -> Clear Wave 2 -> Vote UI opens!
+                yield return null;
+                for (int w = 1; w <= 2; w++)
+                {
+                    engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, null);
+                    for (int t = 0; t < 80; t++)
+                    {
+                        engine.Tick(1f, null);
+                        while (engine.AliveEnemiesCount > 0) engine.NotifyEnemyKilled(ScrapEnemyKind.Rookie, 0);
+                        if (engine.Phase == ScrapPhase.WaveCleared) break;
+                    }
+                    engine.Tick(ScrapMatchEngine.WaveClearedDurationSec + 0.1f, null);
+                    if (w == 1)
+                    {
+                        Assert.AreEqual(ScrapPhase.Shop, engine.Phase);
+                        engine.Tick(ScrapMatchEngine.ShopDurationSec + 0.1f, null);
+                    }
+                }
+
+                Assert.AreEqual(ScrapPhase.Vote, engine.Phase, "Clearing Wave 2 must open 1-of-3 Mutator Vote before Shop.");
+                yield return null;
+                yield return null;
+                Assert.IsTrue((bool)voteUiObj.GetType().GetProperty("IsOpen", AllFlags).GetValue(voteUiObj), "VoteUI must be open.");
+                CaptureScrapShotIfRequested(Camera.main, "f187_m3_vote_en.png");
+
+                LocalizationManager.SetLanguage(GameLanguage.Catalan, savePreference: false);
+                yield return null;
+                yield return null;
+                CaptureScrapShotIfRequested(Camera.main, "f187_m3_vote_ca.png");
+
+                // Cast P1 vote for option 0 -> resolves mutator & opens Shop!
+                LocalizationManager.SetLanguage(GameLanguage.English, savePreference: false);
+                int chosenBit = engine.Mutators.GetVoteOption(0);
+                var castVoteMethod = scrapType.GetMethod("HandlePlayerCastVote", AllFlags);
+                castVoteMethod.Invoke(scrapMgr, new object[] { 0, 0 });
+                yield return null;
+                yield return null;
+                Assert.AreEqual(ScrapPhase.Shop, engine.Phase, "All human votes cast must resolve Vote into Shop.");
+                Assert.IsTrue(engine.Mutators.Has((ScrapMutator)chosenBit), "Winning mutator bit must be active.");
+
+                // 2. Test Territory (Wave 7) & Escort & Wave 10 Boss (THE SHREDDER) directly in live arena!
+                var prepareWave = typeof(ScrapMatchEngine).GetMethod("PrepareWave", AllFlags);
+                var setPhase = typeof(ScrapMatchEngine).GetMethod("SetPhase", AllFlags);
+
+                // Wave 7 Territory: verify 3 glowing rings + top-left HUD pill!
+                prepareWave.Invoke(engine, new object[] { 7, false });
+                setPhase.Invoke(engine, new object[] { ScrapPhase.Combat });
+                Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                p0.position = ScrapObjectiveTracker.GetTerritoryZoneCenter(0, Vector3.zero) + Vector3.up * 1.0f;
+                Physics.SyncTransforms();
+                yield return null;
+                yield return null;
+                engine.Tick(2.5f, new[] { p0.position, Vector3.one * 25f, Vector3.one * -25f, Vector3.zero }, Vector3.zero, null, null, null, 0);
+                Assert.Greater(engine.ObjectiveState.TerritoryPoints, 0.5f, "Uncontested Territory zone must award points.");
+                CaptureScrapShotIfRequested(Camera.main, "f187_m3_territory_en.png");
+
+                // Wave 10 Boss: THE SHREDDER / LA TRITURADORA -> spawn boss, verify Phase 1 -> Phase 2 -> Phase 3 -> Victory!
+                var clearMethod = poolObj.GetType().GetMethod("ClearAll", AllFlags);
+                clearMethod.Invoke(poolObj, null);
+                prepareWave.Invoke(engine, new object[] { 10, false });
+                setPhase.Invoke(engine, new object[] { ScrapPhase.Combat });
+                var spawnMethod = poolObj.GetType().GetMethod("Spawn", AllFlags);
+                object bossUnit = spawnMethod.Invoke(poolObj, new object[]
+                {
+                    ScrapEnemyKind.Boss,
+                    engine.BossState.MaxHp,
+                    new Vector3(0f, 1.8f, 12f),
+                    Quaternion.LookRotation(Vector3.back, Vector3.up),
+                    true
+                });
+                scrapType.GetField("_activeBoss", AllFlags).SetValue(scrapMgr, bossUnit);
+                yield return null;
+                yield return new WaitForFixedUpdate();
+                yield return null;
+                CaptureScrapShotIfRequested(Camera.main, "f187_m3_boss_en.png");
+
+                LocalizationManager.SetLanguage(GameLanguage.Catalan, savePreference: false);
+                yield return null;
+                yield return null;
+                CaptureScrapShotIfRequested(Camera.main, "f187_m3_boss_ca.png");
+
+                // Damage boss through Phase 1 -> Phase 2 -> Phase 3 -> Death -> WaveCleared -> Victory!
+                var applyHit = scrapType.GetMethod("ApplyDirectItemHitToEnemy", AllFlags);
+                applyHit.Invoke(scrapMgr, new object[] { 0, bossUnit, 99999f, Vector3.zero, 0f });
+                Assert.AreEqual(2, engine.BossState.Phase, "Huge hit must advance Boss strictly from Phase 1 to Phase 2.");
+                engine.BossState.Tick(2.2f, Vector3.zero, Vector3.forward * 10f);
+                applyHit.Invoke(scrapMgr, new object[] { 0, bossUnit, 99999f, Vector3.zero, 0f });
+                Assert.AreEqual(3, engine.BossState.Phase, "Second huge hit must advance Boss strictly from Phase 2 to Phase 3.");
+                engine.BossState.Tick(2.2f, Vector3.zero, Vector3.forward * 10f);
+                applyHit.Invoke(scrapMgr, new object[] { 0, bossUnit, 99999f, Vector3.zero, 0f });
+                Assert.IsTrue(engine.BossState.IsDead, "Final hit in Phase 3 must kill Boss.");
+                Assert.IsTrue(engine.ObjectiveState.BossDefeated);
+                engine.Tick(0.1f, null);
+                Assert.AreEqual(ScrapPhase.WaveCleared, engine.Phase);
+                engine.Tick(ScrapMatchEngine.WaveClearedDurationSec + 0.1f, null);
+                Assert.AreEqual(ScrapPhase.Victory, engine.Phase, "Defeating Wave 10 Boss must reach Victory!");
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }

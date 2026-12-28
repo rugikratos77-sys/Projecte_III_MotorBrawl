@@ -2113,6 +2113,226 @@
     {
       "key": "scrap.combo.revenge",
       "value": "REVENGE!"
+    },
+    {
+      "key": "scrap.enemy.convoy",
+      "value": "CONVOY"
+    },
+    {
+      "key": "scrap.enemy.fugitive",
+      "value": "FUGITIVE"
+    },
+    {
+      "key": "scrap.enemy.mini",
+      "value": "MINI"
+    },
+    {
+      "key": "scrap.enemy.escort_truck",
+      "value": "ESCORT TRUCK"
+    },
+    {
+      "key": "scrap.boss.phase1",
+      "value": "PHASE 1: ARMORED"
+    },
+    {
+      "key": "scrap.boss.phase2",
+      "value": "PHASE 2: EXPOSED"
+    },
+    {
+      "key": "scrap.boss.phase3",
+      "value": "PHASE 3: MELTDOWN"
+    },
+    {
+      "key": "scrap.boss.titan_phase",
+      "value": "MINI-BOSS"
+    },
+    {
+      "key": "scrap.defeat.convoys_escaped",
+      "value": "ALL CONVOYS BREACHED!"
+    },
+    {
+      "key": "scrap.defeat.escort_destroyed",
+      "value": "ESCORT TRUCK DESTROYED!"
+    },
+    {
+      "key": "scrap.defeat.territory_timeout",
+      "value": "TERRITORY TIME UP!"
+    },
+    {
+      "key": "scrap.defeat.fugitive_escaped",
+      "value": "THE FUGITIVE ESCAPED!"
+    },
+    {
+      "key": "scrap.vote.title",
+      "value": "CHOOSE A MUTATOR!"
+    },
+    {
+      "key": "scrap.vote.subtitle",
+      "value": "WAVE {0} CLEARED  |  RISK & REWARD"
+    },
+    {
+      "key": "scrap.vote.hint",
+      "value": "LEFT / RIGHT TO SELECT  -  ACCEPT OR CLICK TO VOTE"
+    },
+    {
+      "key": "scrap.vote.gain",
+      "value": "GAIN"
+    },
+    {
+      "key": "scrap.vote.cost",
+      "value": "COST"
+    },
+    {
+      "key": "scrap.mutator.last_chance_saved",
+      "value": "LAST CHANCE! REACTOR SAVED!"
+    },
+    {
+      "key": "scrap.mutator.heavyweight.name",
+      "value": "HEAVYWEIGHT"
+    },
+    {
+      "key": "scrap.mutator.heavyweight.gain",
+      "value": "+40% IMPACT FORCE"
+    },
+    {
+      "key": "scrap.mutator.heavyweight.cost",
+      "value": "ENEMIES -20% KNOCKBACK"
+    },
+    {
+      "key": "scrap.mutator.war_economy.name",
+      "value": "WAR ECONOMY"
+    },
+    {
+      "key": "scrap.mutator.war_economy.gain",
+      "value": "+50% SCRAP"
+    },
+    {
+      "key": "scrap.mutator.war_economy.cost",
+      "value": "+20% ENEMIES"
+    },
+    {
+      "key": "scrap.mutator.last_chance.name",
+      "value": "LAST CHANCE"
+    },
+    {
+      "key": "scrap.mutator.last_chance.gain",
+      "value": "REACTOR SURVIVES AT 15% ONCE/WAVE"
+    },
+    {
+      "key": "scrap.mutator.last_chance.cost",
+      "value": "REACTOR MAX HP -25%"
+    },
+    {
+      "key": "scrap.mutator.vampirism.name",
+      "value": "VAMPIRISM"
+    },
+    {
+      "key": "scrap.mutator.vampirism.gain",
+      "value": "KILLS HEAL +6 HP"
+    },
+    {
+      "key": "scrap.mutator.vampirism.cost",
+      "value": "REVIVES GIVE 30% HP"
+    },
+    {
+      "key": "scrap.mutator.duplication.name",
+      "value": "DUPLICATION"
+    },
+    {
+      "key": "scrap.mutator.duplication.gain",
+      "value": "ITEM BOXES GIVE 2X USES"
+    },
+    {
+      "key": "scrap.mutator.duplication.cost",
+      "value": "15% ENEMIES SPAWN A TWIN"
+    },
+    {
+      "key": "scrap.mutator.no_brakes.name",
+      "value": "NO BRAKES"
+    },
+    {
+      "key": "scrap.mutator.no_brakes.gain",
+      "value": "PLAYERS +25% SPEED"
+    },
+    {
+      "key": "scrap.mutator.no_brakes.cost",
+      "value": "BRAKES 35%, ENEMIES +15% SPEED"
+    },
+    {
+      "key": "scrap.mutator.pro_mechanics.name",
+      "value": "PRO MECHANICS"
+    },
+    {
+      "key": "scrap.mutator.pro_mechanics.gain",
+      "value": "2X REVIVE SPEED, +50% REPAIR"
+    },
+    {
+      "key": "scrap.mutator.pro_mechanics.cost",
+      "value": "AUTO-RESPAWN TAKES 25s"
+    },
+    {
+      "key": "scrap.mutator.all_or_nothing.name",
+      "value": "ALL OR NOTHING"
+    },
+    {
+      "key": "scrap.mutator.all_or_nothing.gain",
+      "value": "COMBO EFFECTS +50%"
+    },
+    {
+      "key": "scrap.mutator.all_or_nothing.cost",
+      "value": "NON-COMBO HITS -20%"
+    },
+    {
+      "key": "scrap.mutator.rusty_core.name",
+      "value": "RUSTY CORE"
+    },
+    {
+      "key": "scrap.mutator.rusty_core.gain",
+      "value": "NIGHTMARE CURSE"
+    },
+    {
+      "key": "scrap.mutator.rusty_core.cost",
+      "value": "REACTOR MAX HP -30%"
+    },
+    {
+      "key": "scrap.mutator.hot_engines.name",
+      "value": "HOT ENGINES"
+    },
+    {
+      "key": "scrap.mutator.hot_engines.gain",
+      "value": "NIGHTMARE CURSE"
+    },
+    {
+      "key": "scrap.mutator.hot_engines.cost",
+      "value": "ENEMIES +20% SPEED"
+    },
+    {
+      "key": "scrap.mutator.scrap_tax.name",
+      "value": "SCRAP TAX"
+    },
+    {
+      "key": "scrap.mutator.scrap_tax.gain",
+      "value": "NIGHTMARE CURSE"
+    },
+    {
+      "key": "scrap.mutator.scrap_tax.cost",
+      "value": "-25% SCRAP"
+    },
+    {
+      "key": "scrap.obj.interception_detail",
+      "value": "CONVOYS: {0} / 3"
+    },
+    {
+      "key": "scrap.obj.escort_detail",
+      "value": "TRUCK {0}/{1}  |  LAP {2}/2"
+    },
+    {
+      "key": "scrap.obj.territory_detail",
+      "value": "POINTS: {0} / 100"
+    },
+    {
+      "key": "scrap.obj.hunt_detail",
+      "value": "FUGITIVE: {0} / {1}"
     }
   ]
 }

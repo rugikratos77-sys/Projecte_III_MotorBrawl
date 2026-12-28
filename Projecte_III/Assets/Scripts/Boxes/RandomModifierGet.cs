@@ -17,6 +17,7 @@ public class RandomModifierGet : MonoBehaviour
 
     public ModifierTypes currentModifier = ModifierTypes.NONE;
     [HideInInspector] public bool canUseModifier = true;
+    private int _scrapDuplicateCharges;
 
     PlayersHUD playerHud = null;
 
@@ -294,7 +295,17 @@ public class RandomModifierGet : MonoBehaviour
                 default:
                     break;
             }
-            currentModifier = ModifierTypes.NONE;
+            if (_scrapDuplicateCharges > 0 && MotorBrawl.Core.GameModeConfig.IsScrapMode)
+            {
+                _scrapDuplicateCharges--;
+                ModifierTypes keep = currentModifier;
+                ReArmModifierWeapon(keep);
+                if (playerHud != null) playerHud.SetModifierImage((int)keep);
+            }
+            else
+            {
+                currentModifier = ModifierTypes.NONE;
+            }
         }
         if (timerModifier > 0f)
             timerModifier -= Time.fixedDeltaTime;
@@ -303,7 +314,13 @@ public class RandomModifierGet : MonoBehaviour
     public void SetModifier(ModifierTypes _type)
     {
         currentModifier = _type;
-        switch (currentModifier)
+        _scrapDuplicateCharges = (_type != ModifierTypes.NONE && MotorBrawl.Scrap.ScrapGameManager.IsDuplicationActiveStatic) ? 1 : 0;
+        ReArmModifierWeapon(_type);
+    }
+
+    private void ReArmModifierWeapon(ModifierTypes _type)
+    {
+        switch (_type)
         {
             case ModifierTypes.PLUNGER:
                 PlayerThrowPlunger plunger = GetComponent<PlayerThrowPlunger>();
@@ -324,6 +341,7 @@ public class RandomModifierGet : MonoBehaviour
 
     public void ResetModifiers()
     {
+        _scrapDuplicateCharges = 0;
         PlayerThrowPlunger plunger = GetComponent<PlayerThrowPlunger>();
         if (plunger != null) plunger.hasPlunger = false;
         PlayerOilGun oil = GetComponent<PlayerOilGun>();

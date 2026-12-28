@@ -13,6 +13,7 @@ namespace MotorBrawl.Core
         public bool HasItem;
         public Vector3? AssignedDownedAllyPos;
         public Vector3? ReactorThreatEnemyPos;
+        public Vector3? ObjectiveTargetPos;
         public Vector3? NearestEnemyPos;
         public Vector3 NearestEnemyVel;
         public Vector3? NearestScrapPos;
@@ -51,7 +52,13 @@ namespace MotorBrawl.Core
                 return RouteAroundReactor(input.CarPos, ClampSafeArena(input.ReactorThreatEnemyPos.Value, center, radius), center);
             }
 
-            // Priority 3: Grab an item box if empty-handed and one is close
+            // Priority 3: Advance the active wave objective (Convoy, Escort Truck, unheld Territory zone, Fugitive)
+            if (input.ObjectiveTargetPos.HasValue)
+            {
+                return RouteAroundReactor(input.CarPos, ClampSafeArena(input.ObjectiveTargetPos.Value, center, radius), center);
+            }
+
+            // Priority 4: Grab an item box if empty-handed and one is close
             if (!input.HasItem && input.NearestBoxPos.HasValue && Vector3.Distance(input.CarPos, input.NearestBoxPos.Value) < 12f)
             {
                 return RouteAroundReactor(input.CarPos, ClampSafeArena(input.NearestBoxPos.Value, center, radius), center);

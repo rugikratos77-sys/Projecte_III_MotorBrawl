@@ -8,24 +8,31 @@ using UnityEngine;
 namespace MotorBrawl.Scrap
 {
     /// <summary>
-    /// F-187: Central runtime orchestrator for FERRALLA / SCRAP (2-4 player co-op PvE wave mode).
-    /// Owns the deterministic ScrapMatchEngine, central ScrapReactor, pooled enemies/pickups/FX,
-    /// player bindings, between-wave Upgrade Shop, Combo/Rage/Frenzy HUD, and Victory/Defeat UI.
+    /// F-187 (M3): Central runtime orchestrator for FERRALLA / SCRAP (2-4 player co-op PvE wave mode).
+    /// Owns the deterministic ScrapMatchEngine (10 waves + seeded Endless, all 8 objectives, Titan + 3-phase Shredder boss,
+    /// roguelite 1-of-3 mutator votes & 5 difficulties), central ScrapReactor, pooled enemies/pickups/FX,
+    /// player bindings, Upgrade Shop, Mutator Vote UI, Combo/Frenzy HUD, Boss/Objective HUD, and Victory/Defeat UI.
     /// Runs the ONLY enemy FixedUpdate loop in SCRAP.
     /// </summary>
     public sealed class ScrapGameManager : MonoBehaviour
     {
         public static ScrapGameManager Instance { get; private set; }
         public static bool IsScrapActive => Instance != null && Instance.enabled && GameModeConfig.IsScrapMode;
+        public static bool IsDuplicationActiveStatic =>
+            Instance != null && Instance.Engine != null && Instance.Engine.Mutators.Has(ScrapMutator.Duplication);
 
         public ScrapMatchEngine Engine { get; private set; }
         public ScrapReactor Reactor { get; private set; }
         public ScrapEnemyPool EnemyPool { get; private set; }
         public ScrapPickupPool PickupPool { get; private set; }
         public ScrapFxPool FxPool { get; private set; }
+        public ScrapObjectiveActors ObjectiveActors { get; private set; }
+        public ScrapBossController BossController { get; private set; }
         public ScrapHud Hud { get; private set; }
         public ScrapShopUI ShopUI { get; private set; }
+        public ScrapVoteUI VoteUI { get; private set; }
         public ScrapComboFrenzyFX ComboFrenzyFX { get; private set; }
+        public ScrapBossHud BossHud { get; private set; }
         public ScrapResultUI ResultUI { get; private set; }
         public bool NetworkClientMirror { get; set; }
 
@@ -34,11 +41,13 @@ namespace MotorBrawl.Scrap
         private FinishRoundMenu _finishMenu;
         private readonly ScrapPlayerBinding[] _bindings = new ScrapPlayerBinding[ScrapMatchEngine.MaxPlayers];
         private readonly PlayerInputs[] _playerInputsBuf = new PlayerInputs[ScrapMatchEngine.MaxPlayers];
+        private readonly bool[] _humanFlagsBuf = new bool[ScrapMatchEngine.MaxPlayers];
         private readonly Vector3[] _carPositionsBuf = new Vector3[ScrapMatchEngine.MaxPlayers];
         private readonly bool[] _carAliveBuf = new bool[ScrapMatchEngine.MaxPlayers];
         private readonly ScrapHud.PlayerHudSnapshot[] _hudSnapshots = new ScrapHud.PlayerHudSnapshot[ScrapMatchEngine.MaxPlayers];
         private readonly ScrapShopUI.PlayerShopView[] _shopViews = new ScrapShopUI.PlayerShopView[ScrapMatchEngine.MaxPlayers];
-        private readonly int[] _aiReviveAssignment = new int[ScrapMatchEngine.MaxPlayers]; // downedSlot -> assigned bot slot
+        private readonly ScrapVoteUI.PlayerVoteView[] _voteViews = new ScrapVoteUI.PlayerVoteView[ScrapMatchEngine.MaxPlayers];
+        private readonly int[] _aiReviveAssignment = new int[ScrapMatchEngine.MaxPlayers];
 
         // Fixed-capacity FixedUpdate scratch buffers (zero heap allocations per physics tick)
         private readonly Vector3[] _enemyPosBuf = new Vector3[ScrapCatalog.EnemyPoolCapacity];
@@ -47,11 +56,19 @@ namespace MotorBrawl.Scrap
         private readonly ScrapEnemyKind[] _enemyKindBuf = new ScrapEnemyKind[ScrapCatalog.EnemyPoolCapacity];
         private readonly bool[] _enemyActiveBuf = new bool[ScrapCatalog.EnemyPoolCapacity];
 
+        // Special wave objective actors currently alive in pool
+        private ScrapEnemyUnit _activeEscortTruck;
+        private ScrapEnemyUnit _activeTitan;
+        private ScrapEnemyUnit _activeBoss;
+        private ScrapEnemyUnit _activeFugitive;
+        private float _escortDamageCooldown;
+
         private bool _started;
         private bool _matchBegun;
         private float _hudRefreshTimer;
         private float _aiReviveReassignTimer;
         private int _matchSeed;
+        private ushort _lastPushedMutatorBits = ushort.MaxValue;
 
         private void Awake()
         {
@@ -71,7 +88,6 @@ namespace MotorBrawl.Scrap
                 return;
             }
 
-            // Disable last-man-standing RoundManager so co-op mode controls Victory/Defeat
             RoundManager rm = FindObjectOfType<RoundManager>(true);
             if (rm != null) rm.enabled = false;
 
@@ -89,8 +105,12 @@ namespace MotorBrawl.Scrap
             EnemyPool = new ScrapEnemyPool(enemiesRoot.transform, ScrapCatalog.EnemyPoolCapacity);
             PickupPool = ScrapPickupPool.Create(_worldRoot.transform, 48);
             FxPool = ScrapFxPool.Create(_worldRoot.transform);
+            ObjectiveActors = ScrapObjectiveActors.Create(_worldRoot.transform, arenaCenter);
+            BossController = ScrapBossController.Create(_worldRoot.transform);
             Hud = ScrapHud.Create();
             ComboFrenzyFX = ScrapComboFrenzyFX.Create();
+            BossHud = ScrapBossHud.Create();
+            VoteUI = ScrapVoteUI.Create(HandlePlayerCastVote);
             ShopUI = ScrapShopUI.Create(
                 HandleShopBuyUpgrade,
                 HandleShopRefundUpgrade,
@@ -114,8 +134,13 @@ namespace MotorBrawl.Scrap
             Engine.OnSpawnRequested += HandleSpawnRequested;
             Engine.OnSurvivalTimeUpClearEnemies += HandleSurvivalTimeUpClearEnemies;
             Engine.OnComboTriggered += HandleEngineComboTriggered;
+            Engine.OnMutatorChosen += HandleMutatorChosen;
+            Engine.OnReactorLastChanceTriggered += HandleLastChanceSaved;
             Engine.RageMeter.OnFrenzyStarted += HandleFrenzyStarted;
             Engine.RageMeter.OnFrenzyEnded += HandleFrenzyEnded;
+            Engine.BossState.OnPhaseChanged += HandleBossPhaseChanged;
+            Engine.BossState.OnStompDetonated += HandleBossStompDetonated;
+            Engine.BossState.OnSummonKamikazes += HandleBossSummonKamikazes;
 
             BindActivePlayers();
             _matchSeed = unchecked(Environment.TickCount ^ 20261228);
@@ -140,8 +165,15 @@ namespace MotorBrawl.Scrap
                 }
             }
 
-            // Ensure PlayersHUD stays clean and cars have infiniteLifes (HP drives downed state instead)
             Engine.Begin(GameModeConfig.CurrentScrapDifficulty, activeSlots, _matchSeed, ScrapWaveTable.CurrentTotalWaves);
+            SyncHumanFlagsToEngine();
+        }
+
+        private void SyncHumanFlagsToEngine()
+        {
+            for (int i = 0; i < ScrapMatchEngine.MaxPlayers; i++)
+                _humanFlagsBuf[i] = _bindings[i] != null && !_bindings[i].IsCpu;
+            Engine.SetSlotHumanFlags(_humanFlagsBuf);
         }
 
         private Color GetSlotAccentColor(int slot)
@@ -174,11 +206,14 @@ namespace MotorBrawl.Scrap
                 }
             }
 
+            Vector3 arenaCenter = DerbyArenaManager.Instance != null ? DerbyArenaManager.Instance.ArenaCenter : Vector3.zero;
+
             if (!NetworkClientMirror)
             {
+                SyncHumanFlagsToEngine();
                 CollectPlayerPositionBuffers();
 
-                // Tick player bindings (Upgraded Engine/Accel/Turbo + Frenzy permanent Turbo + Downed/Shop locks)
+                ScrapMutatorModifiers mut = Engine.GetMutatorModifiers();
                 bool combatActive = Engine.Phase == ScrapPhase.Combat;
                 bool frenzyActive = Engine.RageMeter.IsFrenzyActive;
                 for (int i = 0; i < ScrapMatchEngine.MaxPlayers; i++)
@@ -186,12 +221,11 @@ namespace MotorBrawl.Scrap
                     if (_bindings[i] != null)
                     {
                         ScrapPlayerEffectiveStats stats = Engine.GetPlayerEffectiveStats(i);
-                        _bindings[i].Tick(dt, combatActive, stats, frenzyActive);
+                        _bindings[i].Tick(dt, combatActive, stats, frenzyActive, mut.PlayerSpeedMult, mut.PlayerBrakeReverseMult);
                     }
                 }
 
-                // Tick pooled Scrap pickups (magnetized collection awards shared scrap to every active player!)
-                if (PickupPool != null && Engine.Phase != ScrapPhase.Victory && Engine.Phase != ScrapPhase.Defeat)
+                if (PickupPool != null && !Engine.IsEnded)
                 {
                     int collected = PickupPool.TickAndCollect(dt, _carPositionsBuf, _carAliveBuf);
                     if (collected > 0)
@@ -202,10 +236,10 @@ namespace MotorBrawl.Scrap
                     }
                 }
 
-                // Reserve 2 pool slots per living Splitter so Minis always fit cleanly inside the 32-unit pool!
+                int enemyCount = FillEnemyScratchBuffers();
                 int splitterReserve = EnemyPool != null ? EnemyPool.CountActiveSplitters() * 2 : 0;
                 int effectiveAliveCap = Mathf.Max(6, ScrapCatalog.DefaultMaxAliveEnemies - splitterReserve);
-                Engine.Tick(dt, _carPositionsBuf, effectiveAliveCap);
+                Engine.Tick(dt, _carPositionsBuf, arenaCenter, _enemyPosBuf, _enemyKindBuf, _enemyActiveBuf, enemyCount, effectiveAliveCap);
 
                 _aiReviveReassignTimer -= dt;
                 if (_aiReviveReassignTimer <= 0f)
@@ -218,25 +252,33 @@ namespace MotorBrawl.Scrap
             if (Reactor != null && Engine.ReactorMaxHp > 0.1f)
                 Reactor.SetHealthRatio(Engine.ReactorHp / Engine.ReactorMaxHp);
 
+            if (ObjectiveActors != null)
+            {
+                ObjectiveActors.SetActiveObjective(Engine.CurrentObjective, Engine.Phase == ScrapPhase.Combat);
+                if (Engine.Phase == ScrapPhase.Combat && Engine.CurrentObjective == ScrapObjective.Territory)
+                    ObjectiveActors.UpdateTerritoryVisuals(Engine.ObjectiveState.TerritoryZoneMask, Time.time);
+                if (Engine.Phase == ScrapPhase.Combat && Engine.CurrentObjective == ScrapObjective.Hunt)
+                    ObjectiveActors.UpdateHuntBeacon(_activeFugitive != null && _activeFugitive.IsActive ? (Vector3?)_activeFugitive.transform.position : null, Time.time);
+            }
+
+            if (BossController != null && _activeBoss != null && _activeBoss.IsActive)
+                BossController.UpdateShredderVisuals(_activeBoss, Engine.BossState, arenaCenter, Time.time);
+
             _hudRefreshTimer -= dt;
             if (_hudRefreshTimer <= 0f)
             {
                 _hudRefreshTimer = 0.08f;
                 PushHudSnapshot();
+                if (VoteUI != null && VoteUI.IsOpen && Engine.Phase == ScrapPhase.Vote)
+                    RefreshVoteUI();
                 if (ShopUI != null && ShopUI.IsOpen && Engine.Phase == ScrapPhase.Shop)
                     RefreshShopUI();
             }
         }
 
-        private void FixedUpdate()
+        private int FillEnemyScratchBuffers()
         {
-            if (!_started || !_matchBegun || NetworkClientMirror || Engine == null || EnemyPool == null) return;
-            if (Engine.Phase != ScrapPhase.Combat) return;
-
-            float dt = Time.fixedDeltaTime;
-            Vector3 arenaCenter = DerbyArenaManager.Instance != null ? DerbyArenaManager.Instance.ArenaCenter : Vector3.zero;
-            CollectPlayerPositionBuffers();
-
+            if (EnemyPool == null) return 0;
             var active = EnemyPool.ActiveUnits;
             int count = Mathf.Min(active.Count, ScrapCatalog.EnemyPoolCapacity);
             for (int i = 0; i < count; i++)
@@ -252,6 +294,21 @@ namespace MotorBrawl.Scrap
                     _enemyKindBuf[i] = u.Kind;
                 }
             }
+            return count;
+        }
+
+        private void FixedUpdate()
+        {
+            if (!_started || !_matchBegun || NetworkClientMirror || Engine == null || EnemyPool == null) return;
+            if (Engine.Phase != ScrapPhase.Combat) return;
+
+            float dt = Time.fixedDeltaTime;
+            Vector3 arenaCenter = DerbyArenaManager.Instance != null ? DerbyArenaManager.Instance.ArenaCenter : Vector3.zero;
+            CollectPlayerPositionBuffers();
+
+            var active = EnemyPool.ActiveUnits;
+            int count = FillEnemyScratchBuffers();
+            ScrapMutatorModifiers mut = Engine.GetMutatorModifiers();
 
             // Evaluate Guardian 6m damage-reduction aura (non-stacking, never self-protecting)
             for (int i = 0; i < count; i++)
@@ -259,6 +316,9 @@ namespace MotorBrawl.Scrap
                 if (_enemyActiveBuf[i])
                     active[i].IsGuardianShielded = ScrapEnemyBrain.IsProtectedByGuardian(i, _enemyPosBuf, _enemyKindBuf, _enemyActiveBuf, count);
             }
+
+            if (_escortDamageCooldown > 0f)
+                _escortDamageCooldown = Mathf.Max(0f, _escortDamageCooldown - dt);
 
             bool defenseWave = Engine.CurrentObjective == ScrapObjective.Defense;
 
@@ -303,15 +363,32 @@ namespace MotorBrawl.Scrap
                     }
                 }
 
-                // 4. Ring-out check (enemies knocked off the circular Derby deck die cleanly; Splitters do NOT split on ring-out!)
-                if (unit.transform.position.y < DerbyArenaEngine.FallDeathHeightY)
+                // 4. Allied ESCORT TRUCK (lives in pool, 2 laps at r=20m, cannot hit Reactor, damaged only by enemies!)
+                if (unit.Kind == ScrapEnemyKind.EscortTruck)
+                {
+                    _activeEscortTruck = unit;
+                    Vector3 targetPos = ScrapObjectiveTracker.ComputeEscortPosition(Engine.ObjectiveState.EscortProgress01, arenaCenter, out Vector3 fwd);
+                    float ySeat = unit.BoxCol != null ? unit.BoxCol.size.y * 0.5f + 0.08f : 1.1f;
+                    targetPos.y = arenaCenter.y + ySeat;
+                    rb.isKinematic = true;
+                    rb.MovePosition(targetPos);
+                    if (fwd.sqrMagnitude > 0.01f) rb.MoveRotation(Quaternion.LookRotation(fwd, Vector3.up));
+                    Engine.ObjectiveState.SetEscortTruckHp(unit.Hp, unit.MaxHp);
+                    continue;
+                }
+
+                // 5. Ring-out check (Titan/Boss clamped inside arena; regular enemies ring out cleanly without splitting!)
+                if (unit.transform.position.y < DerbyArenaEngine.FallDeathHeightY
+                    || (ScrapCatalog.IsBossOrHeavyUnringoutable(unit.Kind)
+                        && DerbyArenaEngine.DistanceFromCenterXZ(unit.transform.position, arenaCenter) > DerbyArenaEngine.DefaultArenaRadius - 4.2f))
                 {
                     if (ScrapCatalog.IsBossOrHeavyUnringoutable(unit.Kind))
                     {
-                        Vector3 safePos = DerbyArenaEngine.ClampInsideRadius(unit.transform.position, arenaCenter, DerbyArenaEngine.DefaultArenaRadius - 4f);
-                        safePos.y = arenaCenter.y + 1.2f;
+                        Vector3 safePos = DerbyArenaEngine.ClampInsideRadius(unit.transform.position, arenaCenter, DerbyArenaEngine.DefaultArenaRadius - 4.8f);
+                        float seatY = unit.BoxCol != null ? unit.BoxCol.size.y * 0.5f + 0.1f : 1.4f;
+                        safePos.y = arenaCenter.y + seatY;
                         rb.position = safePos;
-                        rb.velocity = Vector3.zero;
+                        rb.velocity = new Vector3(0f, 0f, 0f);
                     }
                     else
                     {
@@ -321,7 +398,7 @@ namespace MotorBrawl.Scrap
                     }
                 }
 
-                // 5. Stun / airborne tumble recovery
+                // 6. Stun / airborne tumble recovery
                 if (unit.StunTimer > 0f)
                 {
                     unit.SetTelegraphVisible(false, Vector3.forward);
@@ -335,7 +412,7 @@ namespace MotorBrawl.Scrap
                     continue;
                 }
 
-                // 6. Oil spin-out suppresses steering cleanly
+                // 7. Oil spin-out suppresses steering cleanly
                 if (unit.OilTimer > 0f)
                 {
                     unit.SetTelegraphVisible(false, Vector3.forward);
@@ -347,10 +424,85 @@ namespace MotorBrawl.Scrap
                     continue;
                 }
 
-                float spdMult = unit.PaintTimer > 0f ? 0.68f : 1.0f;
+                float spdMult = (unit.PaintTimer > 0f ? 0.68f : 1.0f) * mut.EnemySpeedMult;
                 bool forceReactor = unit.ForceTargetReactor || (defenseWave && (unit.PoolIndex & 1) == 0);
 
-                // 7A. MECHANIC (M2): heals most-damaged ally 12 HP/s within 7m (pauses 2s on hit), keeps 9m from players
+                // 8A. INTERCEPTION CONVOY: spirals in from rim over ~70s, deals 400 Reactor damage on arrival!
+                if (unit.Kind == ScrapEnemyKind.Convoy)
+                {
+                    unit.PathProgress01 += (dt * spdMult) / ScrapObjectiveTracker.ConvoySpiralDurationSec;
+                    unit.IsThreateningReactor = unit.PathProgress01 >= 0.72f;
+                    if (unit.PathProgress01 >= 0.995f)
+                    {
+                        float rDmg = ScrapCatalog.ComputeScaledEnemyDamage(unit.Def.ReactorDamage, Engine.Wave, Engine.Difficulty);
+                        Engine.DamageReactor(rDmg);
+                        Engine.ObjectiveState.NotifyConvoyArrived();
+                        if (Reactor != null) Reactor.TriggerHitFlash();
+                        if (FxPool != null) FxPool.PlayKamikazeBlast(arenaCenter + Vector3.up * 1.4f);
+                        DerbyArenaManager.TriggerCameraShake(1.1f, 0.32f);
+                        if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("ExplodingBarrel_SFX", 0.95f);
+                        KillEnemy(unit, -1, awardScrap: false, dropAtEdge: false);
+                        continue;
+                    }
+                    Vector3 nextSpot = ScrapObjectiveTracker.ComputeConvoySpiralPosition(unit.PathProgress01, unit.PathStartAngleRad, arenaCenter, unit.transform.position.y);
+                    Vector3 toSpot = nextSpot - unit.transform.position;
+                    toSpot.y = 0f;
+                    Vector3 desired = toSpot.sqrMagnitude > 0.01f ? toSpot.normalized * (unit.Def.Speed * spdMult) : Vector3.zero;
+                    SteerRigidbody(rb, desired, dt, 22f);
+                    continue;
+                }
+
+                // 8B. HUNT FUGITIVE: weaves across 3 preset routes pausing 2s between routes!
+                if (unit.Kind == ScrapEnemyKind.Fugitive)
+                {
+                    _activeFugitive = unit;
+                    Vector3 nextSpot = ScrapObjectiveTracker.ComputeFugitivePosition(Engine.ObjectiveState.ElapsedSec, arenaCenter, out bool isPaused, out Vector3 fwd, unit.transform.position.y);
+                    if (isPaused)
+                    {
+                        rb.velocity = new Vector3(0f, rb.velocity.y, 0f);
+                    }
+                    else
+                    {
+                        Vector3 toSpot = nextSpot - unit.transform.position;
+                        toSpot.y = 0f;
+                        Vector3 desired = toSpot.sqrMagnitude > 0.05f
+                            ? toSpot.normalized * (unit.Def.Speed * spdMult)
+                            : fwd * (unit.Def.Speed * spdMult);
+                        SteerRigidbody(rb, desired, dt, 42f);
+                    }
+                    continue;
+                }
+
+                // 8C. WAVE 5 TITAN MINI-BOSS: alternates 9m 25dmg Stomp (1.1s warning) & 3-Rookie summon every 7s!
+                if (unit.Kind == ScrapEnemyKind.Titan)
+                {
+                    _activeTitan = unit;
+                    if (BossController != null)
+                    {
+                        ScrapTitanStepOutput titanStep = BossController.TickTitanVisualsAndTimers(unit, arenaCenter, dt);
+                        if (titanStep.TriggerStompBlast)
+                            ExecuteBossStompBlast(unit.transform.position, ScrapTitanBrain.StompRadius, ScrapTitanBrain.StompDamage, unit.EnemyId);
+                        if (titanStep.TriggerSummonRookies)
+                            SpawnReinforcementsAround(unit.transform.position, ScrapEnemyKind.Rookie, ScrapTitanBrain.SummonRookieCount);
+                    }
+                    ScrapEnemySteerOutput titanSteer = ScrapEnemyBrain.ComputeSteering(
+                        unit.Def, unit.transform.position, arenaCenter, _carPositionsBuf, _carAliveBuf, true, spdMult, unit.PaintTimer > 0f);
+                    if (titanSteer.WantsAttackReactor)
+                        TickReactorAttack(unit, rb, arenaCenter, dt);
+                    else
+                        SteerRigidbody(rb, titanSteer.DesiredVelocity, dt, 16f);
+                    continue;
+                }
+
+                // 8D. WAVE 10 FINAL BOSS: THE SHREDDER / LA TRITURADORA (3 phases!)
+                if (unit.Kind == ScrapEnemyKind.Boss)
+                {
+                    _activeBoss = unit;
+                    StepFinalBossPhysics(unit, rb, arenaCenter, dt, spdMult);
+                    continue;
+                }
+
+                // 8E. MECHANIC (M2)
                 if (unit.Kind == ScrapEnemyKind.Mechanic)
                 {
                     ScrapMechanicStepOutput mech = ScrapEnemyBrain.ComputeMechanicStep(
@@ -374,7 +526,7 @@ namespace MotorBrawl.Scrap
                     continue;
                 }
 
-                // 7B. RAMMER (M2): 0.9s telegraph stripe -> 1.4s 22 m/s straight charge -> 1.5s vulnerable stun (1.5x dmg!)
+                // 8F. RAMMER (M2)
                 if (unit.Kind == ScrapEnemyKind.Rammer)
                 {
                     ScrapRammerStepOutput ram = ScrapEnemyBrain.StepRammer(
@@ -426,7 +578,7 @@ namespace MotorBrawl.Scrap
                     continue;
                 }
 
-                // 7C. GUARDIAN (M2): escorts combat allies with 6m 50% DR aura ring
+                // 8G. GUARDIAN (M2)
                 if (unit.Kind == ScrapEnemyKind.Guardian)
                 {
                     ScrapEnemySteerOutput guardSteer = ScrapEnemyBrain.ComputeGuardianSteering(
@@ -443,15 +595,32 @@ namespace MotorBrawl.Scrap
                     continue;
                 }
 
-                // 7D. STANDARD / KAMIKAZE / SPLITTER / TANK / MINI steering
+                // 8H. STANDARD / KAMIKAZE / SPLITTER / TANK / MINI steering (in Escort, enemies bias toward attacking the Escort Truck!)
+                if (Engine.CurrentObjective == ScrapObjective.Escort && _activeEscortTruck != null && _activeEscortTruck.IsActive && (unit.PoolIndex & 1) == 0)
+                {
+                    Vector3 toTruck = _activeEscortTruck.transform.position - unit.transform.position;
+                    toTruck.y = 0f;
+                    if (toTruck.magnitude <= 3.6f)
+                    {
+                        rb.velocity = new Vector3(0f, rb.velocity.y, 0f);
+                        unit.ReactorAttackCooldown -= dt;
+                        if (unit.ReactorAttackCooldown <= 0f)
+                        {
+                            unit.ReactorAttackCooldown = Mathf.Max(0.6f, unit.Def.AttackInterval);
+                            float dmg = ScrapCatalog.ComputeScaledEnemyDamage(Mathf.Max(10f, unit.Def.ContactDamage), Engine.Wave, Engine.Difficulty);
+                            _activeEscortTruck.Hp = Mathf.Max(0f, _activeEscortTruck.Hp - dmg);
+                            Engine.ObjectiveState.SetEscortTruckHp(_activeEscortTruck.Hp, _activeEscortTruck.MaxHp);
+                            if (FxPool != null) FxPool.PlayImpactSparks(_activeEscortTruck.transform.position + Vector3.up * 1.1f, CartoonUITheme.HotCrimson);
+                        }
+                        continue;
+                    }
+                    SteerRigidbody(rb, toTruck.normalized * (unit.Def.Speed * spdMult), dt, 24f);
+                    continue;
+                }
+
                 ScrapEnemySteerOutput steer = ScrapEnemyBrain.ComputeSteering(
-                    unit.Def,
-                    unit.transform.position,
-                    arenaCenter,
-                    _carPositionsBuf,
-                    _carAliveBuf,
-                    forceReactor,
-                    spdMult,
+                    unit.Def, unit.transform.position, arenaCenter,
+                    _carPositionsBuf, _carAliveBuf, forceReactor, spdMult,
                     paintedConfused: unit.PaintTimer > 0f);
 
                 float distReactorNow = DerbyArenaEngine.DistanceFromCenterXZ(unit.transform.position, arenaCenter);
@@ -484,6 +653,135 @@ namespace MotorBrawl.Scrap
             }
         }
 
+        private void StepFinalBossPhysics(ScrapEnemyUnit boss, Rigidbody rb, Vector3 arenaCenter, float dt, float spdMult)
+        {
+            ScrapBossState bs = Engine.BossState;
+            boss.Hp = bs.Hp;
+            boss.MaxHp = bs.MaxHp;
+
+            // Choose target: Reactor in Phase 1, nearest alive player in Phase 2/3
+            Vector3 targetPos = arenaCenter;
+            if (bs.Phase >= 2)
+            {
+                float bestDist = float.MaxValue;
+                for (int p = 0; p < ScrapMatchEngine.MaxPlayers; p++)
+                {
+                    if (!_carAliveBuf[p]) continue;
+                    float d = Vector3.Distance(boss.transform.position, _carPositionsBuf[p]);
+                    if (d < bestDist) { bestDist = d; targetPos = _carPositionsBuf[p]; }
+                }
+            }
+
+            bs.Tick(dt, boss.transform.position, targetPos);
+
+            if (bs.IsInvulnerable)
+            {
+                bool flash = (((int)(Time.time * 14f)) & 1) == 0;
+                if (boss.MeshRendererRef != null)
+                    boss.MeshRendererRef.sharedMaterial = flash ? EnemyPool.MeshFactory.HitFlashMaterial : EnemyPool.MeshFactory.SharedMaterial;
+                rb.velocity = new Vector3(0f, rb.velocity.y, 0f);
+                return;
+            }
+
+            if (bs.Action == ScrapBossAction.BumperStunned || bs.Action == ScrapBossAction.StompTelegraph || bs.Action == ScrapBossAction.StompImpact || bs.Action == ScrapBossAction.Idle)
+            {
+                rb.velocity = new Vector3(0f, rb.velocity.y, 0f);
+                return;
+            }
+
+            if (bs.Action == ScrapBossAction.VacuumPull)
+            {
+                rb.velocity = new Vector3(0f, rb.velocity.y, 0f);
+                bool frenzy = Engine.RageMeter.IsFrenzyActive;
+                // Pull players within 18m toward boss UNLESS they are using Turbo (Section 3.5: "turbo escapes it"!)
+                for (int p = 0; p < ScrapMatchEngine.MaxPlayers; p++)
+                {
+                    if (!_carAliveBuf[p] || _bindings[p] == null || _bindings[p].Rb == null || _bindings[p].Rb.isKinematic) continue;
+                    bool escapingWithTurbo = frenzy || _bindings[p].TurboActiveRemaining > 0f;
+                    if (escapingWithTurbo) continue;
+                    Vector3 toBoss = boss.transform.position - _carPositionsBuf[p];
+                    toBoss.y = 0f;
+                    float dist = toBoss.magnitude;
+                    if (dist > 3.5f && dist <= 18.0f)
+                        _bindings[p].Rb.AddForce(toBoss.normalized * (ScrapBossState.Phase2VacuumPullSpeed * dt), ForceMode.VelocityChange);
+                }
+                return;
+            }
+
+            if (bs.Action == ScrapBossAction.MeltdownCharge)
+            {
+                float chargeSpeed = boss.Def.Speed * ScrapBossState.Phase3SpeedMult * 2.2f * spdMult;
+                SteerRigidbody(rb, bs.ChargeDirection * chargeSpeed, dt, 55f);
+                if (ScrapBossController.IsNearArenaBumper(boss.transform.position, arenaCenter))
+                {
+                    bs.NotifyHitArenaBumper();
+                    if (FxPool != null) FxPool.PlayImpactSparks(boss.transform.position + Vector3.up * 1.6f, CartoonUITheme.SunGold);
+                    DerbyArenaManager.TriggerCameraShake(0.9f, 0.30f);
+                    if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("HitCar_SFX", 0.72f);
+                }
+                return;
+            }
+
+            // Phase 1 ChargeReactor
+            Vector3 toReactor = arenaCenter - boss.transform.position;
+            toReactor.y = 0f;
+            if (toReactor.magnitude <= ScrapCatalog.ReactorAttackReach + boss.Def.Radius * 0.55f)
+            {
+                TickReactorAttack(boss, rb, arenaCenter, dt);
+            }
+            else
+            {
+                SteerRigidbody(rb, toReactor.normalized * (boss.Def.Speed * spdMult), dt, 18f);
+            }
+        }
+
+        private void ExecuteBossStompBlast(Vector3 origin, float radius, float baseDamage, int sourceEnemyId)
+        {
+            float scaledDmg = ScrapCatalog.ComputeScaledEnemyDamage(baseDamage, Engine.Wave, Engine.Difficulty);
+            for (int p = 0; p < ScrapMatchEngine.MaxPlayers; p++)
+            {
+                if (!_carAliveBuf[p] || _bindings[p] == null) continue;
+                Vector3 delta = _carPositionsBuf[p] - origin;
+                delta.y = 0f;
+                float dist = delta.magnitude;
+                if (dist <= radius)
+                {
+                    ScrapPlayerEffectiveStats stats = Engine.GetPlayerEffectiveStats(p);
+                    Engine.DamagePlayer(p, scaledDmg * stats.DamageTakenMult, sourceEnemyId);
+                    if (!Engine.RageMeter.IsFrenzyActive && _bindings[p].Rb != null && !_bindings[p].Rb.isKinematic)
+                    {
+                        Vector3 push = (dist > 0.05f ? delta / dist : Vector3.forward) * (16f * stats.KnockbackTakenMult) + Vector3.up * 5.5f;
+                        _bindings[p].Rb.AddForce(push, ForceMode.VelocityChange);
+                    }
+                }
+            }
+            if (FxPool != null) FxPool.PlayKamikazeBlast(origin);
+            DerbyArenaManager.TriggerCameraShake(1.1f, 0.35f);
+            if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("ExplodingBarrel_SFX", 0.85f);
+        }
+
+        private void SpawnReinforcementsAround(Vector3 origin, ScrapEnemyKind kind, int desiredCount)
+        {
+            if (EnemyPool == null) return;
+            Vector3 arenaCenter = DerbyArenaManager.Instance != null ? DerbyArenaManager.Instance.ArenaCenter : Vector3.zero;
+            int toSpawn = Mathf.Min(desiredCount, EnemyPool.FreeSlotsCount);
+            float hp = ScrapCatalog.ComputeScaledEnemyHp(kind, Engine.Wave, Engine.ActivePlayerCount, Engine.Difficulty);
+            for (int k = 0; k < toSpawn; k++)
+            {
+                float ang = (k / (float)Mathf.Max(1, toSpawn)) * Mathf.PI * 2f;
+                Vector3 pos = DerbyArenaEngine.ClampInsideRadius(
+                    origin + new Vector3(Mathf.Cos(ang) * 4.5f, 0f, Mathf.Sin(ang) * 4.5f),
+                    arenaCenter, DerbyArenaEngine.DefaultArenaRadius - 5f);
+                pos.y = arenaCenter.y + 1.0f;
+                ScrapEnemyUnit spawned = EnemyPool.Spawn(kind, hp, pos, Quaternion.LookRotation((arenaCenter - pos).normalized, Vector3.up), false);
+                if (spawned != null)
+                {
+                    Engine.NotifyDynamicEnemySpawned(kind);
+                    if (FxPool != null) FxPool.PlaySpawnGateWarning(pos, 0.7f);
+                }
+            }
+        }
+
         private void TickReactorAttack(ScrapEnemyUnit unit, Rigidbody rb, Vector3 arenaCenter, float dt)
         {
             rb.velocity = new Vector3(0f, rb.velocity.y, 0f);
@@ -512,7 +810,7 @@ namespace MotorBrawl.Scrap
         }
 
         // =========================================================================
-        // COLLISIONS, UPGRADED COMBAT, 6 COMBOS, KAMIKAZE & ITEM BRIDGE EXECUTION
+        // COLLISIONS, UPGRADED COMBAT, 6 COMBOS, MUTATORS, BOSS DAMAGE & ITEMS
         // =========================================================================
 
         public void HandlePlayerEnemyCollision(PlayerVehicleScript player, ScrapEnemyUnit enemy)
@@ -526,7 +824,6 @@ namespace MotorBrawl.Scrap
             if (!enemy.CanBeHitByPlayer(slot, now)) return;
             enemy.RecordHitByPlayer(slot, now);
 
-            // Check if player is carrying a Hot Potato Bomb item -> hand it straight onto the enemy (2s blast!)
             if (MotorBrawl.Modifiers.HotPotatoBombModifier.TryTakeBombFrom(slot))
             {
                 enemy.HasHotPotatoBomb = true;
@@ -543,6 +840,7 @@ namespace MotorBrawl.Scrap
                 : (enemy.Rb != null ? enemy.Rb.velocity : Vector3.zero);
 
             ScrapPlayerEffectiveStats stats = Engine.GetPlayerEffectiveStats(slot);
+            ScrapMutatorModifiers mut = Engine.GetMutatorModifiers();
             bool frenzy = Engine.RageMeter.IsFrenzyActive;
 
             ScrapImpact impact = ScrapCombatMath.ResolvePlayerEnemyCollision(
@@ -556,9 +854,10 @@ namespace MotorBrawl.Scrap
                 player.dash,
                 frenzyActive: frenzy,
                 destructionMult: stats.RamDamageMult,
-                massForceMult: stats.ImpactForceMult,
+                massForceMult: stats.ImpactForceMult * mut.PlayerImpactForceMult,
                 playerResistanceMult: stats.DamageTakenMult,
-                playerStabilityMult: stats.KnockbackTakenMult);
+                playerStabilityMult: stats.KnockbackTakenMult,
+                enemyKnockbackMutatorMult: mut.EnemyKnockbackTakenMult);
 
             if (impact.CancelPlayerDash)
             {
@@ -590,6 +889,22 @@ namespace MotorBrawl.Scrap
         public void HandleEnemyEnemyCollision(ScrapEnemyUnit a, ScrapEnemyUnit b)
         {
             if (a == null || b == null || !a.IsActive || !b.IsActive) return;
+
+            // Enemy colliding with allied Escort Truck damages it (players never damage the Escort Truck!)
+            if (ScrapCatalog.IsAlliedActor(a.Kind) || ScrapCatalog.IsAlliedActor(b.Kind))
+            {
+                if (_escortDamageCooldown > 0f) return;
+                ScrapEnemyUnit truck = ScrapCatalog.IsAlliedActor(a.Kind) ? a : b;
+                ScrapEnemyUnit attacker = truck == a ? b : a;
+                if (ScrapCatalog.IsAlliedActor(attacker.Kind)) return;
+                _escortDamageCooldown = 0.65f;
+                float dmg = ScrapCatalog.ComputeScaledEnemyDamage(Mathf.Max(8f, attacker.Def.ContactDamage), Engine.Wave, Engine.Difficulty);
+                truck.Hp = Mathf.Max(0f, truck.Hp - dmg);
+                Engine.ObjectiveState.SetEscortTruckHp(truck.Hp, truck.MaxHp);
+                if (FxPool != null) FxPool.PlayImpactSparks(truck.transform.position + Vector3.up * 1.1f, CartoonUITheme.HotCrimson);
+                return;
+            }
+
             float speedA = new Vector2(a.CachedVelocity.x, a.CachedVelocity.z).magnitude;
             float speedB = new Vector2(b.CachedVelocity.x, b.CachedVelocity.z).magnitude;
 
@@ -628,8 +943,10 @@ namespace MotorBrawl.Scrap
             if (unit == null || !unit.IsActive || ScrapCatalog.IsAlliedActor(unit.Kind) || Engine == null) return;
 
             Vector3 arenaCenter = DerbyArenaManager.Instance != null ? DerbyArenaManager.Instance.ArenaCenter : Vector3.zero;
+            ScrapMutatorModifiers mut = Engine.GetMutatorModifiers();
             bool triggerPinball = false;
             Vector3 pinballPos = unit.transform.position;
+            Vector3 hitFromDir = Vector3.back;
 
             if (casterSlot >= 0 && casterSlot < ScrapMatchEngine.MaxPlayers)
             {
@@ -637,38 +954,45 @@ namespace MotorBrawl.Scrap
                 unit.LastAttackerTime = Time.time;
                 Engine.NotifyPlayerDealtDamage(casterSlot);
 
+                if (_bindings[casterSlot] != null && _bindings[casterSlot].CarTransform != null)
+                {
+                    Vector3 from = _bindings[casterSlot].CarTransform.position - unit.transform.position;
+                    from.y = 0f;
+                    if (from.sqrMagnitude > 0.01f) hitFromDir = from.normalized;
+                }
+
                 if (allowCombo && (damage > 0f || impulse.sqrMagnitude > 0.25f))
                 {
                     Vector3 hitDir = new Vector3(impulse.x, 0f, impulse.z);
-                    if (hitDir.sqrMagnitude < 0.01f && _bindings[casterSlot] != null && _bindings[casterSlot].CarTransform != null)
-                        hitDir = unit.transform.position - _bindings[casterSlot].CarTransform.position;
+                    if (hitDir.sqrMagnitude < 0.01f) hitDir = -hitFromDir;
                     hitDir.y = 0f;
                     if (hitDir.sqrMagnitude < 0.01f) hitDir = Vector3.forward;
 
                     bool airborneOrStunned = unit.StunTimer > 0f || unit.transform.position.y > arenaCenter.y + 1.15f;
                     ScrapComboHitResult combo = Engine.Combos.RecordPlayerHit(
-                        unit.EnemyId,
-                        casterSlot,
-                        Time.time,
-                        hitDir.normalized,
-                        airborneOrStunned,
-                        isLaunch,
-                        Engine.ActivePlayerCount,
-                        unit.IsThreateningReactor,
-                        unit.transform.position,
-                        arenaCenter);
+                        unit.EnemyId, casterSlot, Time.time, hitDir.normalized, airborneOrStunned, isLaunch,
+                        Engine.ActivePlayerCount, unit.IsThreateningReactor, unit.transform.position, arenaCenter);
 
-                    damage *= combo.DamageMultiplier;
-                    if (combo.RageGain > 0f) Engine.AddRage(combo.RageGain);
-                    if (combo.TriggerSaveBonus) Engine.CollectScrap(ScrapComboTracker.SaveBonusScrap);
-                    if (combo.PrimaryCombo != ScrapCombo.None && ComboFrenzyFX != null)
-                        ComboFrenzyFX.ShowCombo(combo.PrimaryCombo, combo.DetailSuffix);
+                    // All or Nothing mutator: combos +50% effect, non-combo hits -20% damage!
+                    if (combo.PrimaryCombo != ScrapCombo.None)
+                    {
+                        float boostedComboMult = 1f + (combo.DamageMultiplier - 1f) * mut.ComboEffectMult;
+                        damage *= boostedComboMult;
+                        if (combo.RageGain > 0f) Engine.AddRage(combo.RageGain * mut.ComboEffectMult);
+                        if (ComboFrenzyFX != null) ComboFrenzyFX.ShowCombo(combo.PrimaryCombo, combo.DetailSuffix);
+                    }
+                    else
+                    {
+                        damage *= mut.NonComboDamageMult;
+                    }
+
+                    if (combo.TriggerSaveBonus)
+                        Engine.CollectScrap(Mathf.RoundToInt(ScrapComboTracker.SaveBonusScrap * mut.ComboEffectMult));
 
                     triggerPinball = combo.TriggerPinballBlast;
                 }
             }
 
-            // M2 special enemy modifiers: Guardian 50% DR aura, Rammer stunned 1.5x vulnerability, Mechanic 2s heal pause
             if (damage > 0f)
             {
                 if (unit.IsGuardianShielded)
@@ -678,15 +1002,31 @@ namespace MotorBrawl.Scrap
                 if (unit.Kind == ScrapEnemyKind.Mechanic)
                     unit.MechanicHealSuppressTimer = ScrapEnemyBrain.MechanicHitSuppressSec;
 
-                unit.Hp -= damage;
-                unit.HitFlashTimer = 0.08f;
-                if (unit.MeshRendererRef != null && EnemyPool != null)
-                    unit.MeshRendererRef.sharedMaterial = EnemyPool.MeshFactory.HitFlashMaterial;
-                if (FxPool != null)
-                    FxPool.PlayImpactSparks(unit.transform.position + Vector3.up * 0.8f, unit.IsGuardianShielded ? CartoonUITheme.ArcadeBlue : CartoonUITheme.SunGold);
+                if (unit.Kind == ScrapEnemyKind.Boss)
+                {
+                    float dealt = Engine.BossState.ApplyDamage(damage, hitFromDir, unit.transform.forward);
+                    unit.Hp = Engine.BossState.Hp;
+                    if (dealt > 0f)
+                    {
+                        unit.HitFlashTimer = 0.08f;
+                        if (unit.MeshRendererRef != null && EnemyPool != null)
+                            unit.MeshRendererRef.sharedMaterial = EnemyPool.MeshFactory.HitFlashMaterial;
+                    }
+                    if (FxPool != null)
+                        FxPool.PlayImpactSparks(unit.transform.position + Vector3.up * 1.4f, dealt < damage * 0.5f ? CartoonUITheme.ArcadeBlue : CartoonUITheme.SunGold);
+                }
+                else
+                {
+                    unit.Hp -= damage;
+                    unit.HitFlashTimer = 0.08f;
+                    if (unit.MeshRendererRef != null && EnemyPool != null)
+                        unit.MeshRendererRef.sharedMaterial = EnemyPool.MeshFactory.HitFlashMaterial;
+                    if (FxPool != null)
+                        FxPool.PlayImpactSparks(unit.transform.position + Vector3.up * 0.8f, unit.IsGuardianShielded ? CartoonUITheme.ArcadeBlue : CartoonUITheme.SunGold);
+                }
             }
 
-            if (impulse.sqrMagnitude > 0.05f && unit.Rb != null && !unit.Rb.isKinematic && unit.Def.KnockbackTaken > 0.01f)
+            if (impulse.sqrMagnitude > 0.05f && unit.Rb != null && !unit.Rb.isKinematic && unit.Def.KnockbackTaken > 0.01f && !ScrapCatalog.IsBossOrHeavyUnringoutable(unit.Kind))
             {
                 if (stunSec > 0.05f)
                 {
@@ -702,8 +1042,8 @@ namespace MotorBrawl.Scrap
             {
                 if (casterSlot >= 0 && Engine.Combos.TryAwardSaveOnKill(unit.EnemyId, unit.IsThreateningReactor, unit.transform.position, arenaCenter))
                 {
-                    Engine.CollectScrap(ScrapComboTracker.SaveBonusScrap);
-                    Engine.AddRage(ScrapComboTracker.SaveRage);
+                    Engine.CollectScrap(Mathf.RoundToInt(ScrapComboTracker.SaveBonusScrap * mut.ComboEffectMult));
+                    Engine.AddRage(ScrapComboTracker.SaveRage * mut.ComboEffectMult);
                     if (ComboFrenzyFX != null) ComboFrenzyFX.ShowCombo(ScrapCombo.Save, $"+{ScrapComboTracker.SaveBonusScrap}");
                 }
 
@@ -725,19 +1065,13 @@ namespace MotorBrawl.Scrap
 
             if (triggerPinball)
             {
+                float pinballDmg = ScrapComboTracker.PinballBlastDamage * mut.ComboEffectMult;
                 if (FxPool != null) FxPool.PlayKamikazeBlast(pinballPos);
                 DerbyArenaManager.TriggerCameraShake(0.9f, 0.25f);
                 if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("ExplodingBarrel_SFX", 1.2f);
                 ApplyAreaItemBlast(
-                    casterSlot,
-                    pinballPos,
-                    ScrapComboTracker.PinballBlastRadius,
-                    ScrapComboTracker.PinballBlastDamage,
-                    ScrapComboTracker.PinballBlastDamage,
-                    20f,
-                    8f,
-                    0.55f,
-                    causedByChainOrExplosion: true);
+                    casterSlot, pinballPos, ScrapComboTracker.PinballBlastRadius,
+                    pinballDmg, pinballDmg, 20f, 8f, 0.55f, causedByChainOrExplosion: true);
             }
         }
 
@@ -766,7 +1100,7 @@ namespace MotorBrawl.Scrap
 
                 float dmg = ScrapCombatMath.ComputeAreaDamage(dist, radius, centerDamage, edgeDamage);
                 Vector3 dir = dist > 0.05f ? (delta / dist) : Vector3.forward;
-                float kb = u.Def.KnockbackTaken;
+                float kb = ScrapCatalog.IsBossOrHeavyUnringoutable(u.Kind) ? 0f : u.Def.KnockbackTaken;
                 Vector3 imp = kb > 0.01f
                     ? new Vector3(dir.x * pushSpeed * kb, upwardSpeed * Mathf.Clamp(kb, 0.2f, 1.2f), dir.z * pushSpeed * kb)
                     : Vector3.zero;
@@ -821,7 +1155,7 @@ namespace MotorBrawl.Scrap
                 dir.y = 0f;
                 if (dir.sqrMagnitude < 0.01f) dir = caster.forward;
                 dir.Normalize();
-                float kb = u.Def.KnockbackTaken;
+                float kb = ScrapCatalog.IsBossOrHeavyUnringoutable(u.Kind) ? 0f : u.Def.KnockbackTaken;
                 Vector3 imp = kb > 0.01f
                     ? new Vector3(dir.x * 38f * kb, 21f * Mathf.Clamp(kb, 0.25f, 1.1f), dir.z * 38f * kb)
                     : Vector3.zero;
@@ -842,7 +1176,6 @@ namespace MotorBrawl.Scrap
                 if (Reactor != null) Reactor.TriggerHitFlash();
             }
 
-            // Splash damage to nearby players (respecting player Resistance upgrade!)
             float basePDmg = ScrapCatalog.ComputeScaledEnemyDamage(ScrapCatalog.KamikazePlayerDamage, Engine.Wave, Engine.Difficulty);
             for (int i = 0; i < ScrapMatchEngine.MaxPlayers; i++)
             {
@@ -861,14 +1194,9 @@ namespace MotorBrawl.Scrap
 
             KillEnemy(unit, hitReactorDirectly ? -1 : killer, awardScrap: !hitReactorDirectly, dropAtEdge: false);
 
-            // Splash damage to other nearby enemies (chains into Domino!)
             ApplyAreaItemBlast(
-                hitReactorDirectly ? -1 : killer,
-                pos,
-                ScrapCatalog.KamikazeBlastRadius,
-                ScrapCatalog.KamikazeEnemySplashDamage,
-                30f, 18f, 7f, 0.45f,
-                causedByChainOrExplosion: true);
+                hitReactorDirectly ? -1 : killer, pos, ScrapCatalog.KamikazeBlastRadius,
+                ScrapCatalog.KamikazeEnemySplashDamage, 30f, 18f, 7f, 0.45f, causedByChainOrExplosion: true);
         }
 
         private void KillEnemy(ScrapEnemyUnit unit, int killerSlot, bool awardScrap, bool dropAtEdge, float scrapExtraMult = 1.0f)
@@ -883,11 +1211,19 @@ namespace MotorBrawl.Scrap
             if (shouldSplit) unit.HasSplit = true;
             int scrapVal = unit.Def.Scrap;
 
+            if (_activeTitan == unit) _activeTitan = null;
+            if (_activeBoss == unit) _activeBoss = null;
+            if (_activeFugitive == unit) _activeFugitive = null;
+            if (_activeEscortTruck == unit) _activeEscortTruck = null;
+
             EnemyPool.Despawn(unit);
             Engine.NotifyEnemyKilled(kind, killerSlot, enemyId, awardRage: awardScrap);
 
             if (FxPool != null)
-                FxPool.PlayEnemyExplosion(deathPos, kind == ScrapEnemyKind.Tank ? 1.5f : 1.0f);
+            {
+                float scale = (kind == ScrapEnemyKind.Boss || kind == ScrapEnemyKind.Titan) ? 2.2f : (kind == ScrapEnemyKind.Tank ? 1.5f : 1.0f);
+                FxPool.PlayEnemyExplosion(deathPos, scale);
+            }
 
             if (awardScrap && scrapVal > 0 && PickupPool != null)
             {
@@ -902,7 +1238,6 @@ namespace MotorBrawl.Scrap
                 PickupPool.Spawn(dropPos, finalScrap);
             }
 
-            // M2 Splitter: spawns 2 sideways Minis on combat death (never on cliff ring-out, respecting pool cap!)
             if (shouldSplit && EnemyPool != null)
             {
                 Vector3 side = new Vector3(deathRight.x, 0f, deathRight.z);
@@ -927,8 +1262,131 @@ namespace MotorBrawl.Scrap
         }
 
         // =========================================================================
-        // SHOP UI CALLBACKS & SYNC
+        // BOSS PHASE TRANSITIONS, VOTE UI & SHOP UI CALLBACKS
         // =========================================================================
+
+        private void HandleBossPhaseChanged(int nextPhase)
+        {
+            if (EnemyPool == null) return;
+            Vector3 bossPos = _activeBoss != null ? _activeBoss.transform.position : Vector3.zero;
+            Vector3 arenaCenter = DerbyArenaManager.Instance != null ? DerbyArenaManager.Instance.ArenaCenter : Vector3.zero;
+
+            // Section 3.5: Destroy all current reinforcements on phase change & rain a Scrap Shower!
+            var active = EnemyPool.ActiveUnits;
+            for (int i = active.Count - 1; i >= 0; i--)
+            {
+                ScrapEnemyUnit u = active[i];
+                if (u == null || !u.IsActive || u.Kind == ScrapEnemyKind.Boss) continue;
+                if (FxPool != null) FxPool.PlayEnemyExplosion(u.transform.position, 0.9f);
+                EnemyPool.Despawn(u);
+                Engine.NotifyEnemyKilled(u.Kind, -1, u.EnemyId, awardRage: false);
+            }
+
+            if (PickupPool != null)
+            {
+                for (int s = 0; s < 8; s++)
+                {
+                    float ang = (s / 8f) * Mathf.PI * 2f;
+                    Vector3 drop = DerbyArenaEngine.ClampInsideRadius(
+                        bossPos + new Vector3(Mathf.Cos(ang) * 5.5f, 0f, Mathf.Sin(ang) * 5.5f),
+                        arenaCenter, DerbyArenaEngine.DefaultArenaRadius - 5f);
+                    drop.y = arenaCenter.y + 1.0f;
+                    PickupPool.Spawn(drop, 12);
+                }
+            }
+
+            if (Hud != null)
+            {
+                string label = LocalizationManager.Get(Engine.BossState.GetPhaseLocalizationKey(), Engine.BossState.GetPhaseFallbackLabel());
+                Hud.ShowBanner(label, CartoonUITheme.HotCrimson, 2.5f);
+            }
+            DerbyArenaManager.TriggerCameraShake(1.1f, 0.35f);
+            if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("ExplodingBarrel_SFX", 0.9f);
+        }
+
+        private void HandleBossStompDetonated()
+        {
+            if (_activeBoss != null && _activeBoss.IsActive)
+                ExecuteBossStompBlast(_activeBoss.transform.position, ScrapBossState.Phase2StompRadius, ScrapBossState.Phase2StompDamage, _activeBoss.EnemyId);
+        }
+
+        private void HandleBossSummonKamikazes()
+        {
+            if (_activeBoss != null && _activeBoss.IsActive)
+                SpawnReinforcementsAround(_activeBoss.transform.position, ScrapEnemyKind.Kamikaze, 3);
+        }
+
+        private void HandlePlayerCastVote(int slot, int optionIdx)
+        {
+            if (Engine == null || !Engine.CastMutatorVote(slot, optionIdx)) return;
+            if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("CountdownNumbers_SFX", 1.25f);
+            RefreshVoteUI();
+        }
+
+        private void OpenVotePanel()
+        {
+            if (VoteUI == null || Engine == null) return;
+            if (Hud != null) Hud.gameObject.SetActive(false);
+            if (ComboFrenzyFX != null) ComboFrenzyFX.SetVisible(false);
+            if (BossHud != null) BossHud.SetVisible(false);
+            SyncHumanFlagsToEngine();
+
+            for (int i = 0; i < ScrapMatchEngine.MaxPlayers; i++)
+            {
+                if (_bindings[i] != null) _bindings[i].SetShopLocked(true);
+            }
+
+            var options = new ScrapVoteUI.MutatorOptionView[ScrapMutatorState.VoteOptionCount];
+            for (int o = 0; o < options.Length; o++)
+            {
+                int bit = Engine.Mutators.GetVoteOption(o);
+                if (bit < 0) continue;
+                ScrapMutatorDef def = ScrapMutatorState.GetDef(bit);
+                options[o] = new ScrapVoteUI.MutatorOptionView
+                {
+                    MutatorBit = bit,
+                    NameKey = def.NameKey,
+                    GainKey = def.GainKey,
+                    CostKey = def.CostKey,
+                    NameFallback = def.NameFallback,
+                    GainFallback = def.GainFallback,
+                    CostFallback = def.CostFallback
+                };
+            }
+
+            BuildPlayerVoteViews();
+            VoteUI.Open(Engine.Wave, options, Engine.GetPhaseRemainingSeconds(), _voteViews, _playerInputsBuf);
+        }
+
+        private void RefreshVoteUI()
+        {
+            if (VoteUI == null || !VoteUI.IsOpen || Engine == null) return;
+            BuildPlayerVoteViews();
+            VoteUI.Refresh(Engine.GetPhaseRemainingSeconds(), _voteViews);
+        }
+
+        private void CloseVotePanel()
+        {
+            if (VoteUI != null && VoteUI.IsOpen)
+                VoteUI.Close();
+        }
+
+        private void BuildPlayerVoteViews()
+        {
+            for (int i = 0; i < ScrapMatchEngine.MaxPlayers; i++)
+            {
+                ScrapPlayerState st = Engine.GetPlayerState(i);
+                ScrapPlayerBinding b = _bindings[i];
+                _voteViews[i] = new ScrapVoteUI.PlayerVoteView
+                {
+                    Active = st.Active,
+                    IsCpu = b == null || b.IsCpu,
+                    Label = b != null ? b.DisplayLabel : $"P{i + 1}",
+                    AccentColor = b != null ? b.AccentColor : CartoonUITheme.ArcadeBlue,
+                    ChosenOption = Engine.Mutators.GetPlayerVote(i)
+                };
+            }
+        }
 
         private bool HandleShopBuyUpgrade(int slot, ScrapUpgrade upgrade)
         {
@@ -980,6 +1438,8 @@ namespace MotorBrawl.Scrap
         {
             if (ShopUI == null || Engine == null) return;
             if (Hud != null) Hud.gameObject.SetActive(false);
+            if (ComboFrenzyFX != null) ComboFrenzyFX.SetVisible(false);
+            if (BossHud != null) BossHud.SetVisible(false);
 
             for (int i = 0; i < ScrapMatchEngine.MaxPlayers; i++)
             {
@@ -990,24 +1450,19 @@ namespace MotorBrawl.Scrap
                     Engine.ApplyAutoAiShopping(i);
             }
 
-            int nextWave = Mathf.Min(Engine.Wave + 1, Engine.TotalWaves);
-            ScrapWaveSpec nextSpec = ScrapWaveTable.GetWaveSpec(nextWave);
-            List<ScrapWaveGroup> groups = ScrapWaveTable.GetWavePreviewCounts(nextWave, Engine.ActivePlayerCount, Engine.Difficulty, Engine.MatchSeed);
+            int nextWave = Engine.IsEndlessMode ? (Engine.Wave + 1) : Mathf.Min(Engine.Wave + 1, Engine.TotalWaves);
+            ScrapWaveSpec nextSpec = ScrapWaveTable.GetWaveSpec(nextWave, Engine.MatchSeed);
+            List<ScrapWaveGroup> groups = ScrapWaveTable.GetWavePreviewCounts(
+                nextWave, Engine.ActivePlayerCount, Engine.Difficulty, Engine.MatchSeed, Engine.Mutators.ActiveBits);
             var previewEntries = new ScrapShopUI.WavePreviewEntry[groups.Count];
             for (int i = 0; i < groups.Count; i++)
                 previewEntries[i] = new ScrapShopUI.WavePreviewEntry { Kind = groups[i].Kind, Count = groups[i].Count };
 
             BuildPlayerShopViews();
             ShopUI.Open(
-                nextWave,
-                Engine.TotalWaves,
-                nextSpec.Objective,
-                previewEntries,
-                Engine.GetPhaseRemainingSeconds(),
-                Engine.ReactorHp,
-                Engine.ReactorMaxHp,
-                _shopViews,
-                _playerInputsBuf);
+                nextWave, Engine.IsEndlessMode ? nextWave : Engine.TotalWaves, nextSpec.Objective,
+                previewEntries, Engine.GetPhaseRemainingSeconds(),
+                Engine.ReactorHp, Engine.ReactorMaxHp, _shopViews, _playerInputsBuf);
         }
 
         private void RefreshShopUI()
@@ -1017,8 +1472,9 @@ namespace MotorBrawl.Scrap
             ShopUI.Refresh(Engine.GetPhaseRemainingSeconds(), Engine.ReactorHp, Engine.ReactorMaxHp, _shopViews);
         }
 
-        private void CloseShopPanelAndUnlockCars()
+        private void CloseShopAndVoteAndUnlockCars()
         {
+            CloseVotePanel();
             if (ShopUI != null && ShopUI.IsOpen)
                 ShopUI.Close();
             if (Hud != null && !Hud.gameObject.activeSelf)
@@ -1053,7 +1509,7 @@ namespace MotorBrawl.Scrap
                 }
 
                 _shopViews[i].Active = st.Active;
-                _shopViews[i].IsCpu = b != null && b.IsCpu;
+                _shopViews[i].IsCpu = b == null || b.IsCpu;
                 _shopViews[i].Label = b != null ? b.DisplayLabel : $"P{i + 1}";
                 _shopViews[i].AccentColor = b != null ? b.AccentColor : CartoonUITheme.ArcadeBlue;
                 _shopViews[i].Scrap = st.Scrap;
@@ -1067,8 +1523,22 @@ namespace MotorBrawl.Scrap
 
         private void HandleEngineComboTriggered(ScrapCombo combo, string suffix)
         {
-            if (ComboFrenzyFX != null)
-                ComboFrenzyFX.ShowCombo(combo, suffix);
+            if (ComboFrenzyFX != null) ComboFrenzyFX.ShowCombo(combo, suffix);
+        }
+
+        private void HandleMutatorChosen(int bitIndex)
+        {
+            _lastPushedMutatorBits = ushort.MaxValue;
+            if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("ModifierBox_SFX", 1.3f);
+        }
+
+        private void HandleLastChanceSaved()
+        {
+            if (Reactor != null) Reactor.TriggerRepairPulse();
+            if (Hud != null)
+                Hud.ShowBanner(LocalizationManager.Get("scrap.mutator.last_chance_saved", "LAST CHANCE! REACTOR SAVED!"), CartoonUITheme.SunGold, 2.6f);
+            DerbyArenaManager.TriggerCameraShake(0.95f, 0.30f);
+            if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("ModifierBox_SFX", 1.45f);
         }
 
         private void HandleFrenzyStarted()
@@ -1076,36 +1546,58 @@ namespace MotorBrawl.Scrap
             if (Hud != null)
                 Hud.ShowBanner(LocalizationManager.Get("scrap.frenzy", "FRENZY!"), CartoonUITheme.SunGold, 2.2f);
             DerbyArenaManager.TriggerCameraShake(0.65f, 0.25f);
-            if (AudioManager.Instance != null)
-                AudioManager.Instance.Play_SFX("Boost_SFX", 1.35f);
+            if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("Boost_SFX", 1.35f);
             PushHudSnapshot();
         }
 
-        private void HandleFrenzyEnded()
-        {
-            PushHudSnapshot();
-        }
+        private void HandleFrenzyEnded() => PushHudSnapshot();
 
         private void HandlePhaseChanged(ScrapPhase phase)
         {
-            if (phase != ScrapPhase.Shop)
-                CloseShopPanelAndUnlockCars();
+            if (phase != ScrapPhase.Shop && phase != ScrapPhase.Vote)
+                CloseShopAndVoteAndUnlockCars();
+            else if (phase == ScrapPhase.Shop)
+                CloseVotePanel();
+
+            if (BossController != null && (phase == ScrapPhase.Intro || phase == ScrapPhase.WaveCleared || phase == ScrapPhase.WaveLost))
+                BossController.ResetForWave();
 
             if (Hud == null) return;
             switch (phase)
             {
                 case ScrapPhase.Intro:
                 {
+                    _activeEscortTruck = null;
+                    _activeTitan = null;
+                    _activeBoss = null;
+                    _activeFugitive = null;
                     string objLabel = LocalizationManager.Get(ScrapCatalog.GetObjectiveKey(Engine.CurrentObjective), Engine.CurrentObjective.ToString().ToUpperInvariant());
                     string waveFmt = LocalizationManager.Get("scrap.hud.wave", "WAVE {0} / {1}");
-                    Hud.ShowBanner($"{string.Format(waveFmt, Engine.Wave, Engine.TotalWaves)}  |  {objLabel}", CartoonUITheme.ArcadeBlue, 2.8f);
+                    int displayTotal = Engine.IsEndlessMode ? Engine.Wave : Engine.TotalWaves;
+                    Hud.ShowBanner($"{string.Format(waveFmt, Engine.Wave, displayTotal)}  |  {objLabel}", CartoonUITheme.ArcadeBlue, 2.8f);
                     if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("CountdownNumbers_SFX", 1.1f);
                     break;
                 }
+                case ScrapPhase.Combat:
+                    if (!NetworkClientMirror && Engine.CurrentObjective == ScrapObjective.Escort && EnemyPool != null)
+                    {
+                        Vector3 arenaCenter = DerbyArenaManager.Instance != null ? DerbyArenaManager.Instance.ArenaCenter : Vector3.zero;
+                        Vector3 pos = ScrapObjectiveTracker.ComputeEscortPosition(0f, arenaCenter, out Vector3 fwd);
+                        _activeEscortTruck = EnemyPool.Spawn(
+                            ScrapEnemyKind.EscortTruck,
+                            ScrapCatalog.GetEnemy(ScrapEnemyKind.EscortTruck).Hp,
+                            pos, Quaternion.LookRotation(fwd, Vector3.up), false);
+                    }
+                    break;
+
                 case ScrapPhase.WaveCleared:
                     Hud.ShowBanner(LocalizationManager.Get("scrap.wave_cleared", "WAVE CLEARED!"), CartoonUITheme.Emerald, 2.4f);
                     if (Reactor != null) Reactor.TriggerRepairPulse();
                     if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("ModifierBox_SFX", 1.25f);
+                    break;
+
+                case ScrapPhase.Vote:
+                    OpenVotePanel();
                     break;
 
                 case ScrapPhase.Shop:
@@ -1134,8 +1626,7 @@ namespace MotorBrawl.Scrap
         {
             if (slot >= 0 && slot < _bindings.Length && _bindings[slot] != null)
                 _bindings[slot].SetDowned(true);
-            if (AudioManager.Instance != null)
-                AudioManager.Instance.Play_SFX("HitCar_SFX", 0.72f);
+            if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("HitCar_SFX", 0.72f);
         }
 
         private void HandlePlayerRevived(int revivedSlot, int helperSlot)
@@ -1152,8 +1643,7 @@ namespace MotorBrawl.Scrap
             _bindings[revivedSlot].SetDowned(false, autoRespawn, respawnPos, respawnRot);
             if (FxPool != null && _bindings[revivedSlot].CarTransform != null)
                 FxPool.PlayRepairPulse(_bindings[revivedSlot].CarTransform.position + Vector3.up * 0.8f);
-            if (AudioManager.Instance != null)
-                AudioManager.Instance.Play_SFX("ModifierBox_SFX", 1.4f);
+            if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("ModifierBox_SFX", 1.4f);
         }
 
         private void HandleSpawnRequested(ScrapEnemyKind kind, int gateIndex)
@@ -1165,10 +1655,15 @@ namespace MotorBrawl.Scrap
             float scaledHp = ScrapCatalog.ComputeScaledEnemyHp(kind, Engine.Wave, Engine.ActivePlayerCount, Engine.Difficulty);
             bool forceReactor = Engine.CurrentObjective == ScrapObjective.Defense;
 
-            if (FxPool != null)
-                FxPool.PlaySpawnGateWarning(spawnPos, 1.1f);
+            if (FxPool != null) FxPool.PlaySpawnGateWarning(spawnPos, 1.1f);
 
-            EnemyPool.Spawn(kind, scaledHp, spawnPos, spawnRot, forceReactor);
+            ScrapEnemyUnit spawned = EnemyPool.Spawn(kind, scaledHp, spawnPos, spawnRot, forceReactor);
+            if (spawned != null)
+            {
+                if (kind == ScrapEnemyKind.Titan) _activeTitan = spawned;
+                else if (kind == ScrapEnemyKind.Boss) _activeBoss = spawned;
+                else if (kind == ScrapEnemyKind.Fugitive) _activeFugitive = spawned;
+            }
         }
 
         private void HandleSurvivalTimeUpClearEnemies()
@@ -1181,13 +1676,23 @@ namespace MotorBrawl.Scrap
                     FxPool.PlayEnemyExplosion(active[i].transform.position, 0.8f);
             }
             EnemyPool.ClearAll();
+            _activeEscortTruck = null;
+            _activeTitan = null;
+            _activeBoss = null;
+            _activeFugitive = null;
         }
 
         private void ClearCombatActorsForRetry()
         {
-            CloseShopPanelAndUnlockCars();
+            CloseShopAndVoteAndUnlockCars();
+            if (BossController != null) BossController.HideAllOverlays();
+            if (ObjectiveActors != null) ObjectiveActors.SetActiveObjective(Engine.CurrentObjective, false);
             if (EnemyPool != null) EnemyPool.ClearAll();
             if (PickupPool != null) PickupPool.ClearAll();
+            _activeEscortTruck = null;
+            _activeTitan = null;
+            _activeBoss = null;
+            _activeFugitive = null;
             for (int i = 0; i < _bindings.Length; i++)
             {
                 if (_bindings[i] != null && _bindings[i].IsDownedLocked)
@@ -1199,12 +1704,13 @@ namespace MotorBrawl.Scrap
         {
             if (ResultUI == null || Engine == null) return;
             if (ComboFrenzyFX != null) ComboFrenzyFX.SetVisible(false);
+            if (BossHud != null) BossHud.SetVisible(false);
             float ratio = Engine.ReactorMaxHp > 0.1f ? (Engine.ReactorHp / Engine.ReactorMaxHp) : 0f;
             ResultUI.Show(
                 victory,
                 victory ? "scrap.victory.subtitle" : Engine.DefeatReasonKey,
                 Engine.Wave,
-                Engine.TotalWaves,
+                Engine.IsEndlessMode ? Engine.Wave : Engine.TotalWaves,
                 Engine.TotalKills,
                 Engine.TotalScrapEarned,
                 ratio,
@@ -1215,6 +1721,7 @@ namespace MotorBrawl.Scrap
         {
             if (ResultUI != null) ResultUI.Hide();
             if (ComboFrenzyFX != null) ComboFrenzyFX.SetVisible(true);
+            if (BossHud != null) BossHud.SetVisible(true);
             ClearCombatActorsForRetry();
             Engine.RetryCurrentWave();
         }
@@ -1238,7 +1745,7 @@ namespace MotorBrawl.Scrap
         }
 
         // =========================================================================
-        // AI TEAMMATE PLANNER BRIDGE & HUD SNAPSHOT
+        // AI TEAMMATE PLANNER BRIDGE (ALL 8 OBJECTIVES!) & HUD SNAPSHOT
         // =========================================================================
 
         private void RecomputeAiReviveAssignments()
@@ -1305,6 +1812,8 @@ namespace MotorBrawl.Scrap
             ScrapEnemyUnit threat = EnemyPool != null ? EnemyPool.FindReactorThreat(arenaCenter) : null;
             ScrapEnemyUnit nearest = EnemyPool != null ? EnemyPool.FindNearestEnemy(carPos) : null;
 
+            Vector3? objectiveTarget = ComputeAiObjectiveTarget(slotIndex, carPos, arenaCenter);
+
             nearestEnemyTransform = nearest != null ? nearest.transform : null;
             nearestEnemyDist = nearest != null ? Vector3.Distance(carPos, nearest.transform.position) : float.MaxValue;
 
@@ -1318,12 +1827,67 @@ namespace MotorBrawl.Scrap
                 HasItem = hasItem,
                 AssignedDownedAllyPos = assignedDowned,
                 ReactorThreatEnemyPos = threat != null ? (Vector3?)threat.transform.position : null,
+                ObjectiveTargetPos = objectiveTarget,
                 NearestEnemyPos = nearest != null ? (Vector3?)nearest.transform.position : null,
                 NearestEnemyVel = nearest != null ? nearest.CachedVelocity : Vector3.zero,
                 NearestScrapPos = null,
                 NearestBoxPos = nearestBoxPos
             });
             return true;
+        }
+
+        private Vector3? ComputeAiObjectiveTarget(int slotIndex, Vector3 carPos, Vector3 arenaCenter)
+        {
+            if (Engine == null || Engine.Phase != ScrapPhase.Combat) return null;
+            switch (Engine.CurrentObjective)
+            {
+                case ScrapObjective.Interception:
+                {
+                    if (EnemyPool == null) return null;
+                    ScrapEnemyUnit bestConvoy = null;
+                    float bestProg = -1f;
+                    var active = EnemyPool.ActiveUnits;
+                    for (int i = 0; i < active.Count; i++)
+                    {
+                        if (active[i] != null && active[i].IsActive && active[i].Kind == ScrapEnemyKind.Convoy && active[i].PathProgress01 > bestProg)
+                        {
+                            bestProg = active[i].PathProgress01;
+                            bestConvoy = active[i];
+                        }
+                    }
+                    return bestConvoy != null ? (Vector3?)bestConvoy.transform.position : null;
+                }
+                case ScrapObjective.Escort:
+                    if (_activeEscortTruck != null && _activeEscortTruck.IsActive)
+                    {
+                        ScrapEnemyUnit attacker = EnemyPool != null ? EnemyPool.FindNearestEnemy(_activeEscortTruck.transform.position, 10f) : null;
+                        return attacker != null ? attacker.transform.position : _activeEscortTruck.transform.position;
+                    }
+                    return null;
+
+                case ScrapObjective.Territory:
+                {
+                    int mask = Engine.ObjectiveState.TerritoryZoneMask;
+                    int preferred = slotIndex % ScrapObjectiveTracker.TerritoryZoneCount;
+                    for (int k = 0; k < ScrapObjectiveTracker.TerritoryZoneCount; k++)
+                    {
+                        int z = (preferred + k) % ScrapObjectiveTracker.TerritoryZoneCount;
+                        var ctrl = (ScrapZoneControl)((mask >> (z * 2)) & 0x3);
+                        if (ctrl != ScrapZoneControl.Players)
+                            return ScrapObjectiveTracker.GetTerritoryZoneCenter(z, arenaCenter);
+                    }
+                    return ScrapObjectiveTracker.GetTerritoryZoneCenter(preferred, arenaCenter);
+                }
+
+                case ScrapObjective.Hunt:
+                    return (_activeFugitive != null && _activeFugitive.IsActive) ? (Vector3?)_activeFugitive.transform.position : null;
+
+                case ScrapObjective.Boss:
+                    return (_activeBoss != null && _activeBoss.IsActive) ? (Vector3?)_activeBoss.transform.position : null;
+
+                default:
+                    return null;
+            }
         }
 
         private bool HasAnyCarStartedRace()
@@ -1358,7 +1922,7 @@ namespace MotorBrawl.Scrap
                 _hudSnapshots[i] = new ScrapHud.PlayerHudSnapshot
                 {
                     Active = st.Active,
-                    IsCpu = b != null && b.IsCpu,
+                    IsCpu = b == null || b.IsCpu,
                     Label = b != null ? b.DisplayLabel : $"P{i + 1}",
                     AccentColor = b != null ? b.AccentColor : CartoonUITheme.ArcadeBlue,
                     Hp = st.Hp,
@@ -1374,26 +1938,124 @@ namespace MotorBrawl.Scrap
                 };
             }
 
-            Hud.Refresh(
-                Engine.Phase,
-                Engine.Wave,
-                Engine.TotalWaves,
-                Engine.CurrentObjective,
-                Engine.ReactorHp,
-                Engine.ReactorMaxHp,
-                Engine.TotalEnemiesRemaining,
-                Engine.GetPhaseRemainingSeconds(),
-                Engine.RetriesRemaining,
-                _hudSnapshots);
+            if (Hud.gameObject.activeSelf)
+            {
+                Hud.Refresh(
+                    Engine.Phase, Engine.Wave, Engine.IsEndlessMode ? Engine.Wave : Engine.TotalWaves,
+                    Engine.CurrentObjective, Engine.ReactorHp, Engine.ReactorMaxHp,
+                    Engine.TotalEnemiesRemaining, Engine.GetPhaseRemainingSeconds(),
+                    Engine.RetriesRemaining, _hudSnapshots);
+            }
+
+            bool showCombatOverlays = !Engine.IsEnded && Engine.Phase != ScrapPhase.Shop && Engine.Phase != ScrapPhase.Vote;
 
             if (ComboFrenzyFX != null)
             {
-                bool showOverlay = !Engine.IsEnded && Engine.Phase != ScrapPhase.Shop;
-                ComboFrenzyFX.SetVisible(showOverlay);
-                ComboFrenzyFX.RefreshRage(
-                    Engine.RageMeter.Rage,
-                    Engine.RageMeter.IsFrenzyActive,
-                    Engine.RageMeter.FrenzyRemainingSec);
+                ComboFrenzyFX.SetVisible(showCombatOverlays);
+                ComboFrenzyFX.RefreshRage(Engine.RageMeter.Rage, Engine.RageMeter.IsFrenzyActive, Engine.RageMeter.FrenzyRemainingSec);
+            }
+
+            if (BossHud != null)
+            {
+                BossHud.SetVisible(showCombatOverlays);
+                if (showCombatOverlays)
+                    PushBossAndObjectiveHud();
+            }
+        }
+
+        private void PushBossAndObjectiveHud()
+        {
+            // 1. Boss / Titan lower-center dramatic health bar
+            if (_activeBoss != null && _activeBoss.IsActive && !Engine.BossState.IsDead)
+            {
+                BossHud.SetBossState(
+                    true, "scrap.enemy.boss", "THE SHREDDER",
+                    Engine.BossState.Hp, Engine.BossState.MaxHp,
+                    Engine.BossState.Phase, Engine.BossState.GetPhaseLocalizationKey(), Engine.BossState.GetPhaseFallbackLabel(),
+                    Engine.BossState.IsInvulnerable);
+            }
+            else if (_activeTitan != null && _activeTitan.IsActive)
+            {
+                BossHud.SetBossState(
+                    true, "scrap.enemy.titan", "TITAN",
+                    _activeTitan.Hp, _activeTitan.MaxHp,
+                    1, "scrap.boss.titan_phase", "MINI-BOSS",
+                    false);
+            }
+            else
+            {
+                BossHud.SetBossState(false, string.Empty, string.Empty, 0f, 1f, 1, string.Empty, string.Empty, false);
+            }
+
+            // 2. Special objective progress widget (Interception, Escort, Territory, Hunt)
+            ScrapObjectiveTracker ot = Engine.ObjectiveState;
+            switch (Engine.CurrentObjective)
+            {
+                case ScrapObjective.Interception:
+                {
+                    string fmt = LocalizationManager.Get("scrap.obj.interception_detail", "CONVOYS: {0} / 3");
+                    BossHud.SetObjectiveProgress(
+                        true, "scrap.objective.interception", "INTERCEPTION",
+                        string.Format(fmt, ot.ConvoysDestroyed),
+                        ot.ConvoysDestroyed / (float)ScrapObjectiveTracker.InterceptionTotalConvoys,
+                        CartoonUITheme.SunGold);
+                    break;
+                }
+                case ScrapObjective.Escort:
+                {
+                    string fmt = LocalizationManager.Get("scrap.obj.escort_detail", "TRUCK {0}/{1}  |  LAP {2}/2");
+                    int lap = ot.EscortProgress01 >= 0.5f ? 2 : 1;
+                    BossHud.SetObjectiveProgress(
+                        true, "scrap.objective.escort", "ESCORT",
+                        string.Format(fmt, Mathf.CeilToInt(ot.EscortTruckHp), Mathf.CeilToInt(ot.EscortTruckMaxHp), lap),
+                        ot.EscortProgress01,
+                        CartoonUITheme.ArcadeBlue);
+                    break;
+                }
+                case ScrapObjective.Territory:
+                {
+                    string fmt = LocalizationManager.Get("scrap.obj.territory_detail", "POINTS: {0} / 100");
+                    BossHud.SetObjectiveProgress(
+                        true, "scrap.objective.territory", "TERRITORY",
+                        string.Format(fmt, Mathf.FloorToInt(ot.TerritoryPoints)),
+                        ot.TerritoryPoints / ScrapObjectiveTracker.TerritoryTargetPoints,
+                        CartoonUITheme.Emerald,
+                        ot.TerritoryZoneMask);
+                    break;
+                }
+                case ScrapObjective.Hunt:
+                {
+                    int hp = _activeFugitive != null && _activeFugitive.IsActive ? Mathf.CeilToInt(_activeFugitive.Hp) : 0;
+                    int maxHp = _activeFugitive != null ? Mathf.CeilToInt(_activeFugitive.MaxHp) : 420;
+                    string fmt = LocalizationManager.Get("scrap.obj.hunt_detail", "FUGITIVE: {0} / {1}");
+                    BossHud.SetObjectiveProgress(
+                        true, "scrap.objective.hunt", "HUNT",
+                        string.Format(fmt, hp, maxHp),
+                        maxHp > 0 ? hp / (float)maxHp : 0f,
+                        CartoonUITheme.SunGold);
+                    break;
+                }
+                default:
+                    BossHud.SetObjectiveProgress(false, string.Empty, string.Empty, string.Empty, 0f, Color.white);
+                    break;
+            }
+
+            // 3. Active mutator chips (updated only when bitmask changes!)
+            if (Engine.Mutators.ActiveBits != _lastPushedMutatorBits)
+            {
+                _lastPushedMutatorBits = Engine.Mutators.ActiveBits;
+                var keys = new List<string>(8);
+                var fallbacks = new List<string>(8);
+                var adverse = new List<bool>(8);
+                for (int b = 0; b < ScrapMutatorState.TotalMutatorCount; b++)
+                {
+                    if (!Engine.Mutators.Has((ScrapMutator)b)) continue;
+                    ScrapMutatorDef d = ScrapMutatorState.GetDef(b);
+                    keys.Add(d.NameKey);
+                    fallbacks.Add(d.NameFallback);
+                    adverse.Add(d.IsAdverse);
+                }
+                BossHud.SetActiveMutators(keys.ToArray(), fallbacks.ToArray(), adverse.ToArray());
             }
         }
 
@@ -1408,8 +2070,13 @@ namespace MotorBrawl.Scrap
                 Engine.OnSpawnRequested -= HandleSpawnRequested;
                 Engine.OnSurvivalTimeUpClearEnemies -= HandleSurvivalTimeUpClearEnemies;
                 Engine.OnComboTriggered -= HandleEngineComboTriggered;
+                Engine.OnMutatorChosen -= HandleMutatorChosen;
+                Engine.OnReactorLastChanceTriggered -= HandleLastChanceSaved;
                 Engine.RageMeter.OnFrenzyStarted -= HandleFrenzyStarted;
                 Engine.RageMeter.OnFrenzyEnded -= HandleFrenzyEnded;
+                Engine.BossState.OnPhaseChanged -= HandleBossPhaseChanged;
+                Engine.BossState.OnStompDetonated -= HandleBossStompDetonated;
+                Engine.BossState.OnSummonKamikazes -= HandleBossSummonKamikazes;
             }
             for (int i = 0; i < _bindings.Length; i++)
             {
@@ -1417,7 +2084,9 @@ namespace MotorBrawl.Scrap
                 _bindings[i] = null;
             }
             if (EnemyPool != null) EnemyPool.DisposeOwnedAssets();
+            if (VoteUI != null) Destroy(VoteUI.gameObject);
             if (ShopUI != null) Destroy(ShopUI.gameObject);
+            if (BossHud != null) Destroy(BossHud.gameObject);
             if (ComboFrenzyFX != null) Destroy(ComboFrenzyFX.gameObject);
             if (Hud != null) Destroy(Hud.gameObject);
             if (ResultUI != null) Destroy(ResultUI.gameObject);

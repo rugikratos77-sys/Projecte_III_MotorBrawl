@@ -69,7 +69,7 @@ namespace MotorBrawl.Scrap
             _layout.sizeDelta = new Vector2(1920, 1080);
             _title = ScrapUi.Text("Title", _layout, 0, 451, 1260, 106, 92, Theme.SunGold);
             _subtitle = ScrapUi.Text("Wave", _layout, 0, 369, 1260, 58, 44, Color.white);
-            Image timer = ScrapUi.Panel("Countdown", _layout, 785, 418, 196, 100, Theme.SunGold, true);
+            Image timer = ScrapUi.Panel("Countdown", _layout, -720, 418, 196, 100, Theme.SunGold, true);
             _clock = ScrapUi.Text("Seconds", timer.transform, 0, 0, 164, 90, 76, Theme.InkNavy, false);
             _hint = ScrapUi.Text("Hint", _layout, 0, -427, 1680, 68, 42, Theme.CreamCard);
 

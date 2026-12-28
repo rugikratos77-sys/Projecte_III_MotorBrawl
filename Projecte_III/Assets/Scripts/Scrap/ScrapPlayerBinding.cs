@@ -119,11 +119,18 @@ namespace MotorBrawl.Scrap
             }
         }
 
-        public void Tick(float dt, bool combatActive, ScrapPlayerEffectiveStats stats, bool frenzyActive)
+        public void Tick(
+            float dt,
+            bool combatActive,
+            ScrapPlayerEffectiveStats stats,
+            bool frenzyActive,
+            float mutatorSpeedMult = 1.0f,
+            float mutatorBrakeReverseMult = 1.0f)
         {
             if (Vehicle == null || CarTransform == null || !CarTransform.gameObject.activeInHierarchy) return;
 
             EffectiveTurboCooldown = Mathf.Max(1.0f, ScrapCatalog.TurboBaseCooldownSec * Mathf.Clamp(stats.TurboCooldownMult, 0.3f, 1.5f));
+            float totalBaseSpd = stats.SpeedMult * Mathf.Clamp(mutatorSpeedMult, 0.5f, 2.0f);
 
             if (IsDownedLocked)
             {
@@ -141,7 +148,7 @@ namespace MotorBrawl.Scrap
             if (IsShopLocked)
             {
                 Vehicle.ExternalControlLock = true;
-                Vehicle.SetExternalDriveMultipliers(stats.SpeedMult, stats.AccelMult);
+                Vehicle.SetExternalDriveMultipliers(totalBaseSpd, stats.AccelMult, mutatorBrakeReverseMult);
                 if (Rb != null && !Rb.isKinematic)
                     Rb.velocity = new Vector3(Rb.velocity.x * 0.85f, Rb.velocity.y, Rb.velocity.z * 0.85f);
                 return;
@@ -156,8 +163,9 @@ namespace MotorBrawl.Scrap
                 TurboCooldownRemaining = 0f;
                 TurboActiveRemaining = 0f;
                 Vehicle.SetExternalDriveMultipliers(
-                    stats.SpeedMult * ScrapCatalog.TurboSpeedMult,
-                    stats.AccelMult * ScrapCatalog.TurboAccelMult);
+                    totalBaseSpd * ScrapCatalog.TurboSpeedMult,
+                    stats.AccelMult * ScrapCatalog.TurboAccelMult,
+                    mutatorBrakeReverseMult);
                 return;
             }
 
@@ -174,12 +182,13 @@ namespace MotorBrawl.Scrap
             {
                 TurboActiveRemaining = Mathf.Max(0f, TurboActiveRemaining - dt);
                 Vehicle.SetExternalDriveMultipliers(
-                    stats.SpeedMult * ScrapCatalog.TurboSpeedMult,
-                    stats.AccelMult * ScrapCatalog.TurboAccelMult);
+                    totalBaseSpd * ScrapCatalog.TurboSpeedMult,
+                    stats.AccelMult * ScrapCatalog.TurboAccelMult,
+                    mutatorBrakeReverseMult);
             }
             else
             {
-                Vehicle.SetExternalDriveMultipliers(stats.SpeedMult, stats.AccelMult);
+                Vehicle.SetExternalDriveMultipliers(totalBaseSpd, stats.AccelMult, mutatorBrakeReverseMult);
             }
         }
 

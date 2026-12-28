@@ -521,5 +521,248 @@ namespace MotorBrawl.Tests.EditMode
                 }
             }
         }
+
+        // =========================================================================
+        // MILESTONE 3 TESTS: 10 WAVES, 8 OBJECTIVES, TITAN, 3-PHASE BOSS, VOTES, 11 MUTATORS, ENDLESS
+        // =========================================================================
+
+        [Test]
+        public void F187_M3_FinalWaveTable_UsesAll8ObjectivesAndAllEnemies_TitanAt5_BossAt10()
+        {
+            Assert.AreEqual(10, ScrapWaveTable.CurrentTotalWaves);
+            var seenObjectives = new HashSet<ScrapObjective>();
+            var seenEnemies = new HashSet<ScrapEnemyKind>();
+
+            for (int w = 1; w <= 10; w++)
+            {
+                ScrapWaveSpec spec = ScrapWaveTable.GetWaveSpec(w);
+                seenObjectives.Add(spec.Objective);
+                for (int g = 0; g < spec.Groups.Length; g++)
+                    seenEnemies.Add(spec.Groups[g].Kind);
+            }
+
+            Assert.AreEqual(8, seenObjectives.Count, "10-wave table must cover all 8 distinct objectives.");
+            Assert.IsTrue(System.Array.Exists(ScrapWaveTable.GetWaveSpec(5).Groups, g => g.Kind == ScrapEnemyKind.Titan), "Wave 5 must feature Titan.");
+            Assert.IsTrue(System.Array.Exists(ScrapWaveTable.GetWaveSpec(10).Groups, g => g.Kind == ScrapEnemyKind.Boss), "Wave 10 must feature Final Boss.");
+            Assert.AreEqual(ScrapObjective.Boss, ScrapWaveTable.GetWaveSpec(10).Objective);
+
+            ScrapEnemyKind[] required =
+            {
+                ScrapEnemyKind.Rookie, ScrapEnemyKind.Sprinter, ScrapEnemyKind.Hunter, ScrapEnemyKind.Kamikaze,
+                ScrapEnemyKind.Tank, ScrapEnemyKind.Mechanic, ScrapEnemyKind.Rammer, ScrapEnemyKind.Guardian,
+                ScrapEnemyKind.Splitter, ScrapEnemyKind.Titan, ScrapEnemyKind.Convoy, ScrapEnemyKind.Fugitive, ScrapEnemyKind.Boss
+            };
+            foreach (ScrapEnemyKind k in required)
+                Assert.IsTrue(seenEnemies.Contains(k), $"10-wave table missing enemy kind {k}.");
+        }
+
+        [Test]
+        public void F187_M3_Pacing_TenWaveRunIsBetween20And30Minutes()
+        {
+            float totalSec = ScrapWaveTable.ComputeEstimatedTenWaveRunSeconds();
+            Assert.GreaterOrEqual(totalSec, 20f * 60f, $"Run too short: {totalSec / 60f:F1} min.");
+            Assert.LessOrEqual(totalSec, 30f * 60f, $"Run too long: {totalSec / 60f:F1} min.");
+        }
+
+        [Test]
+        public void F187_M3_EachObjective_HasReachableWinAndLoss()
+        {
+            var tracker = new ScrapObjectiveTracker();
+
+            // 1 & 2. Elimination / Defense
+            tracker.ResetForWave(ScrapObjective.Elimination);
+            Assert.AreEqual(ScrapObjectiveOutcome.Ongoing, tracker.EvaluateOutcome(10f, 0f, 1, 2, out _));
+            Assert.AreEqual(ScrapObjectiveOutcome.Won, tracker.EvaluateOutcome(10f, 0f, 0, 0, out _));
+
+            // 3. Survival
+            tracker.ResetForWave(ScrapObjective.Survival);
+            Assert.AreEqual(ScrapObjectiveOutcome.Ongoing, tracker.EvaluateOutcome(45f, 90f, 0, 5, out _));
+            Assert.AreEqual(ScrapObjectiveOutcome.Won, tracker.EvaluateOutcome(90.1f, 90f, 0, 5, out _));
+
+            // 4. Interception (win >=1 destroyed & all 3 resolved; lose if all 3 arrive!)
+            tracker.ResetForWave(ScrapObjective.Interception);
+            tracker.NotifyConvoyArrived();
+            tracker.NotifyConvoyArrived();
+            tracker.NotifyConvoyDestroyed();
+            Assert.AreEqual(ScrapObjectiveOutcome.Won, tracker.EvaluateOutcome(50f, 0f, 0, 0, out _));
+            tracker.ResetForWave(ScrapObjective.Interception);
+            tracker.NotifyConvoyArrived(); tracker.NotifyConvoyArrived(); tracker.NotifyConvoyArrived();
+            Assert.AreEqual(ScrapObjectiveOutcome.Lost, tracker.EvaluateOutcome(50f, 0f, 0, 0, out _));
+
+            // 5. Escort (win at 2 full laps; lose when truck HP reaches 0)
+            tracker.ResetForWave(ScrapObjective.Escort);
+            tracker.TickObjective(ScrapObjectiveTracker.EscortTwoLapDurationSec + 1f, Vector3.zero, null, null, null, null, null, 0);
+            Assert.AreEqual(ScrapObjectiveOutcome.Won, tracker.EvaluateOutcome(120f, 0f, 0, 0, out _));
+            tracker.ResetForWave(ScrapObjective.Escort);
+            tracker.SetEscortTruckHp(0f, 600f);
+            Assert.AreEqual(ScrapObjectiveOutcome.Lost, tracker.EvaluateOutcome(20f, 0f, 0, 0, out _));
+
+            // 6. Territory (contested zone scores 0; uncontested scores 0.4/s -> win at 100 pts; timeout at 180s loses)
+            tracker.ResetForWave(ScrapObjective.Territory);
+            Vector3 z0 = ScrapObjectiveTracker.GetTerritoryZoneCenter(0, Vector3.zero);
+            tracker.TickObjective(10f, Vector3.zero, new[] { z0 }, new[] { true }, new[] { z0 }, new[] { ScrapEnemyKind.Rookie }, new[] { true }, 1);
+            Assert.AreEqual(0f, tracker.TerritoryPoints, 0.001f, "Contested zone must NOT score points.");
+            tracker.TickObjective(10f, Vector3.zero, new[] { z0 }, new[] { true }, null, null, null, 0);
+            Assert.AreEqual(4.0f, tracker.TerritoryPoints, 0.05f, "Held zone must score 0.4 pts/s.");
+            tracker.TickObjective(250f, Vector3.zero, new[] { z0 }, new[] { true }, null, null, null, 0);
+            Assert.AreEqual(ScrapObjectiveOutcome.Won, tracker.EvaluateOutcome(260f, 0f, 0, 0, out _));
+            tracker.ResetForWave(ScrapObjective.Territory);
+            tracker.TickObjective(181f, Vector3.zero, null, null, null, null, null, 0);
+            Assert.AreEqual(ScrapObjectiveOutcome.Lost, tracker.EvaluateOutcome(181f, 0f, 0, 0, out _));
+
+            // 7. Hunt (win on Fugitive kill; lose on escape)
+            tracker.ResetForWave(ScrapObjective.Hunt);
+            tracker.NotifyFugitiveDestroyed();
+            Assert.AreEqual(ScrapObjectiveOutcome.Won, tracker.EvaluateOutcome(30f, 0f, 0, 0, out _));
+            tracker.ResetForWave(ScrapObjective.Hunt);
+            tracker.TickObjective(ScrapObjectiveTracker.HuntEscapeTotalSec + 1f, Vector3.zero, null, null, null, null, null, 0);
+            Assert.AreEqual(ScrapObjectiveOutcome.Lost, tracker.EvaluateOutcome(105f, 0f, 0, 0, out _));
+
+            // 8. Boss
+            tracker.ResetForWave(ScrapObjective.Boss);
+            Assert.AreEqual(ScrapObjectiveOutcome.Ongoing, tracker.EvaluateOutcome(10f, 0f, 0, 1, out _));
+            tracker.NotifyBossDefeated();
+            Assert.AreEqual(ScrapObjectiveOutcome.Won, tracker.EvaluateOutcome(10f, 0f, 0, 0, out _));
+        }
+
+        [Test]
+        public void F187_M3_Votes_OfferThreeUniqueEveryTwoWaves_NeverRepeatedOrAdverse()
+        {
+            var state = new ScrapMutatorState();
+            var picked = new HashSet<int>();
+
+            for (int wave = 2; wave <= 8; wave += 2)
+            {
+                Assert.IsTrue(state.OpenVote(20261228, wave));
+                var roundOpts = new HashSet<int>();
+                for (int o = 0; o < 3; o++)
+                {
+                    int bit = state.GetVoteOption(o);
+                    Assert.GreaterOrEqual(bit, 0);
+                    Assert.Less(bit, ScrapMutatorState.PlayerMutatorCount, "Adverse mutators must NEVER appear in player votes.");
+                    Assert.IsFalse(picked.Contains(bit), "Already chosen mutators must NEVER repeat.");
+                    Assert.IsTrue(roundOpts.Add(bit), "3 options in a vote must be unique.");
+                }
+                state.CastVote(0, 1);
+                int winner = state.ResolveVote(20261228, wave);
+                Assert.AreEqual(state.GetVoteOption(1), winner);
+                picked.Add(winner);
+            }
+            Assert.AreEqual(4, picked.Count);
+        }
+
+        [Test]
+        public void F187_M3_EachMutator_ChangesOnlyItsDocumentedStats()
+        {
+            ScrapMutatorModifiers def = ScrapMutatorModifiers.Default;
+
+            var hw = ScrapMutatorState.ComputeModifiersFromBits((ushort)(1 << (int)ScrapMutator.Heavyweight));
+            Assert.AreEqual(1.40f, hw.PlayerImpactForceMult, 0.001f);
+            Assert.AreEqual(0.80f, hw.EnemyKnockbackTakenMult, 0.001f);
+            Assert.AreEqual(def.ScrapMult, hw.ScrapMult, 0.001f);
+
+            var we = ScrapMutatorState.ComputeModifiersFromBits((ushort)(1 << (int)ScrapMutator.WarEconomy));
+            Assert.AreEqual(1.50f, we.ScrapMult, 0.001f);
+            Assert.AreEqual(1.20f, we.EnemyCountMult, 0.001f);
+
+            var lc = ScrapMutatorState.ComputeModifiersFromBits((ushort)(1 << (int)ScrapMutator.LastChance));
+            Assert.IsTrue(lc.HasLastChance);
+            Assert.AreEqual(0.75f, lc.ReactorMaxHpMult, 0.001f);
+
+            var vp = ScrapMutatorState.ComputeModifiersFromBits((ushort)(1 << (int)ScrapMutator.Vampirism));
+            Assert.AreEqual(6.0f, vp.KillHealHp, 0.001f);
+            Assert.AreEqual(0.30f, vp.ReviveHpFraction, 0.001f);
+
+            var dp = ScrapMutatorState.ComputeModifiersFromBits((ushort)(1 << (int)ScrapMutator.Duplication));
+            Assert.IsTrue(dp.DoubleItemBoxUses);
+            Assert.AreEqual(0.15f, dp.EnemyTwinSpawnChance, 0.001f);
+
+            var nb = ScrapMutatorState.ComputeModifiersFromBits((ushort)(1 << (int)ScrapMutator.NoBrakes));
+            Assert.AreEqual(1.25f, nb.PlayerSpeedMult, 0.001f);
+            Assert.AreEqual(0.35f, nb.PlayerBrakeReverseMult, 0.001f);
+            Assert.AreEqual(1.15f, nb.EnemySpeedMult, 0.001f);
+
+            var pm = ScrapMutatorState.ComputeModifiersFromBits((ushort)(1 << (int)ScrapMutator.ProMechanics));
+            Assert.AreEqual(2.0f, pm.ReviveSpeedMult, 0.001f);
+            Assert.AreEqual(1.5f, pm.ReactorRepairMult, 0.001f);
+            Assert.AreEqual(25.0f, pm.AutoRespawnDurationSec, 0.001f);
+
+            var an = ScrapMutatorState.ComputeModifiersFromBits((ushort)(1 << (int)ScrapMutator.AllOrNothing));
+            Assert.AreEqual(1.50f, an.ComboEffectMult, 0.001f);
+            Assert.AreEqual(0.80f, an.NonComboDamageMult, 0.001f);
+
+            Assert.AreEqual(0.70f, ScrapMutatorState.ComputeModifiersFromBits((ushort)(1 << (int)ScrapMutator.RustyCore)).ReactorMaxHpMult, 0.001f);
+            Assert.AreEqual(1.20f, ScrapMutatorState.ComputeModifiersFromBits((ushort)(1 << (int)ScrapMutator.HotEngines)).EnemySpeedMult, 0.001f);
+            Assert.AreEqual(0.75f, ScrapMutatorState.ComputeModifiersFromBits((ushort)(1 << (int)ScrapMutator.ScrapTax)).ScrapMult, 0.001f);
+        }
+
+        [Test]
+        public void F187_M3_Difficulty_RetriesScalingAndNightmareAdverse_MatchTable()
+        {
+            Assert.AreEqual(-1, ScrapCatalog.GetDifficulty(ScrapDifficulty.Normal).Retries);
+            Assert.AreEqual(3, ScrapCatalog.GetDifficulty(ScrapDifficulty.Hard).Retries);
+            Assert.AreEqual(1, ScrapCatalog.GetDifficulty(ScrapDifficulty.Expert).Retries);
+            Assert.AreEqual(0, ScrapCatalog.GetDifficulty(ScrapDifficulty.Nightmare).Retries);
+            Assert.AreEqual(0, ScrapCatalog.GetDifficulty(ScrapDifficulty.Endless).Retries);
+
+            var engine = new ScrapMatchEngine();
+            engine.Begin(ScrapDifficulty.Nightmare, new[] { true, true, false, false }, 321);
+            int adverseCount = 0;
+            for (int b = ScrapMutatorState.PlayerMutatorCount; b < ScrapMutatorState.TotalMutatorCount; b++)
+                if (engine.Mutators.Has((ScrapMutator)b)) adverseCount++;
+            Assert.AreEqual(1, adverseCount, "Nightmare must activate exactly 1 adverse mutator at match start.");
+            Assert.IsFalse(engine.CanRetryWave, "Nightmare has 0 retries.");
+        }
+
+        [Test]
+        public void F187_M3_Endless_100Waves_StayWithinBudgetAndPool()
+        {
+            for (int w = 11; w <= 100; w++)
+            {
+                ScrapWaveSpec spec = ScrapWaveTable.GetWaveSpec(w, 20261228);
+                if (w % 10 == 0)
+                    Assert.AreEqual(ScrapObjective.Boss, spec.Objective, $"Endless wave {w} must be a Boss wave.");
+                var schedule = ScrapWaveTable.BuildSpawnSchedule(w, 4, ScrapDifficulty.Endless, 20261228);
+                Assert.Greater(schedule.Count, 5);
+                Assert.LessOrEqual(schedule.Count, 120, $"Endless wave {w} schedule exploded ({schedule.Count}).");
+            }
+        }
+
+        [Test]
+        public void F187_M3_Boss_ChangesPhaseOnceEvenWithHugeHit_AndFrontArmorBlocks80Pct()
+        {
+            var boss = new ScrapBossState();
+            boss.Begin(3600f);
+            int phaseChanges = 0;
+            boss.OnPhaseChanged += _ => phaseChanges++;
+
+            // Front hit in Phase 1 takes 80% less damage (100 -> 20)!
+            float frontDealt = boss.ApplyDamage(100f, Vector3.forward, Vector3.forward);
+            Assert.AreEqual(20f, frontDealt, 0.01f, "Phase 1 front armor must block 80% damage.");
+
+            // Rear hit deals full damage
+            float rearDealt = boss.ApplyDamage(100f, Vector3.back, Vector3.forward);
+            Assert.AreEqual(100f, rearDealt, 0.01f);
+
+            // Massive 999,999 damage hit MUST clamp at Phase 2 (66%) and NEVER skip straight to Phase 3 or death!
+            boss.ApplyDamage(999999f, Vector3.back, Vector3.forward);
+            Assert.AreEqual(2, boss.Phase, "Single huge hit must only advance 1 phase (1 -> 2).");
+            Assert.AreEqual(1, phaseChanges);
+            Assert.IsTrue(boss.IsInvulnerable, "Phase transition must grant 2s invulnerability.");
+            Assert.AreEqual(3600f * 0.66f, boss.Hp, 0.5f);
+            Assert.AreEqual(0f, boss.ApplyDamage(500f, Vector3.back, Vector3.forward), 0.01f, "Invulnerable boss takes 0 dmg.");
+
+            // Wait out 2s invulnerability, hit huge again -> clamps at Phase 3 (33%)
+            boss.Tick(2.1f, Vector3.zero, Vector3.right * 10f);
+            boss.ApplyDamage(999999f, Vector3.back, Vector3.forward);
+            Assert.AreEqual(3, boss.Phase);
+            Assert.AreEqual(2, phaseChanges);
+            Assert.IsFalse(boss.IsDead);
+
+            // Wait out 2s invulnerability, finish Phase 3 -> dead!
+            boss.Tick(2.1f, Vector3.zero, Vector3.right * 10f);
+            boss.ApplyDamage(999999f, Vector3.back, Vector3.forward);
+            Assert.IsTrue(boss.IsDead);
+        }
     }
 }

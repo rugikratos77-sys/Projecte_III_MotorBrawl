@@ -20,6 +20,7 @@ namespace MotorBrawl.Core
     {
         public readonly int WaveNumber;
         public readonly ScrapObjective Objective;
+        public readonly float TargetTimeSec;    // Plan 3.3 target pacing duration
         public readonly float DurationSec;      // Used by Survival / time limits
         public readonly float SpawnDurationSec; // Window over which spawns are paced
         public readonly int CompletionBonusScrap;
@@ -28,6 +29,7 @@ namespace MotorBrawl.Core
         public ScrapWaveSpec(
             int waveNumber,
             ScrapObjective objective,
+            float targetTimeSec,
             float durationSec,
             float spawnDurationSec,
             int completionBonusScrap,
@@ -35,6 +37,7 @@ namespace MotorBrawl.Core
         {
             WaveNumber = waveNumber;
             Objective = objective;
+            TargetTimeSec = targetTimeSec;
             DurationSec = durationSec;
             SpawnDurationSec = spawnDurationSec;
             CompletionBonusScrap = completionBonusScrap;
@@ -57,84 +60,95 @@ namespace MotorBrawl.Core
     }
 
     /// <summary>
-    /// F-187: Deterministic wave table & spawn schedule builder for FERRALLA / SCRAP.
-    /// Milestone 2 expands the run to 8 waves introducing Rammer, Splitter, Guardian, and Mechanic
-    /// alongside deterministic Next-Wave Preview counts that always match the real spawn schedule.
+    /// F-187 (M3): Complete deterministic 10-wave run (Plan Section 3.3) covering all 8 objectives,
+    /// Wave 5 Titan, Wave 10 Final Boss (THE SHREDDER), plus seeded Endless generator (wave 11+)
+    /// and 1:1 exact Next-Wave Preview counts.
     /// </summary>
     public static class ScrapWaveTable
     {
-        public const int CurrentTotalWaves = 8; // M1: 5 -> M2: 8 -> M3: 10
+        public const int CurrentTotalWaves = 10; // Full 10-wave run (M3)
 
         private static readonly ScrapWaveSpec[] Waves =
         {
-            // Wave 1: Elimination — Rookie warm-up
+            // Wave 1: Elimination (75s) — 10 Rookie
             new ScrapWaveSpec(
-                1, ScrapObjective.Elimination, 0f, 26f, 30,
+                1, ScrapObjective.Elimination, 75f, 0f, 26f, 30,
                 new[]
                 {
                     new ScrapWaveGroup(ScrapEnemyKind.Rookie, 10)
                 }),
-            // Wave 2: Defense — Protect the Reactor against fast Sprinters & Kamikazes
+            // Wave 2: Defense (80s) — 8 Rookie, 6 Sprinter, 2 Kamikaze
             new ScrapWaveSpec(
-                2, ScrapObjective.Defense, 0f, 34f, 35,
+                2, ScrapObjective.Defense, 80f, 0f, 34f, 35,
                 new[]
                 {
                     new ScrapWaveGroup(ScrapEnemyKind.Rookie, 8),
                     new ScrapWaveGroup(ScrapEnemyKind.Sprinter, 6),
                     new ScrapWaveGroup(ScrapEnemyKind.Kamikaze, 2)
                 }),
-            // Wave 3: Survival (90s) — Continuous pressure from Rookies, Hunters & Sprinters
+            // Wave 3: Survival (90s) — 10 Rookie, 4 Hunter, 6 Sprinter
             new ScrapWaveSpec(
-                3, ScrapObjective.Survival, 90f, 82f, 40,
+                3, ScrapObjective.Survival, 90f, 90f, 82f, 40,
                 new[]
                 {
                     new ScrapWaveGroup(ScrapEnemyKind.Rookie, 10),
                     new ScrapWaveGroup(ScrapEnemyKind.Hunter, 4),
                     new ScrapWaveGroup(ScrapEnemyKind.Sprinter, 6)
                 }),
-            // Wave 4: Elimination — Heavy Tanks join the fray
+            // Wave 4: Interception (100s) — 3 Convoy, 4 Hunter, 2 Mechanic, 6 Rookie
             new ScrapWaveSpec(
-                4, ScrapObjective.Elimination, 0f, 38f, 45,
+                4, ScrapObjective.Interception, 100f, 0f, 52f, 45,
                 new[]
                 {
-                    new ScrapWaveGroup(ScrapEnemyKind.Tank, 2),
-                    new ScrapWaveGroup(ScrapEnemyKind.Rookie, 6),
-                    new ScrapWaveGroup(ScrapEnemyKind.Hunter, 4)
-                }),
-            // Wave 5: Defense — Combined assault before M2 specials escalate
-            new ScrapWaveSpec(
-                5, ScrapObjective.Defense, 0f, 44f, 50,
-                new[]
-                {
-                    new ScrapWaveGroup(ScrapEnemyKind.Tank, 3),
-                    new ScrapWaveGroup(ScrapEnemyKind.Sprinter, 6),
-                    new ScrapWaveGroup(ScrapEnemyKind.Kamikaze, 5),
+                    new ScrapWaveGroup(ScrapEnemyKind.Convoy, 3),
+                    new ScrapWaveGroup(ScrapEnemyKind.Hunter, 4),
+                    new ScrapWaveGroup(ScrapEnemyKind.Mechanic, 2),
                     new ScrapWaveGroup(ScrapEnemyKind.Rookie, 6)
                 }),
-            // Wave 6 (M2): Survival — Rammers & Splitters debut!
+            // Wave 5: Elimination + TITAN (130s) — 1 Titan, 8 Rookie, 1 Mechanic, 3 Kamikaze
             new ScrapWaveSpec(
-                6, ScrapObjective.Survival, 90f, 80f, 55,
+                5, ScrapObjective.Elimination, 130f, 0f, 42f, 50,
+                new[]
+                {
+                    new ScrapWaveGroup(ScrapEnemyKind.Titan, 1),
+                    new ScrapWaveGroup(ScrapEnemyKind.Rookie, 8),
+                    new ScrapWaveGroup(ScrapEnemyKind.Mechanic, 1),
+                    new ScrapWaveGroup(ScrapEnemyKind.Kamikaze, 3)
+                }),
+            // Wave 6: Escort (120s) — 4 Rammer, 6 Hunter, 5 Kamikaze, 6 Sprinter
+            new ScrapWaveSpec(
+                6, ScrapObjective.Escort, 120f, 0f, 86f, 55,
                 new[]
                 {
                     new ScrapWaveGroup(ScrapEnemyKind.Rammer, 4),
-                    new ScrapWaveGroup(ScrapEnemyKind.Splitter, 4),
-                    new ScrapWaveGroup(ScrapEnemyKind.Hunter, 5),
+                    new ScrapWaveGroup(ScrapEnemyKind.Hunter, 6),
+                    new ScrapWaveGroup(ScrapEnemyKind.Kamikaze, 5),
                     new ScrapWaveGroup(ScrapEnemyKind.Sprinter, 6)
                 }),
-            // Wave 7 (M2): Elimination — Guardians & Mechanics fortify the pack!
+            // Wave 7: Territory (130s) — 2 Guardian, 5 Splitter, 5 Hunter, 6 Sprinter
             new ScrapWaveSpec(
-                7, ScrapObjective.Elimination, 0f, 48f, 60,
+                7, ScrapObjective.Territory, 130f, 180f, 74f, 60,
                 new[]
                 {
                     new ScrapWaveGroup(ScrapEnemyKind.Guardian, 2),
-                    new ScrapWaveGroup(ScrapEnemyKind.Mechanic, 2),
-                    new ScrapWaveGroup(ScrapEnemyKind.Splitter, 4),
+                    new ScrapWaveGroup(ScrapEnemyKind.Splitter, 5),
                     new ScrapWaveGroup(ScrapEnemyKind.Hunter, 5),
                     new ScrapWaveGroup(ScrapEnemyKind.Sprinter, 6)
                 }),
-            // Wave 8 (M2 Finale): Defense — Full combined assault (Wave 9 roster per Plan 3.3)
+            // Wave 8: Hunt (120s) — 1 Fugitive, 2 Tank, 3 Rammer, 8 Sprinter, 2 Mechanic
             new ScrapWaveSpec(
-                8, ScrapObjective.Defense, 0f, 56f, 70,
+                8, ScrapObjective.Hunt, 120f, 100f, 58f, 65,
+                new[]
+                {
+                    new ScrapWaveGroup(ScrapEnemyKind.Fugitive, 1),
+                    new ScrapWaveGroup(ScrapEnemyKind.Tank, 2),
+                    new ScrapWaveGroup(ScrapEnemyKind.Rammer, 3),
+                    new ScrapWaveGroup(ScrapEnemyKind.Sprinter, 8),
+                    new ScrapWaveGroup(ScrapEnemyKind.Mechanic, 2)
+                }),
+            // Wave 9: Defense (150s) — 3 Tank, 2 Guardian, 5 Splitter, 8 Kamikaze, 3 Rammer, 2 Mechanic
+            new ScrapWaveSpec(
+                9, ScrapObjective.Defense, 150f, 0f, 62f, 70,
                 new[]
                 {
                     new ScrapWaveGroup(ScrapEnemyKind.Tank, 3),
@@ -143,29 +157,139 @@ namespace MotorBrawl.Core
                     new ScrapWaveGroup(ScrapEnemyKind.Kamikaze, 8),
                     new ScrapWaveGroup(ScrapEnemyKind.Rammer, 3),
                     new ScrapWaveGroup(ScrapEnemyKind.Mechanic, 2)
+                }),
+            // Wave 10: FINAL BOSS — THE SHREDDER (240s) — Boss, 10 Rookie, 5 Hunter, 6 Kamikaze, 2 Splitter
+            new ScrapWaveSpec(
+                10, ScrapObjective.Boss, 240f, 0f, 95f, 150,
+                new[]
+                {
+                    new ScrapWaveGroup(ScrapEnemyKind.Boss, 1),
+                    new ScrapWaveGroup(ScrapEnemyKind.Rookie, 10),
+                    new ScrapWaveGroup(ScrapEnemyKind.Hunter, 5),
+                    new ScrapWaveGroup(ScrapEnemyKind.Kamikaze, 6),
+                    new ScrapWaveGroup(ScrapEnemyKind.Splitter, 2)
                 })
         };
 
-        public static ScrapWaveSpec GetWaveSpec(int wave1Based)
+        /// <summary>
+        /// Computes total estimated 10-wave Normal run time (combat + breaks + intros + 4 votes)
+        /// for pacing validation (Plan 3.3 target: 20 to 30 minutes).
+        /// </summary>
+        public static float ComputeEstimatedTenWaveRunSeconds()
         {
-            int idx = Mathf.Clamp(wave1Based - 1, 0, Waves.Length - 1);
-            return Waves[idx];
+            float combat = 0f;
+            for (int i = 0; i < Waves.Length; i++)
+                combat += Waves[i].TargetTimeSec;
+            float breaks = 9f * ScrapMatchEngine.ShopDurationSec;
+            float intros = 10f * ScrapMatchEngine.IntroDurationSec;
+            float votes = 4f * ScrapMatchEngine.VoteDurationSec;
+            return combat + breaks + intros + votes;
+        }
+
+        public static ScrapWaveSpec GetWaveSpec(int wave1Based, int matchSeed = 20261228)
+        {
+            if (wave1Based <= Waves.Length)
+                return Waves[Mathf.Clamp(wave1Based - 1, 0, Waves.Length - 1)];
+
+            return BuildEndlessWaveSpec(wave1Based, matchSeed);
         }
 
         /// <summary>
-        /// Builds a deterministic, seeded spawn schedule scaled by team size (2..4) and difficulty.
+        /// Plan 3.3 Seeded Endless generator (wave 11+): rotates first 7 objectives with Boss every 10th wave,
+        /// filling HP budget Σ HP = 4800 * 1.12^(w - 9) deterministically without overflowing pool caps!
+        /// </summary>
+        public static ScrapWaveSpec BuildEndlessWaveSpec(int wave1Based, int matchSeed)
+        {
+            int w = Mathf.Max(11, wave1Based);
+            bool bossWave = (w % 10) == 0;
+            ScrapObjective obj = bossWave
+                ? ScrapObjective.Boss
+                : (ScrapObjective)((w - 11) % 7);
+
+            // Cap effective raw HP budget safely so wave 100 never spawns 10,000 units (per-wave HP multiplier already scales HP up!)
+            double rawBudget = 4800.0 * Math.Pow(1.12, Math.Min(w - 9, 45));
+            double perWaveHpScale = 1.0 + 0.06 * (w - 1);
+            double baseHpPool = Math.Min(rawBudget / perWaveHpScale, 12000.0);
+
+            var rng = new System.Random(unchecked(matchSeed + w * 9973));
+            var counts = new int[(int)ScrapEnemyKind.EscortTruck + 1];
+
+            if (bossWave)
+            {
+                counts[(int)ScrapEnemyKind.Boss] = 1;
+                baseHpPool = Math.Max(600.0, baseHpPool - 3600.0);
+            }
+            else if (obj == ScrapObjective.Interception)
+            {
+                counts[(int)ScrapEnemyKind.Convoy] = ScrapObjectiveTracker.InterceptionTotalConvoys;
+                baseHpPool = Math.Max(400.0, baseHpPool - 1080.0);
+            }
+            else if (obj == ScrapObjective.Hunt)
+            {
+                counts[(int)ScrapEnemyKind.Fugitive] = 1;
+                baseHpPool = Math.Max(400.0, baseHpPool - 420.0);
+            }
+            else if ((w % 5) == 0)
+            {
+                counts[(int)ScrapEnemyKind.Titan] = 1;
+                baseHpPool = Math.Max(400.0, baseHpPool - 900.0);
+            }
+
+            ScrapEnemyKind[] pool =
+            {
+                ScrapEnemyKind.Rookie, ScrapEnemyKind.Sprinter, ScrapEnemyKind.Hunter,
+                ScrapEnemyKind.Kamikaze, ScrapEnemyKind.Tank, ScrapEnemyKind.Mechanic,
+                ScrapEnemyKind.Rammer, ScrapEnemyKind.Guardian, ScrapEnemyKind.Splitter
+            };
+
+            int totalUnits = 0;
+            const int maxUnitsPerEndlessWave = 48;
+            int guard = 200;
+            while (baseHpPool >= 60.0 && totalUnits < maxUnitsPerEndlessWave && guard-- > 0)
+            {
+                ScrapEnemyKind pick = pool[rng.Next(0, pool.Length)];
+                // Cap support enemies to keep fights fun & balanced
+                if ((pick == ScrapEnemyKind.Mechanic || pick == ScrapEnemyKind.Guardian) && counts[(int)pick] >= 3)
+                    continue;
+                if (pick == ScrapEnemyKind.Tank && counts[(int)pick] >= 5)
+                    continue;
+
+                float unitHp = ScrapCatalog.GetEnemy(pick).Hp;
+                if (unitHp > baseHpPool && totalUnits >= 12) break;
+                counts[(int)pick]++;
+                baseHpPool -= unitHp;
+                totalUnits++;
+            }
+
+            var groups = new List<ScrapWaveGroup>(10);
+            for (int k = 0; k < counts.Length; k++)
+            {
+                if (counts[k] > 0) groups.Add(new ScrapWaveGroup((ScrapEnemyKind)k, counts[k]));
+            }
+
+            float duration = obj == ScrapObjective.Survival ? 90f : (obj == ScrapObjective.Territory ? 180f : 0f);
+            float span = bossWave ? 95f : (obj == ScrapObjective.Survival ? 82f : 65f);
+            int bonus = Mathf.Min(250, 75 + (w - 10) * 5);
+            return new ScrapWaveSpec(w, obj, 140f, duration, span, bonus, groups.ToArray());
+        }
+
+        /// <summary>
+        /// Builds a deterministic, seeded spawn schedule scaled by team size (2..4), difficulty,
+        /// and active mutators (War Economy +20% count, Duplication 15% twin spawns).
         /// </summary>
         public static List<ScrapScheduledSpawn> BuildSpawnSchedule(
             int wave1Based,
             int teamSize,
             ScrapDifficulty difficulty,
-            int matchSeed)
+            int matchSeed,
+            ushort activeMutatorBits = 0)
         {
-            ScrapWaveSpec spec = GetWaveSpec(wave1Based);
+            ScrapWaveSpec spec = GetWaveSpec(wave1Based, matchSeed);
             ScrapDifficultyDef diff = ScrapCatalog.GetDifficulty(difficulty);
-            float countMult = ScrapCatalog.GetTeamCountScale(teamSize) * diff.EnemyCountMult;
+            ScrapMutatorModifiers mut = ScrapMutatorState.ComputeModifiersFromBits(activeMutatorBits);
+            float countMult = ScrapCatalog.GetTeamCountScale(teamSize) * diff.EnemyCountMult * mut.EnemyCountMult;
 
-            var flatKinds = new List<ScrapEnemyKind>(64);
+            var flatKinds = new List<ScrapEnemyKind>(72);
             var rng = new System.Random(unchecked(matchSeed * 7919 + wave1Based * 104729));
 
             for (int g = 0; g < spec.Groups.Length; g++)
@@ -178,7 +302,6 @@ namespace MotorBrawl.Core
                 for (int k = 0; k < scaled; k++)
                 {
                     ScrapEnemyKind kind = grp.Kind;
-                    // On Hard+ swap a fraction of Rookies into faster/tougher specials
                     if (kind == ScrapEnemyKind.Rookie && diff.SpecialSwapFraction > 0f && rng.NextDouble() < diff.SpecialSwapFraction)
                     {
                         int roll = rng.Next(0, 5);
@@ -192,52 +315,66 @@ namespace MotorBrawl.Core
                         }
                     }
                     flatKinds.Add(kind);
+
+                    // Duplication mutator: 15% of regular enemies arrive with a twin!
+                    if (!fixedCount && mut.EnemyTwinSpawnChance > 0f && rng.NextDouble() < mut.EnemyTwinSpawnChance)
+                        flatKinds.Add(kind);
                 }
             }
 
-            // Deterministic Fisher-Yates shuffle so waves mix archetypes smoothly
-            for (int i = flatKinds.Count - 1; i > 0; i--)
-            {
-                int j = rng.Next(0, i + 1);
-                ScrapEnemyKind tmp = flatKinds[i];
-                flatKinds[i] = flatKinds[j];
-                flatKinds[j] = tmp;
-            }
-
-            // Push Tanks/Titans/Guardians slightly into the middle/back so waves open briskly before heavy arrivals
-            var ordered = new List<ScrapEnemyKind>(flatKinds.Count);
+            // Deterministic Fisher-Yates shuffle on non-boss/non-special objective actors
+            var specialEarly = new List<ScrapEnemyKind>(6);
+            var regulars = new List<ScrapEnemyKind>(flatKinds.Count);
             var heavies = new List<ScrapEnemyKind>(12);
             for (int i = 0; i < flatKinds.Count; i++)
             {
-                if (flatKinds[i] == ScrapEnemyKind.Tank
-                    || flatKinds[i] == ScrapEnemyKind.Titan
-                    || flatKinds[i] == ScrapEnemyKind.Guardian)
-                {
-                    heavies.Add(flatKinds[i]);
-                }
+                ScrapEnemyKind k = flatKinds[i];
+                if (k == ScrapEnemyKind.Boss || k == ScrapEnemyKind.Titan || k == ScrapEnemyKind.Convoy || k == ScrapEnemyKind.Fugitive)
+                    specialEarly.Add(k);
+                else if (k == ScrapEnemyKind.Tank || k == ScrapEnemyKind.Guardian)
+                    heavies.Add(k);
                 else
-                {
-                    ordered.Add(flatKinds[i]);
-                }
+                    regulars.Add(k);
             }
+
+            for (int i = regulars.Count - 1; i > 0; i--)
+            {
+                int j = rng.Next(0, i + 1);
+                ScrapEnemyKind tmp = regulars[i];
+                regulars[i] = regulars[j];
+                regulars[j] = tmp;
+            }
+
+            var ordered = new List<ScrapEnemyKind>(flatKinds.Count);
+            ordered.AddRange(regulars);
             for (int h = 0; h < heavies.Count; h++)
             {
                 int insertIdx = Mathf.Clamp(ordered.Count / 3 + h * 2, 0, ordered.Count);
                 ordered.Insert(insertIdx, heavies[h]);
             }
 
-            var schedule = new List<ScrapScheduledSpawn>(ordered.Count);
+            var schedule = new List<ScrapScheduledSpawn>(ordered.Count + specialEarly.Count);
+
+            // Spawn Boss / Titan / Fugitive right at wave start; pace 3 Convoys at 1s, 14s, 27s so players can intercept!
+            int convoyIndex = 0;
+            for (int s = 0; s < specialEarly.Count; s++)
+            {
+                ScrapEnemyKind k = specialEarly[s];
+                float t = k == ScrapEnemyKind.Convoy ? (1.0f + convoyIndex++ * 13.0f) : 0.4f;
+                int gate = k == ScrapEnemyKind.Convoy ? ((convoyIndex * 3) % ScrapCatalog.SpawnGateCount) : 0;
+                schedule.Add(new ScrapScheduledSpawn(t, k, gate));
+            }
+
             float span = Mathf.Max(4f, spec.SpawnDurationSec);
             int total = ordered.Count;
             int prevGate = -1;
             for (int i = 0; i < total; i++)
             {
-                // Spawn first 3 enemies right away (0.25s..1.15s), then pace the rest smoothly across span
                 float t;
                 if (i < 3)
-                    t = 0.25f + i * 0.45f;
+                    t = 0.35f + i * 0.45f;
                 else
-                    t = 1.6f + ((i - 2) / (float)Mathf.Max(1, total - 2)) * (span - 1.6f);
+                    t = 1.8f + ((i - 2) / (float)Mathf.Max(1, total - 2)) * (span - 1.8f);
 
                 int gate = rng.Next(0, ScrapCatalog.SpawnGateCount);
                 if (gate == prevGate) gate = (gate + 1 + rng.Next(0, 3)) % ScrapCatalog.SpawnGateCount;
@@ -246,6 +383,7 @@ namespace MotorBrawl.Core
                 schedule.Add(new ScrapScheduledSpawn(t, ordered[i], gate));
             }
 
+            schedule.Sort((a, b) => a.TimeSec.CompareTo(b.TimeSec));
             return schedule;
         }
 
@@ -257,18 +395,20 @@ namespace MotorBrawl.Core
             int wave1Based,
             int teamSize,
             ScrapDifficulty difficulty,
-            int matchSeed)
+            int matchSeed,
+            ushort activeMutatorBits = 0)
         {
-            List<ScrapScheduledSpawn> schedule = BuildSpawnSchedule(wave1Based, teamSize, difficulty, matchSeed);
+            List<ScrapScheduledSpawn> schedule = BuildSpawnSchedule(wave1Based, teamSize, difficulty, matchSeed, activeMutatorBits);
             var counts = new int[(int)ScrapEnemyKind.EscortTruck + 1];
             for (int i = 0; i < schedule.Count; i++)
                 counts[(int)schedule[i].Kind]++;
 
-            // Emit bosses/heavies/specials first so the preview strip highlights the biggest threats cleanly
             ScrapEnemyKind[] displayOrder =
             {
                 ScrapEnemyKind.Boss,
                 ScrapEnemyKind.Titan,
+                ScrapEnemyKind.Convoy,
+                ScrapEnemyKind.Fugitive,
                 ScrapEnemyKind.Tank,
                 ScrapEnemyKind.Guardian,
                 ScrapEnemyKind.Rammer,
@@ -278,12 +418,10 @@ namespace MotorBrawl.Core
                 ScrapEnemyKind.Hunter,
                 ScrapEnemyKind.Sprinter,
                 ScrapEnemyKind.Rookie,
-                ScrapEnemyKind.Convoy,
-                ScrapEnemyKind.Fugitive,
                 ScrapEnemyKind.Mini
             };
 
-            var result = new List<ScrapWaveGroup>(8);
+            var result = new List<ScrapWaveGroup>(10);
             for (int i = 0; i < displayOrder.Length; i++)
             {
                 int c = counts[(int)displayOrder[i]];
