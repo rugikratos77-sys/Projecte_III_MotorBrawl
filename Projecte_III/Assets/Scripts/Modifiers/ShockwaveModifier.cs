@@ -97,6 +97,14 @@ namespace MotorBrawl.Modifiers
 
             int pushedCount = 0;
 
+            // F-187: In SCRAP co-op mode, Shockwave blasts enemies cleanly and NEVER launches allied players!
+            if (MotorBrawl.Core.GameModeConfig.IsScrapMode)
+            {
+                PlayerVehicleScript casterPv = GetComponent<PlayerVehicleScript>();
+                int casterSlot = casterPv != null ? casterPv.playerNum : 0;
+                return MotorBrawl.Scrap.ScrapItemBridge.ApplyShockwaveToEnemies(casterSlot, origin, effectiveRadius);
+            }
+
             // Push registered PlayersManager rivals first
             GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
             if (pmObj != null)

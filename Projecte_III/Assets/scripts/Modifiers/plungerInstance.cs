@@ -102,6 +102,20 @@ public class plungerInstance : MonoBehaviour
             Collider col = _sphereHits[i].collider;
             if (col == null || IsIgnoredCollider(col)) continue;
 
+            if (GameModeConfig.IsScrapMode)
+            {
+                var scrapEnemy = col.GetComponentInParent<MotorBrawl.Scrap.ScrapEnemyUnit>();
+                if (scrapEnemy != null && scrapEnemy.IsActive && !ScrapCatalog.IsAlliedActor(scrapEnemy.Kind))
+                {
+                    if (_sphereHits[i].distance < closestDist)
+                    {
+                        closestDist = _sphereHits[i].distance;
+                        bestRival = scrapEnemy.transform;
+                    }
+                }
+                continue;
+            }
+
             PlayerVehicleScript rival = Decals.ResolvePlayer(col);
             if (rival != null && !IsShooterCar(rival.gameObject))
             {
@@ -336,7 +350,7 @@ public class plungerInstance : MonoBehaviour
         PlayerVehicleScript rival = Decals.ResolvePlayer(collision.collider);
         if (rival != null)
         {
-            if (IsShooterCar(rival.gameObject)) return;
+            if (IsShooterCar(rival.gameObject) || GameModeConfig.IsScrapMode) return;
             HandleCollision(rival.transform);
             return;
         }
@@ -354,6 +368,32 @@ public class plungerInstance : MonoBehaviour
 
         collisionTag = collision.gameObject.tag;
 
+        if (GameModeConfig.IsScrapMode)
+        {
+            Collider col = collision.GetComponentInChildren<Collider>();
+            Vector3 shooterPos = playerShotPlunger != null ? playerShotPlunger.transform.position : transform.position;
+            if (col != null && MotorBrawl.Scrap.ScrapItemBridge.TryHitEnemyWithPlunger(playerNum, col, shooterPos, out Transform enemyT, out Rigidbody enemyRb, out bool heavyAnchor))
+            {
+                quadTarget = null;
+                if (!heavyAnchor)
+                {
+                    otherQuad = enemyT.gameObject;
+                    _otherPv = null;
+                    _otherRb = enemyRb;
+                    _restoredOtherSpeed = true;
+                    collisionTag = "PlayerVehicle";
+                }
+                else
+                {
+                    otherQuad = null;
+                    _otherPv = null;
+                    _otherRb = null;
+                    collisionTag = "ScrapHeavyAnchor";
+                }
+            }
+        }
+        else
+        {
         PlayerVehicleScript rival = collision.GetComponentInParent<PlayerVehicleScript>() ?? collision.GetComponent<PlayerVehicleScript>();
         if (rival != null && !IsShooterCar(rival.gameObject))
         {
@@ -365,6 +405,7 @@ public class plungerInstance : MonoBehaviour
             collisionTag = "PlayerVehicle";
             if (GameModeConfig.IsDerbyArena)
                 _otherPv.MarkPlungerHookedBy(playerNum, 0.55f);
+        }
         }
 
         if (body != null && !body.isKinematic)

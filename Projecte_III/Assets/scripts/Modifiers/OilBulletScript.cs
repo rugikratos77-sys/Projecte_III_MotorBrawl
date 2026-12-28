@@ -22,7 +22,18 @@ public class OilBulletScript : MonoBehaviour
     {
         if (consumed || other == null) return;
 
-        if (Decals.CollidingWithPlayer(other, originTransform))
+        if (GameModeConfig.IsScrapMode)
+        {
+            if (MotorBrawl.Scrap.ScrapItemBridge.TryApplyOilToEnemyCollider(other, 1.6f))
+            {
+                consumed = true;
+                Destroy(gameObject);
+                return;
+            }
+            if (Decals.CollidingWithPlayer(other, originTransform))
+                return;
+        }
+        else if (Decals.CollidingWithPlayer(other, originTransform))
         {
             PlayerVehicleScript player = Decals.ResolvePlayer(other);
             if (player == null) return;

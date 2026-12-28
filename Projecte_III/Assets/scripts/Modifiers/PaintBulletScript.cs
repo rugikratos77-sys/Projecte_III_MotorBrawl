@@ -23,7 +23,21 @@ public class PaintBulletScript : MonoBehaviour
     {
         if (consumed || other == null) return;
 
-        if (Decals.CollidingWithPlayer(other, originTransform))
+        if (GameModeConfig.IsScrapMode)
+        {
+            PlayerVehicleScript shooterPv = originTransform != null ? originTransform.GetComponentInParent<PlayerVehicleScript>() : null;
+            int casterSlot = shooterPv != null ? shooterPv.playerNum : 0;
+            if (MotorBrawl.Scrap.ScrapItemBridge.TryApplyPaintToEnemyCollider(casterSlot, other, 5.5f, 4f))
+            {
+                consumed = true;
+                SpawnVisibleFloorSplat(null);
+                Destroy(gameObject);
+                return;
+            }
+            if (Decals.CollidingWithPlayer(other, originTransform))
+                return;
+        }
+        else if (Decals.CollidingWithPlayer(other, originTransform))
         {
             PlayerVehicleScript player = Decals.ResolvePlayer(other);
             if (player == null) return;

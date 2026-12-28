@@ -242,10 +242,28 @@ namespace MotorBrawl.Modifiers
         }
 
         /// <summary>
+        /// F-187: Transfers an active bomb held by a player slot directly to a SCRAP enemy (2s fuse handled by ScrapGameManager).
+        /// </summary>
+        public static bool TryTakeBombFrom(int playerSlot)
+        {
+            for (int i = ActiveBombs.Count - 1; i >= 0; i--)
+            {
+                if (ActiveBombs[i].HolderId == playerSlot)
+                {
+                    DestroyTagVisual(ActiveBombs[i]);
+                    ActiveBombs.RemoveAt(i);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
         /// Transfers any active bomb tag held by playerA to playerB (or vice-versa) when two cars collide.
         /// </summary>
         public static bool NotifyCarCollision(int playerA, int playerB)
         {
+            if (GameModeConfig.IsScrapMode) return false;
             if (playerA == playerB || ActiveBombs.Count == 0) return false;
 
             PlayersManager pm = FindPlayersManager();
@@ -314,8 +332,8 @@ namespace MotorBrawl.Modifiers
                 if (tag.PassCooldown > 0f)
                     tag.PassCooldown = Mathf.Max(0f, tag.PassCooldown - dt);
 
-                // Safety proximity pass check so tight bumper touches never miss a pass
-                if (tag.PassCooldown <= 0f)
+                // Safety proximity pass check so tight bumper touches never miss a pass (disabled in SCRAP co-op!)
+                if (!GameModeConfig.IsScrapMode && tag.PassCooldown <= 0f)
                 {
                     for (int otherId = 0; otherId < activeLimit; otherId++)
                     {
@@ -413,8 +431,12 @@ namespace MotorBrawl.Modifiers
                     rb.velocity = new Vector3(rb.velocity.x * 0.4f, 16f, rb.velocity.z * 0.4f);
             }
 
-            // Deduct 1 life in Deathmatch (or drop Crown in Crown Rush where infiniteLifes is enabled)
-            if (events != null && events.infiniteLifes)
+            // Deduct 1 life in Deathmatch (or drop Crown in Crown Rush / deal 40 HP in SCRAP where infiniteLifes is enabled)
+            if (GameModeConfig.IsScrapMode)
+            {
+                MotorBrawl.Scrap.ScrapItemBridge.NotifyPlayerHotPotatoSelfDetonated(tag.HolderId);
+            }
+            else if (events != null && events.infiniteLifes)
             {
                 if (CrownRushManager.Instance != null)
                     CrownRushManager.Instance.NotifyPlayerRespawnedFromFall(tag.HolderId);

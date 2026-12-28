@@ -240,6 +240,13 @@ public class SaltoBomba : MonoBehaviour
             bool isDerby = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
             float effRange = isDerby ? explosionRange * MotorBrawl.Core.DerbyArenaEngine.DerbySaltoRadiusMultiplier : explosionRange;
 
+            if (MotorBrawl.Core.GameModeConfig.IsScrapMode)
+            {
+                int casterSlot = player != null ? player.playerNum : 0;
+                MotorBrawl.Scrap.ScrapItemBridge.ApplyBombJumpToEnemies(casterSlot, transform.position, effRange);
+            }
+            else
+            {
             int slotLimit = playersManager != null && playersManager.players != null
                 ? playersManager.players.Length
                 : 0;
@@ -278,6 +285,7 @@ public class SaltoBomba : MonoBehaviour
                         otherRb.velocity = new Vector3(0, (explosionRange - explosionDistance) * 8, 0);
                     }
                 }
+            }
             }
 
             if (isDerby)

@@ -1721,6 +1721,290 @@
     {
       "key": "AUTO SHUFFLE",
       "value": "AUTO SHUFFLE"
+    },
+    {
+      "key": "SCRAP",
+      "value": "SCRAP"
+    },
+    {
+      "key": "SCRAPYARD",
+      "value": "SCRAPYARD"
+    },
+    {
+      "key": "CO-OP PVE  |  2-4 PLAYERS",
+      "value": "CO-OP PVE  |  2-4 PLAYERS"
+    },
+    {
+      "key": "DEFEND THE REACTOR TOGETHER!",
+      "value": "DEFEND THE REACTOR TOGETHER!"
+    },
+    {
+      "key": "CO-OP DERBY ARENA",
+      "value": "CO-OP DERBY ARENA"
+    },
+    {
+      "key": "NO FRIENDLY FIRE",
+      "value": "NO FRIENDLY FIRE"
+    },
+    {
+      "key": "DIFFICULTY",
+      "value": "DIFFICULTY"
+    },
+    {
+      "key": "2-4 CO-OP",
+      "value": "2-4 CO-OP"
+    },
+    {
+      "key": "- Team up with 2-4 players to defend the central Reactor against waves!",
+      "value": "- Team up with 2-4 players to defend the central Reactor against waves!"
+    },
+    {
+      "key": "- Ram enemies, use all items co-op (no friendly fire), and collect shared Scrap!",
+      "value": "- Ram enemies, use all items co-op (no friendly fire), and collect shared Scrap!"
+    },
+    {
+      "key": "- Drive near downed teammates for 2s to rescue them and hold Drift for Turbo!",
+      "value": "- Drive near downed teammates for 2s to rescue them and hold Drift for Turbo!"
+    },
+    {
+      "key": "scrap.reactor",
+      "value": "REACTOR"
+    },
+    {
+      "key": "scrap.hud.wave",
+      "value": "WAVE {0} / {1}"
+    },
+    {
+      "key": "scrap.hud.enemies",
+      "value": "ENEMIES: {0}"
+    },
+    {
+      "key": "scrap.hud.scrap",
+      "value": "SCRAP: {0}"
+    },
+    {
+      "key": "scrap.hud.retries",
+      "value": "RETRIES: {0}"
+    },
+    {
+      "key": "scrap.hud.retries_unlimited",
+      "value": "RETRIES: INF"
+    },
+    {
+      "key": "scrap.hud.turbo",
+      "value": "TURBO"
+    },
+    {
+      "key": "scrap.frenzy",
+      "value": "FRENZY!"
+    },
+    {
+      "key": "scrap.downed",
+      "value": "DOWN! HELP!"
+    },
+    {
+      "key": "scrap.reviving",
+      "value": "RESCUING..."
+    },
+    {
+      "key": "scrap.wave_cleared",
+      "value": "WAVE CLEARED!"
+    },
+    {
+      "key": "scrap.intermission",
+      "value": "NEXT WAVE INCOMING!"
+    },
+    {
+      "key": "scrap.retrying_wave",
+      "value": "RETRYING WAVE..."
+    },
+    {
+      "key": "scrap.victory.title",
+      "value": "SCRAPYARD SAVED!"
+    },
+    {
+      "key": "scrap.victory.subtitle",
+      "value": "ALL WAVES CLEARED!"
+    },
+    {
+      "key": "scrap.defeat.title",
+      "value": "MISSION FAILED"
+    },
+    {
+      "key": "scrap.defeat.reactor_destroyed",
+      "value": "THE REACTOR WAS DESTROYED!"
+    },
+    {
+      "key": "scrap.defeat.team_wiped",
+      "value": "ALL PLAYERS DOWN!"
+    },
+    {
+      "key": "scrap.btn.retry_wave",
+      "value": "RETRY WAVE"
+    },
+    {
+      "key": "scrap.btn.play_again",
+      "value": "PLAY AGAIN"
+    },
+    {
+      "key": "scrap.btn.back_lobby",
+      "value": "BACK TO LOBBY"
+    },
+    {
+      "key": "scrap.objective.elimination",
+      "value": "ELIMINATION"
+    },
+    {
+      "key": "scrap.objective.defense",
+      "value": "DEFENSE"
+    },
+    {
+      "key": "scrap.objective.survival",
+      "value": "SURVIVAL"
+    },
+    {
+      "key": "scrap.objective.interception",
+      "value": "INTERCEPTION"
+    },
+    {
+      "key": "scrap.objective.escort",
+      "value": "ESCORT"
+    },
+    {
+      "key": "scrap.objective.territory",
+      "value": "TERRITORY"
+    },
+    {
+      "key": "scrap.objective.hunt",
+      "value": "HUNT"
+    },
+    {
+      "key": "scrap.objective.boss",
+      "value": "FINAL BOSS"
+    },
+    {
+      "key": "scrap.enemy.rookie",
+      "value": "ROOKIE"
+    },
+    {
+      "key": "scrap.enemy.sprinter",
+      "value": "SPRINTER"
+    },
+    {
+      "key": "scrap.enemy.hunter",
+      "value": "HUNTER"
+    },
+    {
+      "key": "scrap.enemy.kamikaze",
+      "value": "KAMIKAZE"
+    },
+    {
+      "key": "scrap.enemy.tank",
+      "value": "TANK"
+    },
+    {
+      "key": "scrap.enemy.mechanic",
+      "value": "MECHANIC"
+    },
+    {
+      "key": "scrap.enemy.rammer",
+      "value": "RAMMER"
+    },
+    {
+      "key": "scrap.enemy.guardian",
+      "value": "GUARDIAN"
+    },
+    {
+      "key": "scrap.enemy.splitter",
+      "value": "SPLITTER"
+    },
+    {
+      "key": "scrap.enemy.titan",
+      "value": "TITAN"
+    },
+    {
+      "key": "scrap.enemy.boss",
+      "value": "THE SHREDDER"
+    },
+    {
+      "key": "scrap.difficulty.normal",
+      "value": "NORMAL"
+    },
+    {
+      "key": "scrap.difficulty.hard",
+      "value": "HARD"
+    },
+    {
+      "key": "scrap.difficulty.expert",
+      "value": "EXPERT"
+    },
+    {
+      "key": "scrap.difficulty.nightmare",
+      "value": "NIGHTMARE"
+    },
+    {
+      "key": "scrap.difficulty.endless",
+      "value": "ENDLESS"
+    },
+    {
+      "key": "scrap.hud.wallet",
+      "value": "SCRAP: {0}"
+    },
+    {
+      "key": "scrap.hud.cpu",
+      "value": "CPU"
+    },
+    {
+      "key": "scrap.hud.intro",
+      "value": "WAVE {0} - {1}!"
+    },
+    {
+      "key": "scrap.hud.cleared",
+      "value": "WAVE CLEARED!"
+    },
+    {
+      "key": "scrap.hud.retry",
+      "value": "RETRYING WAVE..."
+    },
+    {
+      "key": "scrap.result.victory",
+      "value": "VICTORY!"
+    },
+    {
+      "key": "scrap.result.defeat",
+      "value": "DEFEAT"
+    },
+    {
+      "key": "scrap.result.complete",
+      "value": "ALL WAVES CLEARED!"
+    },
+    {
+      "key": "scrap.result.reactor_lost",
+      "value": "REACTOR DESTROYED!"
+    },
+    {
+      "key": "scrap.result.team_down",
+      "value": "ALL PLAYERS DOWN!"
+    },
+    {
+      "key": "scrap.result.kills",
+      "value": "KILLS: {0}"
+    },
+    {
+      "key": "scrap.result.earned",
+      "value": "SCRAP +{0}"
+    },
+    {
+      "key": "scrap.result.retry",
+      "value": "RETRY WAVE"
+    },
+    {
+      "key": "scrap.result.again",
+      "value": "PLAY AGAIN"
+    },
+    {
+      "key": "scrap.result.lobby",
+      "value": "BACK TO LOBBY"
     }
   ]
 }

@@ -132,8 +132,15 @@ namespace MotorBrawl.HotPotato
 
         private const int RandomCardSlotIndex = 4;
         private const int TournamentCardSlotIndex = 5;
+        private const int ScrapCardSlotIndex = 6;
+        private static readonly int[] CarouselOrder = { 0, 2, 3, RandomCardSlotIndex, TournamentCardSlotIndex, ScrapCardSlotIndex };
         private static readonly Color RandomAccentMagenta = new Color(0.86f, 0.22f, 0.66f, 1f);
         private static readonly Color TournamentAccentGold = new Color(0.95f, 0.56f, 0.04f, 1f);
+        private static readonly Color ScrapAccentRust = new Color(0.84f, 0.34f, 0.12f, 1f);
+        private Image _scrapDifficultyButtonBg;
+        private TextMeshProUGUI _scrapDifficultyButtonText;
+        private Image _scrapAlliesButtonBg;
+        private TextMeshProUGUI _scrapAlliesButtonText;
 
         private void Awake()
         {
@@ -199,6 +206,7 @@ namespace MotorBrawl.HotPotato
         {
             if (GameModeConfig.IsTournamentModeEnabled) return TournamentCardSlotIndex;
             if (GameModeConfig.IsRandomMatchEnabled) return RandomCardSlotIndex;
+            if (GameModeConfig.CurrentMode == MatchMode.Scrap) return ScrapCardSlotIndex;
             return GameModeConfig.CurrentMode == MatchMode.HotPotato ? 0 : (int)GameModeConfig.CurrentMode;
         }
 
@@ -701,6 +709,17 @@ namespace MotorBrawl.HotPotato
                     "- Ram rivals to steal it and score!"
                 };
             }
+            else if (mode == MatchMode.Scrap)
+            {
+                titleKey = "SCRAP";
+                accent = ScrapAccentRust;
+                ruleKeys = new[]
+                {
+                    "- Team up with 2-4 players to defend the central Reactor against waves!",
+                    "- Ram enemies, use all items co-op (no friendly fire), and collect shared Scrap!",
+                    "- Drive near downed teammates for 2s to rescue them and hold Drift for Turbo!"
+                };
+            }
             else if (mode == MatchMode.RaceMode)
             {
                 titleKey = "RACE MODE";
@@ -928,20 +947,21 @@ namespace MotorBrawl.HotPotato
                 }
             }
 
-            // F-125 / F-156 / F-173: Single-Card Centered Pure-Colored Mode Button Carousel (including Tournament!)
-            _modeCardRects = new RectTransform[6];
-            _modeCardCanvasGroups = new CanvasGroup[6];
-            _modeCardBgs = new Image[6];
-            _modeCardColors = new Color[6];
-            _modeCardHeaderBgs = new Image[6];
-            _modeCardSelectPills = new Image[6];
-            _modeCardSelectLabels = new TextMeshProUGUI[6];
+            // F-125 / F-156 / F-173 / F-187: Single-Card Centered Pure-Colored Mode Button Carousel (incl. Tournament & Scrap!)
+            _modeCardRects = new RectTransform[7];
+            _modeCardCanvasGroups = new CanvasGroup[7];
+            _modeCardBgs = new Image[7];
+            _modeCardColors = new Color[7];
+            _modeCardHeaderBgs = new Image[7];
+            _modeCardSelectPills = new Image[7];
+            _modeCardSelectLabels = new TextMeshProUGUI[7];
 
             BuildDeathmatchCard(window.transform, 0f);
             BuildCrownRushCard(window.transform, 0f);
             BuildRaceModeCard(window.transform, 0f);
             BuildRandomModeCard(window.transform, 0f);
             BuildTournamentModeCard(window.transform, 0f);
+            BuildScrapModeCard(window.transform, 0f);
 
             // F-156: Separate "?" info button next to the mode card so players can inspect full rules on demand!
             _modeInfoBtn = CartoonUITheme.CreateComicButton(
@@ -981,19 +1001,19 @@ namespace MotorBrawl.HotPotato
                 nextArrowTxt.fontStyle = FontStyles.Normal;
             }
 
-            // Crisp clickable page dots (1/5 .. 5/5) directly beneath the centered mode card
-            int[] carouselSlots = { 0, 2, 3, RandomCardSlotIndex, TournamentCardSlotIndex };
-            _carouselDotImages = new Image[carouselSlots.Length];
-            for (int d = 0; d < carouselSlots.Length; d++)
+            // Crisp clickable page dots (1/6 .. 6/6) directly beneath the centered mode card
+            _carouselDotImages = new Image[CarouselOrder.Length];
+            float dotHalf = (CarouselOrder.Length - 1) * 0.5f;
+            for (int d = 0; d < CarouselOrder.Length; d++)
             {
-                int slot = carouselSlots[d];
+                int slot = CarouselOrder[d];
                 GameObject dotObj = new GameObject($"CarouselDot_{d}", typeof(RectTransform));
                 dotObj.transform.SetParent(window.transform, false);
                 RectTransform dRt = dotObj.GetComponent<RectTransform>();
                 dRt.anchorMin = new Vector2(0.5f, 0f);
                 dRt.anchorMax = new Vector2(0.5f, 0f);
                 dRt.pivot = new Vector2(0.5f, 0.5f);
-                dRt.anchoredPosition = new Vector2((d - 2.0f) * 32f - 40f, 108f);
+                dRt.anchoredPosition = new Vector2((d - dotHalf) * 30f - 40f, 108f);
                 dRt.sizeDelta = new Vector2(20f, 20f);
                 Image dImg = dotObj.AddComponent<Image>();
                 CartoonUITheme.StyleComicCircle(dImg, CartoonUITheme.NavyPanelMid, shadowOffsetY: -2f, addInkBorder: true);
@@ -1003,6 +1023,7 @@ namespace MotorBrawl.HotPotato
                 {
                     if (slot == TournamentCardSlotIndex) SelectTournamentMode();
                     else if (slot == RandomCardSlotIndex) SelectRandomMode();
+                    else if (slot == ScrapCardSlotIndex) SelectMode(MatchMode.Scrap);
                     else SelectMode((MatchMode)slot);
                 });
                 _carouselDotImages[d] = dImg;
@@ -1010,8 +1031,8 @@ namespace MotorBrawl.HotPotato
 
             _carouselCounterText = CartoonUITheme.CreateComicText("CarouselCounter", window.transform,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(64f, 94f), new Vector2(154f, 122f),
-                "1 / 5", 20f, CartoonUITheme.SunGold, TextAlignmentOptions.MidlineLeft, true, false);
+                new Vector2(68f, 94f), new Vector2(158f, 122f),
+                "1 / 6", 20f, CartoonUITheme.SunGold, TextAlignmentOptions.MidlineLeft, true, false);
 
             // Bottom Action Bar: BACK | Controls Legend | START MATCH
             CartoonUITheme.CreateComicButton(
@@ -1159,6 +1180,10 @@ namespace MotorBrawl.HotPotato
             else if (modeIndex == RandomCardSlotIndex)
             {
                 cardBtn.onClick.AddListener(SelectRandomMode);
+            }
+            else if (modeIndex == ScrapCardSlotIndex)
+            {
+                cardBtn.onClick.AddListener(() => SelectMode(MatchMode.Scrap));
             }
             else
             {
@@ -1456,6 +1481,62 @@ namespace MotorBrawl.HotPotato
             if (border != null) border.SetAsLastSibling();
         }
 
+        private void BuildScrapModeCard(Transform parent, float centerX)
+        {
+            GameObject card = CreateBaseModeCard(
+                parent, ScrapCardSlotIndex, "ModeCard_Scrap", centerX,
+                ScrapAccentRust,
+                "SCRAP",
+                "CO-OP PVE  |  2-4 PLAYERS",
+                CartoonUITheme.NavyPanel, CartoonUITheme.SunGold,
+                "DEFEND THE REACTOR TOGETHER!",
+                hasBottomControls: true);
+
+            CartoonUITheme.CreateComicButton(
+                "ScrapDifficultyButton", card.transform,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 94f), new Vector2(540f, 52f),
+                CartoonUITheme.NavyPanel, "DIFFICULTY: NORMAL", 19f, CartoonUITheme.SunGold,
+                () =>
+                {
+                    GameModeConfig.SelectExplicitMode(MatchMode.Scrap);
+                    OnCycleScrapDifficultyClicked();
+                },
+                out _scrapDifficultyButtonBg, out _scrapDifficultyButtonText, pill: true, shadowY: -4f);
+
+            CartoonUITheme.CreateComicButton(
+                "ScrapAlliesButton", card.transform,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 30f), new Vector2(540f, 50f),
+                CartoonUITheme.SunGold, "AI BOTS: 3", 19f, CartoonUITheme.InkNavy,
+                () =>
+                {
+                    GameModeConfig.SelectExplicitMode(MatchMode.Scrap);
+                    OnCycleAiCountClicked();
+                },
+                out _scrapAlliesButtonBg, out _scrapAlliesButtonText, pill: true, shadowY: -4f);
+
+            foreach (var txt in new[] { _scrapDifficultyButtonText, _scrapAlliesButtonText })
+            {
+                if (txt != null)
+                {
+                    txt.enableWordWrapping = false;
+                    txt.enableAutoSizing = true;
+                    txt.fontSizeMin = 14f;
+                    txt.fontSizeMax = 19f;
+                }
+            }
+
+            Transform border = card.transform.Find("MB_ComicBorder");
+            if (border != null) border.SetAsLastSibling();
+        }
+
+        public void OnCycleScrapDifficultyClicked()
+        {
+            GameModeConfig.CycleScrapDifficulty(1);
+            PlayClickSfx();
+        }
+
         private void BuildLobbyHeaderRibbon()
         {
             _panelRoot = new GameObject("GameModePanel");
@@ -1615,6 +1696,11 @@ namespace MotorBrawl.HotPotato
                 PlayClickSfx();
                 return;
             }
+            if (GameModeConfig.IsScrapMode)
+            {
+                OnCycleScrapDifficultyClicked();
+                return;
+            }
             if (GameModeConfig.IsRaceMode)
                 GameModeConfig.ToggleRaceMapType();
             else
@@ -1643,6 +1729,11 @@ namespace MotorBrawl.HotPotato
             if (GameModeConfig.IsRandomMatchEnabled)
             {
                 PlayClickSfx();
+                return;
+            }
+            if (GameModeConfig.IsScrapMode)
+            {
+                OnCycleScrapDifficultyClicked();
                 return;
             }
             if (GameModeConfig.IsRaceMode)
@@ -1752,12 +1843,11 @@ namespace MotorBrawl.HotPotato
                     _modeInfoModal.transform.SetAsLastSibling();
                 }
 
-                // Update carousel dots & 1/5..5/5 page indicator
-                int[] carouselOrder = { 0, 2, 3, RandomCardSlotIndex, TournamentCardSlotIndex };
+                // Update carousel dots & 1/6..6/6 page indicator
                 int activePage = 0;
-                for (int d = 0; d < carouselOrder.Length; d++)
+                for (int d = 0; d < CarouselOrder.Length; d++)
                 {
-                    bool isCur = (carouselOrder[d] == selectedIdx);
+                    bool isCur = (CarouselOrder[d] == selectedIdx);
                     if (isCur) activePage = d;
                     if (_carouselDotImages != null && d < _carouselDotImages.Length && _carouselDotImages[d] != null)
                     {
@@ -1766,8 +1856,9 @@ namespace MotorBrawl.HotPotato
                     }
                 }
                 if (_carouselCounterText != null)
-                    _carouselCounterText.text = $"{activePage + 1} / {carouselOrder.Length}";
+                    _carouselCounterText.text = $"{activePage + 1} / {CarouselOrder.Length}";
 
+                bool isScrap = !isRandom && !isTournament && mode == MatchMode.Scrap;
                 if (_startMatchBtnText != null)
                 {
                     if (isTournament)
@@ -1780,6 +1871,13 @@ namespace MotorBrawl.HotPotato
                     else if (isRandom)
                     {
                         _startMatchBtnText.text = "PLAY RANDOM (SURPRISE!) >";
+                    }
+                    else if (isScrap)
+                    {
+                        string playWord = LocalizationManager.TranslateText("PLAY");
+                        string scrapWord = LocalizationManager.TranslateText("SCRAP");
+                        string diffWord = LocalizationManager.Get(ScrapCatalog.GetDifficulty(GameModeConfig.CurrentScrapDifficulty).LocalizationKey, GameModeConfig.CurrentScrapDifficulty.ToString().ToUpperInvariant());
+                        _startMatchBtnText.text = $"{playWord} {scrapWord} ({diffWord}) >";
                     }
                     else
                     {
@@ -1796,10 +1894,19 @@ namespace MotorBrawl.HotPotato
 
                 ArenaMapType curMap = GameModeConfig.CurrentMapType;
                 RaceMapType curRaceMap = GameModeConfig.CurrentRaceMapType;
-                bool isRace = !isRandom && !isTournament && mode == MatchMode.RaceMode;
+                bool isRace = !isRandom && !isTournament && !isScrap && mode == MatchMode.RaceMode;
                 if (_modalRoadMapBg != null && _modalRoadMapText != null)
                 {
-                    if (isTournament)
+                    if (isScrap)
+                    {
+                        _modalRoadMapBg.color = ScrapAccentRust;
+                        _modalRoadMapText.text = LocalizationManager.TranslateText("CO-OP DERBY ARENA");
+                        _modalRoadMapText.color = Color.white;
+                        Transform rb = _modalRoadMapBg.transform.Find("MB_ComicBorder");
+                        if (rb != null && rb.GetComponent<Image>() != null)
+                            rb.GetComponent<Image>().color = CartoonUITheme.SunGold;
+                    }
+                    else if (isTournament)
                     {
                         _modalRoadMapBg.color = TournamentAccentGold;
                         _modalRoadMapText.text = LocalizationManager.TranslateText(TournamentEngine.GetCupPresetDisplayKey(GameModeConfig.CurrentTournamentCup));
@@ -1836,7 +1943,17 @@ namespace MotorBrawl.HotPotato
                 }
                 if (_modalDerbyMapBg != null && _modalDerbyMapText != null)
                 {
-                    if (isTournament)
+                    if (isScrap)
+                    {
+                        _modalDerbyMapBg.color = CartoonUITheme.SunGold;
+                        string diffWord = LocalizationManager.Get(ScrapCatalog.GetDifficulty(GameModeConfig.CurrentScrapDifficulty).LocalizationKey, GameModeConfig.CurrentScrapDifficulty.ToString().ToUpperInvariant());
+                        _modalDerbyMapText.text = $"{LocalizationManager.TranslateText("DIFFICULTY")}: {diffWord}";
+                        _modalDerbyMapText.color = CartoonUITheme.InkNavy;
+                        Transform db = _modalDerbyMapBg.transform.Find("MB_ComicBorder");
+                        if (db != null && db.GetComponent<Image>() != null)
+                            db.GetComponent<Image>().color = CartoonUITheme.InkNavy;
+                    }
+                    else if (isTournament)
                     {
                         _modalDerbyMapBg.color = CartoonUITheme.SunGold;
                         string roundsWord = LocalizationManager.TranslateText("ROUNDS");
@@ -1872,7 +1989,16 @@ namespace MotorBrawl.HotPotato
                 }
                 if (_modalToiletMapBg != null && _modalToiletMapText != null)
                 {
-                    if (isTournament)
+                    if (isScrap)
+                    {
+                        _modalToiletMapBg.color = CartoonUITheme.NavyPanelMid;
+                        _modalToiletMapText.text = LocalizationManager.TranslateText("NO FRIENDLY FIRE");
+                        _modalToiletMapText.color = CartoonUITheme.SunGold;
+                        Transform tb = _modalToiletMapBg.transform.Find("MB_ComicBorder");
+                        if (tb != null && tb.GetComponent<Image>() != null)
+                            tb.GetComponent<Image>().color = CartoonUITheme.SunGold;
+                    }
+                    else if (isTournament)
                     {
                         _modalToiletMapBg.color = CartoonUITheme.NavyPanelMid;
                         _modalToiletMapText.text = LocalizationManager.TranslateText("3D CUP PODIUM");
@@ -1909,7 +2035,16 @@ namespace MotorBrawl.HotPotato
                 }
                 if (_modalFallingMapBg != null && _modalFallingMapText != null)
                 {
-                    if (isTournament)
+                    if (isScrap)
+                    {
+                        _modalFallingMapBg.color = CartoonUITheme.NavyPanelMid;
+                        _modalFallingMapText.text = LocalizationManager.TranslateText("2-4 CO-OP");
+                        _modalFallingMapText.color = CartoonUITheme.SunGold;
+                        Transform fb = _modalFallingMapBg.transform.Find("MB_ComicBorder");
+                        if (fb != null && fb.GetComponent<Image>() != null)
+                            fb.GetComponent<Image>().color = CartoonUITheme.SunGold;
+                    }
+                    else if (isTournament)
                     {
                         _modalFallingMapBg.color = CartoonUITheme.NavyPanelMid;
                         _modalFallingMapText.text = LocalizationManager.TranslateText("MARIO KART PTS");
@@ -1978,6 +2113,13 @@ namespace MotorBrawl.HotPotato
                         _lobbyMapButtonText.text = "MAP: RANDOM";
                         _lobbyMapButtonText.color = CartoonUITheme.InkNavy;
                     }
+                    else if (mode == MatchMode.Scrap)
+                    {
+                        string diffWord = LocalizationManager.Get(ScrapCatalog.GetDifficulty(GameModeConfig.CurrentScrapDifficulty).LocalizationKey, GameModeConfig.CurrentScrapDifficulty.ToString().ToUpperInvariant());
+                        _lobbyMapButtonBg.color = ScrapAccentRust;
+                        _lobbyMapButtonText.text = diffWord;
+                        _lobbyMapButtonText.color = Color.white;
+                    }
                     else if (mode == MatchMode.RaceMode)
                     {
                         bool isConstruction = GameModeConfig.IsConstructionRaceMap;
@@ -2036,11 +2178,13 @@ namespace MotorBrawl.HotPotato
                         ? TournamentAccentGold
                         : (isRandom
                             ? RandomAccentMagenta
-                            : (mode == MatchMode.RaceMode
-                                ? CartoonUITheme.Emerald
-                                : (isHotPotato
-                                    ? CartoonUITheme.HotOrange
-                                    : (isCrownRush ? CartoonUITheme.RoyalPurple : CartoonUITheme.ArcadeBlue))));
+                            : (mode == MatchMode.Scrap
+                                ? ScrapAccentRust
+                                : (mode == MatchMode.RaceMode
+                                    ? CartoonUITheme.Emerald
+                                    : (isHotPotato
+                                        ? CartoonUITheme.HotOrange
+                                        : (isCrownRush ? CartoonUITheme.RoyalPurple : CartoonUITheme.ArcadeBlue)))));
                 }
 
                 if (_hotPotatoSettingsGroup != null)
@@ -2062,6 +2206,14 @@ namespace MotorBrawl.HotPotato
                 _lobbyTournamentRoundsText.text = roundsLabel;
             if (_tournamentCupButtonText != null)
                 _tournamentCupButtonText.text = LocalizationManager.TranslateText(TournamentEngine.GetCupPresetDisplayKey(GameModeConfig.CurrentTournamentCup));
+
+            if (_scrapDifficultyButtonText != null)
+            {
+                string diffWord = LocalizationManager.Get(ScrapCatalog.GetDifficulty(GameModeConfig.CurrentScrapDifficulty).LocalizationKey, GameModeConfig.CurrentScrapDifficulty.ToString().ToUpperInvariant());
+                _scrapDifficultyButtonText.text = $"{LocalizationManager.TranslateText("DIFFICULTY")}: {diffWord}";
+            }
+            if (_scrapAlliesButtonText != null)
+                _scrapAlliesButtonText.text = LocalizationManager.TranslateText(GameModeConfig.GetAiCountDisplayLabel(GameModeConfig.AiPlayerCount));
 
             if (_ruleButtonText != null)
             {

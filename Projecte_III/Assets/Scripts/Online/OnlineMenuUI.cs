@@ -252,7 +252,7 @@ namespace MotorBrawl.Online
 
         public void OnToggleOnlineMatchMode()
         {
-            GameModeConfig.CycleMultiplayerModeSelection(1);
+            GameModeConfig.CycleMultiplayerModeSelection(1, includeScrap: GameModeConfig.ScrapOnlineEnabled);
             PlayClickSfx();
         }
 

@@ -403,7 +403,7 @@ namespace MotorBrawl.Tests.EditMode
             Assert.IsFalse(GameModeConfig.IsRandomMatchEnabled);
             Assert.AreEqual(MatchMode.Deathmatch, GameModeConfig.CurrentMode);
 
-            // Cycle forward across all 5 multiplayer selections: Deathmatch -> CrownRush -> RaceMode -> Random -> Tournament -> Deathmatch
+            // Cycle forward across all 6 multiplayer selections: Deathmatch -> CrownRush -> RaceMode -> Random -> Tournament -> Scrap -> Deathmatch
             GameModeConfig.CycleMultiplayerModeSelection(1);
             Assert.IsFalse(GameModeConfig.IsRandomMatchEnabled);
             Assert.IsFalse(GameModeConfig.IsTournamentModeEnabled);
@@ -421,6 +421,11 @@ namespace MotorBrawl.Tests.EditMode
             GameModeConfig.CycleMultiplayerModeSelection(1);
             Assert.IsFalse(GameModeConfig.IsRandomMatchEnabled);
             Assert.IsTrue(GameModeConfig.IsTournamentModeEnabled, "5th multiplayer selection must be Tournament.");
+
+            GameModeConfig.CycleMultiplayerModeSelection(1);
+            Assert.IsFalse(GameModeConfig.IsRandomMatchEnabled);
+            Assert.IsFalse(GameModeConfig.IsTournamentModeEnabled);
+            Assert.AreEqual(MatchMode.Scrap, GameModeConfig.CurrentMode, "6th multiplayer selection must be Scrap (Ferralla).");
 
             GameModeConfig.CycleMultiplayerModeSelection(1);
             Assert.IsFalse(GameModeConfig.IsRandomMatchEnabled);

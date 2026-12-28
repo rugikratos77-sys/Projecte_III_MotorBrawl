@@ -1721,6 +1721,290 @@
     {
       "key": "AUTO SHUFFLE",
       "value": "ALEATORI TOTAL"
+    },
+    {
+      "key": "SCRAP",
+      "value": "FERRALLA"
+    },
+    {
+      "key": "SCRAPYARD",
+      "value": "DEIXALLERIA"
+    },
+    {
+      "key": "CO-OP PVE  |  2-4 PLAYERS",
+      "value": "CO-OP PVE  |  2-4 JUGADORS"
+    },
+    {
+      "key": "DEFEND THE REACTOR TOGETHER!",
+      "value": "DEFENSEU EL REACTOR JUNTS!"
+    },
+    {
+      "key": "CO-OP DERBY ARENA",
+      "value": "ARENA DERBY CO-OP"
+    },
+    {
+      "key": "NO FRIENDLY FIRE",
+      "value": "SENSE FOC AMIC"
+    },
+    {
+      "key": "DIFFICULTY",
+      "value": "DIFICULTAT"
+    },
+    {
+      "key": "2-4 CO-OP",
+      "value": "CO-OP 2-4"
+    },
+    {
+      "key": "- Team up with 2-4 players to defend the central Reactor against waves!",
+      "value": "- Uneix-te amb 2-4 jugadors per defensar el Reactor central d'onades!"
+    },
+    {
+      "key": "- Ram enemies, use all items co-op (no friendly fire), and collect shared Scrap!",
+      "value": "- Envesteix enemics, usa objectes sense foc amic i recull Ferralla compartida!"
+    },
+    {
+      "key": "- Drive near downed teammates for 2s to rescue them and hold Drift for Turbo!",
+      "value": "- Apropa't 2s a companys caiguts per rescatar-los i prem Drift per Turbo!"
+    },
+    {
+      "key": "scrap.reactor",
+      "value": "REACTOR"
+    },
+    {
+      "key": "scrap.hud.wave",
+      "value": "ONADA {0} / {1}"
+    },
+    {
+      "key": "scrap.hud.enemies",
+      "value": "ENEMICS: {0}"
+    },
+    {
+      "key": "scrap.hud.scrap",
+      "value": "FERRALLA: {0}"
+    },
+    {
+      "key": "scrap.hud.retries",
+      "value": "REINTENTS: {0}"
+    },
+    {
+      "key": "scrap.hud.retries_unlimited",
+      "value": "REINTENTS: INF"
+    },
+    {
+      "key": "scrap.hud.turbo",
+      "value": "TURBO"
+    },
+    {
+      "key": "scrap.frenzy",
+      "value": "FRENESÍ!"
+    },
+    {
+      "key": "scrap.downed",
+      "value": "A TERRA! AJUDA!"
+    },
+    {
+      "key": "scrap.reviving",
+      "value": "RESCATANT..."
+    },
+    {
+      "key": "scrap.wave_cleared",
+      "value": "ONADA SUPERADA!"
+    },
+    {
+      "key": "scrap.intermission",
+      "value": "PROPERA ONADA!"
+    },
+    {
+      "key": "scrap.retrying_wave",
+      "value": "REINTENTANT ONADA..."
+    },
+    {
+      "key": "scrap.victory.title",
+      "value": "DEIXALLERIA SALVADA!"
+    },
+    {
+      "key": "scrap.victory.subtitle",
+      "value": "TOTES LES ONADES SUPERADES!"
+    },
+    {
+      "key": "scrap.defeat.title",
+      "value": "MISSIÓ FALLIDA"
+    },
+    {
+      "key": "scrap.defeat.reactor_destroyed",
+      "value": "EL REACTOR HA ESTAT DESTRUÏT!"
+    },
+    {
+      "key": "scrap.defeat.team_wiped",
+      "value": "TOTS ELS JUGADORS A TERRA!"
+    },
+    {
+      "key": "scrap.btn.retry_wave",
+      "value": "REINTENTA ONADA"
+    },
+    {
+      "key": "scrap.btn.play_again",
+      "value": "TORNA A JUGAR"
+    },
+    {
+      "key": "scrap.btn.back_lobby",
+      "value": "TORNA AL LOBBY"
+    },
+    {
+      "key": "scrap.objective.elimination",
+      "value": "ELIMINACIÓ"
+    },
+    {
+      "key": "scrap.objective.defense",
+      "value": "DEFENSA"
+    },
+    {
+      "key": "scrap.objective.survival",
+      "value": "SUPERVIVÈNCIA"
+    },
+    {
+      "key": "scrap.objective.interception",
+      "value": "INTERCEPCIÓ"
+    },
+    {
+      "key": "scrap.objective.escort",
+      "value": "ESCORTA"
+    },
+    {
+      "key": "scrap.objective.territory",
+      "value": "TERRITORI"
+    },
+    {
+      "key": "scrap.objective.hunt",
+      "value": "CACERA"
+    },
+    {
+      "key": "scrap.objective.boss",
+      "value": "CAP FINAL"
+    },
+    {
+      "key": "scrap.enemy.rookie",
+      "value": "NOVELL"
+    },
+    {
+      "key": "scrap.enemy.sprinter",
+      "value": "ESPRINTADOR"
+    },
+    {
+      "key": "scrap.enemy.hunter",
+      "value": "CAÇADOR"
+    },
+    {
+      "key": "scrap.enemy.kamikaze",
+      "value": "KAMIKAZE"
+    },
+    {
+      "key": "scrap.enemy.tank",
+      "value": "TANC"
+    },
+    {
+      "key": "scrap.enemy.mechanic",
+      "value": "MECÀNIC"
+    },
+    {
+      "key": "scrap.enemy.rammer",
+      "value": "ARIET"
+    },
+    {
+      "key": "scrap.enemy.guardian",
+      "value": "GUARDIÀ"
+    },
+    {
+      "key": "scrap.enemy.splitter",
+      "value": "DIVISOR"
+    },
+    {
+      "key": "scrap.enemy.titan",
+      "value": "TITÀ"
+    },
+    {
+      "key": "scrap.enemy.boss",
+      "value": "LA TRITURADORA"
+    },
+    {
+      "key": "scrap.difficulty.normal",
+      "value": "NORMAL"
+    },
+    {
+      "key": "scrap.difficulty.hard",
+      "value": "DIFÍCIL"
+    },
+    {
+      "key": "scrap.difficulty.expert",
+      "value": "EXPERT"
+    },
+    {
+      "key": "scrap.difficulty.nightmare",
+      "value": "MALSON"
+    },
+    {
+      "key": "scrap.difficulty.endless",
+      "value": "SENSE FI"
+    },
+    {
+      "key": "scrap.hud.wallet",
+      "value": "FERRALLA: {0}"
+    },
+    {
+      "key": "scrap.hud.cpu",
+      "value": "CPU"
+    },
+    {
+      "key": "scrap.hud.intro",
+      "value": "ONADA {0} - {1}!"
+    },
+    {
+      "key": "scrap.hud.cleared",
+      "value": "ONADA SUPERADA!"
+    },
+    {
+      "key": "scrap.hud.retry",
+      "value": "REINTENTANT ONADA..."
+    },
+    {
+      "key": "scrap.result.victory",
+      "value": "VICTÒRIA!"
+    },
+    {
+      "key": "scrap.result.defeat",
+      "value": "DERROTA"
+    },
+    {
+      "key": "scrap.result.complete",
+      "value": "TOTES LES ONADES SUPERADES!"
+    },
+    {
+      "key": "scrap.result.reactor_lost",
+      "value": "REACTOR DESTRUÏT!"
+    },
+    {
+      "key": "scrap.result.team_down",
+      "value": "TOTS A TERRA!"
+    },
+    {
+      "key": "scrap.result.kills",
+      "value": "ELIMINATS: {0}"
+    },
+    {
+      "key": "scrap.result.earned",
+      "value": "FERRALLA +{0}"
+    },
+    {
+      "key": "scrap.result.retry",
+      "value": "REINTENTA ONADA"
+    },
+    {
+      "key": "scrap.result.again",
+      "value": "TORNA A JUGAR"
+    },
+    {
+      "key": "scrap.result.lobby",
+      "value": "TORNA AL LOBBY"
     }
   ]
 }

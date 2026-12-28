@@ -124,6 +124,9 @@ namespace MotorBrawl.Modifiers
 
         private List<Rigidbody> CollectAllActiveRivalRigidbodies(Rigidbody selfRb)
         {
+            if (MotorBrawl.Core.GameModeConfig.IsScrapMode)
+                return MotorBrawl.Scrap.ScrapItemBridge.CollectActiveEnemyRigidbodies();
+
             List<Rigidbody> list = new List<Rigidbody>();
 
             GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
@@ -355,6 +358,11 @@ namespace MotorBrawl.Modifiers
                             rb.angularVelocity += new Vector3(0f, Random.Range(-11f, 11f), 0f);
                     }
                 }
+            }
+
+            if (GameModeConfig.IsScrapMode)
+            {
+                MotorBrawl.Scrap.ScrapItemBridge.NotifyBlackHoleDetonated(_casterPlayerNum, transform.position, _pullRadius);
             }
 
             if (isDerby && _caughtTargets.Count > 0)

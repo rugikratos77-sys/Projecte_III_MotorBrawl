@@ -57,7 +57,7 @@ namespace MotorBrawl.Visuals
                 _cachedIsArenaScene = active.name == "ProceduralMapSceneTest";
             }
             if (!_cachedIsArenaScene) return false;
-            if (MotorBrawl.Core.GameModeConfig.IsRaceMode) return true;
+            if (MotorBrawl.Core.GameModeConfig.IsRaceMode || MotorBrawl.Core.GameModeConfig.IsScrapMode) return true;
             return MotorBrawl.Core.GameModeConfig.CurrentMapType != MotorBrawl.Core.ArenaMapType.Road;
         }
 

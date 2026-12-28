@@ -114,6 +114,39 @@ public class PlayerVehicleScript : MonoBehaviour
     public float DerbyKnockbackStunRemaining => _derbyKnockbackStunTimer;
     public Vector3 PreCollisionVelocity { get; private set; }
 
+    private float _externalSpeedMult = 1f;
+    private float _externalAccelMult = 1f;
+    private float _baseConfiguredSpeed;
+    private float _baseConfiguredAccel;
+    private bool _hasCapturedBaseDrive;
+
+    /// <summary>
+    /// F-187: Allows SCRAP mode to lock car driving cleanly when downed or in shop without touching inputs.
+    /// </summary>
+    public bool ExternalControlLock { get; set; }
+
+    /// <summary>
+    /// F-187: Recomputes speed & acceleration from configured baseline so repeated calls (Turbo/Upgrades) never stack.
+    /// </summary>
+    public void SetExternalDriveMultipliers(float speedMult, float accelMult)
+    {
+        float safeSpd = Mathf.Clamp(speedMult, 0.35f, 2.5f);
+        float safeAcc = Mathf.Clamp(accelMult, 0.35f, 2.8f);
+        _externalSpeedMult = safeSpd;
+        _externalAccelMult = safeAcc;
+        if (!_hasCapturedBaseDrive)
+        {
+            _baseConfiguredSpeed = baseMaxSpeed > 0.1f ? baseMaxSpeed : savedMaxSpeed;
+            _baseConfiguredAccel = vehicleAcceleration > 0.01f ? vehicleAcceleration : 1.0f;
+            _hasCapturedBaseDrive = true;
+        }
+        baseMaxSpeed = _baseConfiguredSpeed * _externalSpeedMult;
+        savedMaxSpeed = baseMaxSpeed;
+        if (refreshMaxSpeed && !dash)
+            vehicleMaxSpeed = savedMaxSpeed;
+        vehicleAcceleration = _baseConfiguredAccel * _externalAccelMult;
+    }
+
     // F-185: Tracks active/recent Plunger hook caster so a yanked rival slamming into the shooter
     // in Derby/Toilet Arena never Smash-launches the shooter off the cliff!
     private int _plungerHookedBySlot = -1;
@@ -372,6 +405,10 @@ public class PlayerVehicleScript : MonoBehaviour
         vehicleTorque = configuredTorque * torqueMult;
         vehicleMaxTorque = configuredMaxTorque * maxTorqueMult;
         savedVehicleTorque = vehicleTorque;
+        ExternalControlLock = false;
+        _externalSpeedMult = 1f;
+        _externalAccelMult = 1f;
+        _hasCapturedBaseDrive = false;
 
         lifes = 3;
         timerStartRace = CountdownLaunchSeconds + 0.70f;
@@ -766,7 +803,7 @@ public class PlayerVehicleScript : MonoBehaviour
     internal void ApplyMovement(bool forward, bool backward, bool left, bool right,
         float leftStrength, float rightStrength)
     {
-        if (dash || dashCollided || _derbyKnockbackStunTimer > 0f) return;
+        if (ExternalControlLock || dash || dashCollided || _derbyKnockbackStunTimer > 0f) return;
         if (vehicleRB == null || vehicleRB.isKinematic || MotorBrawl.Derby.DerbyArenaManager.IsCarBeingFlushed(transform))
             return;
 

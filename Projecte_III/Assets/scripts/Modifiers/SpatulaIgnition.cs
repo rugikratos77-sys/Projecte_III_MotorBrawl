@@ -85,14 +85,23 @@ public class SpatulaIgnition : MonoBehaviour
 
     public void ThrowPlayer()
     {
-        PlayersManager pm = ResolvePlayersManager();
-        if (pm == null || pm.players == null) return;
         if (localPlayer == null) localPlayer = GetComponentInParent<PlayerVehicleScript>();
 
         bool isDerby = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
         float reach = isDerby ? DISTANCE * MotorBrawl.Core.DerbyArenaEngine.DerbySpatulaReachMultiplier : (DISTANCE * 1.35f);
         bool flungAny = false;
         Vector3 tipPos = GetTipPosition();
+
+        if (MotorBrawl.Core.GameModeConfig.IsScrapMode)
+        {
+            int casterSlot = localPlayer != null ? localPlayer.playerNum : 0;
+            Transform originT = localPlayer != null ? localPlayer.transform : transform;
+            flungAny = MotorBrawl.Scrap.ScrapItemBridge.ThrowEnemiesWithSpatula(casterSlot, originT, tipPos, reach) > 0;
+        }
+        else
+        {
+        PlayersManager pm = ResolvePlayersManager();
+        if (pm == null || pm.players == null) return;
 
         for (int i = 0; i < pm.players.Length; i++)
         {
@@ -144,6 +153,7 @@ public class SpatulaIgnition : MonoBehaviour
                 }
             }
         }
+        }
 
         if (flungAny)
         {
@@ -167,13 +177,20 @@ public class SpatulaIgnition : MonoBehaviour
 
     public bool CanThrowPlayer()
     {
-        PlayersManager pm = ResolvePlayersManager();
-        if (pm == null || pm.players == null) return false;
         if (localPlayer == null) localPlayer = GetComponentInParent<PlayerVehicleScript>();
 
         bool isDerby = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
         float reach = isDerby ? DISTANCE * MotorBrawl.Core.DerbyArenaEngine.DerbySpatulaReachMultiplier : (DISTANCE * 1.35f);
         Vector3 tipPos = GetTipPosition();
+
+        if (MotorBrawl.Core.GameModeConfig.IsScrapMode)
+        {
+            Transform originT = localPlayer != null ? localPlayer.transform : transform;
+            return MotorBrawl.Scrap.ScrapItemBridge.HasEnemyInSpatulaZone(originT, tipPos, reach);
+        }
+
+        PlayersManager pm = ResolvePlayersManager();
+        if (pm == null || pm.players == null) return false;
 
         for (int i = 0; i < pm.players.Length; i++)
         {

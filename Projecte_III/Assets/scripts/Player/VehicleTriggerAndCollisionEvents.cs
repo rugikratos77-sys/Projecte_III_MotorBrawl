@@ -102,6 +102,17 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
     /// F-177: Clears all stale death/ghost/camera-exit state across consecutive Tournament rounds
     /// so a car eliminated by exitCamera in Round 1 never immediately respawns off-grid in Round 2.
     /// </summary>
+    /// <summary>
+    /// F-187: Grants temporary layer-9 ghost immunity after a teammate revive or auto-respawn in SCRAP mode.
+    /// </summary>
+    public void GrantScrapReviveImmunity(float durationSec = 2.0f)
+    {
+        inmunity = true;
+        timerRespawn = Mathf.Max(0.25f, durationSec);
+        stopGhost = false;
+        SetLayerRecursively(transform, 9);
+    }
+
     public void ResetForNewRound()
     {
         StopAllCoroutines();
@@ -281,7 +292,11 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
                 || DeathScript.DeathByExitCamera(exitCamera || derbyFellOff, transform, player.vehicleRB, respawnPosition, respawnRotation, respawnVelocity, out outTransform, out outVehicleRB))
             {
             if (derbyFellOff)
+            {
                 MotorBrawl.Derby.DerbyArenaManager.NotifyCarRingOut(transform.position);
+                if (MotorBrawl.Core.GameModeConfig.IsScrapMode)
+                    MotorBrawl.Scrap.ScrapItemBridge.NotifyPlayerFellOffArena(player.playerNum);
+            }
             if (playerHud == null && playersHUDManager != null && transform.parent != null)
             {
                 PlayerData pd = transform.parent.GetComponent<PlayerData>();
@@ -634,6 +649,10 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
         PlayerVehicleScript otherPlayer = collision.transform.GetComponentInParent<PlayerVehicleScript>();
         if (otherPlayer != null && otherPlayer != player)
         {
+            // F-187: In SCRAP co-op mode, allied player cars NEVER Smash-launch, dash-launch, or pass bombs to teammates!
+            if (MotorBrawl.Core.GameModeConfig.IsScrapMode)
+                return;
+
             if (MotorBrawl.HotPotato.HotPotatoManager.Instance != null)
             {
                 MotorBrawl.HotPotato.HotPotatoManager.Instance.NotifyPlayerCollision(player.playerNum, otherPlayer.playerNum);

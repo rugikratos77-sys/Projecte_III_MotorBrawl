@@ -36,7 +36,7 @@ public class IA : MonoBehaviour
     // Pre-allocated physics buffers (zero GC per FixedUpdate)
     private static readonly float[] ProbeDepths = { 0.38f, 0.72f, 1.0f };
     private static readonly float[] LaneOffsets = { -3.2f, -1.1f, 1.1f, 3.2f };
-    private readonly Collider[] _overlapBuf = new Collider[24];
+    private readonly Collider[] _overlapBuf = new Collider[96];
     private readonly RaycastHit[] _rayBuf = new RaycastHit[12];
     private readonly float[] _probeSafety = new float[5];
     private readonly PlayerVehicleScript[] _cachedRivalVehicles = new PlayerVehicleScript[4];
@@ -298,7 +298,31 @@ public class IA : MonoBehaviour
             && !MotorBrawl.Race.RaceCircuitManager.IsRaceActive
             && signedAheadOfCamera < -5.5f;
 
-        if (MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
+        if (MotorBrawl.Scrap.ScrapItemBridge.IsActive)
+        {
+            UpdateCachedPickupTarget(transform.forward, derby360Scan: true, wideScan: true);
+            Vector3? boxPos = cachedPickupTarget != null ? (Vector3?)cachedPickupTarget.position : null;
+            bool hasItem = randomModifierScript != null && randomModifierScript.currentModifier != RandomModifierGet.ModifierTypes.NONE;
+            if (MotorBrawl.Scrap.ScrapItemBridge.TryGetAiNearestEnemyAndGoal(
+                playerNum,
+                transform.position,
+                vehicleScript.vehicleRB.velocity,
+                hasItem,
+                boxPos,
+                out desiredWorldGoal,
+                out Transform scrapEnemy,
+                out float scrapEnemyDist))
+            {
+                nearestRival = scrapEnemy;
+                nearestRivalDist = scrapEnemyDist;
+                nearestRivalLocal = scrapEnemy != null ? transform.InverseTransformPoint(scrapEnemy.position) : Vector3.zero;
+                rivalsWithinShockwave = (scrapEnemy != null && scrapEnemyDist <= 11.6f) ? 1 : 0;
+                rivalsWithinGravity = (scrapEnemy != null && scrapEnemyDist <= 8.75f) ? 1 : 0;
+            }
+            signedAheadOfCamera = 0f;
+            sharpTurnAhead = false;
+        }
+        else if (MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
         {
             UpdateCachedPickupTarget(transform.forward);
             Vector3? boxPos = cachedPickupTarget != null ? (Vector3?)cachedPickupTarget.position : null;

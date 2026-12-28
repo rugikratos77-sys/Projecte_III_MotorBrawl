@@ -8,7 +8,8 @@ namespace MotorBrawl.Core
         Deathmatch = 0,
         HotPotato = 1,
         CrownRush = 2,
-        RaceMode = 3
+        RaceMode = 3,
+        Scrap = 4
     }
 
     public enum ArenaMapType
@@ -43,6 +44,7 @@ namespace MotorBrawl.Core
         private const string PrefTournamentMode = "MotorBrawl_TournamentMode";
         private const string PrefTournamentRounds = "MotorBrawl_TournamentRounds";
         private const string PrefTournamentCup = "MotorBrawl_TournamentCup";
+        private const string PrefScrapDifficulty = "MotorBrawl_ScrapDifficulty";
         private const string PrefHotPotatoRule = "MotorBrawl_HotPotatoRule";
         private const string PrefHotPotatoDuration = "MotorBrawl_HotPotatoDuration";
         private const string PrefCrownRushTarget = "MotorBrawl_CrownRushTarget_v2";
@@ -57,6 +59,7 @@ namespace MotorBrawl.Core
         public const int MinAiPlayers = 0;
         public const int MaxAiPlayers = 3;
         public const int DefaultAiPlayers = 3;
+        public const bool ScrapOnlineEnabled = false; // F-187: Enabled in Milestone 4 once ScrapNetSync lands!
 
         private static bool _loaded;
         private static MatchMode _currentMode = MatchMode.Deathmatch;
@@ -66,6 +69,7 @@ namespace MotorBrawl.Core
         private static bool _tournamentModeEnabled;
         private static int _tournamentRoundCount = TournamentEngine.DefaultRounds;
         private static TournamentCupPreset _tournamentCup = TournamentCupPreset.AllModesGrandPrix;
+        private static ScrapDifficulty _scrapDifficulty = ScrapDifficulty.Normal;
         private static int _lastRandomComboIndex = -1;
         private static HotPotatoExplosionRule _hotPotatoRule = HotPotatoExplosionRule.EliminateHolder;
         private static float _bombDuration = DefaultBombDuration;
@@ -351,17 +355,46 @@ namespace MotorBrawl.Core
             OnConfigChanged?.Invoke();
         }
 
+        public static ScrapDifficulty CurrentScrapDifficulty
+        {
+            get
+            {
+                EnsureLoaded();
+                return _scrapDifficulty;
+            }
+            set
+            {
+                EnsureLoaded();
+                ScrapDifficulty clamped = (ScrapDifficulty)Mathf.Clamp((int)value, 0, 4);
+                if (_scrapDifficulty == clamped) return;
+                _scrapDifficulty = clamped;
+                PlayerPrefs.SetInt(PrefScrapDifficulty, (int)_scrapDifficulty);
+                PlayerPrefs.Save();
+                OnConfigChanged?.Invoke();
+            }
+        }
+
+        public static void CycleScrapDifficulty(int direction = 1)
+        {
+            const int diffCount = 5;
+            int step = direction >= 0 ? 1 : -1;
+            int next = (((int)CurrentScrapDifficulty + step) % diffCount + diffCount) % diffCount;
+            CurrentScrapDifficulty = (ScrapDifficulty)next;
+        }
+
         public static bool IsHotPotato => CurrentMode == MatchMode.HotPotato;
         public static bool IsCrownRush => CurrentMode == MatchMode.CrownRush;
         public static bool IsRaceMode => CurrentMode == MatchMode.RaceMode;
+        public static bool IsScrapMode => CurrentMode == MatchMode.Scrap;
         public static bool IsConstructionRaceMap => CurrentRaceMapType == RaceMapType.ConstructionYard;
         public static bool IsAnyDerbyArenaMap =>
-            CurrentMapType == ArenaMapType.DerbyArena
+            IsScrapMode
+            || CurrentMapType == ArenaMapType.DerbyArena
             || CurrentMapType == ArenaMapType.ToiletArena
             || CurrentMapType == ArenaMapType.FallingPlatforms;
-        public static bool IsToiletArena => CurrentMapType == ArenaMapType.ToiletArena && !IsRaceMode;
-        public static bool IsFallingPlatformsArena => CurrentMapType == ArenaMapType.FallingPlatforms && !IsRaceMode;
-        // F-045 / F-073 / F-186: All Derby arenas and Race Mode share Derby physics, steering, Smash knockback & exaggerated items!
+        public static bool IsToiletArena => CurrentMapType == ArenaMapType.ToiletArena && !IsRaceMode && !IsScrapMode;
+        public static bool IsFallingPlatformsArena => CurrentMapType == ArenaMapType.FallingPlatforms && !IsRaceMode && !IsScrapMode;
+        // F-045 / F-073 / F-186 / F-187: Derby arenas, Race Mode, and Scrap Co-op share Derby handling & Smash physics!
         public static bool IsDerbyArena => IsAnyDerbyArenaMap || IsRaceMode;
         public static bool IsDerbyArenaMapOnly => IsAnyDerbyArenaMap && !IsRaceMode;
 
@@ -386,7 +419,8 @@ namespace MotorBrawl.Core
         {
             int humans = Mathf.Clamp(humanCount, 1, 4);
             int bots = Mathf.Clamp(aiCount, MinAiPlayers, Mathf.Min(MaxAiPlayers, 4 - humans));
-            return Mathf.Clamp(humans + bots, 1, 4);
+            int minTotal = IsScrapMode ? 2 : 1;
+            return Mathf.Clamp(humans + bots, minTotal, 4);
         }
 
         public static string GetMapDisplayName(ArenaMapType mapType)
@@ -442,6 +476,7 @@ namespace MotorBrawl.Core
                 case MatchMode.HotPotato: return "HOT POTATO";
                 case MatchMode.CrownRush: return "CROWN RUSH";
                 case MatchMode.RaceMode: return "RACE MODE";
+                case MatchMode.Scrap: return "SCRAP";
                 default: return "DEATHMATCH";
             }
         }
@@ -472,6 +507,7 @@ namespace MotorBrawl.Core
 
         public static string GetActiveConcreteMapDisplayName()
         {
+            if (IsScrapMode) return "SCRAPYARD";
             return IsRaceMode
                 ? GetRaceMapDisplayName(CurrentRaceMapType)
                 : GetMapDisplayName(CurrentMapType);
@@ -502,9 +538,10 @@ namespace MotorBrawl.Core
         }
 
         /// <summary>
-        /// F-084 / F-173: Cycles Multiplayer mode selection across Deathmatch -> Crown Rush -> Race Mode -> Random -> Tournament -> Deathmatch.
+        /// F-084 / F-173 / F-187: Cycles Multiplayer mode selection across Deathmatch -> Crown Rush -> Race Mode
+        /// -> Random -> Tournament (-> Scrap when includeScrap is true) -> Deathmatch.
         /// </summary>
-        public static void CycleMultiplayerModeSelection(int direction = 1)
+        public static void CycleMultiplayerModeSelection(int direction = 1, bool includeScrap = true)
         {
             EnsureLoaded();
             int curSlot = 0;
@@ -515,6 +552,10 @@ namespace MotorBrawl.Core
             else if (_randomMatchEnabled)
             {
                 curSlot = SelectableModes.Length;
+            }
+            else if (_currentMode == MatchMode.Scrap)
+            {
+                curSlot = includeScrap ? (SelectableModes.Length + 2) : 0;
             }
             else
             {
@@ -528,7 +569,7 @@ namespace MotorBrawl.Core
                 }
             }
 
-            int totalSlots = SelectableModes.Length + 2; // +1 Random, +1 Tournament!
+            int totalSlots = SelectableModes.Length + (includeScrap ? 3 : 2); // Random, Tournament, (+ Scrap)
             int step = direction >= 0 ? 1 : -1;
             int nextSlot = (curSlot + step + totalSlots) % totalSlots;
 
@@ -536,6 +577,8 @@ namespace MotorBrawl.Core
                 SelectRandomMatchMode();
             else if (nextSlot == SelectableModes.Length + 1)
                 SelectTournamentMode();
+            else if (includeScrap && nextSlot == SelectableModes.Length + 2)
+                SelectExplicitMode(MatchMode.Scrap);
             else
                 SelectExplicitMode(SelectableModes[nextSlot]);
         }
@@ -654,6 +697,7 @@ namespace MotorBrawl.Core
             _tournamentModeEnabled = false;
             _tournamentRoundCount = TournamentEngine.DefaultRounds;
             _tournamentCup = TournamentCupPreset.AllModesGrandPrix;
+            _scrapDifficulty = ScrapDifficulty.Normal;
             _lastRandomComboIndex = -1;
             TournamentSession.EndTournament();
             _hotPotatoRule = HotPotatoExplosionRule.EliminateHolder;
@@ -670,6 +714,7 @@ namespace MotorBrawl.Core
             PlayerPrefs.SetInt(PrefTournamentMode, 0);
             PlayerPrefs.SetInt(PrefTournamentRounds, _tournamentRoundCount);
             PlayerPrefs.SetInt(PrefTournamentCup, (int)_tournamentCup);
+            PlayerPrefs.SetInt(PrefScrapDifficulty, (int)_scrapDifficulty);
             PlayerPrefs.SetInt(PrefHotPotatoRule, (int)_hotPotatoRule);
             PlayerPrefs.SetFloat(PrefHotPotatoDuration, _bombDuration);
             PlayerPrefs.SetInt(PrefCrownRushTarget, _crownRushTargetScore);
@@ -684,7 +729,7 @@ namespace MotorBrawl.Core
         {
             if (_loaded) return;
             _loaded = true;
-            _currentMode = (MatchMode)Mathf.Clamp(PlayerPrefs.GetInt(PrefMatchMode, (int)MatchMode.Deathmatch), 0, 3);
+            _currentMode = (MatchMode)Mathf.Clamp(PlayerPrefs.GetInt(PrefMatchMode, (int)MatchMode.Deathmatch), 0, 4);
             // F-024: Upgrade any legacy saved HotPotato mode cleanly to Deathmatch (Hot Potato is now an item pickup).
             if (_currentMode == MatchMode.HotPotato)
                 _currentMode = MatchMode.Deathmatch;
@@ -698,6 +743,8 @@ namespace MotorBrawl.Core
                 TournamentEngine.MaxRounds);
             _tournamentCup = (TournamentCupPreset)Mathf.Clamp(
                 PlayerPrefs.GetInt(PrefTournamentCup, (int)TournamentCupPreset.AllModesGrandPrix), 0, 5);
+            _scrapDifficulty = (ScrapDifficulty)Mathf.Clamp(
+                PlayerPrefs.GetInt(PrefScrapDifficulty, (int)ScrapDifficulty.Normal), 0, 4);
             _hotPotatoRule = (HotPotatoExplosionRule)Mathf.Clamp(
                 PlayerPrefs.GetInt(PrefHotPotatoRule, (int)HotPotatoExplosionRule.EliminateHolder), 0, 1);
             float rawBomb = PlayerPrefs.GetFloat(PrefHotPotatoDuration, DefaultBombDuration);

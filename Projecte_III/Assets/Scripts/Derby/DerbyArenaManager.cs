@@ -470,11 +470,13 @@ namespace MotorBrawl.Derby
             // 7. Four permanent Cardinal-Rim Motorsport Stacked Tire Barriers (leaving all 4 diagonal corner spawns wide open!)
             BuildPermanentCornerBumpers();
 
-            // 8. Retractable Center Racing Crossing-Gate Sweeper Barrier (rises during SpinningSweeper Chaos Event)
-            BuildSweeperHazardRig();
+            // 8. Retractable Center Racing Crossing-Gate Sweeper Barrier (skipped in SCRAP where the central Reactor sits!)
+            if (!GameModeConfig.IsScrapMode)
+                BuildSweeperHazardRig();
 
-            // 9. Center Turbo Overdrive Ring (activates during TurboOverdrive Chaos Event)
-            BuildCenterOverdriveRing();
+            // 9. Center Turbo Overdrive Ring (skipped in SCRAP where the central Reactor sits!)
+            if (!GameModeConfig.IsScrapMode)
+                BuildCenterOverdriveRing();
         }
 
         private void BuildCircularRacingCurbs()
@@ -1063,8 +1065,8 @@ namespace MotorBrawl.Derby
             _eventBannerPill.anchorMin = new Vector2(0.5f, 1f);
             _eventBannerPill.anchorMax = new Vector2(0.5f, 1f);
             _eventBannerPill.pivot = new Vector2(0.5f, 1f);
-            // Positioned cleanly below Crown Rush / Hot Potato HUD dashboards (or near top in Deathmatch!)
-            bool hasTopModeBanner = GameModeConfig.IsHotPotato || GameModeConfig.IsCrownRush;
+            // Positioned cleanly below Crown Rush / Hot Potato / Scrap HUD dashboards (or near top in Deathmatch!)
+            bool hasTopModeBanner = GameModeConfig.IsHotPotato || GameModeConfig.IsCrownRush || GameModeConfig.IsScrapMode;
             _eventBannerPill.anchoredPosition = new Vector2(0f, hasTopModeBanner ? -156f : -24f);
             _eventBannerPill.sizeDelta = new Vector2(410f, 54f);
 
@@ -1229,7 +1231,8 @@ namespace MotorBrawl.Derby
 
             if (!isOnlineClient)
             {
-                if (!_isFallingPlatformsArena)
+                bool skipChaosAndObstacles = _isFallingPlatformsArena || GameModeConfig.IsScrapMode;
+                if (!skipChaosAndObstacles)
                     UpdateChaosEvents(dt);
 
                 _boxSpawnTimer -= dt;
@@ -1247,7 +1250,7 @@ namespace MotorBrawl.Derby
                         SpawnModifierBox();
                 }
 
-                if (!_isFallingPlatformsArena)
+                if (!skipChaosAndObstacles)
                 {
                     _obstacleSpawnTimer -= dt;
                     if (_obstacleSpawnTimer <= 0f)
@@ -2594,18 +2597,24 @@ namespace MotorBrawl.Derby
 
         private Vector3 FindOpenDerbySpot(float minR, float maxR, float y, float minCarDist, Transform ignoreCar = null)
         {
+            bool isScrap = GameModeConfig.IsScrapMode;
+            float effectiveMinR = isScrap ? Mathf.Max(minR, ScrapCatalog.ReactorExclusionRadius + 1.0f) : minR;
             Vector3 fallback = _isFallingPlatformsArena
                 ? FallingPlatformsEngine.SampleSafePlatformPoint(_arenaCenter, y, _fallingCycle.SafeMask, _fallingCycle.Phase, _rng, 3.2f)
                 : (_isToiletArena
                     ? ToiletArenaEngine.GetToiletArenaFocalPoint(_arenaCenter) + new Vector3(0f, y, 0f)
-                    : _arenaCenter + new Vector3(0f, y, 0f));
+                    : (isScrap
+                        ? _arenaCenter + new Vector3(0f, y, -12.0f)
+                        : _arenaCenter + new Vector3(0f, y, 0f)));
             for (int attempt = 0; attempt < 24; attempt++)
             {
                 Vector3 candidate = _isFallingPlatformsArena
                     ? FallingPlatformsEngine.SampleSafePlatformPoint(_arenaCenter, y, _fallingCycle.SafeMask, _fallingCycle.Phase, _rng, 3.2f)
                     : (_isToiletArena
                         ? ToiletArenaEngine.SampleSafeToiletDeckPoint(_arenaCenter, y, _rng, 2.0f)
-                        : DerbyArenaEngine.SampleUniformDiskPoint(_arenaCenter, minR, maxR, y, _rng));
+                        : DerbyArenaEngine.SampleUniformDiskPoint(_arenaCenter, effectiveMinR, maxR, y, _rng));
+                if (isScrap && DerbyArenaEngine.DistanceFromCenterXZ(candidate, _arenaCenter) < ScrapCatalog.ReactorExclusionRadius)
+                    continue;
                 bool clear = true;
 
                 if (_playersManager != null && _playersManager.players != null)

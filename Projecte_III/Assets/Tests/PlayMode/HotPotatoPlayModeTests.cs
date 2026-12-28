@@ -98,7 +98,7 @@ namespace MotorBrawl.Tests.PlayMode
             var selector = FindComponentByTypeName("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
             Assert.IsNotNull(selector, "MainMenuModeSelectorUI should auto-spawn on Menu scene.");
 
-            // F-024 / F-045 / F-084 / F-173: Hot Potato mode card is disabled; mode selector cycles Deathmatch -> Crown Rush -> Race Mode -> Random -> Tournament -> Deathmatch
+            // F-024 / F-045 / F-084 / F-173 / F-187: Hot Potato mode card is disabled; mode selector cycles Deathmatch -> Crown Rush -> Race Mode -> Random -> Tournament -> Scrap -> Deathmatch
             Assert.IsNull(GameObject.Find("ModeCard_HotPotato"), "ModeCard_HotPotato must not exist when Hot Potato mode is disabled.");
             Assert.AreEqual(MatchMode.Deathmatch, GameModeConfig.CurrentMode);
             Assert.IsFalse(GameModeConfig.IsRandomMatchEnabled);
@@ -114,6 +114,10 @@ namespace MotorBrawl.Tests.PlayMode
             selector.GetType().GetMethod("OnToggleModeClicked", AllFlags).Invoke(selector, null);
             Assert.IsTrue(GameModeConfig.IsTournamentModeEnabled, "5th toggle step must select Tournament mode.");
             Assert.IsFalse(GameModeConfig.IsRandomMatchEnabled);
+            selector.GetType().GetMethod("OnToggleModeClicked", AllFlags).Invoke(selector, null);
+            Assert.IsFalse(GameModeConfig.IsRandomMatchEnabled);
+            Assert.IsFalse(GameModeConfig.IsTournamentModeEnabled);
+            Assert.AreEqual(MatchMode.Scrap, GameModeConfig.CurrentMode, "6th toggle step must select Scrap (Ferralla) co-op mode.");
             selector.GetType().GetMethod("OnToggleModeClicked", AllFlags).Invoke(selector, null);
             Assert.IsFalse(GameModeConfig.IsRandomMatchEnabled);
             Assert.IsFalse(GameModeConfig.IsTournamentModeEnabled);

@@ -218,7 +218,7 @@ namespace MotorBrawl.Online
             LobbyState = new OnlineLobbyState
             {
                 RoomName = string.IsNullOrWhiteSpace(roomName) ? "MotorBrawl Room" : roomName.Trim(),
-                Mode = GameModeConfig.CurrentMode,
+                Mode = (!GameModeConfig.ScrapOnlineEnabled && GameModeConfig.IsScrapMode) ? MatchMode.Deathmatch : GameModeConfig.CurrentMode,
                 MapType = GameModeConfig.CurrentMapType,
                 RaceMapType = GameModeConfig.CurrentRaceMapType,
                 RandomMatchEnabled = GameModeConfig.IsRandomMatchEnabled,
@@ -333,7 +333,7 @@ namespace MotorBrawl.Online
         public void UpdateHostMatchSettings()
         {
             if (!IsHost) return;
-            LobbyState.Mode = GameModeConfig.CurrentMode;
+            LobbyState.Mode = (!GameModeConfig.ScrapOnlineEnabled && GameModeConfig.IsScrapMode) ? MatchMode.Deathmatch : GameModeConfig.CurrentMode;
             LobbyState.MapType = GameModeConfig.CurrentMapType;
             LobbyState.RaceMapType = GameModeConfig.CurrentRaceMapType;
             LobbyState.RandomMatchEnabled = GameModeConfig.IsRandomMatchEnabled;
@@ -554,7 +554,7 @@ namespace MotorBrawl.Online
             _returningToLobby = false;
             _autoOpenRoomOnLobbyLoad = false;
             ClearWorldReplicationBuffers();
-            LobbyState.Mode = GameModeConfig.CurrentMode;
+            LobbyState.Mode = (!GameModeConfig.ScrapOnlineEnabled && GameModeConfig.IsScrapMode) ? MatchMode.Deathmatch : GameModeConfig.CurrentMode;
             LobbyState.MapType = GameModeConfig.CurrentMapType;
             LobbyState.RaceMapType = GameModeConfig.CurrentRaceMapType;
             LobbyState.RandomMatchEnabled = GameModeConfig.IsRandomMatchEnabled;

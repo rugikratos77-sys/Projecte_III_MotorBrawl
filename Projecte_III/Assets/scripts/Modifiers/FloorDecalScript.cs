@@ -171,6 +171,15 @@ public class FloorDecalScript : MonoBehaviour
         if (!IsVehicleCollider(other))
             return;
 
+        if (GameModeConfig.IsScrapMode)
+        {
+            if (type == DecalType.OIL)
+                MotorBrawl.Scrap.ScrapItemBridge.TryApplyOilToEnemyCollider(other, 1.6f);
+            else if (type == DecalType.PAINT)
+                MotorBrawl.Scrap.ScrapItemBridge.TryApplyPaintToEnemyCollider(_shooterCar != null ? _shooterCar.playerNum : 0, other, 5.5f, 0f);
+            return;
+        }
+
         PlayerVehicleScript player = Decals.ResolvePlayer(other);
         if (player == null) return;
 
