@@ -419,8 +419,7 @@ namespace MotorBrawl.Core
         {
             int humans = Mathf.Clamp(humanCount, 1, 4);
             int bots = Mathf.Clamp(aiCount, MinAiPlayers, Mathf.Min(MaxAiPlayers, 4 - humans));
-            int minTotal = IsScrapMode ? 2 : 1;
-            return Mathf.Clamp(humans + bots, minTotal, 4);
+            return Mathf.Clamp(humans + bots, 1, 4);
         }
 
         public static string GetMapDisplayName(ArenaMapType mapType)

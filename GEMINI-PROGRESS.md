@@ -1813,3 +1813,17 @@
 - **PSX '98 Frenzy OST (`Psx98_ScrapFrenzy_OST.wav`, `PsxRetroAudioSynthesizer.cs`, `ScrapGameManager.cs`)**:
   - Composed and ear-verified `Resources/Audio/OST/Psx98/Psx98_ScrapFrenzy_OST.wav` (32 kHz stereo, 13.913s click-free 8-bar loop @ 138 BPM E-minor overdrive big-beat funk), wired `TryGetRetroTrack` before fallback branches, and switched gameplay OST cleanly on Frenzy start/end across local, Host, and Client.
 - **Verification Results**: Ear-verified `Psx98_ScrapFrenzy_OST.wav`; `96/96` EditMode passed (`0` failures), `96/96` PlayMode passed (`MemoryBudgetPlayModeTests`: `234 -> 234` materials, `delta=0`, `559.2 -> 559.2 MB`), `0` Linux case clashes, and macOS Universal build (`2026-12-28/MotorBrawl.app`) succeeded with `0` errors.
+
+---
+
+## Tuning F-192 (`feature/tournamentMode`): FERRALLA / SCRAP 1–4 Players (Solo Support) & Harder Challenge Rebalance
+- **True 1–4 Player Support (Local & Online)**:
+  - `GameModeConfig.cs`: removed the 2-player floor in `ComputeTotalActivePlayers` so `1 human + 0 AI` launches true 1-player solo cleanly.
+  - `ScrapMatchEngine.cs`: relaxed `Begin` fallback clamp (`2 -> 1`) so solo 1-player matches run with `ActivePlayerCount == 1` (getting downed triggers `WaveLost` cleanly, centered 1P Shop & HUD work out of the box).
+  - `ScrapDefinitions.cs`: expanded `GetTeamCountScale` (`1P: 0.85x, 2P: 1.00x, 3P: 1.25x, 4P: 1.50x`) and `GetTeamHpScale` (`1P: 0.90x, 2P: 1.00x, 3P: 1.15x, 4P: 1.30x`).
+  - `OnlineMultiplayerManager.cs`: removed forced AI bot fill (`Mathf.Max(0, 2 - humans)`) in `TransitionToOnlineArenaCoroutine` so solo online SCRAP with `AI BOTS: 0` stays 1 player.
+  - `MainMenuModeSelectorUI.cs` + `en.json` / `ca.json`: updated SCRAP mode card, modal badge, and mode info strings from `2-4` to `1-4` (`580/580` strict EN/CA key parity).
+- **Harder Challenge Across All 5 Difficulties**:
+  - `ScrapDefinitions.cs` / `ScrapMatchEngine.cs`: lowered `BaseReactorMaxHp` (`2000 -> 1500`), tightened `WaveClearedFreeReactorHealFraction` (`5% -> 3%`) and `RetryReactorMinFraction` (`35% -> 30%`), increased enemy speeds ~15–20% and contact/Reactor damage ~35–40% across all enemy classes (`KamikazePlayerDamage` `25 -> 32`, `Kamikaze` Reactor blast `120 -> 165`), ramped all 5 difficulty tiers (`Normal` now finite `3` retries + `1.25x HP / 1.35x dmg / 1.20x count / 15%` special swaps; `Hard` `2` retries + `1.45x / 1.55x / 1.30x / 30%`; `Expert` `1` retry + `1.70x / 1.80x / 1.40x / 45%`; `Nightmare` `0` retries + `2.00x / 2.15x / 1.50x / 60%`; `Endless` `0` retries + `1.30x / 1.35x / 1.25x / 35%`), and steepened per-wave escalation (`+10% HP/wave`, `+8% dmg/wave`).
+  - `ScrapEnemyBrain.cs` / `ScrapObjectives.cs` / `ScrapCombatMath.cs` / `ScrapWaveTable.cs`: tightened Rammer telegraph (`0.90s -> 0.75s`) & charge (`22 -> 25 m/s`), boosted Mechanic heal (`12 -> 16 HP/s`), Titan stomp (`25 -> 36`, `7.0s -> 5.8s`), Boss Phase 2 stomp (`32 -> 42`) & Phase 3 Kamikaze cadence (`12s -> 9.5s`), tightened `PlayerContactDamageThreshold` (`0.45 -> 0.35`) so careless head-on trades punish players, tightened wave spawn pacing ~15%, and added early Sprinters/Hunters/Rammers starting Wave 1–3.
+- **Verification Results**: `97/97` EditMode passed (`0` failures), `97/97` PlayMode passed (`MemoryBudgetPlayModeTests`: `234 -> 234` materials, `delta=0`, `544.0 -> 544.0 MB`, including new solo 1P PlayMode test), `580/580` EN/CA JSON parity, `0` Linux case clashes, and macOS Universal build (`2026-12-28/MotorBrawl.app`) succeeded with `0` errors.

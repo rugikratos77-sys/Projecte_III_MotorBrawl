@@ -1731,8 +1731,8 @@
       "value": "SCRAPYARD"
     },
     {
-      "key": "CO-OP PVE  |  2-4 PLAYERS",
-      "value": "CO-OP PVE  |  2-4 PLAYERS"
+      "key": "CO-OP PVE  |  1-4 PLAYERS",
+      "value": "CO-OP PVE  |  1-4 PLAYERS"
     },
     {
       "key": "DEFEND THE REACTOR TOGETHER!",
@@ -1751,12 +1751,12 @@
       "value": "DIFFICULTY"
     },
     {
-      "key": "2-4 CO-OP",
-      "value": "2-4 CO-OP"
+      "key": "1-4 CO-OP",
+      "value": "1-4 CO-OP"
     },
     {
-      "key": "- Team up with 2-4 players to defend the central Reactor against waves!",
-      "value": "- Team up with 2-4 players to defend the central Reactor against waves!"
+      "key": "- Team up with 1-4 players to defend the central Reactor against waves!",
+      "value": "- Team up with 1-4 players to defend the central Reactor against waves!"
     },
     {
       "key": "- Ram enemies, use all items co-op (no friendly fire), and collect shared Scrap!",

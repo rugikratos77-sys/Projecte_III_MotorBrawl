@@ -45,16 +45,16 @@ namespace MotorBrawl.Core
     /// </summary>
     public static class ScrapEnemyBrain
     {
-        // M2 Special Enemy constants (Plan Section 3.2)
-        public const float MechanicHealRatePerSec = 12.0f;
+        // M2 / F-192 Special Enemy constants
+        public const float MechanicHealRatePerSec = 16.0f;
         public const float MechanicHealRange = 7.0f;
         public const float MechanicKeepAwayPlayerDist = 9.0f;
         public const float MechanicHitSuppressSec = 2.0f;
 
         public const float RammerTriggerRange = 15.0f;
-        public const float RammerTelegraphSec = 0.9f;
+        public const float RammerTelegraphSec = 0.75f;
         public const float RammerChargeSec = 1.4f;
-        public const float RammerChargeSpeed = 22.0f;
+        public const float RammerChargeSpeed = 25.0f;
         public const float RammerPostStunSec = 1.5f;
         public const float RammerStunnedDamageMult = 1.5f;
 

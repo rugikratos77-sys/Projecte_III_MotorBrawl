@@ -21,7 +21,7 @@ namespace MotorBrawl.Core
     }
 
     /// <summary>
-    /// F-187 (M3): Pure deterministic match state machine for FERRALLA / SCRAP (2-4 player co-op PvE).
+    /// F-187 / F-192: Pure deterministic match state machine for FERRALLA / SCRAP (1-4 player co-op PvE).
     /// Owns all 10 waves + seeded Endless mode, all 8 objectives, Titan + 3-phase Shredder boss state,
     /// roguelite 1-of-3 mutator votes every 2 waves + Nightmare adverse mutators, persistent Reactor HP,
     /// upgrades, combos, Rage/Frenzy, downed/rescue/auto-respawn, and wave retry snapshots.
@@ -34,7 +34,7 @@ namespace MotorBrawl.Core
         public const float WaveClearedDurationSec = 2.4f;
         public const float VoteDurationSec = 12.0f;
         public const float ShopDurationSec = 35.0f;
-        public const float WaveClearedFreeReactorHealFraction = 0.05f;
+        public const float WaveClearedFreeReactorHealFraction = 0.03f;
         public const float WaveLostPauseSec = 2.6f;
         public const float RegenOutOfCombatDelaySec = 5.0f;
 
@@ -180,13 +180,13 @@ namespace MotorBrawl.Core
                 if (active) activeCount++;
             }
 
-            if (activeCount < 2)
+            if (activeCount < 1)
             {
                 _players[0].Active = true;
-                _players[1].Active = true;
-                activeCount = 2;
+                _slotIsHuman[0] = true;
+                activeCount = 1;
             }
-            _activeTeamSize = Mathf.Clamp(activeCount, 2, MaxPlayers);
+            _activeTeamSize = Mathf.Clamp(activeCount, 1, MaxPlayers);
 
             PrepareWave(1, captureSnapshot: true);
             SetPhase(ScrapPhase.Intro);

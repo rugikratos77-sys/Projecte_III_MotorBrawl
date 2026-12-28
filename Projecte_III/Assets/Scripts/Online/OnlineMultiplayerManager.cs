@@ -1401,9 +1401,7 @@ namespace MotorBrawl.Online
                     {
                         int maxSlots = Mathf.Min(OnlineLobbyState.MaxSlots, pm.players.Length);
                         int humans = Mathf.Max(1, LobbyState.OccupiedCount);
-                        int requestedBots = LobbyState.Mode == MatchMode.Scrap
-                            ? Mathf.Max(LobbyState.AiPlayerCount, Mathf.Max(0, 2 - humans))
-                            : LobbyState.AiPlayerCount;
+                        int requestedBots = LobbyState.AiPlayerCount;
                         int botsAllowed = Mathf.Clamp(requestedBots, GameModeConfig.MinAiPlayers, Mathf.Min(GameModeConfig.MaxAiPlayers, OnlineLobbyState.MaxSlots - humans));
                         int botsAssigned = 0;
                         int activeSlots = 0;

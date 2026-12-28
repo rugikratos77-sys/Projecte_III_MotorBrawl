@@ -1731,8 +1731,8 @@
       "value": "DEIXALLERIA"
     },
     {
-      "key": "CO-OP PVE  |  2-4 PLAYERS",
-      "value": "CO-OP PVE  |  2-4 JUGADORS"
+      "key": "CO-OP PVE  |  1-4 PLAYERS",
+      "value": "CO-OP PVE  |  1-4 JUGADORS"
     },
     {
       "key": "DEFEND THE REACTOR TOGETHER!",
@@ -1751,12 +1751,12 @@
       "value": "DIFICULTAT"
     },
     {
-      "key": "2-4 CO-OP",
-      "value": "CO-OP 2-4"
+      "key": "1-4 CO-OP",
+      "value": "CO-OP 1-4"
     },
     {
-      "key": "- Team up with 2-4 players to defend the central Reactor against waves!",
-      "value": "- Uneix-te amb 2-4 jugadors per defensar el Reactor central d'onades!"
+      "key": "- Team up with 1-4 players to defend the central Reactor against waves!",
+      "value": "- Juga sol o amb fins a 4 jugadors per defensar el Reactor central d'onades!"
     },
     {
       "key": "- Ram enemies, use all items co-op (no friendly fire), and collect shared Scrap!",

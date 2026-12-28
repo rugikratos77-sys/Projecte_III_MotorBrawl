@@ -4,8 +4,8 @@ using UnityEngine;
 namespace MotorBrawl.Core
 {
     /// <summary>
-    /// F-187: Core enums, immutable definitions, and difficulty/enemy tables for FERRALLA / SCRAP
-    /// (2-4 player co-op PvE wave mode). Pure C#, zero scene dependencies.
+    /// F-187 / F-192: Core enums, immutable definitions, and difficulty/enemy tables for FERRALLA / SCRAP
+    /// (1-4 player co-op PvE wave mode). Pure C#, zero scene dependencies.
     /// </summary>
     public enum ScrapPhase : byte
     {
@@ -168,7 +168,7 @@ namespace MotorBrawl.Core
     {
         public const float BaseEnemyHpUnit = 60f;
         public const float BasePlayerMaxHp = 100f;
-        public const float BaseReactorMaxHp = 2000f;
+        public const float BaseReactorMaxHp = 1500f;
         public const float ReactorExclusionRadius = 5.5f;
         public const float ReactorAttackReach = 4.6f;
         public const float SpawnGateRadius = 32.5f;
@@ -186,7 +186,7 @@ namespace MotorBrawl.Core
         public const float AutoRespawnHpFraction = 0.35f;
         public const float FallDamageFraction = 0.35f;
         public const int ReviveBonusScrap = 15;
-        public const float RetryReactorMinFraction = 0.35f;
+        public const float RetryReactorMinFraction = 0.30f;
 
         // Turbo (bound to Drift)
         public const float TurboDurationSec = 1.2f;
@@ -197,36 +197,36 @@ namespace MotorBrawl.Core
         // Kamikaze blast
         public const float KamikazeWarnDistance = 8.0f;
         public const float KamikazeBlastRadius = 4.5f;
-        public const float KamikazePlayerDamage = 25f;
+        public const float KamikazePlayerDamage = 32f;
         public const float KamikazeEnemySplashDamage = 60f;
 
         private static readonly ScrapEnemyDef[] EnemyDefs =
         {
             // Kind,                     HP,   Spd,  Mass,   KB,  CntD, RctD, Intv,  Rad, Scrp, Policy
-            new ScrapEnemyDef(ScrapEnemyKind.Rookie,       60f,  8.0f,  600f, 1.00f,  8f,   6f, 1.2f, 0.9f,  4, ScrapTargetPolicy.NearestAny),
-            new ScrapEnemyDef(ScrapEnemyKind.Sprinter,     36f, 13.5f,  400f, 1.20f,  6f,   5f, 1.0f, 0.8f,  5, ScrapTargetPolicy.Reactor),
-            new ScrapEnemyDef(ScrapEnemyKind.Hunter,       90f, 11.0f,  700f, 0.90f, 12f,   6f, 1.2f, 1.0f,  7, ScrapTargetPolicy.Player),
-            new ScrapEnemyDef(ScrapEnemyKind.Kamikaze,     30f, 10.0f,  400f, 1.20f, 20f, 120f, 0.5f, 0.8f,  5, ScrapTargetPolicy.Reactor),
-            new ScrapEnemyDef(ScrapEnemyKind.Tank,        300f,  4.5f, 3000f, 0.35f, 18f,  25f, 1.6f, 1.6f, 18, ScrapTargetPolicy.Reactor),
-            new ScrapEnemyDef(ScrapEnemyKind.Mechanic,    120f,  8.5f,  700f, 0.90f,  5f,   0f, 1.5f, 1.0f, 12, ScrapTargetPolicy.Support),
-            new ScrapEnemyDef(ScrapEnemyKind.Rammer,      180f,  7.0f, 1400f, 0.60f, 28f,  45f, 2.0f, 1.2f, 14, ScrapTargetPolicy.Player),
-            new ScrapEnemyDef(ScrapEnemyKind.Guardian,    240f,  6.0f, 1800f, 0.50f, 10f,   8f, 1.5f, 1.3f, 16, ScrapTargetPolicy.Support),
-            new ScrapEnemyDef(ScrapEnemyKind.Splitter,    120f,  8.5f,  900f, 0.80f, 10f,   8f, 1.2f, 1.2f,  8, ScrapTargetPolicy.NearestAny),
-            new ScrapEnemyDef(ScrapEnemyKind.Titan,       900f,  5.5f, 6000f, 0.10f, 30f,  60f, 2.0f, 2.4f, 80, ScrapTargetPolicy.Reactor),
-            new ScrapEnemyDef(ScrapEnemyKind.Mini,         24f, 11.0f,  300f, 1.30f,  4f,   3f, 1.0f, 0.6f,  2, ScrapTargetPolicy.NearestAny),
-            new ScrapEnemyDef(ScrapEnemyKind.Convoy,      360f,  4.0f, 3500f, 0.15f, 15f, 400f, 2.0f, 1.8f, 20, ScrapTargetPolicy.Path),
-            new ScrapEnemyDef(ScrapEnemyKind.Fugitive,    420f, 14.0f,  900f, 0.50f,  8f,   0f, 1.5f, 1.0f, 60, ScrapTargetPolicy.Path),
-            new ScrapEnemyDef(ScrapEnemyKind.Boss,       3600f,  6.0f, 9000f, 0.00f, 38f,  80f, 2.2f, 3.2f,200, ScrapTargetPolicy.Reactor),
-            new ScrapEnemyDef(ScrapEnemyKind.EscortTruck, 600f,  2.2f, 4000f, 0.00f,  0f,   0f, 9.9f, 2.0f,  0, ScrapTargetPolicy.Path)
+            new ScrapEnemyDef(ScrapEnemyKind.Rookie,       60f,  9.6f,  600f, 1.00f, 12f,  10f, 1.05f, 0.9f,  4, ScrapTargetPolicy.NearestAny),
+            new ScrapEnemyDef(ScrapEnemyKind.Sprinter,     36f, 15.2f,  400f, 1.20f,  9f,   8f, 0.90f, 0.8f,  5, ScrapTargetPolicy.Reactor),
+            new ScrapEnemyDef(ScrapEnemyKind.Hunter,       90f, 12.6f,  700f, 0.90f, 18f,  10f, 1.05f, 1.0f,  7, ScrapTargetPolicy.Player),
+            new ScrapEnemyDef(ScrapEnemyKind.Kamikaze,     30f, 11.8f,  400f, 1.20f, 28f, 165f, 0.45f, 0.8f,  5, ScrapTargetPolicy.Reactor),
+            new ScrapEnemyDef(ScrapEnemyKind.Tank,        300f,  5.6f, 3000f, 0.35f, 26f,  38f, 1.45f, 1.6f, 18, ScrapTargetPolicy.Reactor),
+            new ScrapEnemyDef(ScrapEnemyKind.Mechanic,    120f,  9.8f,  700f, 0.90f,  7f,   0f, 1.35f, 1.0f, 12, ScrapTargetPolicy.Support),
+            new ScrapEnemyDef(ScrapEnemyKind.Rammer,      180f,  8.5f, 1400f, 0.60f, 38f,  65f, 1.75f, 1.2f, 14, ScrapTargetPolicy.Player),
+            new ScrapEnemyDef(ScrapEnemyKind.Guardian,    240f,  7.2f, 1800f, 0.50f, 15f,  14f, 1.35f, 1.3f, 16, ScrapTargetPolicy.Support),
+            new ScrapEnemyDef(ScrapEnemyKind.Splitter,    120f, 10.0f,  900f, 0.80f, 15f,  13f, 1.05f, 1.2f,  8, ScrapTargetPolicy.NearestAny),
+            new ScrapEnemyDef(ScrapEnemyKind.Titan,       900f,  6.6f, 6000f, 0.10f, 42f,  85f, 1.75f, 2.4f, 80, ScrapTargetPolicy.Reactor),
+            new ScrapEnemyDef(ScrapEnemyKind.Mini,         24f, 12.8f,  300f, 1.30f,  7f,   6f, 0.90f, 0.6f,  2, ScrapTargetPolicy.NearestAny),
+            new ScrapEnemyDef(ScrapEnemyKind.Convoy,      360f,  4.6f, 3500f, 0.15f, 22f, 450f, 1.80f, 1.8f, 20, ScrapTargetPolicy.Path),
+            new ScrapEnemyDef(ScrapEnemyKind.Fugitive,    420f, 15.5f,  900f, 0.50f, 12f,   0f, 1.40f, 1.0f, 60, ScrapTargetPolicy.Path),
+            new ScrapEnemyDef(ScrapEnemyKind.Boss,       3600f,  7.2f, 9000f, 0.00f, 48f, 105f, 1.90f, 3.2f,200, ScrapTargetPolicy.Reactor),
+            new ScrapEnemyDef(ScrapEnemyKind.EscortTruck, 600f,  2.2f, 4000f, 0.00f,  0f,   0f, 9.9f,  2.0f,  0, ScrapTargetPolicy.Path)
         };
 
         private static readonly ScrapDifficultyDef[] DifficultyDefs =
         {
-            new ScrapDifficultyDef(ScrapDifficulty.Normal,    -1, 1.00f, 1.00f, 1.00f, 0.00f, "scrap.difficulty.normal"),
-            new ScrapDifficultyDef(ScrapDifficulty.Hard,       3, 1.15f, 1.15f, 1.10f, 0.25f, "scrap.difficulty.hard"),
-            new ScrapDifficultyDef(ScrapDifficulty.Expert,     1, 1.30f, 1.30f, 1.15f, 0.40f, "scrap.difficulty.expert"),
-            new ScrapDifficultyDef(ScrapDifficulty.Nightmare,  0, 1.45f, 1.50f, 1.20f, 0.50f, "scrap.difficulty.nightmare"),
-            new ScrapDifficultyDef(ScrapDifficulty.Endless,    0, 1.00f, 1.00f, 1.00f, 0.25f, "scrap.difficulty.endless")
+            new ScrapDifficultyDef(ScrapDifficulty.Normal,     3, 1.25f, 1.35f, 1.20f, 0.15f, "scrap.difficulty.normal"),
+            new ScrapDifficultyDef(ScrapDifficulty.Hard,       2, 1.45f, 1.55f, 1.30f, 0.30f, "scrap.difficulty.hard"),
+            new ScrapDifficultyDef(ScrapDifficulty.Expert,     1, 1.70f, 1.80f, 1.40f, 0.45f, "scrap.difficulty.expert"),
+            new ScrapDifficultyDef(ScrapDifficulty.Nightmare,  0, 2.00f, 2.15f, 1.50f, 0.60f, "scrap.difficulty.nightmare"),
+            new ScrapDifficultyDef(ScrapDifficulty.Endless,    0, 1.30f, 1.35f, 1.25f, 0.35f, "scrap.difficulty.endless")
         };
 
         public static ScrapEnemyDef GetEnemy(ScrapEnemyKind kind)
@@ -253,7 +253,8 @@ namespace MotorBrawl.Core
 
         public static float GetTeamCountScale(int teamSize)
         {
-            int n = Mathf.Clamp(teamSize, 2, 4);
+            int n = Mathf.Clamp(teamSize, 1, 4);
+            if (n == 1) return 0.85f;
             if (n == 3) return 1.25f;
             if (n >= 4) return 1.50f;
             return 1.00f;
@@ -261,7 +262,8 @@ namespace MotorBrawl.Core
 
         public static float GetTeamHpScale(int teamSize)
         {
-            int n = Mathf.Clamp(teamSize, 2, 4);
+            int n = Mathf.Clamp(teamSize, 1, 4);
+            if (n == 1) return 0.90f;
             if (n == 3) return 1.15f;
             if (n >= 4) return 1.30f;
             return 1.00f;
@@ -272,14 +274,14 @@ namespace MotorBrawl.Core
             ScrapEnemyDef def = GetEnemy(kind);
             if (IsAlliedActor(kind)) return def.Hp;
             ScrapDifficultyDef diff = GetDifficulty(difficulty);
-            float waveMult = 1f + 0.06f * Mathf.Max(0, wave1Based - 1);
+            float waveMult = 1f + 0.10f * Mathf.Max(0, wave1Based - 1);
             return Mathf.Round(def.Hp * GetTeamHpScale(teamSize) * diff.EnemyHpMult * waveMult);
         }
 
         public static float ComputeScaledEnemyDamage(float baseDamage, int wave1Based, ScrapDifficulty difficulty)
         {
             ScrapDifficultyDef diff = GetDifficulty(difficulty);
-            float waveMult = 1f + 0.04f * Mathf.Max(0, wave1Based - 1);
+            float waveMult = 1f + 0.08f * Mathf.Max(0, wave1Based - 1);
             return baseDamage * diff.EnemyDamageMult * waveMult;
         }
 

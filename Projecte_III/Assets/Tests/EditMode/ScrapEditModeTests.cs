@@ -78,15 +78,16 @@ namespace MotorBrawl.Tests.EditMode
         }
 
         [Test]
-        public void F187_TotalPlayers_AlwaysTwoToFourInScrapMode()
+        public void F187_TotalPlayers_AlwaysOneToFourInScrapMode()
         {
             GameModeConfig.SelectExplicitMode(MatchMode.Scrap);
+            Assert.AreEqual(1, GameModeConfig.ComputeTotalActivePlayers(1, 0), "F-192: Solo 1P with 0 AI bots must be allowed in SCRAP.");
             for (int humans = 1; humans <= 4; humans++)
             {
                 for (int ai = 0; ai <= 3; ai++)
                 {
                     int total = GameModeConfig.ComputeTotalActivePlayers(humans, ai);
-                    Assert.GreaterOrEqual(total, 2, $"SCRAP must always field at least 2 players (humans={humans}, ai={ai}).");
+                    Assert.GreaterOrEqual(total, 1, $"SCRAP must field 1-4 players (humans={humans}, ai={ai}).");
                     Assert.LessOrEqual(total, 4);
                 }
             }
@@ -95,7 +96,7 @@ namespace MotorBrawl.Tests.EditMode
         [Test]
         public void F187_ScrapPickup_PaysEveryActivePlayerEqually()
         {
-            for (int teamSize = 2; teamSize <= 4; teamSize++)
+            for (int teamSize = 1; teamSize <= 4; teamSize++)
             {
                 bool[] active = new bool[4];
                 for (int i = 0; i < teamSize; i++) active[i] = true;
@@ -159,7 +160,7 @@ namespace MotorBrawl.Tests.EditMode
             Vector3[] pos = { new Vector3(10f, 0f, 0f), new Vector3(-10f, 0f, 0f), Vector3.zero, Vector3.zero };
             engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, pos);
 
-            engine.DamageReactor(1600f); // 400 HP
+            engine.DamageReactor(1100f); // 400 HP
             engine.CollectScrap(50);
             Assert.AreEqual(50, engine.GetPlayerState(0).Scrap);
 
@@ -169,12 +170,12 @@ namespace MotorBrawl.Tests.EditMode
 
             engine.Tick(ScrapMatchEngine.WaveLostPauseSec + 0.1f, pos);
             Assert.AreEqual(ScrapPhase.Intro, engine.Phase);
-            Assert.AreEqual(2, engine.RetriesRemaining);
+            Assert.AreEqual(1, engine.RetriesRemaining);
             Assert.AreEqual(0, engine.GetPlayerState(0).Scrap);
-            Assert.AreEqual(2000f, engine.ReactorHp, 0.5f);
+            Assert.AreEqual(1500f, engine.ReactorHp, 0.5f);
 
             engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, pos);
-            engine.DamageReactor(1600f); // 400 HP
+            engine.DamageReactor(1100f); // 400 HP
             float hpBeforeClear = engine.ReactorHp;
             int spawned = 0;
             engine.OnSpawnRequested += (_, __) => spawned++;
@@ -189,10 +190,10 @@ namespace MotorBrawl.Tests.EditMode
             Assert.Greater(spawned, 0);
             Assert.AreEqual(hpBeforeClear, engine.ReactorHp, 0.1f);
 
-            // WaveCleared -> Shop restores 5% free Reactor HP (+100 -> 500 HP)
+            // WaveCleared -> Shop restores 3% free Reactor HP (+45 -> 445 HP)
             engine.Tick(ScrapMatchEngine.WaveClearedDurationSec + 0.1f, pos);
             Assert.AreEqual(ScrapPhase.Shop, engine.Phase);
-            Assert.AreEqual(500f, engine.ReactorHp, 0.5f, "M2 WaveCleared restores 5% Reactor HP (+100 -> 500 HP).");
+            Assert.AreEqual(445f, engine.ReactorHp, 0.5f, "F-192 WaveCleared restores 3% Reactor HP (+45 -> 445 HP).");
 
             // Shop lasts 35s unless all players ready up
             engine.Tick(ScrapMatchEngine.ShopDurationSec + 0.1f, pos);
@@ -273,7 +274,7 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual(ScrapPhase.Combat, engine.Phase);
             Assert.IsFalse(engine.TryBuyUpgrade(0, ScrapUpgrade.Engine), "Must NOT buy upgrades during Combat.");
 
-            // Damage P0 to 50% HP and damage Reactor to 1500 HP, clear wave 1 -> enter Shop!
+            // Damage P0 to 50% HP and damage Reactor to 1000 HP, clear wave 1 -> enter Shop!
             engine.DamagePlayer(0, 50f, 1);
             engine.DamageReactor(500f);
             for (int t = 0; t < 60; t++)
@@ -285,9 +286,9 @@ namespace MotorBrawl.Tests.EditMode
             engine.Tick(ScrapMatchEngine.WaveClearedDurationSec + 0.1f, pos);
             Assert.AreEqual(ScrapPhase.Shop, engine.Phase);
 
-            // Note: Reactor received +5% free (+100 -> 1600 HP) and wave 1 bonus +30 scrap (wallet = 530)
+            // Note: Reactor received +3% free (+45 -> 1045 HP) and wave 1 bonus +30 scrap (wallet = 530)
             int walletBefore = engine.GetPlayerState(0).Scrap;
-            Assert.AreEqual(1600f, engine.ReactorHp, 0.5f);
+            Assert.AreEqual(1045f, engine.ReactorHp, 0.5f);
 
             // Buy Engine L1 (30) + L2 (45) + Armor L1 (35) = 110 scrap
             Assert.IsTrue(engine.TryBuyUpgrade(0, ScrapUpgrade.Engine));
@@ -309,12 +310,12 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual(100f, engine.GetPlayerState(0).MaxHp, 0.1f);
             Assert.AreEqual(50f, engine.GetPlayerState(0).Hp, 0.5f);
 
-            // Reactor repair: 10 scrap -> +40 HP (non-refundable), clamped at ReactorMaxHp (2000)
+            // Reactor repair: 10 scrap -> +40 HP (non-refundable), clamped at ReactorMaxHp (1500)
             Assert.IsTrue(engine.TryRepairReactor(0));
-            Assert.AreEqual(1640f, engine.ReactorHp, 0.5f);
+            Assert.AreEqual(1085f, engine.ReactorHp, 0.5f);
             Assert.AreEqual(walletBefore - 10, engine.GetPlayerState(0).Scrap);
             for (int r = 0; r < 20; r++) engine.TryRepairReactor(0);
-            Assert.AreEqual(2000f, engine.ReactorHp, 0.1f, "Reactor repair must clamp cleanly at ReactorMaxHp.");
+            Assert.AreEqual(1500f, engine.ReactorHp, 0.1f, "Reactor repair must clamp cleanly at ReactorMaxHp.");
             Assert.IsFalse(engine.TryRepairReactor(0), "Repair must refuse when Reactor is already full.");
 
             // Network 30-bit packing round-trip across all 10 upgrades
@@ -484,7 +485,7 @@ namespace MotorBrawl.Tests.EditMode
             bool[] mAct = { true, true, true };
             var healRes = ScrapEnemyBrain.ComputeMechanicStep(0, ScrapCatalog.GetEnemy(ScrapEnemyKind.Mechanic), mPos[0], Vector3.zero, mPos, hp, maxHp, mKinds, mAct, 3, new[] { new Vector3(-20f, 0f, 0f) }, pAlive, 0f, 1.0f);
             Assert.AreEqual(1, healRes.HealTargetIndex, "Mechanic must heal the most-damaged ally within 7m.");
-            Assert.AreEqual(12f, healRes.HealAmount, 0.01f);
+            Assert.AreEqual(ScrapEnemyBrain.MechanicHealRatePerSec, healRes.HealAmount, 0.01f);
 
             var suppressed = ScrapEnemyBrain.ComputeMechanicStep(0, ScrapCatalog.GetEnemy(ScrapEnemyKind.Mechanic), mPos[0], Vector3.zero, mPos, hp, maxHp, mKinds, mAct, 3, new[] { new Vector3(-20f, 0f, 0f) }, pAlive, 1.5f, 1.0f);
             Assert.AreEqual(-1, suppressed.HealTargetIndex, "Suppressed Mechanic must NOT heal.");
@@ -497,7 +498,7 @@ namespace MotorBrawl.Tests.EditMode
             {
                 for (int wave = 1; wave <= ScrapWaveTable.CurrentTotalWaves; wave++)
                 {
-                    for (int team = 2; team <= 4; team++)
+                    for (int team = 1; team <= 4; team++)
                     {
                         var schedule = ScrapWaveTable.BuildSpawnSchedule(wave, team, diff, 20261228);
                         var preview = ScrapWaveTable.GetWavePreviewCounts(wave, team, diff, 20261228);
@@ -699,11 +700,16 @@ namespace MotorBrawl.Tests.EditMode
         [Test]
         public void F187_M3_Difficulty_RetriesScalingAndNightmareAdverse_MatchTable()
         {
-            Assert.AreEqual(-1, ScrapCatalog.GetDifficulty(ScrapDifficulty.Normal).Retries);
-            Assert.AreEqual(3, ScrapCatalog.GetDifficulty(ScrapDifficulty.Hard).Retries);
+            Assert.AreEqual(3, ScrapCatalog.GetDifficulty(ScrapDifficulty.Normal).Retries);
+            Assert.AreEqual(2, ScrapCatalog.GetDifficulty(ScrapDifficulty.Hard).Retries);
             Assert.AreEqual(1, ScrapCatalog.GetDifficulty(ScrapDifficulty.Expert).Retries);
             Assert.AreEqual(0, ScrapCatalog.GetDifficulty(ScrapDifficulty.Nightmare).Retries);
             Assert.AreEqual(0, ScrapCatalog.GetDifficulty(ScrapDifficulty.Endless).Retries);
+
+            Assert.GreaterOrEqual(ScrapCatalog.GetDifficulty(ScrapDifficulty.Normal).EnemyHpMult, 1.25f);
+            Assert.GreaterOrEqual(ScrapCatalog.GetDifficulty(ScrapDifficulty.Normal).EnemyDamageMult, 1.35f);
+            Assert.GreaterOrEqual(ScrapCatalog.GetDifficulty(ScrapDifficulty.Nightmare).EnemyHpMult, 2.00f);
+            Assert.GreaterOrEqual(ScrapCatalog.GetDifficulty(ScrapDifficulty.Nightmare).EnemyDamageMult, 2.15f);
 
             var engine = new ScrapMatchEngine();
             engine.Begin(ScrapDifficulty.Nightmare, new[] { true, true, false, false }, 321);
@@ -712,6 +718,54 @@ namespace MotorBrawl.Tests.EditMode
                 if (engine.Mutators.Has((ScrapMutator)b)) adverseCount++;
             Assert.AreEqual(1, adverseCount, "Nightmare must activate exactly 1 adverse mutator at match start.");
             Assert.IsFalse(engine.CanRetryWave, "Nightmare has 0 retries.");
+        }
+
+        [Test]
+        public void F192_SoloOnePlayer_AndHarderChallengeScaling_WorkCleanly()
+        {
+            // 1. Solo 1-player match runs cleanly without forcing a 2nd player
+            var engine = new ScrapMatchEngine();
+            engine.Begin(ScrapDifficulty.Normal, new[] { true, false, false, false }, 20261228);
+            Assert.AreEqual(1, engine.ActivePlayerCount, "Solo SCRAP must keep ActivePlayerCount == 1.");
+            Assert.IsTrue(engine.GetPlayerState(0).Active);
+            Assert.IsFalse(engine.GetPlayerState(1).Active);
+            Assert.AreEqual(3, engine.RetriesRemaining, "Normal must grant 3 finite retries.");
+
+            Vector3[] pos = { new Vector3(10f, 0f, 0f), Vector3.zero, Vector3.zero, Vector3.zero };
+            engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, pos);
+            Assert.AreEqual(ScrapPhase.Combat, engine.Phase);
+
+            // Solo player downed -> immediate WaveLost, retry consumes 1 retry (3 -> 2)
+            Assert.IsTrue(engine.DamagePlayer(0, 200f, 1));
+            Assert.AreEqual(ScrapPhase.WaveLost, engine.Phase, "Downing the sole player must trigger WaveLost.");
+            engine.Tick(ScrapMatchEngine.WaveLostPauseSec + 0.1f, pos);
+            Assert.AreEqual(ScrapPhase.Intro, engine.Phase);
+            Assert.AreEqual(2, engine.RetriesRemaining);
+
+            // 2. Scaling monotonically rises 1P < 2P < 3P < 4P
+            Assert.Less(ScrapCatalog.GetTeamCountScale(1), ScrapCatalog.GetTeamCountScale(2));
+            Assert.Less(ScrapCatalog.GetTeamHpScale(1), ScrapCatalog.GetTeamHpScale(2));
+            Assert.Less(ScrapCatalog.GetTeamCountScale(2), ScrapCatalog.GetTeamCountScale(3));
+            Assert.Less(ScrapCatalog.GetTeamCountScale(3), ScrapCatalog.GetTeamCountScale(4));
+
+            // 3. Harder challenge: Wave 1 already brings Sprinters & Hunters, Wave 10 ramps steeply, head-on bruises player
+            ScrapWaveSpec w1 = ScrapWaveTable.GetWaveSpec(1);
+            Assert.IsTrue(System.Array.Exists(w1.Groups, g => g.Kind == ScrapEnemyKind.Sprinter), "Wave 1 must include Sprinters.");
+            Assert.IsTrue(System.Array.Exists(w1.Groups, g => g.Kind == ScrapEnemyKind.Hunter), "Wave 1 must include Hunters.");
+
+            float w1Hp = ScrapCatalog.ComputeScaledEnemyHp(ScrapEnemyKind.Rookie, 1, 2, ScrapDifficulty.Normal);
+            float w10Hp = ScrapCatalog.ComputeScaledEnemyHp(ScrapEnemyKind.Rookie, 10, 2, ScrapDifficulty.Normal);
+            Assert.Greater(w10Hp / w1Hp, 1.85f, "Per-wave HP scaling must ramp steeply by Wave 10.");
+
+            float w1Dmg = ScrapCatalog.ComputeScaledEnemyDamage(12f, 1, ScrapDifficulty.Normal);
+            float w10Dmg = ScrapCatalog.ComputeScaledEnemyDamage(12f, 10, ScrapDifficulty.Normal);
+            Assert.Greater(w10Dmg / w1Dmg, 1.65f, "Per-wave damage scaling must ramp steeply by Wave 10.");
+
+            ScrapImpact headOn = ScrapCombatMath.ResolvePlayerEnemyCollision(
+                Vector3.zero, new Vector3(10f, 0f, 0f),
+                new Vector3(3f, 0f, 0f), new Vector3(-10f, 0f, 0f),
+                ScrapCatalog.GetEnemy(ScrapEnemyKind.Hunter), 1, ScrapDifficulty.Normal, playerDashing: false);
+            Assert.Greater(headOn.DamageToPlayer, 0f, "Careless head-on trade must deal contact damage to player.");
         }
 
         [Test]

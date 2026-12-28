@@ -715,7 +715,7 @@ namespace MotorBrawl.HotPotato
                 accent = ScrapAccentRust;
                 ruleKeys = new[]
                 {
-                    "- Team up with 2-4 players to defend the central Reactor against waves!",
+                    "- Team up with 1-4 players to defend the central Reactor against waves!",
                     "- Ram enemies, use all items co-op (no friendly fire), and collect shared Scrap!",
                     "- Drive near downed teammates for 2s to rescue them and hold Drift for Turbo!"
                 };
@@ -1487,7 +1487,7 @@ namespace MotorBrawl.HotPotato
                 parent, ScrapCardSlotIndex, "ModeCard_Scrap", centerX,
                 ScrapAccentRust,
                 "SCRAP",
-                "CO-OP PVE  |  2-4 PLAYERS",
+                "CO-OP PVE  |  1-4 PLAYERS",
                 CartoonUITheme.NavyPanel, CartoonUITheme.SunGold,
                 "DEFEND THE REACTOR TOGETHER!",
                 hasBottomControls: true);
@@ -2038,7 +2038,7 @@ namespace MotorBrawl.HotPotato
                     if (isScrap)
                     {
                         _modalFallingMapBg.color = CartoonUITheme.NavyPanelMid;
-                        _modalFallingMapText.text = LocalizationManager.TranslateText("2-4 CO-OP");
+                        _modalFallingMapText.text = LocalizationManager.TranslateText("1-4 CO-OP");
                         _modalFallingMapText.color = CartoonUITheme.SunGold;
                         Transform fb = _modalFallingMapBg.transform.Find("MB_ComicBorder");
                         if (fb != null && fb.GetComponent<Image>() != null)

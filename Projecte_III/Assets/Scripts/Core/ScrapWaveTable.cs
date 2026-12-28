@@ -70,104 +70,108 @@ namespace MotorBrawl.Core
 
         private static readonly ScrapWaveSpec[] Waves =
         {
-            // Wave 1: Elimination (75s) — 10 Rookie
+            // Wave 1: Elimination (75s) — 12 Rookie, 3 Sprinter, 2 Hunter (immediate pressure!)
             new ScrapWaveSpec(
-                1, ScrapObjective.Elimination, 75f, 0f, 26f, 30,
+                1, ScrapObjective.Elimination, 75f, 0f, 20f, 30,
                 new[]
                 {
-                    new ScrapWaveGroup(ScrapEnemyKind.Rookie, 10)
+                    new ScrapWaveGroup(ScrapEnemyKind.Rookie, 12),
+                    new ScrapWaveGroup(ScrapEnemyKind.Sprinter, 3),
+                    new ScrapWaveGroup(ScrapEnemyKind.Hunter, 2)
                 }),
-            // Wave 2: Defense (80s) — 8 Rookie, 6 Sprinter, 2 Kamikaze
+            // Wave 2: Defense (80s) — 10 Rookie, 8 Sprinter, 4 Kamikaze, 2 Hunter
             new ScrapWaveSpec(
-                2, ScrapObjective.Defense, 80f, 0f, 34f, 35,
-                new[]
-                {
-                    new ScrapWaveGroup(ScrapEnemyKind.Rookie, 8),
-                    new ScrapWaveGroup(ScrapEnemyKind.Sprinter, 6),
-                    new ScrapWaveGroup(ScrapEnemyKind.Kamikaze, 2)
-                }),
-            // Wave 3: Survival (90s) — 10 Rookie, 4 Hunter, 6 Sprinter
-            new ScrapWaveSpec(
-                3, ScrapObjective.Survival, 90f, 90f, 82f, 40,
+                2, ScrapObjective.Defense, 80f, 0f, 27f, 35,
                 new[]
                 {
                     new ScrapWaveGroup(ScrapEnemyKind.Rookie, 10),
-                    new ScrapWaveGroup(ScrapEnemyKind.Hunter, 4),
-                    new ScrapWaveGroup(ScrapEnemyKind.Sprinter, 6)
+                    new ScrapWaveGroup(ScrapEnemyKind.Sprinter, 8),
+                    new ScrapWaveGroup(ScrapEnemyKind.Kamikaze, 4),
+                    new ScrapWaveGroup(ScrapEnemyKind.Hunter, 2)
                 }),
-            // Wave 4: Interception (100s) — 3 Convoy, 4 Hunter, 2 Mechanic, 6 Rookie
+            // Wave 3: Survival (90s) — 12 Rookie, 6 Hunter, 8 Sprinter, 2 Rammer
             new ScrapWaveSpec(
-                4, ScrapObjective.Interception, 100f, 0f, 52f, 45,
+                3, ScrapObjective.Survival, 90f, 90f, 70f, 40,
+                new[]
+                {
+                    new ScrapWaveGroup(ScrapEnemyKind.Rookie, 12),
+                    new ScrapWaveGroup(ScrapEnemyKind.Hunter, 6),
+                    new ScrapWaveGroup(ScrapEnemyKind.Sprinter, 8),
+                    new ScrapWaveGroup(ScrapEnemyKind.Rammer, 2)
+                }),
+            // Wave 4: Interception (100s) — 3 Convoy, 5 Hunter, 2 Mechanic, 7 Rookie
+            new ScrapWaveSpec(
+                4, ScrapObjective.Interception, 100f, 0f, 44f, 45,
                 new[]
                 {
                     new ScrapWaveGroup(ScrapEnemyKind.Convoy, 3),
-                    new ScrapWaveGroup(ScrapEnemyKind.Hunter, 4),
+                    new ScrapWaveGroup(ScrapEnemyKind.Hunter, 5),
                     new ScrapWaveGroup(ScrapEnemyKind.Mechanic, 2),
-                    new ScrapWaveGroup(ScrapEnemyKind.Rookie, 6)
+                    new ScrapWaveGroup(ScrapEnemyKind.Rookie, 7)
                 }),
-            // Wave 5: Elimination + TITAN (130s) — 1 Titan, 8 Rookie, 1 Mechanic, 3 Kamikaze
+            // Wave 5: Elimination + TITAN (130s) — 1 Titan, 9 Rookie, 2 Mechanic, 4 Kamikaze
             new ScrapWaveSpec(
-                5, ScrapObjective.Elimination, 130f, 0f, 42f, 50,
+                5, ScrapObjective.Elimination, 130f, 0f, 36f, 50,
                 new[]
                 {
                     new ScrapWaveGroup(ScrapEnemyKind.Titan, 1),
-                    new ScrapWaveGroup(ScrapEnemyKind.Rookie, 8),
-                    new ScrapWaveGroup(ScrapEnemyKind.Mechanic, 1),
-                    new ScrapWaveGroup(ScrapEnemyKind.Kamikaze, 3)
+                    new ScrapWaveGroup(ScrapEnemyKind.Rookie, 9),
+                    new ScrapWaveGroup(ScrapEnemyKind.Mechanic, 2),
+                    new ScrapWaveGroup(ScrapEnemyKind.Kamikaze, 4)
                 }),
-            // Wave 6: Escort (120s) — 4 Rammer, 6 Hunter, 5 Kamikaze, 6 Sprinter
+            // Wave 6: Escort (120s) — 5 Rammer, 6 Hunter, 6 Kamikaze, 7 Sprinter
             new ScrapWaveSpec(
-                6, ScrapObjective.Escort, 120f, 0f, 86f, 55,
+                6, ScrapObjective.Escort, 120f, 0f, 74f, 55,
                 new[]
                 {
-                    new ScrapWaveGroup(ScrapEnemyKind.Rammer, 4),
+                    new ScrapWaveGroup(ScrapEnemyKind.Rammer, 5),
                     new ScrapWaveGroup(ScrapEnemyKind.Hunter, 6),
-                    new ScrapWaveGroup(ScrapEnemyKind.Kamikaze, 5),
-                    new ScrapWaveGroup(ScrapEnemyKind.Sprinter, 6)
+                    new ScrapWaveGroup(ScrapEnemyKind.Kamikaze, 6),
+                    new ScrapWaveGroup(ScrapEnemyKind.Sprinter, 7)
                 }),
-            // Wave 7: Territory (130s) — 2 Guardian, 5 Splitter, 5 Hunter, 6 Sprinter
+            // Wave 7: Territory (130s) — 2 Guardian, 6 Splitter, 6 Hunter, 7 Sprinter
             new ScrapWaveSpec(
-                7, ScrapObjective.Territory, 130f, 180f, 74f, 60,
+                7, ScrapObjective.Territory, 130f, 180f, 62f, 60,
                 new[]
                 {
                     new ScrapWaveGroup(ScrapEnemyKind.Guardian, 2),
-                    new ScrapWaveGroup(ScrapEnemyKind.Splitter, 5),
-                    new ScrapWaveGroup(ScrapEnemyKind.Hunter, 5),
-                    new ScrapWaveGroup(ScrapEnemyKind.Sprinter, 6)
+                    new ScrapWaveGroup(ScrapEnemyKind.Splitter, 6),
+                    new ScrapWaveGroup(ScrapEnemyKind.Hunter, 6),
+                    new ScrapWaveGroup(ScrapEnemyKind.Sprinter, 7)
                 }),
-            // Wave 8: Hunt (120s) — 1 Fugitive, 2 Tank, 3 Rammer, 8 Sprinter, 2 Mechanic
+            // Wave 8: Hunt (120s) — 1 Fugitive, 3 Tank, 4 Rammer, 8 Sprinter, 2 Mechanic
             new ScrapWaveSpec(
-                8, ScrapObjective.Hunt, 120f, 100f, 58f, 65,
+                8, ScrapObjective.Hunt, 120f, 100f, 48f, 65,
                 new[]
                 {
                     new ScrapWaveGroup(ScrapEnemyKind.Fugitive, 1),
-                    new ScrapWaveGroup(ScrapEnemyKind.Tank, 2),
-                    new ScrapWaveGroup(ScrapEnemyKind.Rammer, 3),
+                    new ScrapWaveGroup(ScrapEnemyKind.Tank, 3),
+                    new ScrapWaveGroup(ScrapEnemyKind.Rammer, 4),
                     new ScrapWaveGroup(ScrapEnemyKind.Sprinter, 8),
                     new ScrapWaveGroup(ScrapEnemyKind.Mechanic, 2)
                 }),
-            // Wave 9: Defense (150s) — 3 Tank, 2 Guardian, 5 Splitter, 8 Kamikaze, 3 Rammer, 2 Mechanic
+            // Wave 9: Defense (150s) — 3 Tank, 2 Guardian, 6 Splitter, 9 Kamikaze, 4 Rammer, 2 Mechanic
             new ScrapWaveSpec(
-                9, ScrapObjective.Defense, 150f, 0f, 62f, 70,
+                9, ScrapObjective.Defense, 150f, 0f, 52f, 70,
                 new[]
                 {
                     new ScrapWaveGroup(ScrapEnemyKind.Tank, 3),
                     new ScrapWaveGroup(ScrapEnemyKind.Guardian, 2),
-                    new ScrapWaveGroup(ScrapEnemyKind.Splitter, 5),
-                    new ScrapWaveGroup(ScrapEnemyKind.Kamikaze, 8),
-                    new ScrapWaveGroup(ScrapEnemyKind.Rammer, 3),
+                    new ScrapWaveGroup(ScrapEnemyKind.Splitter, 6),
+                    new ScrapWaveGroup(ScrapEnemyKind.Kamikaze, 9),
+                    new ScrapWaveGroup(ScrapEnemyKind.Rammer, 4),
                     new ScrapWaveGroup(ScrapEnemyKind.Mechanic, 2)
                 }),
-            // Wave 10: FINAL BOSS — THE SHREDDER (240s) — Boss, 10 Rookie, 5 Hunter, 6 Kamikaze, 2 Splitter
+            // Wave 10: FINAL BOSS — THE SHREDDER (240s) — Boss, 10 Rookie, 6 Hunter, 7 Kamikaze, 3 Splitter
             new ScrapWaveSpec(
-                10, ScrapObjective.Boss, 240f, 0f, 95f, 150,
+                10, ScrapObjective.Boss, 240f, 0f, 80f, 150,
                 new[]
                 {
                     new ScrapWaveGroup(ScrapEnemyKind.Boss, 1),
                     new ScrapWaveGroup(ScrapEnemyKind.Rookie, 10),
-                    new ScrapWaveGroup(ScrapEnemyKind.Hunter, 5),
-                    new ScrapWaveGroup(ScrapEnemyKind.Kamikaze, 6),
-                    new ScrapWaveGroup(ScrapEnemyKind.Splitter, 2)
+                    new ScrapWaveGroup(ScrapEnemyKind.Hunter, 6),
+                    new ScrapWaveGroup(ScrapEnemyKind.Kamikaze, 7),
+                    new ScrapWaveGroup(ScrapEnemyKind.Splitter, 3)
                 })
         };
 
@@ -207,8 +211,8 @@ namespace MotorBrawl.Core
                 : (ScrapObjective)((w - 11) % 7);
 
             // Cap effective raw HP budget safely so wave 100 never spawns 10,000 units (per-wave HP multiplier already scales HP up!)
-            double rawBudget = 4800.0 * Math.Pow(1.12, Math.Min(w - 9, 45));
-            double perWaveHpScale = 1.0 + 0.06 * (w - 1);
+            double rawBudget = 5400.0 * Math.Pow(1.13, Math.Min(w - 9, 45));
+            double perWaveHpScale = 1.0 + 0.10 * (w - 1);
             double baseHpPool = Math.Min(rawBudget / perWaveHpScale, 12000.0);
 
             var rng = new System.Random(unchecked(matchSeed + w * 9973));
@@ -274,7 +278,7 @@ namespace MotorBrawl.Core
         }
 
         /// <summary>
-        /// Builds a deterministic, seeded spawn schedule scaled by team size (2..4), difficulty,
+        /// Builds a deterministic, seeded spawn schedule scaled by team size (1..4), difficulty,
         /// and active mutators (War Economy +20% count, Duplication 15% twin spawns).
         /// </summary>
         public static List<ScrapScheduledSpawn> BuildSpawnSchedule(

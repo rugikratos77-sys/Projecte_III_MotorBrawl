@@ -801,5 +801,119 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator F192_SoloOnePlayerScrap_RunsCombatAndCenteredShopWithZeroLeaks()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.ResetToDefaults();
+                LocalizationManager.ResetToEnglishForTests();
+                GameModeConfig.SelectExplicitMode(MatchMode.Scrap);
+                GameModeConfig.CurrentScrapDifficulty = ScrapDifficulty.Normal;
+                GameModeConfig.AiPlayerCount = 0;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                Assert.IsNotNull(pm);
+                var pvType = GetGameType("PlayerVehicleScript");
+
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 1);
+                for (int i = 0; i < 4; i++)
+                {
+                    Transform pi = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { i });
+                    if (pi == null) continue;
+                    GameObject slotRoot = pi.parent != null ? pi.parent.gameObject : pi.gameObject;
+                    slotRoot.SetActive(i == 0);
+                    var pvi = pi.GetComponent(pvType);
+                    if (pvi != null) pvType.GetField("iaEnabled", AllFlags).SetValue(pvi, false);
+                }
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+
+                var scrapType = GetGameType("MotorBrawl.Scrap.ScrapGameManager");
+                var scrapMgr = UnityEngine.Object.FindObjectOfType(scrapType, true) as Component;
+                Assert.IsNotNull(scrapMgr);
+
+                Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                var pv0 = p0.GetComponent(pvType);
+                pvType.GetField("iaEnabled", AllFlags).SetValue(pv0, false);
+                pvType.GetField("raceStarted", AllFlags).SetValue(pv0, true);
+                pvType.GetField("timerStartRace", AllFlags).SetValue(pv0, -1f);
+                pvType.GetField("startAcceleration", AllFlags).SetValue(pv0, true);
+
+                var engine = (ScrapMatchEngine)scrapType.GetProperty("Engine", AllFlags).GetValue(scrapMgr);
+                var shopObj = scrapType.GetProperty("ShopUI", AllFlags).GetValue(scrapMgr) as Component;
+                Assert.AreEqual(1, engine.ActivePlayerCount, "Solo SCRAP must run with exactly 1 active player.");
+                Assert.AreEqual(1500f, engine.ReactorMaxHp, 0.5f, "F-192 tighter Reactor HP must apply at runtime.");
+
+                yield return null;
+                engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, null);
+                Assert.AreEqual(ScrapPhase.Combat, engine.Phase);
+
+                // Clear Wave 1 -> open centered 1P Shop -> buy Engine L1 -> Ready -> Wave 2 Intro!
+                engine.CollectScrap(100);
+                for (int t = 0; t < 60; t++)
+                {
+                    engine.Tick(1f, null);
+                    while (engine.AliveEnemiesCount > 0) engine.NotifyEnemyKilled(ScrapEnemyKind.Rookie, 0);
+                    if (engine.Phase == ScrapPhase.WaveCleared) break;
+                }
+                engine.Tick(ScrapMatchEngine.WaveClearedDurationSec + 0.1f, null);
+                Assert.AreEqual(ScrapPhase.Shop, engine.Phase);
+                yield return null;
+                yield return null;
+
+                Assert.IsTrue((bool)shopObj.GetType().GetProperty("IsOpen", AllFlags).GetValue(shopObj), "Centered 1P ShopUI must open.");
+                Assert.IsTrue((bool)scrapType.GetMethod("HandleShopBuyUpgrade", AllFlags).Invoke(scrapMgr, new object[] { 0, ScrapUpgrade.Engine }));
+                scrapType.GetMethod("HandleShopToggleReady", AllFlags).Invoke(scrapMgr, new object[] { 0 });
+                yield return null;
+                yield return null;
+                Assert.AreEqual(ScrapPhase.Intro, engine.Phase, "Solo player toggling Ready must immediately advance to Wave 2.");
+                Assert.AreEqual(2, engine.Wave);
+
+                int matsBefore = Resources.FindObjectsOfTypeAll<Material>().Length;
+                GameModeConfig.SelectExplicitMode(MatchMode.Deathmatch);
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                int matsAfter = Resources.FindObjectsOfTypeAll<Material>().Length;
+                Assert.LessOrEqual(matsAfter - matsBefore, 12, $"Leaving solo SCRAP leaked materials ({matsBefore} -> {matsAfter}).");
+            }
+            finally
+            {
+                var pmTypeRestore = GetGameType("PlayersManager");
+                var pmRestore = pmTypeRestore != null ? UnityEngine.Object.FindObjectOfType(pmTypeRestore, true) as Component : null;
+                if (pmRestore != null)
+                {
+                    pmTypeRestore.GetField("numOfPlayers", AllFlags).SetValue(pmRestore, 4);
+                    var pvTypeRestore = GetGameType("PlayerVehicleScript");
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Transform pi = (Transform)pmTypeRestore.GetMethod("GetPlayer", AllFlags).Invoke(pmRestore, new object[] { i });
+                        if (pi == null) continue;
+                        GameObject slotRoot = pi.parent != null ? pi.parent.gameObject : pi.gameObject;
+                        slotRoot.SetActive(true);
+                        var pvi = pvTypeRestore != null ? pi.GetComponent(pvTypeRestore) : null;
+                        if (pvi != null) pvTypeRestore.GetField("iaEnabled", AllFlags).SetValue(pvi, false);
+                    }
+                }
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }
