@@ -123,7 +123,7 @@ public class DoneButtonManager : MonoBehaviour
         int humanCount = Mathf.Clamp(buttonsActive, 1, playersManager.players.Length);
         int totalPlayers = MotorBrawl.Core.GameModeConfig.ComputeTotalActivePlayers(
             humanCount,
-            MotorBrawl.Core.GameModeConfig.AiPlayerCount);
+            MotorBrawl.Core.GameModeConfig.EffectiveAiPlayerCount);
 
         for (int i = 0; i < playersManager.players.Length; i++)
         {

@@ -24,6 +24,120 @@ namespace MotorBrawl.Core
         public const float MaxHorizontalEnemyLaunch = 54.0f;
         public const float PlayerContactDamageThreshold = 0.35f;
         public const float PairHitCooldownSec = 0.35f;
+        public const float ActivePushMinClosingSpeed = 9.5f;
+        public const float TurboPushMinClosingSpeed = 15.5f;
+
+        // F-193 / F-194: Flipped / overturned car rock-to-roll self-righting constants in SCRAP co-op
+        public const float SelfRightTiltDotThreshold = 0.58f;       // > 54 deg tilt (on side or upside-down)
+        public const float SelfRightSevereTiltDotThreshold = 0.35f; // > 70 deg tilt (stuck even if a wheel grazes floor!)
+        public const float RockRollAngularAccel = 18.0f;            // rad/s^2 roll torque when steering/moving overturned
+        public const float RockRollMaxAngularSpeed = 6.5f;          // capped roll speed so landing on wheels doesn't double-flip
+        public const float RockRollUpwardAssist = 2.6f;             // gentle lift so roof corners clear the deck smoothly
+        public const float AutoRightDelaySec = 3.00f;               // untouched fallback safety upright hop
+        public const float WedgedRightDelaySec = 2.20f;             // fallback safety hop if wedged despite rocking
+        public const float SelfRightMaxVerticalSpeed = 4.0f;
+
+        /// <summary>
+        /// F-193: Guarantees that actively driving, boosting, or grinding bumper-to-bumper into an enemy
+        /// still delivers full closing velocity even when PhysX contact damping drops Rigidbody.velocity near 0.
+        /// </summary>
+        public static Vector3 ComputeEffectiveRamVelocity(
+            Vector3 playerPos,
+            Vector3 playerVel,
+            Vector3 enemyPos,
+            Vector3 playerForward,
+            bool holdingForward,
+            bool holdingBackward,
+            bool turboOrFrenzy)
+        {
+            Vector3 toEnemy = enemyPos - playerPos;
+            toEnemy.y = 0f;
+            if (toEnemy.sqrMagnitude < 0.0001f) return playerVel;
+            Vector3 dirToEnemy = toEnemy.normalized;
+
+            Vector3 fwd = new Vector3(playerForward.x, 0f, playerForward.z);
+            if (fwd.sqrMagnitude < 0.0001f) fwd = dirToEnemy;
+            else fwd.Normalize();
+
+            float fwdDot = Vector3.Dot(fwd, dirToEnemy);
+            bool pushingIntoEnemy = (holdingForward && fwdDot >= 0.20f)
+                || (holdingBackward && fwdDot <= -0.20f)
+                || turboOrFrenzy;
+            if (!pushingIntoEnemy) return playerVel;
+
+            float minClosing = turboOrFrenzy ? TurboPushMinClosingSpeed : ActivePushMinClosingSpeed;
+            float currentClosing = Vector3.Dot(new Vector3(playerVel.x, 0f, playerVel.z), dirToEnemy);
+            if (currentClosing >= minClosing) return playerVel;
+
+            Vector3 boosted = playerVel + dirToEnemy * (minClosing - currentClosing);
+            return boosted;
+        }
+
+        /// <summary>
+        /// F-194: Computes physical rock-to-roll angular velocity delta & stabilizing upward assist when a car is
+        /// overturned/sideways and the player steers or accelerates (rolling the car physically back onto its wheels!).
+        /// </summary>
+        public static bool ComputeOverturnedRollAssist(
+            Vector3 carForward,
+            Vector3 carUp,
+            Vector3 carRight,
+            float steerInput,
+            bool throttleOrDrift,
+            float fixedDt,
+            out Vector3 angularVelDelta,
+            out float upwardAssist)
+        {
+            angularVelDelta = Vector3.zero;
+            upwardAssist = 0f;
+            if (fixedDt <= 0f) return false;
+
+            float upDot = Vector3.Dot(carUp, Vector3.up);
+            if (upDot >= SelfRightTiltDotThreshold) return false;
+
+            float rollSign;
+            if (Mathf.Abs(steerInput) > 0.05f)
+            {
+                // Steering Right (+1) rolls clockwise (-forward axis); Left (-1) rolls counter-clockwise (+forward axis)
+                rollSign = -Mathf.Sign(steerInput);
+            }
+            else if (throttleOrDrift)
+            {
+                // Auto-pick the shortest roll direction back onto all 4 wheels!
+                float rightUp = Vector3.Dot(carRight, Vector3.up);
+                rollSign = rightUp < -0.05f ? 1f : -1f;
+            }
+            else
+            {
+                return false;
+            }
+
+            Vector3 rollAxis = new Vector3(carForward.x, 0f, carForward.z);
+            if (rollAxis.sqrMagnitude < 0.01f) rollAxis = carForward;
+            if (rollAxis.sqrMagnitude < 0.01f) rollAxis = Vector3.forward;
+            rollAxis.Normalize();
+
+            angularVelDelta = rollAxis * (rollSign * RockRollAngularAccel * fixedDt);
+            upwardAssist = RockRollUpwardAssist * fixedDt;
+            return true;
+        }
+
+        /// <summary>
+        /// F-193 / F-194: Safety fallback check for whether a long-overturned or wedged car should perform
+        /// an in-place upright hop (after 3.0s untouched or 2.2s if wedged while actively rocking).
+        /// </summary>
+        public static bool ShouldTriggerSelfRight(
+            float upDot,
+            bool touchingGround,
+            float absVerticalSpeed,
+            float flippedElapsedSec,
+            bool hasActiveDriveInput)
+        {
+            if (upDot >= SelfRightTiltDotThreshold) return false;
+            if (touchingGround && upDot >= SelfRightSevereTiltDotThreshold) return false;
+            if (absVerticalSpeed > SelfRightMaxVerticalSpeed) return false;
+            if (flippedElapsedSec >= AutoRightDelaySec) return true;
+            return hasActiveDriveInput && flippedElapsedSec >= WedgedRightDelaySec;
+        }
 
         /// <summary>
         /// Ram damage from closing speed (m/s). Below 4 m/s deals 0 damage so gentle nudges aren't attacks.

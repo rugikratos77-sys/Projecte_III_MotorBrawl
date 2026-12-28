@@ -50,6 +50,7 @@ namespace MotorBrawl.Core
         private const string PrefCrownRushTarget = "MotorBrawl_CrownRushTarget_v2";
         private const string PrefCrownRushDuration = "MotorBrawl_CrownRushDuration_v2";
         private const string PrefAiPlayerCount = "MotorBrawl_AiPlayerCount";
+        private const string PrefScrapAiPlayerCount = "MotorBrawl_ScrapAiPlayerCount";
         private const string PrefOnlineChatTts = "MotorBrawl_OnlineChatTts";
 
         public const float DefaultBombDuration = 15f;
@@ -59,6 +60,7 @@ namespace MotorBrawl.Core
         public const int MinAiPlayers = 0;
         public const int MaxAiPlayers = 3;
         public const int DefaultAiPlayers = 3;
+        public const int DefaultScrapAiPlayers = 0; // F-194: FERRALLA / SCRAP defaults to 0 AI bots (pure 1-4 player co-op; opt-in 1-3 bots!)
         public const bool ScrapOnlineEnabled = true; // F-187 (M4): Online co-op SCRAP enabled!
 
         private static bool _loaded;
@@ -77,6 +79,7 @@ namespace MotorBrawl.Core
         private static int _crownRushTargetScore = DefaultCrownRushTarget;
         private static float _crownRushMatchDuration = DefaultCrownRushDuration;
         private static int _aiPlayerCount = DefaultAiPlayers;
+        private static int _scrapAiPlayerCount = DefaultScrapAiPlayers;
         private static bool _onlineChatTtsEnabled = true;
 
         public static event Action OnConfigChanged;
@@ -235,6 +238,45 @@ namespace MotorBrawl.Core
                 PlayerPrefs.Save();
                 OnConfigChanged?.Invoke();
             }
+        }
+
+        public static int ScrapAiPlayerCount
+        {
+            get
+            {
+                EnsureLoaded();
+                return _scrapAiPlayerCount;
+            }
+            set
+            {
+                EnsureLoaded();
+                int clamped = Mathf.Clamp(value, MinAiPlayers, MaxAiPlayers);
+                if (_scrapAiPlayerCount == clamped) return;
+                _scrapAiPlayerCount = clamped;
+                PlayerPrefs.SetInt(PrefScrapAiPlayerCount, _scrapAiPlayerCount);
+                PlayerPrefs.Save();
+                OnConfigChanged?.Invoke();
+            }
+        }
+
+        /// <summary>
+        /// F-194: Returns the configured AI bot count for the active mode (SCRAP defaults to 0 / OFF; PvP modes default to 3).
+        /// </summary>
+        public static int EffectiveAiPlayerCount => IsScrapMode ? ScrapAiPlayerCount : AiPlayerCount;
+
+        public static void SetEffectiveAiPlayerCount(int value)
+        {
+            if (IsScrapMode) ScrapAiPlayerCount = value;
+            else AiPlayerCount = value;
+        }
+
+        public static void CycleEffectiveAiPlayerCount(int direction = 1)
+        {
+            int cur = EffectiveAiPlayerCount;
+            int range = MaxAiPlayers - MinAiPlayers + 1;
+            int step = direction >= 0 ? 1 : -1;
+            int next = ((cur - MinAiPlayers + step) % range + range) % range + MinAiPlayers;
+            SetEffectiveAiPlayerCount(next);
         }
 
         public static bool IsRandomMatchEnabled
@@ -705,6 +747,7 @@ namespace MotorBrawl.Core
             _crownRushTargetScore = DefaultCrownRushTarget;
             _crownRushMatchDuration = DefaultCrownRushDuration;
             _aiPlayerCount = DefaultAiPlayers;
+            _scrapAiPlayerCount = DefaultScrapAiPlayers;
             _onlineChatTtsEnabled = true;
             PlayerPrefs.SetInt(PrefMatchMode, (int)_currentMode);
             PlayerPrefs.SetInt(PrefMapType, (int)_currentMapType);
@@ -719,6 +762,7 @@ namespace MotorBrawl.Core
             PlayerPrefs.SetInt(PrefCrownRushTarget, _crownRushTargetScore);
             PlayerPrefs.SetFloat(PrefCrownRushDuration, _crownRushMatchDuration);
             PlayerPrefs.SetInt(PrefAiPlayerCount, _aiPlayerCount);
+            PlayerPrefs.SetInt(PrefScrapAiPlayerCount, _scrapAiPlayerCount);
             PlayerPrefs.SetInt(PrefOnlineChatTts, 1);
             PlayerPrefs.Save();
             OnConfigChanged?.Invoke();
@@ -752,6 +796,7 @@ namespace MotorBrawl.Core
             float rawCrDur = PlayerPrefs.GetFloat(PrefCrownRushDuration, DefaultCrownRushDuration);
             _crownRushMatchDuration = Mathf.Clamp((float.IsNaN(rawCrDur) || float.IsInfinity(rawCrDur)) ? DefaultCrownRushDuration : rawCrDur, 30f, 360f);
             _aiPlayerCount = Mathf.Clamp(PlayerPrefs.GetInt(PrefAiPlayerCount, DefaultAiPlayers), MinAiPlayers, MaxAiPlayers);
+            _scrapAiPlayerCount = Mathf.Clamp(PlayerPrefs.GetInt(PrefScrapAiPlayerCount, DefaultScrapAiPlayers), MinAiPlayers, MaxAiPlayers);
             _onlineChatTtsEnabled = PlayerPrefs.GetInt(PrefOnlineChatTts, 1) != 0;
         }
     }

@@ -206,10 +206,18 @@ public class plungerInstance : MonoBehaviour
                                 if (shooterFwd.sqrMagnitude > 0.01f)
                                     whipDir = Vector3.Slerp(whipDir, shooterFwd.normalized, 0.35f).normalized;
 
-                                _otherRb.velocity = new Vector3(whipDir.x * 28f, 9.0f, whipDir.z * 28f);
-                                _otherRb.angularVelocity += new Vector3(Random.Range(-6f, 6f), Random.Range(-10f, 10f), Random.Range(-6f, 6f));
-                                if (_otherPv != null)
-                                    _otherPv.ApplyDerbyKnockbackStun(0.65f);
+                                Vector3 whipVel = new Vector3(whipDir.x * 28f, 9.0f, whipDir.z * 28f);
+                                if (GameModeConfig.IsScrapMode)
+                                {
+                                    MotorBrawl.Scrap.ScrapItemBridge.ApplyPlungerWhipToEnemy(playerNum, otherQuad, whipVel);
+                                }
+                                else
+                                {
+                                    _otherRb.velocity = whipVel;
+                                    _otherRb.angularVelocity += new Vector3(Random.Range(-6f, 6f), Random.Range(-10f, 10f), Random.Range(-6f, 6f));
+                                    if (_otherPv != null)
+                                        _otherPv.ApplyDerbyKnockbackStun(0.65f);
+                                }
 
                                 if (_shooterRb == null) _shooterRb = playerShotPlunger.GetComponent<Rigidbody>();
                                 if (_shooterRb != null && !_shooterRb.isKinematic)

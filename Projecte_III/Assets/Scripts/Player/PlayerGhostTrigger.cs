@@ -68,6 +68,7 @@ public class PlayerGhostTrigger : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
+        if (MotorBrawl.Core.GameModeConfig.IsScrapMode) return;
         if (playerEvents == null || other == null) return;
         if (playerEvents.inmunity && IsPlayerTag(other))
         {
@@ -78,6 +79,7 @@ public class PlayerGhostTrigger : MonoBehaviour
 
     private void OnTriggerStay(Collider other)
     {
+        if (MotorBrawl.Core.GameModeConfig.IsScrapMode) return;
         if (playerEvents == null || playerScript == null || playerRB == null || other == null) return;
         if (playerEvents.inmunity && IsPlayerTag(other))
         {

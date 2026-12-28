@@ -769,6 +769,73 @@ namespace MotorBrawl.Tests.EditMode
         }
 
         [Test]
+        public void F193_ActivePushRamVelocity_AndFlippedSelfRightPredicates_WorkCleanly()
+        {
+            // 1. Bumper-to-bumper active push overrides PhysX zeroed velocity so pushing/grinding enemies always deals damage!
+            Vector3 idleVel = ScrapCombatMath.ComputeEffectiveRamVelocity(
+                Vector3.zero, Vector3.zero, new Vector3(2f, 0f, 0f), Vector3.right,
+                holdingForward: false, holdingBackward: false, turboOrFrenzy: false);
+            Assert.AreEqual(0f, idleVel.magnitude, 0.001f, "Idle stationary car must NOT auto-ram.");
+
+            Vector3 pushVel = ScrapCombatMath.ComputeEffectiveRamVelocity(
+                Vector3.zero, Vector3.zero, new Vector3(2f, 0f, 0f), Vector3.right,
+                holdingForward: true, holdingBackward: false, turboOrFrenzy: false);
+            Assert.GreaterOrEqual(pushVel.x, ScrapCombatMath.ActivePushMinClosingSpeed - 0.01f);
+            Assert.Greater(ScrapCombatMath.RamDamage(pushVel.magnitude), 25f, "Active forward push must deal real ram damage.");
+
+            Vector3 turboVel = ScrapCombatMath.ComputeEffectiveRamVelocity(
+                Vector3.zero, Vector3.zero, new Vector3(2f, 0f, 0f), Vector3.right,
+                holdingForward: false, holdingBackward: false, turboOrFrenzy: true);
+            Assert.GreaterOrEqual(turboVel.x, ScrapCombatMath.TurboPushMinClosingSpeed - 0.01f);
+
+            // 2. Overturned / sideways car rock-to-roll assist & fallback safety predicate (F-193 / F-194)
+            Assert.IsTrue(ScrapCombatMath.ComputeOverturnedRollAssist(
+                Vector3.forward, Vector3.down, Vector3.left, steerInput: 1f, throttleOrDrift: false, fixedDt: 0.02f,
+                out Vector3 angRight, out float upRight), "Steering right while flipped must produce roll angular velocity.");
+            Assert.Less(angRight.z, -0.1f, "Steering right must roll clockwise around forward axis.");
+            Assert.Greater(upRight, 0f, "Rock-to-roll must include gentle stabilizing upward assist.");
+
+            Assert.IsTrue(ScrapCombatMath.ComputeOverturnedRollAssist(
+                Vector3.forward, Vector3.down, Vector3.left, steerInput: -1f, throttleOrDrift: false, fixedDt: 0.02f,
+                out Vector3 angLeft, out _), "Steering left while flipped must produce opposite roll angular velocity.");
+            Assert.Greater(angLeft.z, 0.1f, "Steering left must roll counter-clockwise around forward axis.");
+
+            Assert.IsFalse(ScrapCombatMath.ComputeOverturnedRollAssist(
+                Vector3.forward, Vector3.up, Vector3.right, steerInput: 1f, throttleOrDrift: true, fixedDt: 0.02f,
+                out _, out _), "Upright car must NOT apply overturned roll assist.");
+
+            Assert.IsFalse(ScrapCombatMath.ShouldTriggerSelfRight(0.95f, false, 0f, 5f, true), "Upright car must NOT self-right.");
+            Assert.IsFalse(ScrapCombatMath.ShouldTriggerSelfRight(0.42f, true, 0f, 5f, true), "Mildly tilted grounded car must NOT self-right.");
+            Assert.IsTrue(ScrapCombatMath.ShouldTriggerSelfRight(0.10f, true, 0.2f, 3.05f, false), "Severely sideways car with grazing wheel MUST auto-right at fallback.");
+            Assert.IsFalse(ScrapCombatMath.ShouldTriggerSelfRight(-1.0f, false, 9.0f, 5f, true), "Mid-air tumble must wait until settled.");
+            Assert.IsFalse(ScrapCombatMath.ShouldTriggerSelfRight(-1.0f, false, 0.2f, 1.00f, true), "Rocking car gets time to physically roll before safety hop.");
+            Assert.IsTrue(ScrapCombatMath.ShouldTriggerSelfRight(-1.0f, false, 0.2f, 2.25f, true), "Wedged rocking car must trigger safety hop at 2.2s.");
+            Assert.IsFalse(ScrapCombatMath.ShouldTriggerSelfRight(-1.0f, false, 0.2f, 2.00f, false), "No-input auto-right waits 3.0s.");
+            Assert.IsTrue(ScrapCombatMath.ShouldTriggerSelfRight(-1.0f, false, 0.2f, 3.05f, false), "Untouched overturned car must auto-right at 3.0s.");
+
+            // 3. F-194: SCRAP defaults to 0 AI bots while PvP modes stay at 3; planner lets bots reach Reactor attackers at 4.6m!
+            GameModeConfig.ResetToDefaults();
+            Assert.AreEqual(3, GameModeConfig.AiPlayerCount);
+            Assert.AreEqual(0, GameModeConfig.ScrapAiPlayerCount, "F-194: FERRALLA / SCRAP must default to 0 AI bots.");
+            GameModeConfig.SelectExplicitMode(MatchMode.Scrap);
+            Assert.AreEqual(0, GameModeConfig.EffectiveAiPlayerCount);
+            GameModeConfig.CycleEffectiveAiPlayerCount(1);
+            Assert.AreEqual(1, GameModeConfig.ScrapAiPlayerCount);
+            Assert.AreEqual(3, GameModeConfig.AiPlayerCount, "Cycling SCRAP AI bots must NOT alter PvP AiPlayerCount.");
+
+            Vector3 reactorAttackerGoal = ScrapAllyPlanner.ComputeGoal(new ScrapAllyGoalInput
+            {
+                SlotIndex = 1,
+                CarPos = new Vector3(12f, 0f, 0f),
+                CarVel = Vector3.zero,
+                ArenaCenter = Vector3.zero,
+                ArenaRadius = 35f,
+                ReactorThreatEnemyPos = new Vector3(4.5f, 0f, 0f)
+            });
+            Assert.LessOrEqual(reactorAttackerGoal.magnitude, 4.7f, "F-194: AI teammate must reach Reactor attackers at 4.5m instead of stopping outside 6.5m.");
+        }
+
+        [Test]
         public void F187_M3_Endless_100Waves_StayWithinBudgetAndPool()
         {
             for (int w = 11; w <= 100; w++)

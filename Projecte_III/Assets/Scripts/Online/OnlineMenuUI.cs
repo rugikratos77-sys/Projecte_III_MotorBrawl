@@ -284,7 +284,7 @@ namespace MotorBrawl.Online
 
         public void OnCycleOnlineAiCount()
         {
-            GameModeConfig.CycleAiPlayerCount(1);
+            GameModeConfig.CycleEffectiveAiPlayerCount(1);
             PlayClickSfx();
         }
 
@@ -855,7 +855,7 @@ namespace MotorBrawl.Online
                 }
             }
 
-            int aiCount = (connected && net != null) ? net.LobbyState.AiPlayerCount : GameModeConfig.AiPlayerCount;
+            int aiCount = (connected && net != null) ? net.LobbyState.AiPlayerCount : GameModeConfig.EffectiveAiPlayerCount;
             string aiLabel = GameModeConfig.GetAiCountDisplayLabel(aiCount);
             Color aiBg = aiCount == 0 ? CartoonUITheme.CoralRed : CartoonUITheme.SunGold;
             Color aiFg = aiCount == 0 ? Color.white : CartoonUITheme.InkNavy;

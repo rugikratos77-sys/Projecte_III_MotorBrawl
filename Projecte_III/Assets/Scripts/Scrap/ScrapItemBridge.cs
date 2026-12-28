@@ -70,7 +70,18 @@ namespace MotorBrawl.Scrap
             enemyTransform = unit.transform;
             enemyRb = unit.Rb;
             heavyAnchor = ScrapCatalog.IsBossOrHeavyUnringoutable(unit.Kind);
-            mgr.ApplyDirectItemHitToEnemy(casterSlot, unit, 35f, Vector3.zero, heavyAnchor ? 0f : 0.45f);
+            mgr.ApplyDirectItemHitToEnemy(casterSlot, unit, 40f, Vector3.zero, heavyAnchor ? 0f : 1.15f);
+            return true;
+        }
+
+        public static bool ApplyPlungerWhipToEnemy(int casterSlot, GameObject enemyGo, Vector3 whipVelocity)
+        {
+            ScrapGameManager mgr = ScrapGameManager.Instance;
+            if (mgr == null || enemyGo == null) return false;
+            ScrapEnemyUnit unit = enemyGo.GetComponentInParent<ScrapEnemyUnit>();
+            if (unit == null || !unit.IsActive || ScrapCatalog.IsAlliedActor(unit.Kind)) return false;
+            bool heavy = ScrapCatalog.IsBossOrHeavyUnringoutable(unit.Kind);
+            mgr.ApplyDirectItemHitToEnemy(casterSlot, unit, 25f, heavy ? Vector3.zero : whipVelocity, heavy ? 0f : 0.75f);
             return true;
         }
 
@@ -120,15 +131,20 @@ namespace MotorBrawl.Scrap
             Vector3? nearestBoxPos,
             out Vector3 worldGoal,
             out Transform nearestEnemyTransform,
-            out float nearestEnemyDist)
+            out float nearestEnemyDist,
+            out int enemiesWithinShockwave,
+            out int enemiesWithinGravity)
         {
             worldGoal = Vector3.zero;
             nearestEnemyTransform = null;
             nearestEnemyDist = float.MaxValue;
+            enemiesWithinShockwave = 0;
+            enemiesWithinGravity = 0;
             ScrapGameManager mgr = ScrapGameManager.Instance;
             if (mgr == null) return false;
             return mgr.ComputeAiTeammateDecision(slotIndex, carPos, carVel, hasItem, nearestBoxPos,
-                out worldGoal, out nearestEnemyTransform, out nearestEnemyDist);
+                out worldGoal, out nearestEnemyTransform, out nearestEnemyDist,
+                out enemiesWithinShockwave, out enemiesWithinGravity);
         }
     }
 }

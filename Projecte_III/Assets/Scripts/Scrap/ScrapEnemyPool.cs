@@ -239,6 +239,75 @@ namespace MotorBrawl.Scrap
             return best;
         }
 
+        public int CountEnemiesWithin(Vector3 origin, float radius)
+        {
+            int count = 0;
+            float rSq = radius * radius;
+            for (int i = 0; i < _active.Count; i++)
+            {
+                ScrapEnemyUnit u = _active[i];
+                if (u == null || !u.IsActive || ScrapCatalog.IsAlliedActor(u.Kind)) continue;
+                Vector3 d = u.transform.position - origin;
+                d.y = 0f;
+                if (d.sqrMagnitude <= rSq) count++;
+            }
+            return count;
+        }
+
+        public ScrapEnemyUnit FindBestTargetForAiBot(
+            int botSlot,
+            Vector3 botPos,
+            Vector3 arenaCenter,
+            int[] claimedEnemyIds,
+            Vector3[] humanPositions,
+            int humanCount,
+            bool reactorThreatsOnly)
+        {
+            ScrapEnemyUnit best = null;
+            float bestScore = float.MaxValue;
+            for (int i = 0; i < _active.Count; i++)
+            {
+                ScrapEnemyUnit u = _active[i];
+                if (u == null || !u.IsActive || ScrapCatalog.IsAlliedActor(u.Kind)) continue;
+
+                float distReactor = DerbyArenaEngine.DistanceFromCenterXZ(u.transform.position, arenaCenter);
+                bool isKamikaze = u.Kind == ScrapEnemyKind.Kamikaze;
+                if (reactorThreatsOnly && distReactor > 14.5f && !isKamikaze) continue;
+
+                float distBot = Vector3.Distance(botPos, u.transform.position);
+                float score = reactorThreatsOnly
+                    ? (isKamikaze ? distReactor * 0.55f : distReactor) + distBot * 0.35f
+                    : distBot;
+
+                // De-duplicate across AI bots so teammates fan out instead of clumping on one enemy!
+                if (claimedEnemyIds != null)
+                {
+                    for (int s = 0; s < claimedEnemyIds.Length; s++)
+                    {
+                        if (s != botSlot && claimedEnemyIds[s] == u.EnemyId)
+                            score += 14f;
+                    }
+                }
+
+                // Prefer enemies that an alive human player isn't already right on top of (covers flanks!)
+                if (humanPositions != null)
+                {
+                    for (int h = 0; h < humanCount; h++)
+                    {
+                        if (Vector3.Distance(humanPositions[h], u.transform.position) < 5.5f)
+                            score += 10f;
+                    }
+                }
+
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = u;
+                }
+            }
+            return best;
+        }
+
         public void FillActiveEnemyRigidbodies(List<Rigidbody> targetList)
         {
             if (targetList == null) return;

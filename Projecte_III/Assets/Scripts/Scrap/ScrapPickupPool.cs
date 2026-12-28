@@ -56,6 +56,27 @@ namespace MotorBrawl.Scrap
             }
         }
 
+        public Vector3? FindNearestPickup(Vector3 fromPos, float maxRadius = 18f)
+        {
+            if (_slots == null || ActiveCount <= 0) return null;
+            float bestSq = maxRadius * maxRadius;
+            Vector3? best = null;
+            for (int i = 0; i < ActiveCount; i++)
+            {
+                Transform t = _slots[i].Transform;
+                if (t == null) continue;
+                Vector3 d = t.position - fromPos;
+                d.y = 0f;
+                float sq = d.sqrMagnitude;
+                if (sq < bestSq)
+                {
+                    bestSq = sq;
+                    best = t.position;
+                }
+            }
+            return best;
+        }
+
         public void Spawn(Vector3 worldPos, int scrapValue)
         {
             if (scrapValue <= 0 || _slots.Length == 0) return;

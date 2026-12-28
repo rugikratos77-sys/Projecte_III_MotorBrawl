@@ -103,14 +103,35 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
     /// so a car eliminated by exitCamera in Round 1 never immediately respawns off-grid in Round 2.
     /// </summary>
     /// <summary>
-    /// F-187: Grants temporary layer-9 ghost immunity after a teammate revive or auto-respawn in SCRAP mode.
+    /// F-187 / F-193: Grants temporary damage-immunity blink after a teammate revive or auto-respawn in SCRAP mode.
+    /// Keeps player colliders SOLID on layer 3 so players NEVER phase through enemies or get locked in layer-9 ghost mode.
     /// </summary>
     public void GrantScrapReviveImmunity(float durationSec = 2.0f)
     {
         inmunity = true;
         timerRespawn = Mathf.Max(0.25f, durationSec);
-        stopGhost = false;
-        SetLayerRecursively(transform, 9);
+        stopGhost = true;
+        ghostTextureEnabled = true;
+        SetLayerRecursively(transform, 3);
+    }
+
+    public void ForceRestoreScrapCollisionLayer()
+    {
+        SetLayerRecursively(transform, 3);
+        stopGhost = true;
+        if (!inmunity && carRender != null && defaultMat != null)
+            carRender.sharedMaterial = defaultMat;
+    }
+
+    public void ClearScrapImmunityAndRestoreLayer()
+    {
+        inmunity = false;
+        timerRespawn = 0f;
+        stopGhost = true;
+        ghostTextureEnabled = false;
+        SetLayerRecursively(transform, 3);
+        if (carRender != null && defaultMat != null)
+            carRender.sharedMaterial = defaultMat;
     }
 
     public void ResetForNewRound()
@@ -201,12 +222,14 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
 
             ghostTextureEnabled = !ghostTextureEnabled;
         }
-        else if(inmunity && stopGhost)
+        else if (inmunity && (stopGhost || MotorBrawl.Core.GameModeConfig.IsScrapMode))
         {
             if (carRender != null && defaultMat != null)
                 carRender.sharedMaterial = defaultMat;
 
             SetLayerRecursively(transform, 3);
+            stopGhost = true;
+            ghostTextureEnabled = false;
 
             //Debug.Log("Stopped inmunity");
             inmunity = false;
@@ -401,7 +424,17 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
                 //parent.GetComponent<AudioSource>().Play();
                 if(!inmunity)
                 {
-                    SetLayerRecursively(transform, 9);
+                    // F-193: In SCRAP co-op, keep players on layer 3 during post-fall blink so they can
+                    // immediately keep colliding with & attacking enemies (ScrapGameManager enforces damage immunity).
+                    if (MotorBrawl.Core.GameModeConfig.IsScrapMode)
+                    {
+                        SetLayerRecursively(transform, 3);
+                        stopGhost = true;
+                    }
+                    else
+                    {
+                        SetLayerRecursively(transform, 9);
+                    }
 
                     if (carRender != null && ghostMat != null)
                         carRender.sharedMaterial = ghostMat;

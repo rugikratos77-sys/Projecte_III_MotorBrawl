@@ -201,17 +201,31 @@ namespace MotorBrawl.Scrap
 
         private void OnCollisionEnter(Collision collision)
         {
+            HandlePhysicalCollision(collision, allowEnemyEnemy: true);
+        }
+
+        private void OnCollisionStay(Collision collision)
+        {
+            // F-193: Continuous contact check so pushing, boosting, or grinding bumper-to-bumper
+            // against an enemy still deals ram hits every PairHitCooldownSec instead of stalling at 0 dmg!
+            HandlePhysicalCollision(collision, allowEnemyEnemy: false);
+        }
+
+        private void HandlePhysicalCollision(Collision collision, bool allowEnemyEnemy)
+        {
             if (!IsActive || collision == null || collision.collider == null) return;
             ScrapGameManager mgr = ScrapGameManager.Instance;
             if (mgr == null) return;
 
-            PlayerVehicleScript player = collision.transform.GetComponentInParent<PlayerVehicleScript>();
+            PlayerVehicleScript player = Decals.ResolvePlayer(collision.collider)
+                ?? collision.transform.GetComponentInParent<PlayerVehicleScript>();
             if (player != null)
             {
                 mgr.HandlePlayerEnemyCollision(player, this);
                 return;
             }
 
+            if (!allowEnemyEnemy) return;
             ScrapEnemyUnit otherEnemy = collision.transform.GetComponentInParent<ScrapEnemyUnit>();
             if (otherEnemy != null && otherEnemy != this && otherEnemy.IsActive && PoolIndex < otherEnemy.PoolIndex)
             {

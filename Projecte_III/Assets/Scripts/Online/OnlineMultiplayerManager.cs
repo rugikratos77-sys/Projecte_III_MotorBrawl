@@ -257,7 +257,7 @@ namespace MotorBrawl.Online
                 HotPotatoRule = GameModeConfig.HotPotatoRule,
                 BombDuration = GameModeConfig.HotPotatoBombDuration,
                 CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore,
-                AiPlayerCount = (byte)GameModeConfig.AiPlayerCount,
+                AiPlayerCount = (byte)GameModeConfig.EffectiveAiPlayerCount,
                 ChatTtsEnabled = GameModeConfig.OnlineChatTtsEnabled
             };
 
@@ -373,7 +373,7 @@ namespace MotorBrawl.Online
             LobbyState.HotPotatoRule = GameModeConfig.HotPotatoRule;
             LobbyState.BombDuration = GameModeConfig.HotPotatoBombDuration;
             LobbyState.CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore;
-            LobbyState.AiPlayerCount = (byte)GameModeConfig.AiPlayerCount;
+            LobbyState.AiPlayerCount = (byte)GameModeConfig.EffectiveAiPlayerCount;
             LobbyState.ChatTtsEnabled = GameModeConfig.OnlineChatTtsEnabled;
             BroadcastLobbySnapshot();
             OnLobbyStateChanged?.Invoke();
@@ -563,7 +563,7 @@ namespace MotorBrawl.Online
             CampaignSession.ExitCampaign(openCampaignModalNext: false);
             LobbyState.CompactOccupiedSlots();
             LobbyState.EnsureDistinctBotColors(OnlineCarColorUtility.Count);
-            LobbyState.AiPlayerCount = (byte)GameModeConfig.AiPlayerCount;
+            LobbyState.AiPlayerCount = (byte)GameModeConfig.EffectiveAiPlayerCount;
 
             OnlineTournamentSyncPacket initialTournamentPkt = null;
             if (GameModeConfig.IsTournamentModeEnabled)
@@ -595,7 +595,7 @@ namespace MotorBrawl.Online
             LobbyState.HotPotatoRule = GameModeConfig.HotPotatoRule;
             LobbyState.BombDuration = GameModeConfig.HotPotatoBombDuration;
             LobbyState.CrownRushTargetScore = (ushort)GameModeConfig.CrownRushTargetScore;
-            LobbyState.AiPlayerCount = (byte)GameModeConfig.AiPlayerCount;
+            LobbyState.AiPlayerCount = (byte)GameModeConfig.EffectiveAiPlayerCount;
             LobbyState.ChatTtsEnabled = GameModeConfig.OnlineChatTtsEnabled;
 
             BroadcastLobbySnapshot();
@@ -1097,7 +1097,7 @@ namespace MotorBrawl.Online
             if (LobbyState.CrownRushTargetScore >= 25)
                 GameModeConfig.CrownRushTargetScore = LobbyState.CrownRushTargetScore;
             GameModeConfig.CurrentScrapDifficulty = LobbyState.ScrapDifficulty;
-            GameModeConfig.AiPlayerCount = LobbyState.AiPlayerCount;
+            GameModeConfig.SetEffectiveAiPlayerCount(LobbyState.AiPlayerCount);
             GameModeConfig.OnlineChatTtsEnabled = LobbyState.ChatTtsEnabled;
 
             SetStatus($"Connected to '{LobbyState.RoomName}' as P{LocalSlotIndex + 1}");
@@ -1133,7 +1133,7 @@ namespace MotorBrawl.Online
             if (LobbyState.CrownRushTargetScore >= 25)
                 GameModeConfig.CrownRushTargetScore = LobbyState.CrownRushTargetScore;
             GameModeConfig.CurrentScrapDifficulty = LobbyState.ScrapDifficulty;
-            GameModeConfig.AiPlayerCount = LobbyState.AiPlayerCount;
+            GameModeConfig.SetEffectiveAiPlayerCount(LobbyState.AiPlayerCount);
             GameModeConfig.OnlineChatTtsEnabled = LobbyState.ChatTtsEnabled;
             MatchInProgress = true;
             _returningToLobby = false;
@@ -1223,7 +1223,7 @@ namespace MotorBrawl.Online
                 GameModeConfig.HotPotatoBombDuration = LobbyState.BombDuration;
                 if (LobbyState.CrownRushTargetScore >= 25)
                     GameModeConfig.CrownRushTargetScore = LobbyState.CrownRushTargetScore;
-                GameModeConfig.AiPlayerCount = LobbyState.AiPlayerCount;
+                GameModeConfig.SetEffectiveAiPlayerCount(LobbyState.AiPlayerCount);
                 GameModeConfig.OnlineChatTtsEnabled = LobbyState.ChatTtsEnabled;
             }
 

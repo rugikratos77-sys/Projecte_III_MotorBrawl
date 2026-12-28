@@ -311,13 +311,15 @@ public class IA : MonoBehaviour
                 boxPos,
                 out desiredWorldGoal,
                 out Transform scrapEnemy,
-                out float scrapEnemyDist))
+                out float scrapEnemyDist,
+                out int scrapShockCount,
+                out int scrapGravCount))
             {
                 nearestRival = scrapEnemy;
                 nearestRivalDist = scrapEnemyDist;
                 nearestRivalLocal = scrapEnemy != null ? transform.InverseTransformPoint(scrapEnemy.position) : Vector3.zero;
-                rivalsWithinShockwave = (scrapEnemy != null && scrapEnemyDist <= 11.6f) ? 1 : 0;
-                rivalsWithinGravity = (scrapEnemy != null && scrapEnemyDist <= 8.75f) ? 1 : 0;
+                rivalsWithinShockwave = scrapShockCount;
+                rivalsWithinGravity = scrapGravCount;
             }
             signedAheadOfCamera = 0f;
             sharpTurnAhead = false;
@@ -750,12 +752,14 @@ public class IA : MonoBehaviour
                 ~0,
                 QueryTriggerInteraction.Ignore);
 
+            bool inScrapCoop = MotorBrawl.Scrap.ScrapItemBridge.IsActive;
             for (int r = 0; r < rayHits; r++)
             {
                 Collider c = _rayBuf[r].collider;
                 if (c == null || c.transform.IsChildOf(selfRoot)) continue;
                 if (c.CompareTag("Road") || c.CompareTag("ground")) continue;
                 if (c.CompareTag("PlayerVehicle") || c.CompareTag("vehicleElement")) continue;
+                if (inScrapCoop && (c.CompareTag("Player") || c.CompareTag("Player2"))) continue;
 
                 float hitFrac = _rayBuf[r].distance / (maxDist * 0.75f);
                 safety = Mathf.Min(safety, Mathf.Lerp(0.08f, 0.35f, hitFrac));

@@ -50,6 +50,9 @@ namespace MotorBrawl.Scrap
         private readonly ScrapShopUI.PlayerShopView[] _shopViews = new ScrapShopUI.PlayerShopView[ScrapMatchEngine.MaxPlayers];
         private readonly ScrapVoteUI.PlayerVoteView[] _voteViews = new ScrapVoteUI.PlayerVoteView[ScrapMatchEngine.MaxPlayers];
         private readonly int[] _aiReviveAssignment = new int[ScrapMatchEngine.MaxPlayers];
+        private readonly int[] _aiClaimedEnemyIds = new int[ScrapMatchEngine.MaxPlayers];
+        private readonly Vector3[] _humanPosBuf = new Vector3[ScrapMatchEngine.MaxPlayers];
+        private readonly List<(Collider a, Collider b)> _ignoredAllyColliderPairs = new List<(Collider, Collider)>(64);
 
         // Fixed-capacity FixedUpdate scratch buffers (zero heap allocations per physics tick)
         private readonly Vector3[] _enemyPosBuf = new Vector3[ScrapCatalog.EnemyPoolCapacity];
@@ -203,6 +206,62 @@ namespace MotorBrawl.Scrap
 
             Engine.Begin(GameModeConfig.CurrentScrapDifficulty, activeSlots, _matchSeed, ScrapWaveTable.CurrentTotalWaves);
             SyncHumanFlagsToEngine();
+            SetAlliedPlayerCollisionsIgnored(true);
+        }
+
+        /// <summary>
+        /// F-194: Disables physical collider-vs-collider collisions between allied player/AI cars during SCRAP co-op
+        /// so teammates and AI bots NEVER block, jam, or shove each other off the arena (restored cleanly on OnDestroy).
+        /// </summary>
+        private void SetAlliedPlayerCollisionsIgnored(bool ignore)
+        {
+            if (!ignore)
+            {
+                for (int i = 0; i < _ignoredAllyColliderPairs.Count; i++)
+                {
+                    var pair = _ignoredAllyColliderPairs[i];
+                    if (pair.a != null && pair.b != null)
+                        Physics.IgnoreCollision(pair.a, pair.b, false);
+                }
+                _ignoredAllyColliderPairs.Clear();
+                return;
+            }
+
+            SetAlliedPlayerCollisionsIgnored(false);
+            var perSlotCols = new List<Collider>[ScrapMatchEngine.MaxPlayers];
+            for (int i = 0; i < ScrapMatchEngine.MaxPlayers; i++)
+            {
+                if (_bindings[i] == null || _bindings[i].CarTransform == null) continue;
+                Transform root = _bindings[i].CarTransform.parent != null ? _bindings[i].CarTransform.parent : _bindings[i].CarTransform;
+                Collider[] cols = root.GetComponentsInChildren<Collider>(true);
+                perSlotCols[i] = new List<Collider>(cols.Length);
+                for (int c = 0; c < cols.Length; c++)
+                {
+                    if (cols[c] != null && !cols[c].isTrigger)
+                        perSlotCols[i].Add(cols[c]);
+                }
+            }
+
+            for (int i = 0; i < ScrapMatchEngine.MaxPlayers; i++)
+            {
+                if (perSlotCols[i] == null) continue;
+                for (int j = i + 1; j < ScrapMatchEngine.MaxPlayers; j++)
+                {
+                    if (perSlotCols[j] == null) continue;
+                    for (int a = 0; a < perSlotCols[i].Count; a++)
+                    {
+                        Collider ca = perSlotCols[i][a];
+                        if (ca == null) continue;
+                        for (int b = 0; b < perSlotCols[j].Count; b++)
+                        {
+                            Collider cb = perSlotCols[j][b];
+                            if (cb == null || ca == cb) continue;
+                            Physics.IgnoreCollision(ca, cb, true);
+                            _ignoredAllyColliderPairs.Add((ca, cb));
+                        }
+                    }
+                }
+            }
         }
 
         private void SyncHumanFlagsToEngine()
@@ -257,7 +316,7 @@ namespace MotorBrawl.Scrap
                     if (_bindings[i] != null)
                     {
                         ScrapPlayerEffectiveStats stats = Engine.GetPlayerEffectiveStats(i);
-                        _bindings[i].Tick(dt, combatActive, stats, frenzyActive, mut.PlayerSpeedMult, mut.PlayerBrakeReverseMult);
+                        _bindings[i].Tick(dt, combatActive, stats, frenzyActive, mut.PlayerSpeedMult, mut.PlayerBrakeReverseMult, arenaCenter);
                     }
                 }
 
@@ -336,10 +395,19 @@ namespace MotorBrawl.Scrap
         private void FixedUpdate()
         {
             if (!_started || !_matchBegun || NetworkClientMirror || Engine == null || EnemyPool == null) return;
-            if (Engine.Phase != ScrapPhase.Combat) return;
 
             float dt = Time.fixedDeltaTime;
             Vector3 arenaCenter = DerbyArenaManager.Instance != null ? DerbyArenaManager.Instance.ArenaCenter : Vector3.zero;
+
+            // F-193 / F-194: Physics rock-to-roll self-righting runs on every FixedUpdate whenever cars are live!
+            for (int i = 0; i < ScrapMatchEngine.MaxPlayers; i++)
+            {
+                if (_bindings[i] != null)
+                    _bindings[i].FixedTickOverturnedRoll(dt, arenaCenter);
+            }
+
+            if (Engine.Phase != ScrapPhase.Combat) return;
+
             CollectPlayerPositionBuffers();
 
             var active = EnemyPool.ActiveUnits;
@@ -357,6 +425,20 @@ namespace MotorBrawl.Scrap
                 _escortDamageCooldown = Mathf.Max(0f, _escortDamageCooldown - dt);
 
             bool defenseWave = Engine.CurrentObjective == ScrapObjective.Defense;
+
+            // F-193: Safety proximity pass for Hot Potato Bomb onto nearby enemies so tight bumper touches never miss!
+            for (int p = 0; p < ScrapMatchEngine.MaxPlayers; p++)
+            {
+                if (!_carAliveBuf[p]) continue;
+                ScrapEnemyUnit nearby = EnemyPool.FindNearestEnemy(_carPositionsBuf[p], 2.8f);
+                if (nearby != null && !nearby.HasHotPotatoBomb && MotorBrawl.Modifiers.HotPotatoBombModifier.TryTakeBombFrom(p))
+                {
+                    nearby.HasHotPotatoBomb = true;
+                    nearby.HotPotatoFuseRemaining = 2.0f;
+                    nearby.HotPotatoOwnerSlot = p;
+                    if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("CountdownNumbers_SFX", 1.45f);
+                }
+            }
 
             for (int i = count - 1; i >= 0; i--)
             {
@@ -771,12 +853,17 @@ namespace MotorBrawl.Scrap
             }
         }
 
+        private bool IsPlayerDamageImmune(int slot)
+        {
+            return slot >= 0 && slot < _bindings.Length && _bindings[slot] != null && _bindings[slot].IsDamageImmune;
+        }
+
         private void ExecuteBossStompBlast(Vector3 origin, float radius, float baseDamage, int sourceEnemyId)
         {
             float scaledDmg = ScrapCatalog.ComputeScaledEnemyDamage(baseDamage, Engine.Wave, Engine.Difficulty);
             for (int p = 0; p < ScrapMatchEngine.MaxPlayers; p++)
             {
-                if (!_carAliveBuf[p] || _bindings[p] == null) continue;
+                if (!_carAliveBuf[p] || _bindings[p] == null || IsPlayerDamageImmune(p)) continue;
                 Vector3 delta = _carPositionsBuf[p] - origin;
                 delta.y = 0f;
                 float dist = delta.magnitude;
@@ -858,26 +945,42 @@ namespace MotorBrawl.Scrap
             if (Engine.GetPlayerState(slot).IsDowned) return;
             float now = Time.time;
             if (!enemy.CanBeHitByPlayer(slot, now)) return;
-            enemy.RecordHitByPlayer(slot, now);
 
-            if (MotorBrawl.Modifiers.HotPotatoBombModifier.TryTakeBombFrom(slot))
+            bool passedBomb = false;
+            if (!enemy.HasHotPotatoBomb && MotorBrawl.Modifiers.HotPotatoBombModifier.TryTakeBombFrom(slot))
             {
                 enemy.HasHotPotatoBomb = true;
                 enemy.HotPotatoFuseRemaining = 2.0f;
                 enemy.HotPotatoOwnerSlot = slot;
+                passedBomb = true;
                 if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("CountdownNumbers_SFX", 1.45f);
             }
 
-            Vector3 playerVel = player.PreCollisionVelocity.sqrMagnitude > (player.vehicleRB != null ? player.vehicleRB.velocity.sqrMagnitude : 0f)
+            Vector3 rawPlayerVel = player.PreCollisionVelocity.sqrMagnitude > (player.vehicleRB != null ? player.vehicleRB.velocity.sqrMagnitude : 0f)
                 ? player.PreCollisionVelocity
                 : (player.vehicleRB != null ? player.vehicleRB.velocity : Vector3.zero);
             Vector3 enemyVel = enemy.CachedVelocity.sqrMagnitude > (enemy.Rb != null ? enemy.Rb.velocity.sqrMagnitude : 0f)
                 ? enemy.CachedVelocity
                 : (enemy.Rb != null ? enemy.Rb.velocity : Vector3.zero);
 
+            ScrapPlayerBinding binding = _bindings[slot];
+            bool frenzy = Engine.RageMeter.IsFrenzyActive;
+            bool turboActive = frenzy || (binding != null && binding.TurboActiveRemaining > 0f);
+            bool holdingFwd = (binding != null && binding.IsCpu)
+                || (binding != null && binding.Inputs != null && (binding.Inputs.Forward || binding.Inputs.parsecP.forward));
+            bool holdingBack = binding != null && binding.Inputs != null && (binding.Inputs.Backward || binding.Inputs.parsecP.backward);
+
+            Vector3 playerVel = ScrapCombatMath.ComputeEffectiveRamVelocity(
+                player.transform.position,
+                rawPlayerVel,
+                enemy.transform.position,
+                player.transform.forward,
+                holdingFwd,
+                holdingBack,
+                turboActive);
+
             ScrapPlayerEffectiveStats stats = Engine.GetPlayerEffectiveStats(slot);
             ScrapMutatorModifiers mut = Engine.GetMutatorModifiers();
-            bool frenzy = Engine.RageMeter.IsFrenzyActive;
 
             ScrapImpact impact = ScrapCombatMath.ResolvePlayerEnemyCollision(
                 player.transform.position,
@@ -895,13 +998,17 @@ namespace MotorBrawl.Scrap
                 playerStabilityMult: stats.KnockbackTakenMult,
                 enemyKnockbackMutatorMult: mut.EnemyKnockbackTakenMult);
 
+            bool anyImpact = passedBomb || impact.DamageToEnemy > 0f || impact.DamageToPlayer > 0f || impact.EnemyImpulse.sqrMagnitude > 0.1f;
+            if (!anyImpact) return;
+            enemy.RecordHitByPlayer(slot, now);
+
             if (impact.CancelPlayerDash)
             {
                 BoostModifierScript boost = player.GetComponent<BoostModifierScript>();
                 if (boost != null) boost.CancelDashOnImpact(6.0f);
             }
 
-            if (impact.DamageToPlayer > 0f)
+            if (impact.DamageToPlayer > 0f && !IsPlayerDamageImmune(slot))
             {
                 Engine.DamagePlayer(slot, impact.DamageToPlayer, enemy.EnemyId);
                 if (impact.PlayerImpulse.sqrMagnitude > 0.1f && player.vehicleRB != null && !player.vehicleRB.isKinematic)
@@ -1215,7 +1322,7 @@ namespace MotorBrawl.Scrap
             float basePDmg = ScrapCatalog.ComputeScaledEnemyDamage(ScrapCatalog.KamikazePlayerDamage, Engine.Wave, Engine.Difficulty);
             for (int i = 0; i < ScrapMatchEngine.MaxPlayers; i++)
             {
-                if (_bindings[i] == null || _bindings[i].CarTransform == null) continue;
+                if (_bindings[i] == null || _bindings[i].CarTransform == null || IsPlayerDamageImmune(i)) continue;
                 float d = Vector3.Distance(_bindings[i].CarTransform.position, pos);
                 if (d <= ScrapCatalog.KamikazeBlastRadius)
                 {
@@ -1771,7 +1878,8 @@ namespace MotorBrawl.Scrap
                 respawnPos = DerbyArenaManager.Instance.PickSafeDerbyRespawnPosition(_bindings[revivedSlot].CarTransform);
                 respawnRot = DerbyArenaEngine.ComputeInwardFacingRotation(respawnPos, DerbyArenaManager.Instance.ArenaCenter);
             }
-            _bindings[revivedSlot].SetDowned(false, autoRespawn, respawnPos, respawnRot);
+            Vector3 arenaCenter = DerbyArenaManager.Instance != null ? DerbyArenaManager.Instance.ArenaCenter : Vector3.zero;
+            _bindings[revivedSlot].SetDowned(false, autoRespawn, respawnPos, respawnRot, arenaCenter);
             if (FxPool != null && _bindings[revivedSlot].CarTransform != null)
                 FxPool.PlayRepairPulse(_bindings[revivedSlot].CarTransform.position + Vector3.up * 0.8f);
             if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("ModifierBox_SFX", 1.4f);
@@ -1825,10 +1933,11 @@ namespace MotorBrawl.Scrap
             _activeTitan = null;
             _activeBoss = null;
             _activeFugitive = null;
+            Vector3 arenaCenter = DerbyArenaManager.Instance != null ? DerbyArenaManager.Instance.ArenaCenter : Vector3.zero;
             for (int i = 0; i < _bindings.Length; i++)
             {
                 if (_bindings[i] != null && _bindings[i].IsDownedLocked)
-                    _bindings[i].SetDowned(false);
+                    _bindings[i].SetDowned(false, arenaCenter: arenaCenter);
             }
         }
 
@@ -1926,7 +2035,9 @@ namespace MotorBrawl.Scrap
             Vector3? nearestBoxPos,
             out Vector3 worldGoal,
             out Transform nearestEnemyTransform,
-            out float nearestEnemyDist)
+            out float nearestEnemyDist,
+            out int enemiesWithinShockwave,
+            out int enemiesWithinGravity)
         {
             Vector3 arenaCenter = DerbyArenaManager.Instance != null ? DerbyArenaManager.Instance.ArenaCenter : Vector3.zero;
             float arenaRadius = DerbyArenaManager.Instance != null ? DerbyArenaManager.Instance.ArenaRadius : DerbyArenaEngine.DefaultArenaRadius;
@@ -1941,13 +2052,59 @@ namespace MotorBrawl.Scrap
                 }
             }
 
-            ScrapEnemyUnit threat = EnemyPool != null ? EnemyPool.FindReactorThreat(arenaCenter) : null;
-            ScrapEnemyUnit nearest = EnemyPool != null ? EnemyPool.FindNearestEnemy(carPos) : null;
+            // Collect alive human positions so bots cover flanks & give human drivers clean personal space!
+            int humanCount = 0;
+            Vector3? nearestHumanPos = null;
+            float nearestHumanDistSq = float.MaxValue;
+            for (int h = 0; h < ScrapMatchEngine.MaxPlayers; h++)
+            {
+                if (h == slotIndex || _bindings[h] == null || _bindings[h].IsCpu || _bindings[h].CarTransform == null) continue;
+                ScrapPlayerState hst = Engine.GetPlayerState(h);
+                if (!hst.Active || hst.IsDowned) continue;
+                Vector3 hp = _bindings[h].CarTransform.position;
+                _humanPosBuf[humanCount++] = hp;
+                float dSq = (hp - carPos).sqrMagnitude;
+                if (dSq < nearestHumanDistSq)
+                {
+                    nearestHumanDistSq = dSq;
+                    nearestHumanPos = hp;
+                }
+            }
+
+            int safeSlot = Mathf.Clamp(slotIndex, 0, ScrapMatchEngine.MaxPlayers - 1);
+            ScrapEnemyUnit threat = EnemyPool != null
+                ? EnemyPool.FindBestTargetForAiBot(safeSlot, carPos, arenaCenter, _aiClaimedEnemyIds, _humanPosBuf, humanCount, reactorThreatsOnly: true)
+                : null;
+            ScrapEnemyUnit nearest = EnemyPool != null
+                ? EnemyPool.FindBestTargetForAiBot(safeSlot, carPos, arenaCenter, _aiClaimedEnemyIds, _humanPosBuf, humanCount, reactorThreatsOnly: false)
+                : null;
+
+            ScrapEnemyUnit primaryEnemy = threat ?? nearest;
+            _aiClaimedEnemyIds[safeSlot] = primaryEnemy != null ? primaryEnemy.EnemyId : 0;
 
             Vector3? objectiveTarget = ComputeAiObjectiveTarget(slotIndex, carPos, arenaCenter);
+            Vector3? nearestScrap = PickupPool != null ? PickupPool.FindNearestPickup(carPos, 16f) : null;
 
-            nearestEnemyTransform = nearest != null ? nearest.transform : null;
-            nearestEnemyDist = nearest != null ? Vector3.Distance(carPos, nearest.transform.position) : float.MaxValue;
+            ScrapEnemyUnit closestAny = EnemyPool != null ? EnemyPool.FindNearestEnemy(carPos) : null;
+            nearestEnemyTransform = closestAny != null ? closestAny.transform : (primaryEnemy != null ? primaryEnemy.transform : null);
+            nearestEnemyDist = nearestEnemyTransform != null ? Vector3.Distance(carPos, nearestEnemyTransform.position) : float.MaxValue;
+            enemiesWithinShockwave = EnemyPool != null ? EnemyPool.CountEnemiesWithin(carPos, 11.6f) : 0;
+            enemiesWithinGravity = EnemyPool != null ? EnemyPool.CountEnemiesWithin(carPos, 8.75f) : 0;
+
+            // F-194: Let AI teammates trigger Drift Turbo when aligned on an enemy ram (6..18m ahead) so they score real kills!
+            ScrapPlayerBinding selfBinding = _bindings[safeSlot];
+            if (selfBinding != null && selfBinding.IsCpu && primaryEnemy != null && Engine.Phase == ScrapPhase.Combat)
+            {
+                Vector3 toTarget = primaryEnemy.transform.position - carPos;
+                toTarget.y = 0f;
+                float d = toTarget.magnitude;
+                if (d >= 5.5f && d <= 18.0f && selfBinding.CarTransform != null)
+                {
+                    Vector3 fwd = new Vector3(selfBinding.CarTransform.forward.x, 0f, selfBinding.CarTransform.forward.z);
+                    if (fwd.sqrMagnitude > 0.01f && Vector3.Dot(fwd.normalized, toTarget / d) >= 0.85f)
+                        selfBinding.TryTriggerAiTurbo();
+                }
+            }
 
             worldGoal = ScrapAllyPlanner.ComputeGoal(new ScrapAllyGoalInput
             {
@@ -1962,8 +2119,9 @@ namespace MotorBrawl.Scrap
                 ObjectiveTargetPos = objectiveTarget,
                 NearestEnemyPos = nearest != null ? (Vector3?)nearest.transform.position : null,
                 NearestEnemyVel = nearest != null ? nearest.CachedVelocity : Vector3.zero,
-                NearestScrapPos = null,
-                NearestBoxPos = nearestBoxPos
+                NearestScrapPos = nearestScrap,
+                NearestBoxPos = nearestBoxPos,
+                NearestHumanPos = nearestHumanPos
             });
             return true;
         }
@@ -2210,6 +2368,7 @@ namespace MotorBrawl.Scrap
                 Engine.BossState.OnStompDetonated -= HandleBossStompDetonated;
                 Engine.BossState.OnSummonKamikazes -= HandleBossSummonKamikazes;
             }
+            SetAlliedPlayerCollisionsIgnored(false);
             for (int i = 0; i < _bindings.Length; i++)
             {
                 if (_bindings[i] != null) _bindings[i].RestoreOnDestroy();

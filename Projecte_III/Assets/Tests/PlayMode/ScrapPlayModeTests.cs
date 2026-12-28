@@ -915,5 +915,163 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator F193_ScrapPostReviveCollisions_ActivePushDamage_AndFlippedSelfRight_WorkCleanly()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.ResetToDefaults();
+                LocalizationManager.ResetToEnglishForTests();
+                GameModeConfig.SelectExplicitMode(MatchMode.Scrap);
+                GameModeConfig.AiPlayerCount = 1;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                Assert.IsNotNull(pm);
+                var pvType = GetGameType("PlayerVehicleScript");
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 2);
+                for (int i = 0; i < 4; i++)
+                {
+                    Transform pi = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { i });
+                    if (pi == null) continue;
+                    GameObject slotRoot = pi.parent != null ? pi.parent.gameObject : pi.gameObject;
+                    slotRoot.SetActive(i < 2);
+                    var pvi = pi.GetComponent(pvType);
+                    if (pvi != null) pvType.GetField("iaEnabled", AllFlags).SetValue(pvi, i == 1);
+                }
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+
+                var scrapType = GetGameType("MotorBrawl.Scrap.ScrapGameManager");
+                var scrapMgr = UnityEngine.Object.FindObjectOfType(scrapType, true) as Component;
+                Assert.IsNotNull(scrapMgr);
+                var engine = (ScrapMatchEngine)scrapType.GetProperty("Engine", AllFlags).GetValue(scrapMgr);
+                var poolObj = scrapType.GetProperty("EnemyPool", AllFlags).GetValue(scrapMgr);
+
+                Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                Transform p1 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 1 });
+                var pv0 = p0.GetComponent(pvType);
+                var pv1 = p1.GetComponent(pvType);
+                pvType.GetField("iaEnabled", AllFlags).SetValue(pv0, false);
+                pvType.GetField("iaEnabled", AllFlags).SetValue(pv1, true);
+                pvType.GetField("raceStarted", AllFlags).SetValue(pv0, true);
+                pvType.GetField("raceStarted", AllFlags).SetValue(pv1, true);
+                pvType.GetField("timerStartRace", AllFlags).SetValue(pv0, -1f);
+                pvType.GetField("startAcceleration", AllFlags).SetValue(pv0, true);
+
+                yield return null;
+                engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.2f, null);
+                Assert.AreEqual(ScrapPhase.Combat, engine.Phase);
+
+                // 1. Down P0 upside-down, then revive P0 -> must NOT lock on Layer 9 (must stay Layer 3!) AND must right upright!
+                p0.position = new Vector3(10f, 1.0f, 0f);
+                p0.rotation = Quaternion.Euler(180f, 30f, 0f);
+                p1.position = new Vector3(11.5f, 1.0f, 0f);
+                Physics.SyncTransforms();
+
+                engine.DamagePlayer(0, 250f, 1);
+                Assert.IsTrue(engine.GetPlayerState(0).IsDowned);
+                engine.Tick(2.2f, new[] { p0.position, p1.position, Vector3.zero, Vector3.zero });
+                Assert.IsFalse(engine.GetPlayerState(0).IsDowned);
+                Assert.AreEqual(3, p0.gameObject.layer, "F-193: Revived SCRAP player MUST stay solid on layer 3 (never layer-9 ghost locked!).");
+                Assert.Greater(Vector3.Dot(p0.up, Vector3.up), 0.90f, "F-193: In-place revive must right an overturned player car.");
+
+                // 2. Spawn enemy right in front of P0 with PhysX-damped 0 vel while P0 holds forward -> MUST deal damage!
+                var spawnMethod = poolObj.GetType().GetMethod("Spawn", AllFlags);
+                object tank = spawnMethod.Invoke(poolObj, new object[]
+                {
+                    ScrapEnemyKind.Tank, 300f, p0.position + p0.forward * 2.5f, Quaternion.identity, false
+                });
+                float hpBefore = (float)tank.GetType().GetProperty("Hp", AllFlags).GetValue(tank);
+                p0.GetComponent<Rigidbody>().velocity = Vector3.zero;
+                var inputsType = GetGameType("PlayerInputs");
+                var p0Inputs = p0.GetComponent(inputsType);
+                object parsecStruct = inputsType.GetField("parsecP", AllFlags).GetValue(p0Inputs);
+                parsecStruct.GetType().GetField("forward", AllFlags).SetValue(parsecStruct, true);
+                inputsType.GetField("parsecP", AllFlags).SetValue(p0Inputs, parsecStruct);
+
+                scrapType.GetMethod("HandlePlayerEnemyCollision", AllFlags).Invoke(scrapMgr, new object[] { pv0, tank });
+                float hpAfter = (float)tank.GetType().GetProperty("Hp", AllFlags).GetValue(tank);
+                Assert.Less(hpAfter, hpBefore - 15f, "F-193: Actively pushing into enemy after revive must deal solid damage.");
+
+                // Clear parsecP.forward
+                parsecStruct.GetType().GetField("forward", AllFlags).SetValue(parsecStruct, false);
+                inputsType.GetField("parsecP", AllFlags).SetValue(p0Inputs, parsecStruct);
+
+                // 3. Flip P0 completely upside-down on deck and steer Right -> MUST apply physical rock-to-roll spin!
+                p0.position = new Vector3(12f, 0.9f, 5f);
+                p0.rotation = Quaternion.Euler(180f, 0f, 0f);
+                Rigidbody rb0 = p0.GetComponent<Rigidbody>();
+                rb0.velocity = Vector3.zero;
+                rb0.angularVelocity = Vector3.zero;
+                pvType.GetField("touchingGround", AllFlags).SetValue(pv0, false);
+                Physics.SyncTransforms();
+
+                parsecStruct.GetType().GetField("right", AllFlags).SetValue(parsecStruct, true);
+                inputsType.GetField("parsecP", AllFlags).SetValue(p0Inputs, parsecStruct);
+
+                Array bindings = (Array)scrapType.GetField("_bindings", AllFlags).GetValue(scrapMgr);
+                object b0 = bindings.GetValue(0);
+                var fixedRollMethod = b0.GetType().GetMethod("FixedTickOverturnedRoll", AllFlags);
+                fixedRollMethod.Invoke(b0, new object[] { 0.05f, Vector3.zero });
+                Assert.Greater(rb0.angularVelocity.magnitude, 0.5f, "F-194: Steering while overturned must physically spin/roll the car!");
+
+                // Continue ticking until safety/rocking finishes upright in-place!
+                for (int step = 0; step < 30; step++)
+                {
+                    pvType.GetField("touchingGround", AllFlags).SetValue(pv0, false);
+                    rb0.velocity = Vector3.zero;
+                    fixedRollMethod.Invoke(b0, new object[] { 0.1f, Vector3.zero });
+                    if (Vector3.Dot(p0.up, Vector3.up) > 0.90f) break;
+                }
+                parsecStruct.GetType().GetField("right", AllFlags).SetValue(parsecStruct, false);
+                inputsType.GetField("parsecP", AllFlags).SetValue(p0Inputs, parsecStruct);
+
+                Assert.Greater(Vector3.Dot(p0.up, Vector3.up), 0.95f, "F-193/F-194: Overturned car must finish upright in-place.");
+                Assert.Less(Vector3.Distance(new Vector3(p0.position.x, 0f, p0.position.z), new Vector3(12f, 0f, 5f)), 1.0f,
+                    "F-193: Self-righting must keep the car in-place rather than teleporting away.");
+
+                // 4. F-194: Allied player/AI car colliders must ignore each other in SCRAP so bots NEVER block humans!
+                Collider c0 = p0.GetComponentInChildren<Collider>();
+                Collider c1 = p1.GetComponentInChildren<Collider>();
+                if (c0 != null && c1 != null && !c0.isTrigger && !c1.isTrigger)
+                    Assert.IsTrue(Physics.GetIgnoreCollision(c0, c1), "F-194: Allied player/AI cars must ignore each other physically in SCRAP.");
+            }
+            finally
+            {
+                var pmTypeRestore = GetGameType("PlayersManager");
+                var pmRestore = pmTypeRestore != null ? UnityEngine.Object.FindObjectOfType(pmTypeRestore, true) as Component : null;
+                if (pmRestore != null)
+                {
+                    pmTypeRestore.GetField("numOfPlayers", AllFlags).SetValue(pmRestore, 4);
+                    var pvTypeRestore = GetGameType("PlayerVehicleScript");
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Transform pi = (Transform)pmTypeRestore.GetMethod("GetPlayer", AllFlags).Invoke(pmRestore, new object[] { i });
+                        if (pi == null) continue;
+                        GameObject slotRoot = pi.parent != null ? pi.parent.gameObject : pi.gameObject;
+                        slotRoot.SetActive(true);
+                        var pvi = pvTypeRestore != null ? pi.GetComponent(pvTypeRestore) : null;
+                        if (pvi != null) pvTypeRestore.GetField("iaEnabled", AllFlags).SetValue(pvi, false);
+                    }
+                }
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }

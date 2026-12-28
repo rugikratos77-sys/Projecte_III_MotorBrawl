@@ -329,7 +329,7 @@ namespace MotorBrawl.HotPotato
                         OnToggleMapTypeClicked();
                         break;
                     case 2:
-                        GameModeConfig.CycleAiPlayerCount(dir);
+                        GameModeConfig.CycleEffectiveAiPlayerCount(dir);
                         PlayClickSfx();
                         break;
                     case 3:
@@ -1753,7 +1753,7 @@ namespace MotorBrawl.HotPotato
 
         public void OnCycleAiCountClicked()
         {
-            GameModeConfig.CycleAiPlayerCount(1);
+            GameModeConfig.CycleEffectiveAiPlayerCount(1);
             PlayClickSfx();
         }
 
@@ -2088,7 +2088,7 @@ namespace MotorBrawl.HotPotato
                 }
                 if (_modalAiCountBg != null && _modalAiCountText != null)
                 {
-                    int aiCount = GameModeConfig.AiPlayerCount;
+                    int aiCount = GameModeConfig.EffectiveAiPlayerCount;
                     _modalAiCountBg.color = aiCount == 0 ? CartoonUITheme.CoralRed : CartoonUITheme.SunGold;
                     _modalAiCountText.text = GameModeConfig.GetAiCountDisplayLabel(aiCount);
                     _modalAiCountText.color = aiCount == 0 ? Color.white : CartoonUITheme.InkNavy;
@@ -2156,7 +2156,7 @@ namespace MotorBrawl.HotPotato
 
                 if (_lobbyAiButtonBg != null && _lobbyAiButtonText != null)
                 {
-                    int aiCount = GameModeConfig.AiPlayerCount;
+                    int aiCount = GameModeConfig.EffectiveAiPlayerCount;
                     _lobbyAiButtonBg.color = aiCount == 0 ? CartoonUITheme.CoralRed : CartoonUITheme.SunGold;
                     _lobbyAiButtonText.text = aiCount == 0 ? "AI: OFF" : $"AI: {aiCount}";
                     _lobbyAiButtonText.color = aiCount == 0 ? Color.white : CartoonUITheme.InkNavy;
@@ -2213,7 +2213,13 @@ namespace MotorBrawl.HotPotato
                 _scrapDifficultyButtonText.text = $"{LocalizationManager.TranslateText("DIFFICULTY")}: {diffWord}";
             }
             if (_scrapAlliesButtonText != null)
-                _scrapAlliesButtonText.text = LocalizationManager.TranslateText(GameModeConfig.GetAiCountDisplayLabel(GameModeConfig.AiPlayerCount));
+            {
+                int scrapAi = GameModeConfig.ScrapAiPlayerCount;
+                _scrapAlliesButtonText.text = LocalizationManager.TranslateText(GameModeConfig.GetAiCountDisplayLabel(scrapAi));
+                if (_scrapAlliesButtonBg != null)
+                    _scrapAlliesButtonBg.color = scrapAi == 0 ? CartoonUITheme.CoralRed : CartoonUITheme.SunGold;
+                _scrapAlliesButtonText.color = scrapAi == 0 ? Color.white : CartoonUITheme.InkNavy;
+            }
 
             if (_ruleButtonText != null)
             {
