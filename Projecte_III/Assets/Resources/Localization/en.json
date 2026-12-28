@@ -2036,7 +2036,7 @@
     },
     {
       "key": "scrap.shop.repair",
-      "value": "REPAIR (+40 HP / 10)"
+      "value": "FIX REACTOR (+40 / 10)"
     },
     {
       "key": "scrap.shop.refund_all",
@@ -2096,7 +2096,7 @@
     },
     {
       "key": "scrap.upgrade.repair",
-      "value": "REPAIR"
+      "value": "REVIVE SPEED"
     },
     {
       "key": "scrap.upgrade.destruction",

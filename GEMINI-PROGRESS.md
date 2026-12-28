@@ -1943,3 +1943,10 @@
   - `ScrapCombatMath.cs` & `ScrapPlayerBinding.cs`: raised `PlayerContactDamageThreshold` from `0.35f -> 0.48f` so winning a ram with higher closing speed is genuinely safe as advertised, and increased post-hit hurt grace from `0.40s -> 0.65s` to prevent instant multi-car stunlock deletions.
   - `ScrapEditModeTests.cs`: added F-218 regression assertions for Wave 1 zero-Rammer/Kamikaze swaps, Wave 1 damage cap (`<=18`), Wave 3+ full ramp (`>32`), and faster-ram player safety.
 - **Verification Results**: `99/99` EditMode passed (`0` failures), `99/99` PlayMode passed (`MemoryBudgetPlayModeTests`: `253 -> 253` materials, `delta=0`, `545.3 -> 545.3 MB`), `0` Linux case clashes, and macOS Universal build (`2026-12-29/MotorBrawl.app`, `444 MB`) succeeded with `0` errors.
+
+---
+
+## UX Clarity F-219 (`feature/tournamentMode`): Unmistakable Reactor Repair & Revive Speed Labels in SCRAP Shop
+- **F-219**:
+  - `en.json` / `ca.json` / `ScrapShopUI.cs`: renamed the ambiguous bottom Shop button (`REPAIR (+40 HP / 10)` / `REPARA (+40 HP / 10)`) to **`FIX REACTOR (+40 / 10)`** / **`REPARA REACTOR (+40/10)`** (preserving dynamic `+60` `ProMechanics` substitution) and the ally revive-speed upgrade (`REPAIR` / `REPARACIÓ`) to **`REVIVE SPEED`** / **`REANIMACIÓ`** so it is immediately distinct from `HEAL CAR (+50% / 15)` and `ARMOR`.
+- **Verification Results**: Visually verified EN & CA live Metal GPU Shop renders (`f200_shop_heal_en.png`, `f200_shop_heal_ca.png`, zero clipping); `99/99` EditMode passed, `99/99` PlayMode passed (`MemoryBudget`: `254 -> 254`, `delta=0`), `614/614` EN/CA parity, and macOS Universal build (`2026-12-29/MotorBrawl.app`) succeeded with `0` errors.

@@ -2036,7 +2036,7 @@
     },
     {
       "key": "scrap.shop.repair",
-      "value": "REPARA (+40 HP / 10)"
+      "value": "REPARA REACTOR (+40/10)"
     },
     {
       "key": "scrap.shop.refund_all",
@@ -2096,7 +2096,7 @@
     },
     {
       "key": "scrap.upgrade.repair",
-      "value": "REPARACIÓ"
+      "value": "REANIMACIÓ"
     },
     {
       "key": "scrap.upgrade.destruction",

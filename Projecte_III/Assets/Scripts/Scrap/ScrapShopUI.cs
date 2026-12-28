@@ -198,7 +198,7 @@ namespace MotorBrawl.Scrap
             _reactorFormat = LocalizationManager.Get("scrap.reactor", "REACTOR") + "  {0} / {1}";
             _hpFormat = LocalizationManager.Get("scrap.shop.hp_pill", "HP {0}/{1}");
             _healCarText = LocalizationManager.Get("scrap.shop.heal_car", "HEAL CAR (+50% / 15)");
-            string repairRaw = LocalizationManager.Get("scrap.shop.repair", "REPAIR (+40 HP / 10)");
+            string repairRaw = LocalizationManager.Get("scrap.shop.repair", "FIX REACTOR (+40 / 10)");
             _repairText = _reactorRepairHp != (int)ScrapUpgradeLedger.ReactorRepairHp
                 ? repairRaw.Replace("+40", "+" + _reactorRepairHp)
                 : repairRaw;
@@ -216,7 +216,7 @@ namespace MotorBrawl.Scrap
             _upgrades[(int)ScrapUpgrade.Stability] = LocalizationManager.Get("scrap.upgrade.stability", "STABILITY");
             _upgrades[(int)ScrapUpgrade.Turbo] = LocalizationManager.Get("scrap.upgrade.turbo", "TURBO");
             _upgrades[(int)ScrapUpgrade.Regeneration] = LocalizationManager.Get("scrap.upgrade.regeneration", "REGENERATION");
-            _upgrades[(int)ScrapUpgrade.Repair] = LocalizationManager.Get("scrap.upgrade.repair", "REPAIR");
+            _upgrades[(int)ScrapUpgrade.Repair] = LocalizationManager.Get("scrap.upgrade.repair", "REVIVE SPEED");
             _upgrades[(int)ScrapUpgrade.Destruction] = LocalizationManager.Get("scrap.upgrade.destruction", "DESTRUCTION");
             _upgrades[(int)ScrapUpgrade.Lifesteal] = LocalizationManager.Get("scrap.upgrade.lifesteal", "LIFESTEAL");
             DrawPreview();
