@@ -67,6 +67,8 @@ namespace MotorBrawl.Core
         public const int MaxUpgradeLevel = 5;
         public const int ReactorRepairCost = 10;
         public const float ReactorRepairHp = 40f;
+        public const int CarHealCost = 15;
+        public const float CarHealFraction = 0.50f;
 
         private static readonly float[] LevelPriceMult = { 1.0f, 1.5f, 2.2f, 3.0f, 4.0f };
 

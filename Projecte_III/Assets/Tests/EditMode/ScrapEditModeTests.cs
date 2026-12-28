@@ -1063,5 +1063,91 @@ namespace MotorBrawl.Tests.EditMode
             Assert.IsFalse(validator.TryAcceptCommand(-1, c2), "Invalid sender slot must be rejected.");
             Assert.IsFalse(validator.TryAcceptCommand(4, c2), "Out-of-bounds sender slot must be rejected.");
         }
+
+        [Test]
+        public void F200_WaveClearRevivesDownedAtHalfHp_ShopHealRestoresFullHp_AndOnlineCommandRoundTrips()
+        {
+            // 1. P0 dies mid-Wave 1 while P1 stays alive and finishes Wave 1 -> P0 revives at 50% HP & stays 50% in Wave 2 if unhealed!
+            var engine = new ScrapMatchEngine();
+            engine.Begin(ScrapDifficulty.Normal, new[] { true, true, false, false }, 20261228);
+            Vector3[] pos = { new Vector3(10f, 0f, 0f), new Vector3(-10f, 0f, 0f), Vector3.zero, Vector3.zero };
+            engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, pos);
+
+            int revivedSlot = -1, helperSlot = -99;
+            engine.OnPlayerRevived += (r, h) => { revivedSlot = r; helperSlot = h; };
+
+            // Advance Wave 1 until all spawns are out, leaving 1 enemy alive, THEN down P0 while P1 kills the final enemy!
+            for (int t = 0; t < 80; t++)
+            {
+                engine.Tick(1.0f, pos);
+                while (engine.AliveEnemiesCount > (engine.PendingSpawnsCount == 0 ? 1 : 0))
+                    engine.NotifyEnemyKilled(ScrapEnemyKind.Rookie, 1);
+                if (engine.PendingSpawnsCount == 0 && engine.AliveEnemiesCount == 1) break;
+            }
+            Assert.IsTrue(engine.DamagePlayer(0, 200f, 1));
+            Assert.IsTrue(engine.GetPlayerState(0).IsDowned);
+
+            // P1 kills the final enemy while P0 is still downed -> Wave 1 clears!
+            engine.NotifyEnemyKilled(ScrapEnemyKind.Rookie, 1);
+            engine.Tick(0.1f, pos);
+            Assert.AreEqual(ScrapPhase.WaveCleared, engine.Phase);
+            Assert.AreEqual(0, revivedSlot, "F-200/F-201: Downed P0 must fire OnPlayerRevived immediately on wave clear.");
+            Assert.AreEqual(ScrapMatchEngine.WaveClearReviveHelperSlot, helperSlot);
+            Assert.IsFalse(engine.GetPlayerState(0).IsDowned);
+            Assert.AreEqual(50f, engine.GetPlayerState(0).Hp, 0.1f, "F-200: Wave-clear revived teammate must respawn at 50% HP.");
+
+            // Enter Shop -> P0 stays at 50% HP; if P0 does NOT buy Heal Car, Wave 2 starts at 50% HP!
+            engine.Tick(ScrapMatchEngine.WaveClearedDurationSec + 0.1f, pos);
+            Assert.AreEqual(ScrapPhase.Shop, engine.Phase);
+            Assert.AreEqual(50f, engine.GetPlayerState(0).Hp, 0.1f);
+            engine.SetReady(0, true);
+            engine.SetReady(1, true);
+            engine.Tick(0.1f, pos);
+            Assert.AreEqual(ScrapPhase.Intro, engine.Phase);
+            Assert.AreEqual(2, engine.Wave);
+            Assert.AreEqual(50f, engine.GetPlayerState(0).Hp, 0.1f, "F-200: Unhealed revived player must start next wave at 50% HP.");
+
+            // 2. Now advance Wave 2 to final enemy, down P0, P1 finishes Wave 2 -> Vote -> Shop -> P0 buys Car Heal (15 Scrap -> 100% HP)!
+            engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, pos);
+            Assert.AreEqual(ScrapPhase.Combat, engine.Phase);
+            for (int t = 0; t < 120; t++)
+            {
+                engine.Tick(1.0f, pos);
+                while (engine.AliveEnemiesCount > (engine.PendingSpawnsCount == 0 ? 1 : 0))
+                    engine.NotifyEnemyKilled(ScrapEnemyKind.Rookie, 1);
+                if (engine.PendingSpawnsCount == 0 && engine.AliveEnemiesCount == 1) break;
+            }
+            Assert.IsTrue(engine.DamagePlayer(0, 200f, 2));
+            Assert.IsTrue(engine.GetPlayerState(0).IsDowned);
+            engine.NotifyEnemyKilled(ScrapEnemyKind.Rookie, 1);
+            engine.Tick(0.1f, pos);
+            Assert.AreEqual(ScrapPhase.WaveCleared, engine.Phase);
+            Assert.AreEqual(50f, engine.GetPlayerState(0).Hp, 0.1f);
+            engine.Tick(ScrapMatchEngine.WaveClearedDurationSec + 0.1f, pos);
+            if (engine.Phase == ScrapPhase.Vote)
+                engine.FinalizeVoteAndOpenShop();
+            Assert.AreEqual(ScrapPhase.Shop, engine.Phase);
+
+            engine.CollectScrap(30);
+            int scrapBefore = engine.GetPlayerState(0).Scrap;
+            Assert.IsTrue(engine.TryHealPlayer(0), "F-200: Damaged player with >= 15 Scrap must be able to buy Car Heal in Shop.");
+            Assert.AreEqual(scrapBefore - ScrapUpgradeLedger.CarHealCost, engine.GetPlayerState(0).Scrap);
+            Assert.AreEqual(100f, engine.GetPlayerState(0).Hp, 0.1f, "F-200: Buying Car Heal at 50% HP must restore straight to 100% HP.");
+            Assert.IsFalse(engine.TryHealPlayer(0), "F-200: Car Heal must refuse when already at full HP.");
+
+            engine.SetReady(0, true);
+            engine.SetReady(1, true);
+            engine.Tick(0.1f, pos);
+            Assert.AreEqual(3, engine.Wave);
+            Assert.AreEqual(100f, engine.GetPlayerState(0).Hp, 0.1f, "F-200: Healed player must enter Wave 3 at full 100% HP.");
+
+            // 3. Online ScrapCommandType.HealCar round-trips cleanly in exact 6-byte packet!
+            var healCmd = new ScrapCommandPacket { CommandType = ScrapCommandType.HealCar, Argument = 0, Amount = 0, Sequence = 5 };
+            byte[] bytes = healCmd.Serialize();
+            Assert.AreEqual(ScrapCommandPacket.ExactByteSize, bytes.Length);
+            Assert.IsTrue(ScrapCommandPacket.TryDeserialize(bytes, out ScrapCommandPacket parsed));
+            Assert.AreEqual(ScrapCommandType.HealCar, parsed.CommandType);
+            Assert.AreEqual(5, parsed.Sequence);
+        }
     }
 }

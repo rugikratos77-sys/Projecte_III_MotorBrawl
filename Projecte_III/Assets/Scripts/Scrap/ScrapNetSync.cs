@@ -45,6 +45,7 @@ namespace MotorBrawl.Scrap
         private readonly ScrapHud.PlayerHudSnapshot[] _clientHudBuf = new ScrapHud.PlayerHudSnapshot[ScrapMatchEngine.MaxPlayers];
         private readonly ScrapShopUI.PlayerShopView[] _clientShopViews = new ScrapShopUI.PlayerShopView[ScrapMatchEngine.MaxPlayers];
         private readonly ScrapVoteUI.PlayerVoteView[] _clientVoteViews = new ScrapVoteUI.PlayerVoteView[ScrapMatchEngine.MaxPlayers];
+        private readonly ushort[] _clientLastPlayerHp = new ushort[ScrapMatchEngine.MaxPlayers];
         private ushort _clientLastMutatorBits = ushort.MaxValue;
 
         // Per-pool-slot Client enemy interpolation state
@@ -349,6 +350,9 @@ namespace MotorBrawl.Scrap
                 case ScrapCommandType.RepairReactor:
                     changed = _mgr.ExecuteHostShopRepair(verifiedSenderSlot);
                     break;
+                case ScrapCommandType.HealCar:
+                    changed = _mgr.ExecuteHostShopHealCar(verifiedSenderSlot);
+                    break;
                 case ScrapCommandType.Ready:
                     _mgr.ExecuteHostShopToggleReady(verifiedSenderSlot);
                     changed = true;
@@ -436,6 +440,10 @@ namespace MotorBrawl.Scrap
                 Color accent = CartoonUITheme.GetPlayerAccentColor(i);
                 string label = isCpu ? $"CPU {i + 1}" : $"P{i + 1}";
 
+                if (active && pkt.Phase == ScrapPhase.Combat && _clientLastPlayerHp[i] > np.Hp && (_clientLastPlayerHp[i] - np.Hp) >= 1)
+                    _mgr.TriggerPlayerHurtFeedback(i, _clientLastPlayerHp[i] - np.Hp, isLocalHuman: !isCpu && i == ClientLocalSlot);
+                _clientLastPlayerHp[i] = active ? np.Hp : (ushort)0;
+
                 _clientHudBuf[i] = new ScrapHud.PlayerHudSnapshot
                 {
                     Active = active,
@@ -472,6 +480,8 @@ namespace MotorBrawl.Scrap
                 _clientShopViews[i].Label = label;
                 _clientShopViews[i].AccentColor = accent;
                 _clientShopViews[i].Scrap = np.Scrap;
+                _clientShopViews[i].Hp = np.Hp;
+                _clientShopViews[i].MaxHp = Mathf.Max(1, np.MaxHp);
                 _clientShopViews[i].Ready = ready;
 
                 _clientVoteViews[i] = new ScrapVoteUI.PlayerVoteView

@@ -43,10 +43,9 @@ namespace MotorBrawl.Scrap
             if (poolIndex < 0 || poolIndex >= _pool.Length) return null;
             ScrapEnemyUnit u = _pool[poolIndex];
             ScrapEnemyDef def = ScrapCatalog.GetEnemy(kind);
-            Mesh mesh = _meshFactory.GetMesh(kind);
-            Vector3 colSize = _meshFactory.GetColliderSize(kind);
+            ScrapVehicleSpec spec = _meshFactory.GetSpec(kind);
 
-            u.ResetForSpawn(poolIndex + 1, kind, def, def.Hp, pos, rot, mesh, _meshFactory.SharedMaterial, colSize, false);
+            u.ResetForSpawn(poolIndex + 1, kind, def, def.Hp, pos, rot, spec, false);
             u.Generation = generation;
             if (u.Rb != null)
             {
@@ -89,17 +88,47 @@ namespace MotorBrawl.Scrap
             go.tag = "vehicleElement";
             go.layer = 3; // Layer 3 ("Player") so immune respawning cars on layer 9 pass cleanly
 
-            MeshFilter mf = go.AddComponent<MeshFilter>();
-            MeshRenderer mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = _meshFactory.SharedMaterial;
-            mr.shadowCastingMode = ShadowCastingMode.On;
-
             BoxCollider bc = go.AddComponent<BoxCollider>();
             bc.sharedMaterial = _slidePhysicMat;
 
             Rigidbody rb = go.AddComponent<Rigidbody>();
             rb.interpolation = RigidbodyInterpolation.Interpolate;
             rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
+
+            // F-202: Visual-only MotorBrawl vehicle rig (Body + 4 Wheels + Role Attachment, zero child colliders!)
+            GameObject visualRoot = new GameObject("VisualRoot");
+            visualRoot.transform.SetParent(go.transform, false);
+
+            GameObject bodyGo = new GameObject("Body");
+            bodyGo.transform.SetParent(visualRoot.transform, false);
+            MeshFilter mf = bodyGo.AddComponent<MeshFilter>();
+            MeshRenderer mr = bodyGo.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = _meshFactory.SharedMaterial;
+            mr.shadowCastingMode = ShadowCastingMode.On;
+
+            var wheelFilters = new MeshFilter[4];
+            var wheelRenderers = new MeshRenderer[4];
+            var wheelTransforms = new Transform[4];
+            for (int w = 0; w < 4; w++)
+            {
+                GameObject wGo = new GameObject($"Wheel_{w}");
+                wGo.transform.SetParent(visualRoot.transform, false);
+                wheelFilters[w] = wGo.AddComponent<MeshFilter>();
+                MeshRenderer wMr = wGo.AddComponent<MeshRenderer>();
+                wMr.sharedMaterial = _meshFactory.SharedMaterial;
+                wMr.shadowCastingMode = ShadowCastingMode.On;
+                wheelRenderers[w] = wMr;
+                wheelTransforms[w] = wGo.transform;
+                wGo.SetActive(false);
+            }
+
+            GameObject attachGo = new GameObject("RoleAttachment");
+            attachGo.transform.SetParent(visualRoot.transform, false);
+            MeshFilter attachMf = attachGo.AddComponent<MeshFilter>();
+            MeshRenderer attachMr = attachGo.AddComponent<MeshRenderer>();
+            attachMr.sharedMaterial = _meshFactory.AttachmentMaterial;
+            attachMr.shadowCastingMode = ShadowCastingMode.On;
+            attachGo.SetActive(false);
 
             // Pooled Rammer ground telegraph stripe (inactive unless Rammer is telegraphing)
             GameObject stripe = new GameObject("TelegraphStripe");
@@ -125,8 +154,14 @@ namespace MotorBrawl.Scrap
             unit.PoolIndex = index;
             unit.Rb = rb;
             unit.BoxCol = bc;
+            unit.VisualRoot = visualRoot.transform;
             unit.MeshFilterRef = mf;
             unit.MeshRendererRef = mr;
+            unit.WheelFilters = wheelFilters;
+            unit.WheelRenderers = wheelRenderers;
+            unit.WheelTransforms = wheelTransforms;
+            unit.AttachmentFilter = attachMf;
+            unit.AttachmentRenderer = attachMr;
             unit.TelegraphStripeObj = stripe;
             unit.GuardianAuraRingObj = aura;
             unit.Deactivate();
@@ -152,8 +187,7 @@ namespace MotorBrawl.Scrap
             if (freeUnit == null) return null;
 
             ScrapEnemyDef def = ScrapCatalog.GetEnemy(kind);
-            Mesh mesh = _meshFactory.GetMesh(kind);
-            Vector3 colSize = _meshFactory.GetColliderSize(kind);
+            ScrapVehicleSpec spec = _meshFactory.GetSpec(kind);
 
             freeUnit.ResetForSpawn(
                 _nextEnemyId++,
@@ -162,9 +196,7 @@ namespace MotorBrawl.Scrap
                 scaledHp,
                 worldPos,
                 worldRot,
-                mesh,
-                _meshFactory.SharedMaterial,
-                colSize,
+                spec,
                 forceTargetReactor);
             _active.Add(freeUnit);
             return freeUnit;

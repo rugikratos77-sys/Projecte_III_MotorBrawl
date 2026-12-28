@@ -166,17 +166,17 @@ namespace MotorBrawl.Audio
             if (low.Contains("explod") || low.Contains("bomb") || low.Contains("boom"))
             {
                 key = "Psx98_Explosion_SFX";
-                baseVolume = 0.24f;
+                baseVolume = 0.18f;
             }
             else if (low.Contains("hitcar") || low == "hit_sfx" || low.Contains("crash"))
             {
                 key = "Psx98_CarHit_SFX";
-                baseVolume = 0.21f;
+                baseVolume = 0.16f;
             }
             else if (low.Contains("boost") || low.Contains("turbo"))
             {
                 key = "Psx98_Boost_SFX";
-                baseVolume = 0.21f;
+                baseVolume = 0.18f;
             }
             else if (low.Contains("countdownend"))
             {
@@ -764,7 +764,7 @@ namespace MotorBrawl.Audio
                 float crack = HashNoise(i) * Mathf.Exp(-t * 32f) * 0.70f;
                 d[i] = sub + blast + crack;
             }
-            return FinalizePsxClip(name, d, drive: 1.75f, sPuBits: 512f);
+            return FinalizePsxClip(name, d, drive: 1.38f, sPuBits: 512f);
         }
 
         private static AudioClip SynthCarHit(string name)
@@ -781,7 +781,7 @@ namespace MotorBrawl.Audio
                 float metal = Square(t * 410f, 0.35f) * Mathf.Exp(-t * 28f) * 0.35f;
                 d[i] = thud + crunch + metal;
             }
-            return FinalizePsxClip(name, d, drive: 1.65f, sPuBits: 512f);
+            return FinalizePsxClip(name, d, drive: 1.36f, sPuBits: 512f);
         }
 
         private static AudioClip SynthBoost(string name)

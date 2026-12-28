@@ -2353,6 +2353,22 @@
     {
       "key": "scrap.obj.hunt_detail",
       "value": "FUGITIVE: {0} / {1}"
+    },
+    {
+      "key": "scrap.shop.heal_car",
+      "value": "HEAL CAR (+50% / 15)"
+    },
+    {
+      "key": "scrap.shop.hp_pill",
+      "value": "HP {0}/{1}"
+    },
+    {
+      "key": "scrap.revive.wave_clear",
+      "value": "WAVE CLEARED! FALLEN ALLIES BACK AT 50% HP"
+    },
+    {
+      "key": "scrap.tip.combat_rules",
+      "value": "RAM FAST TO ATTACK SAFELY  •  DODGE ENEMY CHARGES & BLASTS!"
     }
   ]
 }

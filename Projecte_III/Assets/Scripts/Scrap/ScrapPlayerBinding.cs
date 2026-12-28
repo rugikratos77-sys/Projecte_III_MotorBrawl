@@ -31,12 +31,17 @@ namespace MotorBrawl.Scrap
         public bool WasRockingOverturned { get; private set; }
         public bool IsDownedLocked { get; private set; }
         public bool IsShopLocked { get; private set; }
-        public bool IsDamageImmune => Events != null && Events.inmunity;
+        public float HurtGraceRemaining { get; private set; }
+        public bool IsHurtFlashing => _hurtFlashRemaining > 0f;
+        public bool IsDamageImmune => (Events != null && Events.inmunity) || HurtGraceRemaining > 0f;
 
         private Vector3 _downedAnchorPos;
         private Quaternion _downedAnchorRot;
         private bool _hasDownedAnchor;
         private float _downedSparkTimer;
+        private float _hurtFlashRemaining;
+        private MeshRenderer _bodyRenderer;
+        private Material _savedBodyMaterial;
 
         public float TurboCooldownRatio01 =>
             EffectiveTurboCooldown > 0.01f
@@ -55,6 +60,8 @@ namespace MotorBrawl.Scrap
             Rb = Vehicle != null && Vehicle.vehicleRB != null
                 ? Vehicle.vehicleRB
                 : (carTransform != null ? carTransform.GetComponent<Rigidbody>() : null);
+            if (carTransform != null && carTransform.childCount > 0 && carTransform.GetChild(0).childCount > 0)
+                _bodyRenderer = carTransform.GetChild(0).GetChild(0).GetComponent<MeshRenderer>();
 
             if (Events != null)
             {
@@ -76,14 +83,57 @@ namespace MotorBrawl.Scrap
             if (Vehicle != null)
                 Vehicle.ExternalControlLock = IsDownedLocked || IsShopLocked;
             if (locked && Rb != null && !Rb.isKinematic)
+            {
                 Rb.velocity = new Vector3(0f, Rb.velocity.y, 0f);
+            }
+            else if (!locked && !IsDownedLocked)
+            {
+                // F-201 fail-safe: leaving Shop/Vote for a living car must always release brakes & kinematic lock!
+                SetWheelBrakesLocked(false);
+                if (Rb != null && Rb.isKinematic)
+                {
+                    Rb.isKinematic = false;
+                    Rb.useGravity = true;
+                }
+                if (ModifierHolder != null)
+                    ModifierHolder.canUseModifier = true;
+            }
         }
 
-        public void SetDowned(bool downed, bool teleportToSafeRespawn = false, Vector3 respawnPos = default, Quaternion respawnRot = default, Vector3 arenaCenter = default)
+        /// <summary>
+        /// F-204: Flashes the player's car bright crimson red briefly when taking damage and grants a short
+        /// post-hit grace window so multi-enemy bumps never melt HP silently in one frame.
+        /// </summary>
+        public void TriggerHurtFlash(Material hurtFlashMat, float flashDurationSec = 0.22f, float graceSec = 0.40f)
+        {
+            HurtGraceRemaining = Mathf.Max(HurtGraceRemaining, graceSec);
+            if (_bodyRenderer == null || hurtFlashMat == null) return;
+            if (_hurtFlashRemaining <= 0f)
+                _savedBodyMaterial = (Events != null && Events.DefaultMaterial != null) ? Events.DefaultMaterial : _bodyRenderer.sharedMaterial;
+            _hurtFlashRemaining = Mathf.Max(_hurtFlashRemaining, flashDurationSec);
+            _bodyRenderer.sharedMaterial = hurtFlashMat;
+        }
+
+        private void ClearHurtFlashNow()
+        {
+            if (_hurtFlashRemaining <= 0f) return;
+            _hurtFlashRemaining = 0f;
+            if (_bodyRenderer != null)
+            {
+                Material restore = (Events != null && Events.DefaultMaterial != null) ? Events.DefaultMaterial : _savedBodyMaterial;
+                if (restore != null)
+                    _bodyRenderer.sharedMaterial = restore;
+            }
+            _savedBodyMaterial = null;
+        }
+
+        public void SetDowned(bool downed, bool teleportToSafeRespawn = false, Vector3 respawnPos = default, Quaternion respawnRot = default, Vector3 arenaCenter = default, bool grantImmunity = true)
         {
             IsDownedLocked = downed;
             FlippedElapsed = 0f;
             WasRockingOverturned = false;
+            ClearHurtFlashNow();
+            if (downed) HurtGraceRemaining = 0f;
             if (downed)
             {
                 DownedElapsed = 0f;
@@ -160,7 +210,10 @@ namespace MotorBrawl.Scrap
                 if (ModifierHolder != null)
                     ModifierHolder.canUseModifier = true;
                 if (Events != null)
-                    Events.GrantScrapReviveImmunity(2.0f);
+                {
+                    if (grantImmunity) Events.GrantScrapReviveImmunity(2.0f);
+                    else Events.ClearScrapImmunityAndRestoreLayer();
+                }
             }
         }
 
@@ -271,6 +324,16 @@ namespace MotorBrawl.Scrap
             // F-193 fail-safe: guarantee SCRAP player cars are NEVER stuck on layer 9 (which ignores layer-3 enemies!)
             if (CarTransform.gameObject.layer == 9 && Events != null)
                 Events.ForceRestoreScrapCollisionLayer();
+
+            // F-204: Tick post-hit hurt flash & brief damage grace timer cleanly!
+            if (HurtGraceRemaining > 0f)
+                HurtGraceRemaining = Mathf.Max(0f, HurtGraceRemaining - dt);
+            if (_hurtFlashRemaining > 0f)
+            {
+                _hurtFlashRemaining -= dt;
+                if (_hurtFlashRemaining <= 0f)
+                    ClearHurtFlashNow();
+            }
 
             EffectiveTurboCooldown = Mathf.Max(1.0f, ScrapCatalog.TurboBaseCooldownSec * Mathf.Clamp(stats.TurboCooldownMult, 0.3f, 1.5f));
             float totalBaseSpd = stats.SpeedMult * Mathf.Clamp(mutatorSpeedMult, 0.5f, 2.0f);
@@ -480,6 +543,8 @@ namespace MotorBrawl.Scrap
 
         public void RestoreOnDestroy()
         {
+            ClearHurtFlashNow();
+            HurtGraceRemaining = 0f;
             IsDownedLocked = false;
             IsShopLocked = false;
             _hasDownedAnchor = false;

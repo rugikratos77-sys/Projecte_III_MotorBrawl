@@ -25,12 +25,14 @@ namespace MotorBrawl.Scrap
         }
 
         private readonly Card[] _cards = new Card[4];
+        private readonly DamagePopup[] _damagePopups = new DamagePopup[4];
+        private readonly Image[] _vignetteEdges = new Image[4];
         private RectTransform _screen, _team;
         private Canvas _canvas;
         private Camera _camera;
-        private Image _reactorFill, _banner;
-        private TextMeshProUGUI _waveText, _objectiveText, _counter, _reactorText, _bannerText;
-        private float _bannerTime;
+        private Image _reactorFill, _banner, _tipPill;
+        private TextMeshProUGUI _waveText, _objectiveText, _counter, _reactorText, _bannerText, _tipText;
+        private float _bannerTime, _tipTime, _vignetteTimer;
         private bool _timed, _started;
         private ScrapPhase _phase;
         private ScrapObjective _objective;
@@ -71,12 +73,71 @@ namespace MotorBrawl.Scrap
             _bannerText = ScrapUi.Text("Message", _banner.transform, 0, 0, 526, 53, 38, Color.white);
             _banner.gameObject.SetActive(false);
 
+            // F-204: Compact Wave 1 combat clarity tip pill (explains safe fast ramming vs dodging enemy hits/blasts)
+            _tipPill = ScrapUi.Panel("CombatTip", transform, 0, -226, 780, 38, Theme.NavyDeep, true, top);
+            _tipText = ScrapUi.Text("TipMsg", _tipPill.transform, 0, 0, 744, 32, 22, Theme.SunGold);
+            _tipPill.gameObject.SetActive(false);
+
+            // F-204: Subtle crimson screen-edge hurt vignette (4 thin edge borders, zero center clutter!)
+            Color vigInit = new Color(0.95f, 0.08f, 0.14f, 0f);
+            _vignetteEdges[0] = CreateVignetteEdge("HurtEdgeTop", new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -28), new Vector2(0, 0), vigInit);
+            _vignetteEdges[1] = CreateVignetteEdge("HurtEdgeBottom", new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 0), new Vector2(0, 28), vigInit);
+            _vignetteEdges[2] = CreateVignetteEdge("HurtEdgeLeft", new Vector2(0, 0), new Vector2(0, 1), new Vector2(0, 0), new Vector2(30, 0), vigInit);
+            _vignetteEdges[3] = CreateVignetteEdge("HurtEdgeRight", new Vector2(1, 0), new Vector2(1, 1), new Vector2(-30, 0), new Vector2(0, 0), vigInit);
+
             _team = new GameObject("Team", typeof(RectTransform)).GetComponent<RectTransform>();
             _team.SetParent(transform, false);
             _team.anchorMin = _team.anchorMax = new Vector2(.5f, 0);
             _team.pivot = new Vector2(.5f, 0);
             _team.sizeDelta = Vector2.zero;
-            for (int i = 0; i < _cards.Length; i++) _cards[i] = new Card(this, i);
+            for (int i = 0; i < _cards.Length; i++)
+            {
+                _cards[i] = new Card(this, i);
+                _damagePopups[i] = new DamagePopup(this, i);
+            }
+        }
+
+        private Image CreateVignetteEdge(string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax, Color color)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            var img = go.GetComponent<Image>();
+            RectTransform rt = img.rectTransform;
+            rt.SetParent(transform, false);
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.offsetMin = offsetMin;
+            rt.offsetMax = offsetMax;
+            img.color = color;
+            img.raycastTarget = false;
+            go.SetActive(false);
+            return img;
+        }
+
+        /// <summary>
+        /// F-204: Triggers unmistakable synchronized damage feedback when a player loses HP:
+        /// - Floating crimson "-HP" popup rising right above the hit car,
+        /// - Red flash + punch bounce on that player's bottom HUD card,
+        /// - Subtle red screen-edge damage border flash when a human player is hit.
+        /// </summary>
+        public void ShowPlayerDamageFeedback(int slot, float damageAmount, Vector3 worldPos, bool isHumanPlayer)
+        {
+            if (slot < 0 || slot >= _cards.Length || damageAmount <= 0.5f) return;
+            _cards[slot].TriggerHurtFlash();
+            _damagePopups[slot].Show(Mathf.CeilToInt(damageAmount), worldPos);
+            if (isHumanPlayer)
+            {
+                _vignetteTimer = 0.34f;
+                for (int i = 0; i < _vignetteEdges.Length; i++)
+                    if (_vignetteEdges[i] != null) _vignetteEdges[i].gameObject.SetActive(true);
+            }
+        }
+
+        public void ShowCombatRuleTip(float durationSec = 5.5f)
+        {
+            if (_tipPill == null || _tipText == null) return;
+            _tipText.text = LocalizationManager.Get("scrap.tip.combat_rules", "RAM FAST TO ATTACK SAFELY  •  DODGE ENEMY CHARGES & BLASTS!");
+            _tipTime = durationSec;
+            _tipPill.gameObject.SetActive(durationSec > 0f);
         }
 
         private void LoadLanguage()
@@ -207,21 +268,42 @@ namespace MotorBrawl.Scrap
 
         private void LateUpdate()
         {
+            float dt = Time.deltaTime;
             if (_bannerTime > 0)
             {
-                _bannerTime -= Time.deltaTime;
+                _bannerTime -= dt;
                 if (_bannerTime <= 0) _banner.gameObject.SetActive(false);
+            }
+            if (_tipTime > 0)
+            {
+                _tipTime -= dt;
+                if (_tipTime <= 0 && _tipPill != null) _tipPill.gameObject.SetActive(false);
+            }
+            if (_vignetteTimer > 0f)
+            {
+                _vignetteTimer = Mathf.Max(0f, _vignetteTimer - dt);
+                float alpha = (_vignetteTimer / 0.34f) * 0.38f;
+                for (int i = 0; i < _vignetteEdges.Length; i++)
+                {
+                    if (_vignetteEdges[i] == null) continue;
+                    Color c = _vignetteEdges[i].color;
+                    c.a = alpha;
+                    _vignetteEdges[i].color = c;
+                    if (_vignetteTimer <= 0f) _vignetteEdges[i].gameObject.SetActive(false);
+                }
             }
             if (!_canvas.enabled) return;
             Vector2 size = _screen.rect.size;
             float scale = Mathf.Min(1f, size.x / 1350f);
             if (_team.localScale.x != scale) _team.localScale = Vector3.one * scale;
+            if (_camera == null || !_camera.isActiveAndEnabled) _camera = Camera.main;
             for (int i = 0; i < _cards.Length; i++)
             {
                 Card card = _cards[i];
-                if (!card.NeedsHelp) continue;
-                if (_camera == null || !_camera.isActiveAndEnabled) _camera = Camera.main;
-                card.Project(_camera, size);
+                card.TickHurtVisual(dt);
+                if (card.NeedsHelp)
+                    card.Project(_camera, size);
+                _damagePopups[i].Tick(dt, _camera, size);
             }
         }
 
@@ -244,18 +326,19 @@ namespace MotorBrawl.Scrap
         private sealed class Card
         {
             private readonly RectTransform _root, _marker;
-            private readonly Image _badge, _pip, _bar, _ring, _markerPromptBg;
+            private readonly Image _bg, _badge, _pip, _bar, _ring, _markerPromptBg;
             private readonly TextMeshProUGUI _name, _wallet, _turbo, _health, _markerPromptText;
             private readonly string _defaultName;
             private PlayerHudSnapshot _last;
             private int _hp, _maxHp, _progress, _seconds;
-            private float _fill;
+            private float _fill, _hurtFlashTimer;
             internal bool NeedsHelp => _last.Active && _last.IsDowned;
 
             internal Card(ScrapHud hud, int index)
             {
                 _defaultName = "P" + (index + 1);
-                _root = ScrapUi.Panel(_defaultName, hud._team, 0, 58, 320, 86, Theme.NavyPanel).rectTransform;
+                _bg = ScrapUi.Panel(_defaultName, hud._team, 0, 58, 320, 86, Theme.NavyPanel);
+                _root = _bg.rectTransform;
                 _badge = ScrapUi.Panel("Badge", _root, -117, 18, 68, 34, Theme.ArcadeBlue, true);
                 _name = ScrapUi.Text("Driver", _badge.transform, 0, 0, 59, 29, 23, Color.white);
                 _wallet = ScrapUi.Text("Scrap", _root, -12, 18, 138, 32, 24, Theme.SunGold);
@@ -349,6 +432,20 @@ namespace MotorBrawl.Scrap
                 _last = p;
             }
 
+            internal void TriggerHurtFlash()
+            {
+                _hurtFlashTimer = 0.38f;
+            }
+
+            internal void TickHurtVisual(float dt)
+            {
+                if (_hurtFlashTimer <= 0f) return;
+                _hurtFlashTimer = Mathf.Max(0f, _hurtFlashTimer - dt);
+                float t = _hurtFlashTimer / 0.38f;
+                if (_bg != null) _bg.color = Color.Lerp(Theme.NavyPanel, Theme.HotCrimson, t * 0.85f);
+                _root.localScale = Vector3.one * (1f + t * 0.11f);
+            }
+
             internal void Project(Camera camera, Vector2 size)
             {
                 bool visible = camera != null;
@@ -365,6 +462,52 @@ namespace MotorBrawl.Scrap
                 if (Mathf.Abs(x) < 389) y = Mathf.Min(y, size.y * .5f - 248);
                 _marker.anchoredPosition = new Vector2(x, y);
                 _marker.localScale = Vector3.one * (1f + .11f * Mathf.Sin(Time.time * 7f));
+            }
+        }
+
+        private sealed class DamagePopup
+        {
+            private readonly RectTransform _root;
+            private readonly TextMeshProUGUI _text;
+            private Vector3 _worldPos;
+            private float _elapsed;
+            private const float Duration = 0.88f;
+
+            internal DamagePopup(ScrapHud hud, int slot)
+            {
+                _text = ScrapUi.Text($"HurtPop_{slot}", hud.transform, 0, 0, 180, 54, 42, Theme.HotCrimson, outline: true);
+                _root = _text.rectTransform;
+                _text.gameObject.SetActive(false);
+            }
+
+            internal void Show(int dmg, Vector3 worldPos)
+            {
+                _worldPos = worldPos + Vector3.up * 2.0f;
+                _elapsed = 0.001f;
+                _text.SetText("-{0}", dmg);
+                _text.color = Theme.HotCrimson;
+                _text.gameObject.SetActive(true);
+            }
+
+            internal void Tick(float dt, Camera camera, Vector2 size)
+            {
+                if (_elapsed <= 0f) return;
+                _elapsed += dt;
+                if (_elapsed >= Duration || camera == null)
+                {
+                    _elapsed = 0f;
+                    _text.gameObject.SetActive(false);
+                    return;
+                }
+                float u = _elapsed / Duration;
+                Vector3 v = camera.WorldToViewportPoint(_worldPos + Vector3.up * (u * 2.2f));
+                if (v.z < 0f) { _text.gameObject.SetActive(false); return; }
+                _root.anchoredPosition = new Vector2((v.x - 0.5f) * size.x, (v.y - 0.5f) * size.y + 18f);
+                float popScale = u < 0.18f ? Mathf.Lerp(1.38f, 1.05f, u / 0.18f) : Mathf.Lerp(1.05f, 0.85f, (u - 0.18f) / 0.82f);
+                _root.localScale = Vector3.one * popScale;
+                Color c = Theme.HotCrimson;
+                c.a = u < 0.65f ? 1f : Mathf.Clamp01(1f - (u - 0.65f) / 0.35f);
+                _text.color = c;
             }
         }
     }

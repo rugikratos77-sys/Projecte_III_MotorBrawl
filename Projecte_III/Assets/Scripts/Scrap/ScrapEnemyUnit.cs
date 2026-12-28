@@ -20,10 +20,22 @@ namespace MotorBrawl.Scrap
 
         public Rigidbody Rb { get; internal set; }
         public BoxCollider BoxCol { get; internal set; }
+        public Transform VisualRoot { get; internal set; }
         public MeshFilter MeshFilterRef { get; internal set; }
         public MeshRenderer MeshRendererRef { get; internal set; }
+        public MeshFilter[] WheelFilters { get; internal set; }
+        public MeshRenderer[] WheelRenderers { get; internal set; }
+        public Transform[] WheelTransforms { get; internal set; }
+        public MeshFilter AttachmentFilter { get; internal set; }
+        public MeshRenderer AttachmentRenderer { get; internal set; }
         public GameObject TelegraphStripeObj { get; internal set; }
         public GameObject GuardianAuraRingObj { get; internal set; }
+
+        private Material _normalBodyMat;
+        private Material _normalAttachmentMat;
+        private Quaternion[] _wheelBaseRots = new Quaternion[4];
+        private float _wheelSpinDeg;
+        private bool _isHitFlashing;
 
         // Combat & status state (all updated centrally by ScrapGameManager.FixedUpdate)
         public Vector3 CachedVelocity;
@@ -66,9 +78,7 @@ namespace MotorBrawl.Scrap
             float scaledHp,
             Vector3 worldPos,
             Quaternion worldRot,
-            Mesh mesh,
-            Material sharedMat,
-            Vector3 colliderSize,
+            ScrapVehicleSpec spec,
             bool forceTargetReactor)
         {
             EnemyId = enemyId;
@@ -85,6 +95,8 @@ namespace MotorBrawl.Scrap
             OilTimer = 0f;
             PaintTimer = 0f;
             HitFlashTimer = 0f;
+            _isHitFlashing = false;
+            _wheelSpinDeg = 0f;
             ReactorAttackCooldown = 0.4f;
             KamikazeBlinkTimer = 0f;
             LastAttackerSlot = -1;
@@ -107,9 +119,62 @@ namespace MotorBrawl.Scrap
             for (int i = 0; i < _lastPlayerHitTime.Length; i++)
                 _lastPlayerHitTime[i] = -99f;
 
-            if (MeshFilterRef != null) MeshFilterRef.sharedMesh = mesh;
-            if (MeshRendererRef != null) MeshRendererRef.sharedMaterial = sharedMat;
+            _normalBodyMat = spec.BodyMaterial;
+            _normalAttachmentMat = spec.AttachmentMaterial;
 
+            if (VisualRoot != null)
+            {
+                VisualRoot.localScale = spec.RootScale;
+                VisualRoot.localPosition = spec.VisualOffset;
+                VisualRoot.localRotation = Quaternion.identity;
+            }
+
+            if (MeshFilterRef != null)
+            {
+                MeshFilterRef.sharedMesh = spec.BodyMesh;
+                MeshFilterRef.transform.localPosition = spec.BodyLocalPos;
+                MeshFilterRef.transform.localRotation = spec.BodyLocalRot;
+                MeshFilterRef.transform.localScale = spec.BodyLocalScale;
+            }
+            if (MeshRendererRef != null)
+                MeshRendererRef.sharedMaterial = spec.BodyMaterial;
+
+            if (WheelFilters != null && WheelRenderers != null && WheelTransforms != null)
+            {
+                int wheelCount = (spec.WheelMesh != null && spec.WheelLocalPositions != null)
+                    ? Mathf.Min(WheelFilters.Length, spec.WheelLocalPositions.Length)
+                    : 0;
+                for (int w = 0; w < WheelFilters.Length; w++)
+                {
+                    bool activeW = w < wheelCount;
+                    WheelTransforms[w].gameObject.SetActive(activeW);
+                    if (!activeW) continue;
+                    WheelFilters[w].sharedMesh = spec.WheelMesh;
+                    WheelRenderers[w].sharedMaterial = spec.BodyMaterial;
+                    WheelTransforms[w].localPosition = spec.WheelLocalPositions[w];
+                    Quaternion baseRot = (spec.WheelLocalRotations != null && w < spec.WheelLocalRotations.Length)
+                        ? spec.WheelLocalRotations[w]
+                        : Quaternion.identity;
+                    _wheelBaseRots[w] = baseRot;
+                    WheelTransforms[w].localRotation = baseRot;
+                    WheelTransforms[w].localScale = (spec.WheelLocalScales != null && w < spec.WheelLocalScales.Length)
+                        ? spec.WheelLocalScales[w]
+                        : Vector3.one;
+                }
+            }
+
+            if (AttachmentFilter != null && AttachmentRenderer != null)
+            {
+                bool hasAttach = spec.AttachmentMesh != null;
+                AttachmentFilter.gameObject.SetActive(hasAttach);
+                if (hasAttach)
+                {
+                    AttachmentFilter.sharedMesh = spec.AttachmentMesh;
+                    AttachmentRenderer.sharedMaterial = spec.AttachmentMaterial;
+                }
+            }
+
+            Vector3 colliderSize = spec.ColliderSize;
             if (TelegraphStripeObj != null) TelegraphStripeObj.SetActive(false);
             if (GuardianAuraRingObj != null)
             {
@@ -143,6 +208,41 @@ namespace MotorBrawl.Scrap
             }
 
             gameObject.SetActive(true);
+        }
+
+        public void SetHitFlash(bool flash, Material hitFlashMaterial)
+        {
+            if (_isHitFlashing == flash) return;
+            _isHitFlashing = flash;
+            Material bodyMat = flash && hitFlashMaterial != null ? hitFlashMaterial : _normalBodyMat;
+            Material attachMat = flash && hitFlashMaterial != null ? hitFlashMaterial : _normalAttachmentMat;
+
+            if (MeshRendererRef != null && bodyMat != null)
+                MeshRendererRef.sharedMaterial = bodyMat;
+            if (WheelRenderers != null && bodyMat != null)
+            {
+                for (int w = 0; w < WheelRenderers.Length; w++)
+                {
+                    if (WheelRenderers[w] != null && WheelRenderers[w].gameObject.activeSelf)
+                        WheelRenderers[w].sharedMaterial = bodyMat;
+                }
+            }
+            if (AttachmentRenderer != null && AttachmentRenderer.gameObject.activeSelf && attachMat != null)
+                AttachmentRenderer.sharedMaterial = attachMat;
+        }
+
+        public void SpinWheels(float forwardSpeedMps, float dt)
+        {
+            if (WheelTransforms == null || Mathf.Abs(forwardSpeedMps) < 0.25f) return;
+            _wheelSpinDeg = (_wheelSpinDeg + forwardSpeedMps * dt * 155f) % 360f;
+            for (int w = 0; w < WheelTransforms.Length; w++)
+            {
+                Transform wt = WheelTransforms[w];
+                if (wt == null || !wt.gameObject.activeSelf) continue;
+                // Right-side wheels are flipped 180 deg around Y in Toon Vehicles Free prefabs, so invert local X spin for them!
+                float sign = wt.localPosition.x > 0f ? -1f : 1f;
+                wt.localRotation = _wheelBaseRots[w] * Quaternion.Euler(_wheelSpinDeg * sign, 0f, 0f);
+            }
         }
 
         public void SetTelegraphVisible(bool visible, Vector3 chargeDir)

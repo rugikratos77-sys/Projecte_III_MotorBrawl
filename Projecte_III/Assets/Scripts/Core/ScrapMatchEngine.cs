@@ -37,6 +37,8 @@ namespace MotorBrawl.Core
         public const float WaveClearedFreeReactorHealFraction = 0.03f;
         public const float WaveLostPauseSec = 2.6f;
         public const float RegenOutOfCombatDelaySec = 5.0f;
+        public const int WaveClearReviveHelperSlot = -2;
+        public const float WaveClearReviveHpFraction = 0.50f;
 
         public ScrapPhase Phase { get; private set; } = ScrapPhase.Boot;
         public ScrapDifficulty Difficulty { get; private set; } = ScrapDifficulty.Normal;
@@ -70,7 +72,8 @@ namespace MotorBrawl.Core
 
         public event Action<ScrapPhase> OnPhaseChanged;
         public event Action<int> OnPlayerDowned;
-        public event Action<int, int> OnPlayerRevived; // revivedSlot, helperSlot (-1 = auto respawn)
+        public event Action<int, float> OnPlayerDamaged; // slot, damageAmount
+        public event Action<int, int> OnPlayerRevived; // revivedSlot, helperSlot (-1 = auto respawn, -2 = wave clear)
         public event Action<ScrapEnemyKind, int> OnSpawnRequested; // kind, gateIndex
         public event Action<int> OnScrapAwarded; // amount per player
         public event Action OnSurvivalTimeUpClearEnemies;
@@ -214,12 +217,26 @@ namespace MotorBrawl.Core
             _waveSchedule.AddRange(ScrapWaveTable.BuildSpawnSchedule(waveNumber, _activeTeamSize, Difficulty, MatchSeed, Mutators.ActiveBits));
             Combos.Reset();
 
+            bool resetFullHp = waveNumber <= 1 || !captureSnapshot;
             for (int i = 0; i < MaxPlayers; i++)
             {
                 if (!_players[i].Active) continue;
                 ScrapPlayerEffectiveStats stats = Upgrades.GetEffectiveStats(i);
-                _players[i].MaxHp = Mathf.Round(ScrapCatalog.BasePlayerMaxHp * stats.MaxHpMult);
-                _players[i].Hp = _players[i].MaxHp;
+                float nextMaxHp = Mathf.Max(1f, Mathf.Round(ScrapCatalog.BasePlayerMaxHp * stats.MaxHpMult));
+                _players[i].MaxHp = nextMaxHp;
+                if (resetFullHp)
+                {
+                    _players[i].Hp = nextMaxHp;
+                }
+                else
+                {
+                    // F-200: Preserve HP carried out of the Shop (e.g. 50% HP after wave-end revive,
+                    // or 100% if the player bought Car Heal in the Shop!).
+                    float carried = _players[i].IsDowned || _players[i].Hp <= 0f
+                        ? Mathf.Max(1f, Mathf.Round(nextMaxHp * WaveClearReviveHpFraction))
+                        : _players[i].Hp;
+                    _players[i].Hp = Mathf.Clamp(carried, 1f, nextMaxHp);
+                }
                 _players[i].IsDowned = false;
                 _players[i].ReviveProgressSec = 0f;
                 _players[i].AutoRespawnRemaining = 0f;
@@ -472,6 +489,21 @@ namespace MotorBrawl.Core
 
         private void CompleteCurrentWave()
         {
+            // F-200 / F-201: If any teammate died mid-wave while surviving teammates finished the round,
+            // revive every downed player immediately at 50% HP (firing OnPlayerRevived so physics unlocks cleanly!)
+            // so they can purchase full HP restoration in the between-wave Shop menu.
+            for (int i = 0; i < MaxPlayers; i++)
+            {
+                if (!_players[i].Active || !_players[i].IsDowned) continue;
+                _players[i].IsDowned = false;
+                _players[i].ReviveProgressSec = 0f;
+                _players[i].AutoRespawnRemaining = 0f;
+                _players[i].DownedByEnemyId = -1;
+                _players[i].TimeSinceCombatSec = 0f;
+                _players[i].Hp = Mathf.Max(1f, Mathf.Round(_players[i].MaxHp * WaveClearReviveHpFraction));
+                OnPlayerRevived?.Invoke(i, WaveClearReviveHelperSlot);
+            }
+
             ScrapWaveSpec spec = ScrapWaveTable.GetWaveSpec(Wave, MatchSeed);
             if (spec.CompletionBonusScrap > 0)
                 CollectScrap(spec.CompletionBonusScrap);
@@ -566,9 +598,32 @@ namespace MotorBrawl.Core
             return true;
         }
 
+        /// <summary>
+        /// F-200: Allows a player in the between-wave Shop to purchase personal car HP restoration
+        /// (+50% MaxHP for 15 Scrap, so a player revived at 50% HP on wave clear restores straight to 100%).
+        /// </summary>
+        public bool TryHealPlayer(int slot)
+        {
+            if (Phase != ScrapPhase.Shop || slot < 0 || slot >= MaxPlayers || !_players[slot].Active || _players[slot].IsDowned)
+                return false;
+            if (_players[slot].Hp >= _players[slot].MaxHp - 0.01f) return false;
+            if (_players[slot].Scrap < ScrapUpgradeLedger.CarHealCost) return false;
+
+            float healAmount = Mathf.Max(1f, Mathf.Round(_players[slot].MaxHp * ScrapUpgradeLedger.CarHealFraction));
+            _players[slot].Scrap -= ScrapUpgradeLedger.CarHealCost;
+            _players[slot].Hp = Mathf.Min(_players[slot].MaxHp, _players[slot].Hp + healAmount);
+            return true;
+        }
+
         public void ApplyAutoAiShopping(int slot)
         {
             if (Phase != ScrapPhase.Shop || slot < 0 || slot >= MaxPlayers || !_players[slot].Active) return;
+
+            int healSteps = 2;
+            while (healSteps-- > 0 && _players[slot].Hp < _players[slot].MaxHp * 0.85f && _players[slot].Scrap >= ScrapUpgradeLedger.CarHealCost)
+            {
+                if (!TryHealPlayer(slot)) break;
+            }
 
             int repairBudgetSteps = 3;
             while (repairBudgetSteps-- > 0 && ReactorHp < ReactorMaxHp * 0.75f && _players[slot].Scrap >= ScrapUpgradeLedger.ReactorRepairCost)
@@ -641,7 +696,11 @@ namespace MotorBrawl.Core
             if (amount <= 0f) return false;
 
             _players[slot].TimeSinceCombatSec = 0f;
-            _players[slot].Hp = Mathf.Max(0f, _players[slot].Hp - amount);
+            float prevHp = _players[slot].Hp;
+            _players[slot].Hp = Mathf.Max(0f, prevHp - amount);
+            float applied = prevHp - _players[slot].Hp;
+            if (applied > 0.01f)
+                OnPlayerDamaged?.Invoke(slot, applied);
             if (_players[slot].Hp <= 0f)
             {
                 ScrapMutatorModifiers mut = Mutators.ComputeModifiers();

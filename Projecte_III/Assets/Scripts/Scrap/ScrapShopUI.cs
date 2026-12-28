@@ -27,6 +27,8 @@ namespace MotorBrawl.Scrap
             public string Label;
             public Color AccentColor;
             public int Scrap;
+            public float Hp;
+            public float MaxHp;
             public bool Ready;
             public UpgradeSlotView[] Upgrades;
         }
@@ -38,18 +40,18 @@ namespace MotorBrawl.Scrap
         }
 
         private const int UpgradeCount = 10;
-        private const int Repair = UpgradeCount, RefundAll = Repair + 1, Ready = RefundAll + 1;
+        private const int HealCar = UpgradeCount, Repair = HealCar + 1, RefundAll = Repair + 1, Ready = RefundAll + 1;
         private readonly Bay[] _bays = new Bay[ScrapMatchEngine.MaxPlayers];
         private readonly string[] _upgrades = new string[UpgradeCount];
         private readonly int[] _counts = new int[(int)ScrapEnemyKind.EscortTruck + 1];
         private readonly TextMeshProUGUI[] _preview = new TextMeshProUGUI[(int)ScrapEnemyKind.EscortTruck + 1];
         private Func<int, ScrapUpgrade, bool> _buy, _refund;
-        private Func<int, bool> _refundAll, _repair;
+        private Func<int, bool> _refundAll, _repair, _healCar;
         private Action<int> _toggleReady;
         private PlayerInputs[] _inputs;
         private RectTransform _layout;
         private TextMeshProUGUI _title, _next, _reactor, _clock;
-        private string _walletFormat, _reactorFormat, _ready, _done, _notReady, _max, _auto, _repairText, _refundText;
+        private string _walletFormat, _reactorFormat, _hpFormat, _ready, _done, _notReady, _max, _auto, _healCarText, _repairText, _refundText;
         private int _nextWave, _totalWaves, _seconds, _hp, _maxHp;
         private ScrapObjective _objective;
 
@@ -60,7 +62,8 @@ namespace MotorBrawl.Scrap
             Func<int, ScrapUpgrade, bool> onRefundUpgrade,
             Func<int, bool> onRefundAll,
             Func<int, bool> onRepairReactor,
-            Action<int> onToggleReady)
+            Action<int> onToggleReady,
+            Func<int, bool> onHealCar = null)
         {
             Canvas canvas = ScrapUi.Overlay("Scrap Shop", 66);
             canvas.gameObject.AddComponent<GraphicRaycaster>();
@@ -69,6 +72,7 @@ namespace MotorBrawl.Scrap
             ui._refund = onRefundUpgrade;
             ui._refundAll = onRefundAll;
             ui._repair = onRepairReactor;
+            ui._healCar = onHealCar;
             ui._toggleReady = onToggleReady;
             ui.Build();
             LocalizationManager.OnLanguageChanged += ui.OnLanguageChanged;
@@ -187,6 +191,8 @@ namespace MotorBrawl.Scrap
                 _nextWave + " / " + _totalWaves, objective);
             _walletFormat = LocalizationManager.Get("scrap.hud.wallet", "SCRAP: {0}");
             _reactorFormat = LocalizationManager.Get("scrap.reactor", "REACTOR") + "  {0} / {1}";
+            _hpFormat = LocalizationManager.Get("scrap.shop.hp_pill", "HP {0}/{1}");
+            _healCarText = LocalizationManager.Get("scrap.shop.heal_car", "HEAL CAR (+50% / 15)");
             _repairText = LocalizationManager.Get("scrap.shop.repair", "REPAIR (+40 HP / 10)");
             _refundText = LocalizationManager.Get("scrap.shop.refund_all", "REFUND ALL");
             _ready = LocalizationManager.Get("scrap.shop.ready", "READY");
@@ -258,10 +264,10 @@ namespace MotorBrawl.Scrap
             private readonly int _slot;
             private readonly string _defaultLabel;
             private readonly RectTransform _root, _body, _cursor;
-            private readonly Image _badge, _status;
-            private readonly TextMeshProUGUI _name, _wallet, _state, _cpu;
+            private readonly Image _badge, _hpPill, _status;
+            private readonly TextMeshProUGUI _name, _hpText, _wallet, _state, _cpu;
             private readonly Row[] _rows = new Row[UpgradeCount];
-            private readonly Control _repairButton, _refundButton, _readyButton;
+            private readonly Control _healCarButton, _repairButton, _refundButton, _readyButton;
             private PlayerShopView _last;
             private int _position, _active, _selected, _actionFrame;
             private Keys _held;
@@ -272,12 +278,14 @@ namespace MotorBrawl.Scrap
                 _slot = slot;
                 _defaultLabel = "P" + (slot + 1);
                 _root = ScrapUi.Panel(_defaultLabel, shop._layout, 0, 0, 920, 420, Theme.NavyPanel).rectTransform;
-                _badge = ScrapUi.Panel("Badge", _root, -352, 0, 180, 48, Theme.ArcadeBlue, true);
-                _name = ScrapUi.Text("Driver", _badge.transform, 0, 0, 150, 43, 35, Color.white);
+                _badge = ScrapUi.Panel("Badge", _root, -362, 0, 156, 48, Theme.ArcadeBlue, true);
+                _name = ScrapUi.Text("Driver", _badge.transform, 0, 0, 134, 43, 33, Color.white);
                 _name.richText = false;
-                _wallet = ScrapUi.Text("Scrap", _root, -60, 0, 380, 48, 36, Theme.SunGold);
-                _status = ScrapUi.Panel("Status", _root, 296, 0, 292, 44, Theme.NavyDeep, true);
-                _state = ScrapUi.Text("Ready", _status.transform, 0, 0, 264, 40, 30, Color.white);
+                _hpPill = ScrapUi.Panel("CarHP", _root, -196, 0, 160, 44, Theme.NavyDeep, true);
+                _hpText = ScrapUi.Text("HP", _hpPill.transform, 0, 0, 144, 38, 26, Theme.Emerald);
+                _wallet = ScrapUi.Text("Scrap", _root, 20, 0, 250, 48, 34, Theme.SunGold);
+                _status = ScrapUi.Panel("Status", _root, 304, 0, 276, 44, Theme.NavyDeep, true);
+                _state = ScrapUi.Text("Ready", _status.transform, 0, 0, 252, 40, 29, Color.white);
                 _cpu = ScrapUi.Text("Auto Upgrade", _root, 0, -30, 844, 52, 40, Theme.ArcadeBlue);
                 _body = new GameObject("Controls", typeof(RectTransform)).GetComponent<RectTransform>();
                 _body.SetParent(_root, false);
@@ -286,9 +294,10 @@ namespace MotorBrawl.Scrap
                 Theme.StyleComicBox(cursor, Theme.SunGold, false, 0, false);
                 _cursor = cursor.rectTransform;
                 for (int i = 0; i < _rows.Length; i++) _rows[i] = new Row(this, i);
-                _repairButton = new Control(this, _body, Repair, false, -278, 324, 54, 29);
-                _refundButton = new Control(this, _body, RefundAll, false, 14, 228, 54, 29);
-                _readyButton = new Control(this, _body, Ready, false, 294, 292, 54, 36);
+                _healCarButton = new Control(this, _body, HealCar, false, -336, 216, 54, 24);
+                _repairButton = new Control(this, _body, Repair, false, -108, 220, 54, 24);
+                _refundButton = new Control(this, _body, RefundAll, false, 104, 184, 54, 26);
+                _readyButton = new Control(this, _body, Ready, false, 322, 232, 54, 34);
                 Hide();
             }
 
@@ -308,14 +317,16 @@ namespace MotorBrawl.Scrap
                 _root.anchoredPosition = new Vector2(x, y);
                 _root.sizeDelta = new Vector2(920, cpu ? 140 : 420 * spacing);
                 float header = cpu ? 29 : 169 * spacing;
-                _badge.rectTransform.anchoredPosition = new Vector2(-352, header);
-                _wallet.rectTransform.anchoredPosition = new Vector2(-60, header);
-                _status.rectTransform.anchoredPosition = new Vector2(296, header);
+                _badge.rectTransform.anchoredPosition = new Vector2(-362, header);
+                _hpPill.rectTransform.anchoredPosition = new Vector2(-196, header);
+                _wallet.rectTransform.anchoredPosition = new Vector2(20, header);
+                _status.rectTransform.anchoredPosition = new Vector2(304, header);
                 _body.gameObject.SetActive(!cpu);
                 _cpu.gameObject.SetActive(cpu);
                 if (cpu) return;
                 for (int i = 0; i < _rows.Length; i++)
                     _rows[i].Root.anchoredPosition = new Vector2(i < 5 ? -224 : 224, (108 - 53 * (i % 5)) * spacing);
+                _healCarButton.Place(-165 * spacing);
                 _repairButton.Place(-165 * spacing);
                 _refundButton.Place(-165 * spacing);
                 _readyButton.Place(-165 * spacing);
@@ -338,12 +349,14 @@ namespace MotorBrawl.Scrap
                 if (reset || player.AccentColor != _last.AccentColor)
                     _badge.color = player.AccentColor.a > 0 ? player.AccentColor : Theme.GetPlayerAccentColor(_slot);
                 bool walletChanged = reset || player.Scrap != _last.Scrap;
+                bool hpChanged = reset || Mathf.CeilToInt(player.Hp) != Mathf.CeilToInt(_last.Hp) || Mathf.CeilToInt(player.MaxHp) != Mathf.CeilToInt(_last.MaxHp);
                 bool readyChanged = reset || player.Ready != _last.Ready;
                 _last = player;
                 if (reset) Relabel();
                 else
                 {
                     if (walletChanged) _wallet.SetText(_shop._walletFormat, player.Scrap);
+                    if (hpChanged) DrawCarHp();
                     if (readyChanged) DrawReady();
                 }
                 if (player.IsCpu) return;
@@ -354,8 +367,19 @@ namespace MotorBrawl.Scrap
                     _rows[i].Draw(data, player.Scrap, reset);
                     refundable |= data.CanRefund;
                 }
-                _repairButton.Enable(damaged && player.Scrap >= 10, Theme.Emerald);
+                bool carDamaged = player.MaxHp > 0.5f && player.Hp < player.MaxHp - 0.01f;
+                _healCarButton.Enable(carDamaged && player.Scrap >= ScrapUpgradeLedger.CarHealCost, Theme.Emerald);
+                _repairButton.Enable(damaged && player.Scrap >= ScrapUpgradeLedger.ReactorRepairCost, Theme.ArcadeBlue);
                 _refundButton.Enable(refundable, Theme.CreamCard);
+            }
+
+            private void DrawCarHp()
+            {
+                int hp = Mathf.Max(0, Mathf.CeilToInt(_last.Hp));
+                int maxHp = Mathf.Max(1, Mathf.CeilToInt(_last.MaxHp > 0.5f ? _last.MaxHp : ScrapCatalog.BasePlayerMaxHp));
+                _hpText.SetText(_shop._hpFormat, hp, maxHp);
+                float ratio = hp / (float)maxHp;
+                _hpText.color = ratio >= 0.75f ? Theme.Emerald : ratio >= 0.40f ? Theme.SunGold : Theme.HotCrimson;
             }
 
             private void DrawReady()
@@ -371,10 +395,12 @@ namespace MotorBrawl.Scrap
             {
                 if (!_last.Active) return;
                 _wallet.SetText(_shop._walletFormat, _last.Scrap);
+                DrawCarHp();
                 DrawReady();
                 if (_last.IsCpu) _cpu.text = _shop._auto;
                 else
                 {
+                    _healCarButton.Label.text = _shop._healCarText;
                     _repairButton.Label.text = _shop._repairText;
                     _refundButton.Label.text = _shop._refundText;
                     for (int i = 0; i < _rows.Length; i++) _rows[i].Relabel(_shop._upgrades[i], _shop._max);
@@ -385,7 +411,9 @@ namespace MotorBrawl.Scrap
             {
                 _selected = index;
                 RectTransform target = index < UpgradeCount ? _rows[index].Root
-                    : index == Repair ? _repairButton.Root : index == RefundAll ? _refundButton.Root : _readyButton.Root;
+                    : index == HealCar ? _healCarButton.Root
+                    : index == Repair ? _repairButton.Root
+                    : index == RefundAll ? _refundButton.Root : _readyButton.Root;
                 _cursor.anchoredPosition = target.anchoredPosition;
                 _cursor.sizeDelta = target.sizeDelta + new Vector2(8, 8);
             }
@@ -418,7 +446,7 @@ namespace MotorBrawl.Scrap
                 else if (dx != 0)
                 {
                     if (_selected < UpgradeCount) Select(_selected % 5 + (dx > 0 ? 5 : 0));
-                    else Select(Mathf.Clamp(_selected + dx, Repair, Ready));
+                    else Select(Mathf.Clamp(_selected + dx, HealCar, Ready));
                 }
                 if ((pressed & Keys.Decline) != 0) Act(_selected, true);
                 else if ((pressed & Keys.Accept) != 0) Act(_selected, false);
@@ -426,11 +454,11 @@ namespace MotorBrawl.Scrap
 
             private void MoveVertical(int direction)
             {
-                // Both columns wrap through the action bar. Its middle button returns to the left column.
+                // Both columns wrap through the 4-button action bar cleanly.
                 if (_selected >= UpgradeCount)
-                    Select((_selected == Ready ? 5 : 0) + (direction > 0 ? 0 : 4));
+                    Select((_selected >= RefundAll ? 5 : 0) + (direction > 0 ? 0 : 4));
                 else if (_selected % 5 + direction < 0 || _selected % 5 + direction > 4)
-                    Select(_selected < 5 ? Repair : Ready);
+                    Select(_selected < 5 ? HealCar : Ready);
                 else Select(_selected + direction);
             }
 
@@ -449,6 +477,7 @@ namespace MotorBrawl.Scrap
                     else if (!refund && _rows[index].Buy.Enabled) _shop._buy?.Invoke(_slot, (ScrapUpgrade)index);
                 }
                 else if (index == Ready) _shop._toggleReady?.Invoke(_slot);
+                else if (index == HealCar && _healCarButton.Enabled) _shop._healCar?.Invoke(_slot);
                 else if (index == Repair && _repairButton.Enabled) _shop._repair?.Invoke(_slot);
                 else if (index == RefundAll && _refundButton.Enabled) _shop._refundAll?.Invoke(_slot);
             }
@@ -463,7 +492,9 @@ namespace MotorBrawl.Scrap
 
                 internal Control(Bay bay, Transform parent, int index, bool refund, float x, float width, float height, float size)
                 {
-                    string name = index == Repair ? "Repair Reactor" : index == RefundAll ? "Refund All"
+                    string name = index == HealCar ? "Heal Car"
+                        : index == Repair ? "Repair Reactor"
+                        : index == RefundAll ? "Refund All"
                         : index == Ready ? "Ready" : refund ? "Refund" : "Buy";
                     _face = ScrapUi.Panel(name, parent, x, 0, width, height, Theme.CreamCard, index < UpgradeCount);
                     Root = _face.rectTransform;

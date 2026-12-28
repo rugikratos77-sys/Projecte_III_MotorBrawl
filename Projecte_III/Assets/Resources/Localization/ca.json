@@ -2353,6 +2353,22 @@
     {
       "key": "scrap.obj.hunt_detail",
       "value": "FUGITIU: {0} / {1}"
+    },
+    {
+      "key": "scrap.shop.heal_car",
+      "value": "CURAR COTXE (+50% / 15)"
+    },
+    {
+      "key": "scrap.shop.hp_pill",
+      "value": "VIDA {0}/{1}"
+    },
+    {
+      "key": "scrap.revive.wave_clear",
+      "value": "RONDA SUPERADA! CAIGUTS TORNEN AL 50% VIDA"
+    },
+    {
+      "key": "scrap.tip.combat_rules",
+      "value": "ENVESTEIX RÀPID PER ATACAR SEGUR  •  ESQUIVA CÀRREGUES I EXPLOSIONS!"
     }
   ]
 }

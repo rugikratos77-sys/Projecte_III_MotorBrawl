@@ -26,7 +26,8 @@ namespace MotorBrawl.Core
         RefundAll = 2,
         RepairReactor = 3,
         Ready = 4,
-        Vote = 5
+        Vote = 5,
+        HealCar = 6
     }
 
     [Flags]
@@ -422,7 +423,7 @@ namespace MotorBrawl.Core
                 using (var r = new BinaryReader(ms))
                 {
                     byte rawType = r.ReadByte();
-                    if (rawType > (byte)ScrapCommandType.Vote) return false;
+                    if (rawType > (byte)ScrapCommandType.HealCar) return false;
                     pkt.CommandType = (ScrapCommandType)rawType;
                     pkt.Argument = r.ReadByte();
                     pkt.Amount = r.ReadUInt16();

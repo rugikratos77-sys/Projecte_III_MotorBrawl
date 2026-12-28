@@ -72,10 +72,35 @@ namespace MotorBrawl.Scrap
 
         private bool _started;
         private bool _matchBegun;
+        private bool _anyRevivedOnWaveClear;
         private float _hudRefreshTimer;
         private float _aiReviveReassignTimer;
         private int _matchSeed;
         private ushort _lastPushedMutatorBits = ushort.MaxValue;
+
+        // F-203: Per-channel combat SFX throttling so simultaneous hits, explosions & pickup clusters never spike!
+        private enum ScrapSfxChannel { Hit, ReactorHit, Blast, Pickup, Event, PlayerHurt }
+        private readonly float[] _lastChannelSfxTime = { -10f, -10f, -10f, -10f, -10f, -10f };
+
+        private void PlayBalancedScrapSfx(ScrapSfxChannel channel, string sfxName, float pitch = -1f)
+        {
+            if (AudioManager.Instance == null || string.IsNullOrEmpty(sfxName)) return;
+            float now = Time.unscaledTime;
+            int idx = (int)channel;
+            float minGap;
+            switch (channel)
+            {
+                case ScrapSfxChannel.ReactorHit: minGap = 0.24f; break;
+                case ScrapSfxChannel.PlayerHurt: minGap = 0.18f; break;
+                case ScrapSfxChannel.Blast:      minGap = 0.16f; break;
+                case ScrapSfxChannel.Pickup:     minGap = 0.12f; break;
+                case ScrapSfxChannel.Hit:        minGap = 0.10f; break;
+                default:                         minGap = 0.05f; break;
+            }
+            if ((now - _lastChannelSfxTime[idx]) < minGap) return;
+            _lastChannelSfxTime[idx] = now;
+            AudioManager.Instance.Play_SFX(sfxName, pitch);
+        }
 
         private void Awake()
         {
@@ -123,7 +148,8 @@ namespace MotorBrawl.Scrap
                 HandleShopRefundUpgrade,
                 HandleShopRefundAll,
                 HandleShopRepairReactor,
-                HandleShopToggleReady);
+                HandleShopToggleReady,
+                HandleShopHealCar);
             ResultUI = ScrapResultUI.Create(OnRetryWaveClicked, OnPlayAgainClicked, OnBackToLobbyClicked);
 
             for (int i = 0; i < ScrapMatchEngine.MaxPlayers; i++)
@@ -137,6 +163,7 @@ namespace MotorBrawl.Scrap
             Engine = new ScrapMatchEngine();
             Engine.OnPhaseChanged += HandlePhaseChanged;
             Engine.OnPlayerDowned += HandlePlayerDowned;
+            Engine.OnPlayerDamaged += HandlePlayerDamaged;
             Engine.OnPlayerRevived += HandlePlayerRevived;
             Engine.OnSpawnRequested += HandleSpawnRequested;
             Engine.OnSurvivalTimeUpClearEnemies += HandleSurvivalTimeUpClearEnemies;
@@ -341,6 +368,10 @@ namespace MotorBrawl.Scrap
                 {
                     if (_bindings[i] != null)
                     {
+                        // F-201 fail-safe: a living player must NEVER stay frozen/kinematic/braked across wave transitions!
+                        if (!Engine.GetPlayerState(i).IsDowned && _bindings[i].IsDownedLocked)
+                            _bindings[i].SetDowned(false, arenaCenter: arenaCenter, grantImmunity: false);
+
                         ScrapPlayerEffectiveStats stats = Engine.GetPlayerEffectiveStats(i);
                         _bindings[i].Tick(dt, combatActive, stats, frenzyActive, mut.PlayerSpeedMult, mut.PlayerBrakeReverseMult, arenaCenter);
                         if (combatActive && _bindings[i].ConsumeDownedDistressSparkDue(dt) && FxPool != null && _bindings[i].CarTransform != null)
@@ -354,8 +385,7 @@ namespace MotorBrawl.Scrap
                     if (collected > 0)
                     {
                         Engine.CollectScrap(collected);
-                        if (AudioManager.Instance != null)
-                            AudioManager.Instance.Play_SFX("ModifierBox_SFX", 1.35f);
+                        PlayBalancedScrapSfx(ScrapSfxChannel.Pickup, "ModifierBox_SFX", 1.32f);
                     }
                 }
 
@@ -489,13 +519,14 @@ namespace MotorBrawl.Scrap
                 unit.CachedVelocity = rb.velocity;
                 unit.IsThreateningReactor = false;
 
-                // 1. Hit-flash material restore (zero material allocation!)
+                // 1. Hit-flash material restore & rolling wheel spin (zero material allocation!)
                 if (unit.HitFlashTimer > 0f)
                 {
                     unit.HitFlashTimer -= dt;
-                    if (unit.HitFlashTimer <= 0f && unit.MeshRendererRef != null)
-                        unit.MeshRendererRef.sharedMaterial = EnemyPool.MeshFactory.SharedMaterial;
+                    if (unit.HitFlashTimer <= 0f)
+                        unit.SetHitFlash(false, EnemyPool.MeshFactory.HitFlashMaterial);
                 }
+                unit.SpinWheels(Vector3.Dot(rb.velocity, unit.transform.forward), dt);
 
                 // 2. Status timers
                 if (unit.OilTimer > 0f) unit.OilTimer = Mathf.Max(0f, unit.OilTimer - dt);
@@ -514,7 +545,7 @@ namespace MotorBrawl.Scrap
                         Vector3 blastPos = unit.transform.position;
                         if (FxPool != null) FxPool.PlayKamikazeBlast(blastPos);
                         DerbyArenaManager.TriggerCameraShake(1.1f, 0.30f);
-                        if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("ExplodingBarrel_SFX", 1.05f);
+                        PlayBalancedScrapSfx(ScrapSfxChannel.Blast, "ExplodingBarrel_SFX", 1.05f);
                         ApplyAreaItemBlast(bombOwner, blastPos, 6.0f, 120f, 80f, 22f, 10f, 0.55f, causedByChainOrExplosion: true);
                         if (!unit.IsActive) continue;
                     }
@@ -597,7 +628,7 @@ namespace MotorBrawl.Scrap
                         if (Reactor != null) Reactor.TriggerHitFlash();
                         if (FxPool != null) FxPool.PlayKamikazeBlast(arenaCenter + Vector3.up * 1.4f);
                         DerbyArenaManager.TriggerCameraShake(1.1f, 0.32f);
-                        if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("ExplodingBarrel_SFX", 0.95f);
+                        PlayBalancedScrapSfx(ScrapSfxChannel.Blast, "ExplodingBarrel_SFX", 0.95f);
                         KillEnemy(unit, -1, awardScrap: false, dropAtEdge: false);
                         continue;
                     }
@@ -705,8 +736,8 @@ namespace MotorBrawl.Scrap
                         unit.IsThreateningReactor = true;
                     }
 
-                    if (ram.EnteredCharge && AudioManager.Instance != null)
-                        AudioManager.Instance.Play_SFX("Boost_SFX", 0.92f);
+                    if (ram.EnteredCharge)
+                        PlayBalancedScrapSfx(ScrapSfxChannel.Event, "Boost_SFX", 0.92f);
 
                     if (ram.WantsAttackReactor)
                     {
@@ -715,7 +746,7 @@ namespace MotorBrawl.Scrap
                         if (Reactor != null) Reactor.TriggerHitFlash();
                         if (FxPool != null) FxPool.PlayImpactSparks(arenaCenter + Vector3.up * 1.4f, CartoonUITheme.HotCrimson);
                         DerbyArenaManager.TriggerCameraShake(0.55f, 0.22f);
-                        if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("HitCar_SFX", 0.85f);
+                        PlayBalancedScrapSfx(ScrapSfxChannel.ReactorHit, "HitCar_SFX", 0.85f);
                     }
 
                     if (ram.NextPhase == ScrapRammerPhase.Telegraph || ram.NextPhase == ScrapRammerPhase.Stunned)
@@ -788,10 +819,7 @@ namespace MotorBrawl.Scrap
                 {
                     unit.KamikazeBlinkTimer += dt;
                     bool flashWhite = (((int)(unit.KamikazeBlinkTimer * 12f)) & 1) == 0;
-                    if (unit.MeshRendererRef != null)
-                        unit.MeshRendererRef.sharedMaterial = flashWhite
-                            ? EnemyPool.MeshFactory.HitFlashMaterial
-                            : EnemyPool.MeshFactory.SharedMaterial;
+                    unit.SetHitFlash(flashWhite, EnemyPool.MeshFactory.HitFlashMaterial);
                 }
 
                 if (steer.WantsKamikazeDetonate)
@@ -834,8 +862,7 @@ namespace MotorBrawl.Scrap
             if (bs.IsInvulnerable)
             {
                 bool flash = (((int)(Time.time * 14f)) & 1) == 0;
-                if (boss.MeshRendererRef != null)
-                    boss.MeshRendererRef.sharedMaterial = flash ? EnemyPool.MeshFactory.HitFlashMaterial : EnemyPool.MeshFactory.SharedMaterial;
+                boss.SetHitFlash(flash, EnemyPool.MeshFactory.HitFlashMaterial);
                 rb.velocity = new Vector3(0f, rb.velocity.y, 0f);
                 return;
             }
@@ -919,7 +946,7 @@ namespace MotorBrawl.Scrap
             }
             if (FxPool != null) FxPool.PlayKamikazeBlast(origin);
             DerbyArenaManager.TriggerCameraShake(1.1f, 0.35f);
-            if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("ExplodingBarrel_SFX", 0.85f);
+            PlayBalancedScrapSfx(ScrapSfxChannel.Blast, "ExplodingBarrel_SFX", 0.85f);
         }
 
         private void SpawnReinforcementsAround(Vector3 origin, ScrapEnemyKind kind, int desiredCount)
@@ -955,7 +982,7 @@ namespace MotorBrawl.Scrap
                 Engine.DamageReactor(dmg);
                 if (Reactor != null) Reactor.TriggerHitFlash();
                 if (FxPool != null) FxPool.PlayImpactSparks(arenaCenter + Vector3.up * 1.4f, CartoonUITheme.HotCrimson);
-                if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("HitCar_SFX", 0.85f);
+                PlayBalancedScrapSfx(ScrapSfxChannel.ReactorHit, "HitCar_SFX", 0.85f);
             }
         }
 
@@ -1063,8 +1090,7 @@ namespace MotorBrawl.Scrap
                 ApplyHitToEnemyInternal(slot, enemy, impact.DamageToEnemy, impact.EnemyImpulse, impact.EnemyStun, isLaunch, causedByChainOrExplosion: false, allowCombo: true);
                 if (impact.DamageToEnemy >= 35f)
                     DerbyArenaManager.TriggerCameraShake(0.45f, 0.16f);
-                if (AudioManager.Instance != null)
-                    AudioManager.Instance.Play_SFX("HitCar_SFX", 1.15f);
+                PlayBalancedScrapSfx(ScrapSfxChannel.Hit, "HitCar_SFX", 1.15f);
             }
         }
 
@@ -1191,8 +1217,8 @@ namespace MotorBrawl.Scrap
                     if (dealt > 0f)
                     {
                         unit.HitFlashTimer = 0.08f;
-                        if (unit.MeshRendererRef != null && EnemyPool != null)
-                            unit.MeshRendererRef.sharedMaterial = EnemyPool.MeshFactory.HitFlashMaterial;
+                        if (EnemyPool != null)
+                            unit.SetHitFlash(true, EnemyPool.MeshFactory.HitFlashMaterial);
                     }
                     if (FxPool != null)
                         FxPool.PlayImpactSparks(unit.transform.position + Vector3.up * 1.4f, dealt < damage * 0.5f ? CartoonUITheme.ArcadeBlue : CartoonUITheme.SunGold);
@@ -1201,8 +1227,8 @@ namespace MotorBrawl.Scrap
                 {
                     unit.Hp -= damage;
                     unit.HitFlashTimer = 0.08f;
-                    if (unit.MeshRendererRef != null && EnemyPool != null)
-                        unit.MeshRendererRef.sharedMaterial = EnemyPool.MeshFactory.HitFlashMaterial;
+                    if (EnemyPool != null)
+                        unit.SetHitFlash(true, EnemyPool.MeshFactory.HitFlashMaterial);
                     if (FxPool != null)
                         FxPool.PlayImpactSparks(unit.transform.position + Vector3.up * 0.8f, unit.IsGuardianShielded ? CartoonUITheme.ArcadeBlue : CartoonUITheme.SunGold);
                 }
@@ -1250,7 +1276,7 @@ namespace MotorBrawl.Scrap
                 float pinballDmg = ScrapComboTracker.PinballBlastDamage * mut.ComboEffectMult;
                 if (FxPool != null) FxPool.PlayKamikazeBlast(pinballPos);
                 DerbyArenaManager.TriggerCameraShake(0.9f, 0.25f);
-                if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("ExplodingBarrel_SFX", 1.2f);
+                PlayBalancedScrapSfx(ScrapSfxChannel.Blast, "ExplodingBarrel_SFX", 1.15f);
                 ApplyAreaItemBlast(
                     casterSlot, pinballPos, ScrapComboTracker.PinballBlastRadius,
                     pinballDmg, pinballDmg, 20f, 8f, 0.55f, causedByChainOrExplosion: true);
@@ -1372,7 +1398,7 @@ namespace MotorBrawl.Scrap
 
             if (FxPool != null) FxPool.PlayKamikazeBlast(pos);
             DerbyArenaManager.TriggerCameraShake(1.05f, 0.30f);
-            if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("ExplodingBarrel_SFX", 1.15f);
+            PlayBalancedScrapSfx(ScrapSfxChannel.Blast, "ExplodingBarrel_SFX", 1.10f);
 
             KillEnemy(unit, hitReactorDirectly ? -1 : killer, awardScrap: !hitReactorDirectly, dropAtEdge: false);
 
@@ -1661,7 +1687,29 @@ namespace MotorBrawl.Scrap
         {
             if (Engine == null || !Engine.TryRepairReactor(slot)) return false;
             if (Reactor != null) Reactor.TriggerRepairPulse();
-            if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("ModifierBox_SFX", 1.45f);
+            PlayBalancedScrapSfx(ScrapSfxChannel.Event, "ModifierBox_SFX", 1.45f);
+            RefreshShopUI();
+            PushHudSnapshot();
+            if (NetSync != null && NetSync.IsHostAuthority) NetSync.BroadcastHostState(reliable: true);
+            return true;
+        }
+
+        private bool HandleShopHealCar(int slot)
+        {
+            if (NetworkClientMirror)
+            {
+                if (NetSync != null) NetSync.SendClientCommand(ScrapCommandType.HealCar);
+                return false;
+            }
+            return ExecuteHostShopHealCar(slot);
+        }
+
+        public bool ExecuteHostShopHealCar(int slot)
+        {
+            if (Engine == null || !Engine.TryHealPlayer(slot)) return false;
+            if (FxPool != null && slot >= 0 && slot < _bindings.Length && _bindings[slot] != null && _bindings[slot].CarTransform != null)
+                FxPool.PlayRepairPulse(_bindings[slot].CarTransform.position + Vector3.up * 0.8f);
+            PlayBalancedScrapSfx(ScrapSfxChannel.Event, "ModifierBox_SFX", 1.40f);
             RefreshShopUI();
             PushHudSnapshot();
             if (NetSync != null && NetSync.IsHostAuthority) NetSync.BroadcastHostState(reliable: true);
@@ -1733,9 +1781,14 @@ namespace MotorBrawl.Scrap
                 ShopUI.Close();
             if (Hud != null && !Hud.gameObject.activeSelf)
                 Hud.gameObject.SetActive(true);
+            Vector3 arenaCenter = DerbyArenaManager.Instance != null ? DerbyArenaManager.Instance.ArenaCenter : Vector3.zero;
             for (int i = 0; i < _bindings.Length; i++)
             {
-                if (_bindings[i] != null && _bindings[i].IsShopLocked)
+                if (_bindings[i] == null) continue;
+                // F-201: Guarantee any revived/living car clears BOTH IsDownedLocked and IsShopLocked when a new wave starts!
+                if (Engine != null && !Engine.GetPlayerState(i).IsDowned && _bindings[i].IsDownedLocked)
+                    _bindings[i].SetDowned(false, arenaCenter: arenaCenter, grantImmunity: false);
+                if (_bindings[i].IsShopLocked)
                     _bindings[i].SetShopLocked(false);
             }
         }
@@ -1767,6 +1820,8 @@ namespace MotorBrawl.Scrap
                 _shopViews[i].Label = b != null ? b.DisplayLabel : $"P{i + 1}";
                 _shopViews[i].AccentColor = b != null ? b.AccentColor : CartoonUITheme.ArcadeBlue;
                 _shopViews[i].Scrap = st.Scrap;
+                _shopViews[i].Hp = st.Hp;
+                _shopViews[i].MaxHp = st.MaxHp;
                 _shopViews[i].Ready = st.Ready;
             }
         }
@@ -1850,6 +1905,8 @@ namespace MotorBrawl.Scrap
                     string waveFmt = LocalizationManager.Get("scrap.hud.wave", "WAVE {0} / {1}");
                     int displayTotal = Engine.IsEndlessMode ? Engine.Wave : Engine.TotalWaves;
                     Hud.ShowBanner($"{string.Format(waveFmt, Engine.Wave, displayTotal)}  |  {objLabel}", CartoonUITheme.ArcadeBlue, 2.8f);
+                    if (Engine.Wave == 1)
+                        Hud.ShowCombatRuleTip(5.5f);
                     if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("CountdownNumbers_SFX", 1.1f);
                     break;
                 }
@@ -1866,9 +1923,15 @@ namespace MotorBrawl.Scrap
                     break;
 
                 case ScrapPhase.WaveCleared:
-                    Hud.ShowBanner(LocalizationManager.Get("scrap.wave_cleared", "WAVE CLEARED!"), CartoonUITheme.Emerald, 2.4f);
+                    Hud.ShowBanner(
+                        _anyRevivedOnWaveClear
+                            ? LocalizationManager.Get("scrap.revive.wave_clear", "WAVE CLEARED! FALLEN ALLIES BACK AT 50% HP")
+                            : LocalizationManager.Get("scrap.wave_cleared", "WAVE CLEARED!"),
+                        CartoonUITheme.Emerald,
+                        2.5f);
+                    _anyRevivedOnWaveClear = false;
                     if (Reactor != null) Reactor.TriggerRepairPulse();
-                    if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("ModifierBox_SFX", 1.25f);
+                    PlayBalancedScrapSfx(ScrapSfxChannel.Event, "ModifierBox_SFX", 1.25f);
                     break;
 
                 case ScrapPhase.Vote:
@@ -1899,6 +1962,33 @@ namespace MotorBrawl.Scrap
                 NetSync.BroadcastHostState(reliable: true);
         }
 
+        private void HandlePlayerDamaged(int slot, float damageAmount)
+        {
+            TriggerPlayerHurtFeedback(slot, damageAmount, isLocalHuman: slot >= 0 && slot < _bindings.Length && _bindings[slot] != null && !_bindings[slot].IsCpu);
+        }
+
+        /// <summary>
+        /// F-204: Plays unmistakable synchronized hurt cues (crimson car flash + post-hit grace, overhead "-HP" popup,
+        /// crimson sparks, HUD card red flash + punch, human screen-edge vignette & distinct heavy hull-thud SFX).
+        /// </summary>
+        public void TriggerPlayerHurtFeedback(int slot, float damageAmount, bool isLocalHuman)
+        {
+            if (slot < 0 || slot >= _bindings.Length || damageAmount <= 0.5f) return;
+            ScrapPlayerBinding b = _bindings[slot];
+            Vector3 worldPos = (b != null && b.CarTransform != null) ? b.CarTransform.position : Vector3.zero;
+            if (b != null && EnemyPool != null)
+                b.TriggerHurtFlash(EnemyPool.MeshFactory.PlayerHurtFlashMaterial, 0.22f, 0.40f);
+            if (FxPool != null && b != null && b.CarTransform != null)
+                FxPool.PlayImpactSparks(worldPos + Vector3.up * 0.9f, CartoonUITheme.HotCrimson);
+            if (Hud != null)
+                Hud.ShowPlayerDamageFeedback(slot, damageAmount, worldPos, isLocalHuman);
+            if (isLocalHuman)
+            {
+                DerbyArenaManager.TriggerCameraShake(0.38f, 0.14f);
+                PlayBalancedScrapSfx(ScrapSfxChannel.PlayerHurt, "JumpFall_SFX", 0.78f);
+            }
+        }
+
         private void HandlePlayerDowned(int slot)
         {
             Vector3 arenaCenter = DerbyArenaManager.Instance != null ? DerbyArenaManager.Instance.ArenaCenter : Vector3.zero;
@@ -1924,19 +2014,21 @@ namespace MotorBrawl.Scrap
         private void HandlePlayerRevived(int revivedSlot, int helperSlot)
         {
             if (revivedSlot < 0 || revivedSlot >= _bindings.Length || _bindings[revivedSlot] == null) return;
-            bool autoRespawn = helperSlot < 0;
+            bool waveClearRevive = helperSlot == ScrapMatchEngine.WaveClearReviveHelperSlot;
+            if (waveClearRevive) _anyRevivedOnWaveClear = true;
+            bool teleportToSafe = helperSlot < 0;
             Vector3 respawnPos = Vector3.zero;
             Quaternion respawnRot = Quaternion.identity;
-            if (autoRespawn && DerbyArenaManager.Instance != null)
+            if (teleportToSafe && DerbyArenaManager.Instance != null)
             {
                 respawnPos = DerbyArenaManager.Instance.PickSafeDerbyRespawnPosition(_bindings[revivedSlot].CarTransform);
                 respawnRot = DerbyArenaEngine.ComputeInwardFacingRotation(respawnPos, DerbyArenaManager.Instance.ArenaCenter);
             }
             Vector3 arenaCenter = DerbyArenaManager.Instance != null ? DerbyArenaManager.Instance.ArenaCenter : Vector3.zero;
-            _bindings[revivedSlot].SetDowned(false, autoRespawn, respawnPos, respawnRot, arenaCenter);
+            _bindings[revivedSlot].SetDowned(false, teleportToSafe, respawnPos, respawnRot, arenaCenter, grantImmunity: !waveClearRevive);
             if (FxPool != null && _bindings[revivedSlot].CarTransform != null)
                 FxPool.PlayRepairPulse(_bindings[revivedSlot].CarTransform.position + Vector3.up * 0.8f);
-            if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("ModifierBox_SFX", 1.4f);
+            PlayBalancedScrapSfx(ScrapSfxChannel.Event, "ModifierBox_SFX", 1.4f);
         }
 
         private void HandleSpawnRequested(ScrapEnemyKind kind, int gateIndex)

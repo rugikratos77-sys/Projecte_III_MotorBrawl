@@ -11,17 +11,23 @@ public class AudioManager : MonoBehaviour
     [SerializeField] internal AudioSource OST_AudioSource;
 
     private const float NormalizedSfxMinVolume = 0.04f;
-    private const float NormalizedSfxMaxVolume = 0.24f;
+    private const float NormalizedSfxMaxVolume = 0.22f;
     private const float NormalizedOstMinVolume = 0.16f;
     private const float NormalizedOstMaxVolume = 0.22f;
     private const int PitchVoicePoolSize = 4;
+    private const int RecentSfxWindowSize = 16;
+    private const float RecentSfxWindowSec = 0.24f;
 
     private AudioSource[] _pitchVoicePool;
     private int _nextPitchVoiceIdx;
+    private readonly Dictionary<AudioClip, float> _lastClipPlayedTime = new Dictionary<AudioClip, float>(32);
+    private readonly float[] _recentSfxTimestamps = new float[RecentSfxWindowSize];
+    private int _recentSfxCursor;
 
     // F-110 / F-111: Diagnostic hooks verifying non-null retro SFX/OST playback cleanly
     public string LastPlayedSfxName { get; private set; }
     public AudioClip LastPlayedSfxClip { get; private set; }
+    public float LastPlayedSfxVolumeScale { get; private set; }
     // F-167: Zero-overhead telemetry hook (null during normal gameplay) for frame-accurate SFX capture/testing.
     public static event System.Action<string, AudioClip, float, float> OnSfxPlayed;
 
@@ -192,6 +198,44 @@ public class AudioManager : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// F-203: Prevents simultaneous in-phase SFX bursts (e.g. chain explosions, multi-enemy hits, scrap pickup clusters
+    /// in FERRALLA / SCRAP) from stacking +12..+18 dB louder than normal. Returns false when an identical clip fired
+    /// within its anti-stacking window; otherwise outputs a smooth polyphony-attenuated volume scale.
+    /// </summary>
+    private bool TryGateAndBalanceSfxVolume(AudioClip clip, string audioName, float rawNormalizedScale, out float balancedScale)
+    {
+        balancedScale = rawNormalizedScale;
+        if (clip == null) return false;
+
+        float now = Time.unscaledTime;
+        bool isScrap = MotorBrawl.Core.GameModeConfig.IsScrapMode;
+        bool isLoudBurst = !string.IsNullOrEmpty(audioName)
+            && (audioName.IndexOf("Explod", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || audioName.IndexOf("Bomb", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || audioName.IndexOf("Hit", System.StringComparison.OrdinalIgnoreCase) >= 0);
+
+        float minGap = isLoudBurst ? (isScrap ? 0.11f : 0.065f) : (isScrap ? 0.075f : 0.040f);
+        if (_lastClipPlayedTime.TryGetValue(clip, out float lastTime) && (now - lastTime) < minGap)
+            return false;
+
+        int concurrent = 0;
+        for (int i = 0; i < _recentSfxTimestamps.Length; i++)
+        {
+            if (_recentSfxTimestamps[i] > 0f && (now - _recentSfxTimestamps[i]) <= RecentSfxWindowSec)
+                concurrent++;
+        }
+
+        _lastClipPlayedTime[clip] = now;
+        _recentSfxTimestamps[_recentSfxCursor] = now;
+        _recentSfxCursor = (_recentSfxCursor + 1) % _recentSfxTimestamps.Length;
+
+        float polyAtten = 1f / Mathf.Sqrt(1f + concurrent * (isScrap ? 0.95f : 0.65f));
+        float modeHeadroom = isScrap ? 0.82f : 1.0f;
+        balancedScale = Mathf.Clamp(rawNormalizedScale * Mathf.Max(0.36f, polyAtten) * modeHeadroom, NormalizedSfxMinVolume * 0.75f, NormalizedSfxMaxVolume);
+        return true;
+    }
+
     public void Play_SFX(string _audioName, float _customPitch = -1.0f)
     {
         if (string.IsNullOrEmpty(_audioName)) return;
@@ -227,16 +271,20 @@ public class AudioManager : MonoBehaviour
         LastPlayedSfxName = _audioName;
         LastPlayedSfxClip = clip;
 
+        // F-086 / F-203: Normalize per-clip volume scale + anti-stacking burst gate & polyphony limiter
+        float rawNormalizedScale = Mathf.Clamp(clipVol, NormalizedSfxMinVolume, NormalizedSfxMaxVolume);
+        if (!TryGateAndBalanceSfxVolume(clip, _audioName, rawNormalizedScale, out float normalizedScale))
+            return;
+
         SFX_AudioSource.enabled = true;
         SFX_AudioSource.mute = false;
         SFX_AudioSource.volume = 1.0f;
 
-        // F-086: Normalize per-clip volume scale and pass volumeScale to PlayOneShot
-        float normalizedScale = Mathf.Clamp(clipVol, NormalizedSfxMinVolume, NormalizedSfxMaxVolume);
         float safeCustomPitch = (float.IsNaN(_customPitch) || float.IsInfinity(_customPitch)) ? -1f : _customPitch;
         float desiredPitch = (safeCustomPitch <= 0f) ? clipPitch : safeCustomPitch;
         if (float.IsNaN(desiredPitch) || float.IsInfinity(desiredPitch)) desiredPitch = 1.0f;
         desiredPitch = Mathf.Clamp(desiredPitch, 0.5f, 2.0f);
+        LastPlayedSfxVolumeScale = normalizedScale;
         OnSfxPlayed?.Invoke(_audioName, clip, normalizedScale, desiredPitch);
 
         if (Mathf.Approximately(desiredPitch, 1.0f))

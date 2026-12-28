@@ -1116,5 +1116,224 @@ namespace MotorBrawl.Tests.PlayMode
                 LogAssert.ignoreFailingMessages = false;
             }
         }
+
+        [UnityTest]
+        public IEnumerator F200_F201_F202_F203_WaveReviveUnfreezes_ShopHeal_CohesiveVehicles_AndBalancedAudio()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                GameModeConfig.ResetToDefaults();
+                LocalizationManager.ResetToEnglishForTests();
+                GameModeConfig.SelectExplicitMode(MatchMode.Scrap);
+                GameModeConfig.ScrapAiPlayerCount = 1;
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+
+                var pmType = GetGameType("PlayersManager");
+                var pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                Assert.IsNotNull(pm);
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 2);
+                var pvType = GetGameType("PlayerVehicleScript");
+                Transform lobbyP1 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 1 });
+                if (lobbyP1 != null)
+                {
+                    var pvL1 = lobbyP1.GetComponent(pvType);
+                    if (pvL1 != null) pvType.GetField("iaEnabled", AllFlags).SetValue(pvL1, true);
+                }
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return new WaitForFixedUpdate();
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+
+                var scrapType = GetGameType("MotorBrawl.Scrap.ScrapGameManager");
+                var scrapMgr = UnityEngine.Object.FindObjectOfType(scrapType, true) as Component;
+                Assert.IsNotNull(scrapMgr);
+                var engine = (ScrapMatchEngine)scrapType.GetProperty("Engine", AllFlags).GetValue(scrapMgr);
+                var poolObj = scrapType.GetProperty("EnemyPool", AllFlags).GetValue(scrapMgr);
+                var factoryObj = poolObj.GetType().GetProperty("MeshFactory", AllFlags).GetValue(poolObj);
+
+                Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                Transform p1 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 1 });
+                var pv0 = p0.GetComponent(pvType);
+                var pv1 = p1.GetComponent(pvType);
+                pvType.GetField("iaEnabled", AllFlags).SetValue(pv0, false);
+                pvType.GetField("iaEnabled", AllFlags).SetValue(pv1, true);
+                pvType.GetField("raceStarted", AllFlags).SetValue(pv0, true);
+                pvType.GetField("raceStarted", AllFlags).SetValue(pv1, true);
+                pvType.GetField("timerStartRace", AllFlags).SetValue(pv0, -1f);
+                pvType.GetField("startAcceleration", AllFlags).SetValue(pv0, true);
+
+                yield return null;
+                engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.2f, null);
+                Assert.AreEqual(ScrapPhase.Combat, engine.Phase);
+
+                // 1. F-202: Verify authentic MotorBrawl Toon Vehicles Free kit loaded for ALL 15 enemy kinds!
+                bool hasKit = (bool)factoryObj.GetType().GetProperty("HasAuthenticKit", AllFlags).GetValue(factoryObj);
+                Assert.IsTrue(hasKit, "F-202: ScrapVehicleKit must load all 4 authentic MotorBrawl Toon Vehicles Free prefabs!");
+                var getSpecMethod = factoryObj.GetType().GetMethod("GetSpec", AllFlags);
+                for (int k = 0; k <= (int)ScrapEnemyKind.EscortTruck; k++)
+                {
+                    object spec = getSpecMethod.Invoke(factoryObj, new object[] { (ScrapEnemyKind)k });
+                    bool usesAuth = (bool)spec.GetType().GetField("UsesAuthenticVehicle", AllFlags).GetValue(spec);
+                    Material bodyMat = spec.GetType().GetField("BodyMaterial", AllFlags).GetValue(spec) as Material;
+                    Mesh wheelMesh = spec.GetType().GetField("WheelMesh", AllFlags).GetValue(spec) as Mesh;
+                    Assert.IsTrue(usesAuth, $"F-202: {(ScrapEnemyKind)k} must use authentic MotorBrawl vehicle mesh.");
+                    Assert.IsNotNull(bodyMat, $"F-202: {(ScrapEnemyKind)k} must have a CarToonOutline paint material.");
+                    Assert.IsNotNull(wheelMesh, $"F-202: {(ScrapEnemyKind)k} must have authentic MotorBrawl wheel meshes.");
+                }
+
+                // Spawn a showcase ring of cohesive MotorBrawl enemy vehicles around the Reactor for visual verification!
+                var clearMethod = poolObj.GetType().GetMethod("ClearAll", AllFlags);
+                var spawnMethod = poolObj.GetType().GetMethod("Spawn", AllFlags);
+                clearMethod.Invoke(poolObj, null);
+                ScrapEnemyKind[] showcase =
+                {
+                    ScrapEnemyKind.Rookie, ScrapEnemyKind.Sprinter, ScrapEnemyKind.Hunter,
+                    ScrapEnemyKind.Kamikaze, ScrapEnemyKind.Tank, ScrapEnemyKind.Mechanic,
+                    ScrapEnemyKind.Rammer, ScrapEnemyKind.Guardian, ScrapEnemyKind.Titan, ScrapEnemyKind.Boss
+                };
+                for (int s = 0; s < showcase.Length; s++)
+                {
+                    float ang = (s / (float)showcase.Length) * Mathf.PI * 2f;
+                    float rad = s >= 8 ? 15f : 11.5f;
+                    Vector3 pos = new Vector3(Mathf.Cos(ang) * rad, 1.0f, Mathf.Sin(ang) * rad);
+                    spawnMethod.Invoke(poolObj, new object[] { showcase[s], 200f, pos, Quaternion.LookRotation(-pos.normalized, Vector3.up), false });
+                }
+                yield return null;
+                yield return new WaitForFixedUpdate();
+                CaptureScrapShotIfRequested(Camera.main, "f202_enemy_fleet_en.png");
+
+                // 2. F-204: Non-lethal hit on P0 triggers unmistakable crimson car flash, post-hit grace, and overhead "-HP" popup!
+                Array bindingsBeforeDown = (Array)scrapType.GetField("_bindings", AllFlags).GetValue(scrapMgr);
+                object b0Pre = bindingsBeforeDown.GetValue(0);
+                engine.DamagePlayer(0, 22f, 99);
+                Assert.IsTrue((bool)b0Pre.GetType().GetProperty("IsHurtFlashing", AllFlags).GetValue(b0Pre), "F-204: Taking damage must flash player car red.");
+                Assert.Greater((float)b0Pre.GetType().GetProperty("HurtGraceRemaining", AllFlags).GetValue(b0Pre), 0.25f, "F-204: Taking damage must grant brief post-hit grace window.");
+                Assert.IsNotNull(GameObject.Find("HurtPop_0"), "F-204: Taking damage must display overhead '-HP' floating popup.");
+
+                // 3. F-200 + F-201: Advance Wave 1 to last enemy, down P0 on deck (kinematic + braked), teammate finishes Wave 1 -> Shop -> Heal -> Wave 2!
+                clearMethod.Invoke(poolObj, null);
+                p0.position = new Vector3(10f, 1.0f, 0f);
+                p1.position = new Vector3(-12f, 1.0f, 0f);
+                Physics.SyncTransforms();
+
+                for (int t = 0; t < 80; t++)
+                {
+                    engine.Tick(1.0f, new[] { p0.position, p1.position, Vector3.zero, Vector3.zero });
+                    while (engine.AliveEnemiesCount > (engine.PendingSpawnsCount == 0 ? 1 : 0))
+                        engine.NotifyEnemyKilled(ScrapEnemyKind.Rookie, 1);
+                    if (engine.PendingSpawnsCount == 0 && engine.AliveEnemiesCount == 1) break;
+                }
+
+                engine.DamagePlayer(0, 250f, 1);
+                Assert.IsTrue(engine.GetPlayerState(0).IsDowned);
+                Rigidbody rb0 = p0.GetComponent<Rigidbody>();
+                Assert.IsTrue(rb0.isKinematic, "Downed P0 must lock kinematic during Wave 1.");
+
+                // Finish Wave 1 while P0 is still dead!
+                engine.NotifyEnemyKilled(ScrapEnemyKind.Rookie, 1);
+                engine.Tick(0.1f, new[] { p0.position, p1.position, Vector3.zero, Vector3.zero });
+                Assert.AreEqual(ScrapPhase.WaveCleared, engine.Phase);
+                Assert.IsFalse(engine.GetPlayerState(0).IsDowned, "F-200: P0 must revive on wave clear.");
+                Assert.AreEqual(50f, engine.GetPlayerState(0).Hp, 0.1f, "F-200: Wave-clear revived P0 must start at 50% HP.");
+                Assert.IsFalse(rb0.isKinematic, "F-201: Wave-clear revive must immediately unlock kinematic Rigidbody.");
+
+                // Advance WaveCleared -> Shop
+                engine.CollectScrap(60);
+                engine.Tick(ScrapMatchEngine.WaveClearedDurationSec + 0.1f, new[] { p0.position, p1.position, Vector3.zero, Vector3.zero });
+                Assert.AreEqual(ScrapPhase.Shop, engine.Phase);
+                yield return null;
+                yield return null;
+                CaptureScrapShotIfRequested(Camera.main, "f200_shop_heal_en.png");
+
+                LocalizationManager.SetLanguage(GameLanguage.Catalan, savePreference: false);
+                yield return null;
+                yield return null;
+                CaptureScrapShotIfRequested(Camera.main, "f200_shop_heal_ca.png");
+                LocalizationManager.SetLanguage(GameLanguage.English, savePreference: false);
+
+                // Buy Car Heal in Shop -> 50 -> 100 HP!
+                var healMethod = scrapType.GetMethod("HandleShopHealCar", AllFlags);
+                Assert.IsTrue((bool)healMethod.Invoke(scrapMgr, new object[] { 0 }), "F-200: Shop Car Heal must succeed for 50% HP player.");
+                Assert.AreEqual(100f, engine.GetPlayerState(0).Hp, 0.1f);
+
+                // Ready up -> Wave 2 Intro -> Combat -> verify P0 is 100% FREE TO DRIVE (F-201)!
+                scrapType.GetMethod("HandleShopToggleReady", AllFlags).Invoke(scrapMgr, new object[] { 0 });
+                yield return null;
+                Assert.AreEqual(ScrapPhase.Intro, engine.Phase);
+                Assert.AreEqual(2, engine.Wave);
+                engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, new[] { p0.position, p1.position, Vector3.zero, Vector3.zero });
+                yield return null;
+                Assert.AreEqual(ScrapPhase.Combat, engine.Phase);
+
+                Array bindings = (Array)scrapType.GetField("_bindings", AllFlags).GetValue(scrapMgr);
+                object b0 = bindings.GetValue(0);
+                Assert.IsFalse((bool)b0.GetType().GetProperty("IsDownedLocked", AllFlags).GetValue(b0), "F-201: IsDownedLocked must be false in Wave 2.");
+                Assert.IsFalse((bool)b0.GetType().GetProperty("IsShopLocked", AllFlags).GetValue(b0), "F-201: IsShopLocked must be false in Wave 2.");
+                Assert.IsFalse((bool)pvType.GetProperty("ExternalControlLock", AllFlags).GetValue(pv0), "F-201: ExternalControlLock must be false in Wave 2.");
+                Assert.IsFalse(rb0.isKinematic, "F-201: Rigidbody must be dynamic (non-kinematic) in Wave 2.");
+                WheelCollider[] wheels = pvType.GetField("wheelCollider", AllFlags).GetValue(pv0) as WheelCollider[];
+                if (wheels != null)
+                {
+                    for (int w = 0; w < wheels.Length; w++)
+                        if (wheels[w] != null) Assert.AreEqual(0f, wheels[w].brakeTorque, 0.01f, "F-201: Downed wheel brake lock must be cleared in Wave 2.");
+                }
+
+                // 3. F-203: Simultaneous explosion bursts in FERRALLA must throttle & never spike gain!
+                var audioType = GetGameType("AudioManager");
+                Component audioMgr = UnityEngine.Object.FindObjectOfType(audioType, true) as Component;
+                Assert.IsNotNull(audioMgr);
+                EventInfo onSfxEvt = audioType.GetEvent("OnSfxPlayed", AllFlags);
+                int burstCount = 0;
+                float peakScale = 0f;
+                Action<string, AudioClip, float, float> listener = (name, clip, vol, pitch) =>
+                {
+                    burstCount++;
+                    if (vol > peakScale) peakScale = vol;
+                };
+                onSfxEvt.AddEventHandler(null, listener);
+                try
+                {
+                    var playMi = audioType.GetMethod("Play_SFX", new[] { typeof(string), typeof(float) });
+                    for (int n = 0; n < 8; n++)
+                        playMi.Invoke(audioMgr, new object[] { "ExplodingBarrel_SFX", 1.0f + n * 0.05f });
+                    Assert.LessOrEqual(burstCount, 1, "F-203: Same-frame explosion bursts must deduplicate instead of stacking +18 dB!");
+                    Assert.LessOrEqual(peakScale, 0.18f, "F-203: SCRAP explosion volume scale must stay balanced (<= 0.18).");
+                }
+                finally
+                {
+                    onSfxEvt.RemoveEventHandler(null, listener);
+                }
+            }
+            finally
+            {
+                var pmTypeRestore = GetGameType("PlayersManager");
+                var pmRestore = pmTypeRestore != null ? UnityEngine.Object.FindObjectOfType(pmTypeRestore, true) as Component : null;
+                if (pmRestore != null)
+                {
+                    pmTypeRestore.GetField("numOfPlayers", AllFlags).SetValue(pmRestore, 4);
+                    var pvTypeRestore = GetGameType("PlayerVehicleScript");
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Transform pi = (Transform)pmTypeRestore.GetMethod("GetPlayer", AllFlags).Invoke(pmRestore, new object[] { i });
+                        if (pi == null) continue;
+                        GameObject slotRoot = pi.parent != null ? pi.parent.gameObject : pi.gameObject;
+                        slotRoot.SetActive(true);
+                        var pvi = pvTypeRestore != null ? pi.GetComponent(pvTypeRestore) : null;
+                        if (pvi != null) pvTypeRestore.GetField("iaEnabled", AllFlags).SetValue(pvi, false);
+                    }
+                }
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
     }
 }
