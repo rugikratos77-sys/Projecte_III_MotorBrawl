@@ -5,7 +5,8 @@ namespace MotorBrawl.Scrap
 {
     public sealed class ScrapReactor : MonoBehaviour
     {
-        public const float CollisionRadius = 3.1f;
+        public const float CollisionRadius = 3.15f;
+        public const float MinPlayerClearanceRadius = CollisionRadius + 1.25f;
         public Vector3 Position => transform.position;
 
         private const float FlashDuration = .12f;
@@ -23,13 +24,24 @@ namespace MotorBrawl.Scrap
             var root = new GameObject("Scrap Reactor") { tag = "Untagged" };
             root.transform.SetParent(parent, false);
             root.transform.position = position;
+            // F-222: Tall strictly-vertical cylinder-wall CapsuleCollider (height 14m, center y=0.5m, r=3.15m)
+            // so the cylindrical vertical wall spans y=-3.35m..+4.35m with ZERO inward-curving sphere under-lip!
             var shell = root.AddComponent<CapsuleCollider>();
-            shell.center = Vector3.up * 2.8f;
-            shell.height = 5.6f;
+            shell.center = Vector3.up * 0.5f;
+            shell.height = 14.0f;
             shell.radius = CollisionRadius;
             shell.isTrigger = false;
 
             var reactor = root.AddComponent<ScrapReactor>();
+            var slipMat = reactor._assets.Own(new PhysicMaterial("ScrapReactorSlip")
+            {
+                dynamicFriction = 0f,
+                staticFriction = 0f,
+                bounciness = 0.12f,
+                frictionCombine = PhysicMaterialCombine.Minimum,
+                bounceCombine = PhysicMaterialCombine.Minimum
+            });
+            shell.sharedMaterial = slipMat;
             reactor.Build();
             return reactor;
         }

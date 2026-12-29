@@ -184,6 +184,11 @@ public class PlayerVehicleScript : MonoBehaviour
     private float _paintSlowTimer;
     private int _paintColorIndex;
     private float _derbyVisualSteerAngle;
+    private float _groundCoyoteTimer;
+    private float _initialTurboTimer;
+    private float _dashCollidedTimer;
+    private float _configuredDrag;
+    private bool _hasConfiguredDrag;
 
     public bool IsOilSlipping => _oilSlipTimer > 0f;
     public float OilSlipRemaining => _oilSlipTimer;
@@ -438,6 +443,9 @@ public class PlayerVehicleScript : MonoBehaviour
         _isPuddleSlip = false;
         _paintSlowTimer = 0f;
         _derbyKnockbackStunTimer = 0f;
+        _groundCoyoteTimer = 0f;
+        _initialTurboTimer = 0f;
+        _dashCollidedTimer = 0f;
         ClearPlungerHook();
         targetFloorTorque = -1f;
         targetCarTorque = -1f;
@@ -528,6 +536,12 @@ public class PlayerVehicleScript : MonoBehaviour
             }
             vehicleRB.angularDrag = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyAngularDrag : configuredAngularDrag;
             savedAngularDrag = vehicleRB.angularDrag;
+            if (!_hasConfiguredDrag)
+            {
+                _configuredDrag = vehicleRB.drag;
+                _hasConfiguredDrag = true;
+            }
+            vehicleRB.drag = _configuredDrag;
         }
 
         if (transform.parent != null && transform.parent.childCount > 1)
@@ -549,7 +563,7 @@ public class PlayerVehicleScript : MonoBehaviour
 
         if (wheelsPivot != null && wheelCollider != null && wheelsModels != null && wheelsModels.transform.childCount > 0)
         {
-            touchingGround = events != null && InmunityCheck();
+            bool rawWheelGrounded = events != null && InmunityCheck();
 
             if (timerShake < 10000)
                 timerShake += Time.deltaTime;
@@ -585,7 +599,7 @@ public class PlayerVehicleScript : MonoBehaviour
                 wc.GetWorldPose(out wheelPosition, out wheelRotation);
                 if (wc.GetGroundHit(out var touchingGroundV))
                 {
-                    touchingGround = true;
+                    rawWheelGrounded = true;
                 }
 
                 wheel.position = wheelPosition;
@@ -604,6 +618,48 @@ public class PlayerVehicleScript : MonoBehaviour
                 }
                 else
                     wheel.transform.rotation = wheelRotation;
+            }
+
+            // F-221: High-speed Race/Derby WheelCollider micro-bounce protection (coyote grace + short deck raycast)
+            // so 32+ m/s triangle seams or curbs never flicker touchingGround=false and dump throttle into FallFunction drag!
+            if (rawWheelGrounded)
+            {
+                touchingGround = true;
+                _groundCoyoteTimer = isDerbyArena ? 0.14f : 0f;
+            }
+            else if (isDerbyArena && vehicleRB != null && !vehicleRB.isKinematic)
+            {
+                float vy = vehicleRB.velocity.y;
+                bool uprightAndNearDeck = transform.up.y > 0.72f && transform.position.y > -0.45f && vy > -5.5f && vy < 4.5f;
+                if (uprightAndNearDeck)
+                {
+                    if (_groundCoyoteTimer > 0f)
+                    {
+                        _groundCoyoteTimer = Mathf.Max(0f, _groundCoyoteTimer - Time.deltaTime);
+                        touchingGround = true;
+                    }
+                    else if (MotorBrawl.Core.GameModeConfig.IsRaceMode
+                        && Physics.Raycast(transform.position + Vector3.up * 0.45f, Vector3.down, out RaycastHit deckHit, 1.55f, ~0, QueryTriggerInteraction.Ignore)
+                        && deckHit.transform != transform && !deckHit.transform.IsChildOf(transform))
+                    {
+                        touchingGround = true;
+                        _groundCoyoteTimer = 0.08f;
+                    }
+                    else
+                    {
+                        touchingGround = false;
+                    }
+                }
+                else
+                {
+                    _groundCoyoteTimer = 0f;
+                    touchingGround = false;
+                }
+            }
+            else
+            {
+                _groundCoyoteTimer = 0f;
+                touchingGround = false;
             }
 
             wheelsModels.transform.localPosition = transform.localPosition;
@@ -632,6 +688,45 @@ public class PlayerVehicleScript : MonoBehaviour
         }
         if (_paintSlowTimer > 0f)
             _paintSlowTimer = Mathf.Max(0f, _paintSlowTimer - Time.fixedDeltaTime);
+
+        // F-221: Deterministic initial-turbo / overheat timer (never leaks or overlaps coroutines!)
+        if (_initialTurboTimer > 0f)
+        {
+            _initialTurboTimer -= Time.fixedDeltaTime;
+            if (_initialTurboTimer <= 0f)
+            {
+                _initialTurboTimer = 0f;
+                refreshMaxSpeed = true;
+                vehicleMaxSpeed = savedMaxSpeed;
+                if (bounceScript != null) bounceScript.Deactivate();
+            }
+        }
+
+        // F-221: Self-heal dashCollided & Race Mode speed/accel/drag floors so no legacy trigger/coroutine can permanently slow a car!
+        if (dashCollided)
+        {
+            _dashCollidedTimer += Time.fixedDeltaTime;
+            float maxDashLock = MotorBrawl.Core.GameModeConfig.IsRaceMode ? 0.24f : 1.05f;
+            if (_dashCollidedTimer >= maxDashLock)
+            {
+                dashCollided = false;
+                _dashCollidedTimer = 0f;
+            }
+        }
+        else
+        {
+            _dashCollidedTimer = 0f;
+        }
+
+        if (MotorBrawl.Core.GameModeConfig.IsRaceMode && _initialTurboTimer <= 0f && savedMaxSpeed > 1f)
+        {
+            if (vehicleMaxSpeed < savedMaxSpeed - 0.01f)
+                vehicleMaxSpeed = savedMaxSpeed;
+            if (vehicleAcceleration < savedAcceleration - 0.001f)
+                vehicleAcceleration = savedAcceleration;
+            if (!dash && _hasConfiguredDrag && vehicleRB != null && vehicleRB.drag > _configuredDrag + 0.05f)
+                vehicleRB.drag = _configuredDrag;
+        }
 
         if (MotorBrawl.Derby.DerbyArenaManager.IsCarBeingFlushed(transform))
             return;
@@ -704,6 +799,10 @@ public class PlayerVehicleScript : MonoBehaviour
                         break;
                     case MotorBrawl.Core.StartBoostResult.OverheatStall:
                         SetInitialTurbo(InitialTurbo.STUN);
+                        break;
+                    default:
+                        if (inputs != null && (inputs.Forward || inputs.Backward))
+                            startAcceleration = true;
                         break;
                 }
             }
@@ -1335,16 +1434,7 @@ public class PlayerVehicleScript : MonoBehaviour
     {
         refreshMaxSpeed = false;
         vehicleMaxSpeed = savedMaxSpeed * _speed;
-        StartCoroutine(EndInitialTurbo(_time));
-    }
-
-    
-    IEnumerator EndInitialTurbo(float _time)
-    {
-        yield return new WaitForSeconds(_time);
-        refreshMaxSpeed = true;
-        vehicleMaxSpeed = savedMaxSpeed;
-        if (bounceScript != null) bounceScript.Deactivate();
+        _initialTurboTimer = Mathf.Max(0.05f, _time);
     }
     private Material _runtimeOwnedParticleMat;
     private bool hasConfiguredHandling;

@@ -490,6 +490,9 @@ namespace MotorBrawl.Scrap
                     _bindings[i].FixedTickOverturnedRoll(dt, arenaCenter);
             }
 
+            // F-222: Guarantee no player car can ever wedge inside or against the central Reactor collider!
+            EnforceReactorAntiWedge(arenaCenter);
+
             if (Engine.Phase != ScrapPhase.Combat) return;
 
             CollectPlayerPositionBuffers();
@@ -934,6 +937,62 @@ namespace MotorBrawl.Scrap
             {
                 SteerRigidbody(rb, toReactor.normalized * (boss.Def.Speed * spdMult), dt, 18f);
             }
+        }
+
+        /// <summary>
+        /// F-222: Guarantees no active player car can ever wedge inside or beneath the central Reactor.
+        /// Ejects any penetrating car cleanly onto the perimeter while preserving tangential sliding velocity.
+        /// </summary>
+        public void EnforceReactorAntiWedge(Vector3 arenaCenter)
+        {
+            Vector3 center = Reactor != null ? Reactor.Position : arenaCenter;
+            float minClearance = ScrapReactor.MinPlayerClearanceRadius;
+            bool movedAny = false;
+
+            for (int i = 0; i < _bindings.Length; i++)
+            {
+                ScrapPlayerBinding b = _bindings[i];
+                if (b == null || b.CarTransform == null || b.IsDownedLocked) continue;
+                Transform tr = b.CarTransform;
+                if (!tr.gameObject.activeInHierarchy) continue;
+                if (tr.position.y < center.y - 0.6f || tr.position.y > center.y + 6.5f) continue;
+
+                Vector3 delta = tr.position - center;
+                delta.y = 0f;
+                float dist = delta.magnitude;
+                if (dist >= minClearance) continue;
+
+                Vector3 dir = dist > 0.01f
+                    ? (delta / dist)
+                    : new Vector3(Mathf.Cos(i * 1.57f + 0.4f), 0f, Mathf.Sin(i * 1.57f + 0.4f));
+                float targetR = minClearance + 0.15f;
+                Vector3 safePos = new Vector3(
+                    center.x + dir.x * targetR,
+                    Mathf.Max(tr.position.y, center.y + 0.45f),
+                    center.z + dir.z * targetR);
+
+                tr.position = safePos;
+                Rigidbody rb = b.Rb;
+                if (rb != null && !rb.isKinematic)
+                {
+                    rb.position = safePos;
+                    Vector3 v = rb.velocity;
+                    float radial = v.x * dir.x + v.z * dir.z;
+                    if (radial < 2.5f)
+                    {
+                        float pushOut = 2.5f - radial;
+                        rb.velocity = new Vector3(v.x + dir.x * pushOut, Mathf.Max(0f, v.y), v.z + dir.z * pushOut);
+                    }
+                }
+                if (tr.parent != null && tr.parent.childCount > 1)
+                {
+                    Transform wheels = tr.parent.GetChild(1);
+                    wheels.localPosition = tr.localPosition;
+                }
+                movedAny = true;
+            }
+
+            if (movedAny) Physics.SyncTransforms();
         }
 
         private bool IsPlayerDamageImmune(int slot)

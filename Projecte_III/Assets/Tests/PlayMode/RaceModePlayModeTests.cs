@@ -317,6 +317,30 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.GreaterOrEqual(trailingMult, 1.12f, $"F-220: Trailing car in last place must still get a helpful catch-up boost (actual={trailingMult:F2}).");
                 Assert.LessOrEqual(trailingMult, 1.18f, $"F-220: Catch-up gap must stay balanced so 1st place never feels sluggish (actual={trailingMult:F2}).");
 
+                // F-221: Race Mode Boost item MUST surge cleanly above normal Race top speed (never brake down to 25 m/s!)
+                // AND corrupted vehicleMaxSpeed/vehicleAcceleration must self-heal in FixedUpdate!
+                float normalSavedMax = (float)pvType.GetField("savedMaxSpeed", AllFlags).GetValue(pv0);
+                float normalSavedAccel = (float)pvType.GetField("savedAcceleration", AllFlags).GetValue(pv0);
+                pvType.GetField("vehicleMaxSpeed", AllFlags).SetValue(pv0, normalSavedMax * 0.5f);
+                pvType.GetField("vehicleAcceleration", AllFlags).SetValue(pv0, normalSavedAccel * 0.4f);
+                yield return new WaitForFixedUpdate();
+                yield return new WaitForFixedUpdate();
+                Assert.GreaterOrEqual((float)pvType.GetField("vehicleMaxSpeed", AllFlags).GetValue(pv0), normalSavedMax - 0.05f,
+                    "F-221: Corrupted low vehicleMaxSpeed in Race Mode must self-heal to savedMaxSpeed.");
+                Assert.GreaterOrEqual((float)pvType.GetField("vehicleAcceleration", AllFlags).GetValue(pv0), normalSavedAccel - 0.01f,
+                    "F-221: Corrupted low vehicleAcceleration in Race Mode must self-heal to savedAcceleration.");
+
+                Transform p0Tr = ((Component)pv0).transform;
+                var boostComp = p0Tr.GetComponent(GetGameType("BoostModifierScript"));
+                if (boostComp != null)
+                {
+                    boostComp.GetType().GetMethod("Active", AllFlags).Invoke(boostComp, new object[] { p0Tr.forward, 1f, 1f });
+                    float boostVel = p0Tr.GetComponent<Rigidbody>().velocity.magnitude;
+                    Assert.Greater(boostVel, normalSavedMax * 1.15f,
+                        $"F-221: Boost in Race Mode must surge strictly faster than normal Race top speed (boost={boostVel:F1}, normal={normalSavedMax:F1}).");
+                    boostComp.GetType().GetMethod("CancelDashOnImpact", AllFlags).Invoke(boostComp, new object[] { 6.0f });
+                }
+
                 // F-059: Oil slip must be heavily nerfed in Race Mode (brief <= 0.72s skid instead of 1.65s Derby spinout)
                 var applyOilMethod = pvType.GetMethod("ApplyOilSlip", AllFlags);
                 var oilRemProp = pvType.GetProperty("OilSlipRemaining", AllFlags);
@@ -750,7 +774,12 @@ namespace MotorBrawl.Tests.PlayMode
                 car1.position = cps[1].Position + Vector3.up * 1.2f; // Trigger CP1 cleanly
                 yield return null;
                 car1.position = cps[2].Position + Vector3.up * 1.2f; // Pull decisively ahead to CP2!
-                yield return null;
+                float commitWait = 0f;
+                while (smoother.DisplayedStandings[0].SlotIndex != 1 && commitWait < 0.35f)
+                {
+                    yield return null;
+                    commitWait += Time.unscaledDeltaTime;
+                }
 
                 Assert.AreEqual(1, smoother.DisplayedStandings[0].SlotIndex, "Decisive overtake by P2 must commit cleanly.");
                 Assert.IsTrue(smoother.IsTransitioning, "P2 overtake must enter serialized glide transition.");

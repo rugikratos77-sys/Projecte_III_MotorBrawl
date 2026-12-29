@@ -1165,7 +1165,7 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual("WAVE 3 / 10", ScrapCatalog.FormatWaveLabel("WAVE {0} / {1}", 3, 10));
             Assert.AreEqual("ONADA 1 / 10", ScrapCatalog.FormatWaveLabel("ONADA {0} / {1}", 1, 10));
 
-            // 6. F-211 + F-212: Curated 3-wave Campaign Finale & exact WavesSurvived math
+            // 6. F-211 + F-212: Curated 3-wave Campaign Finale (retains 3 retries per Xavi) & exact WavesSurvived math
             Assert.AreEqual(ScrapObjective.Elimination, ScrapWaveTable.GetWaveSpec(1, 1, campaignFinale: true).Objective);
             Assert.IsTrue(System.Array.Exists(ScrapWaveTable.GetWaveSpec(2, 1, campaignFinale: true).Groups, g => g.Kind == ScrapEnemyKind.Titan));
             Assert.AreEqual(ScrapObjective.Boss, ScrapWaveTable.GetWaveSpec(3, 1, campaignFinale: true).Objective);

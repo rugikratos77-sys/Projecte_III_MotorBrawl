@@ -989,12 +989,13 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
 
     public void ResetDash(PlayerVehicleScript _other)
     {
-        StartCoroutine(ResetCollision(_other));
+        float lockTime = MotorBrawl.Core.GameModeConfig.IsRaceMode ? 0.22f : 1.0f;
+        StartCoroutine(ResetCollision(_other, lockTime));
     }
 
-    IEnumerator ResetCollision(PlayerVehicleScript _other)
+    IEnumerator ResetCollision(PlayerVehicleScript _other, float lockTime)
     {
-        yield return new WaitForSeconds(1.0f);
+        yield return new WaitForSeconds(lockTime);
         if (_other != null)
             _other.dashCollided = false;
     }
@@ -1026,6 +1027,7 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
 
     void OnSand(Collider other)
     {
+        if (MotorBrawl.Core.GameModeConfig.IsRaceMode) return;
         if (player == null || player.sandVelocityMultiplier <= 0.001f || player.sandAccelerationMultiplier <= 0.001f)
             return;
         if (player.vehicleMaxSpeed <= player.savedMaxSpeed && player.vehicleMaxSpeed > player.savedMaxSpeed / player.sandVelocityMultiplier)

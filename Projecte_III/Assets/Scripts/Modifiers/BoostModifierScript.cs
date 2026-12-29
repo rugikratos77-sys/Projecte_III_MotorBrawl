@@ -83,13 +83,26 @@ public class BoostModifierScript : MonoBehaviour
         EnsureReferences();
         if (playerRB == null || player == null) return;
 
+        bool isRace = MotorBrawl.Core.GameModeConfig.IsRaceMode;
         bool isDerby = MotorBrawl.Core.GameModeConfig.IsDerbyArena;
         bool isDerbyArenaOnly = MotorBrawl.Core.GameModeConfig.IsDerbyArenaMapOnly;
         float derbySpeedMult = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyBoostSpeedMultiplier : 1f;
-        float derbyTimeMult = isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyBoostDurationMultiplier : 1f;
+        float derbyTimeMult = isRace ? 0.82f : (isDerby ? MotorBrawl.Core.DerbyArenaEngine.DerbyBoostDurationMultiplier : 1f);
 
         player.dash = true;
         float _speed = boostSpeed * _speedMultiplier * (isDerbyArenaOnly ? Mathf.Max(derbySpeedMult, 1.45f) : derbySpeedMult);
+
+        // F-221: In Race Mode cars already drive at ~32..37 m/s, so Boost must ALWAYS surge cleanly above current Race top speed
+        // instead of dropping velocity down to Derby's 25 m/s!
+        if (isRace)
+        {
+            float catchUpMult = MotorBrawl.Race.RaceCircuitManager.IsRaceActive
+                ? MotorBrawl.Race.RaceCircuitManager.Instance.GetCatchUpSpeedMultiplier(player.playerNum)
+                : 1f;
+            float baseRaceMax = Mathf.Max(player.vehicleMaxSpeed, player.savedMaxSpeed);
+            float raceBoostSpeed = baseRaceMax * catchUpMult * 1.38f;
+            _speed = Mathf.Max(_speed, raceBoostSpeed);
+        }
 
         Vector3 dirLocal = transform.InverseTransformDirection(_direction);
 

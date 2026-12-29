@@ -1361,7 +1361,27 @@ namespace MotorBrawl.Tests.PlayMode
                 CaptureScrapShotIfRequested(Camera.main, "f208_f209_endless_rage_ca.png");
                 LocalizationManager.SetLanguage(GameLanguage.English, savePreference: false);
 
-                // 3b. F-213: Verify LastChance real shockwave, Duplication non-double-fire, and Lifesteal green +HP popup!
+                // 3b. F-213 / F-222: Verify Reactor vertical anti-wedge collider & ejection, LastChance shockwave, Duplication, and Lifesteal!
+                Component reactorComp = scrapType.GetProperty("Reactor", AllFlags).GetValue(scrapMgr) as Component;
+                Assert.IsNotNull(reactorComp, "F-222: Central Reactor must exist.");
+                CapsuleCollider reactorCap = reactorComp.GetComponent<CapsuleCollider>();
+                Assert.IsNotNull(reactorCap, "F-222: Reactor must have vertical CapsuleCollider.");
+                Assert.GreaterOrEqual(reactorCap.height, reactorCap.radius * 2f + 6f,
+                    "F-222: Reactor CapsuleCollider must be a tall vertical cylinder wall (no inward sphere under-lip!).");
+                Assert.IsNotNull(reactorCap.sharedMaterial, "F-222: Reactor must have zero-friction slide PhysicMaterial.");
+                Assert.AreEqual(0f, reactorCap.sharedMaterial.dynamicFriction, 0.001f);
+
+                // Place P0 penetrating inside the Reactor radius -> EnforceReactorAntiWedge must eject cleanly!
+                Vector3 reactorCenter = reactorComp.transform.position;
+                p0.position = reactorCenter + new Vector3(1.5f, 0.5f, 0f);
+                p0.GetComponent<Rigidbody>().position = p0.position;
+                Physics.SyncTransforms();
+                scrapType.GetMethod("EnforceReactorAntiWedge", AllFlags).Invoke(scrapMgr, new object[] { reactorCenter });
+                Vector3 afterDelta = p0.position - reactorCenter;
+                afterDelta.y = 0f;
+                Assert.GreaterOrEqual(afterDelta.magnitude, 4.35f,
+                    $"F-222: Player wedged inside Reactor must eject cleanly outside perimeter (got r={afterDelta.magnitude:F2}m).");
+
                 engine.Begin(ScrapDifficulty.Normal, new[] { true, true, false, false }, 20261228);
                 engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, new[] { p0.position, p1.position, Vector3.zero, Vector3.zero });
                 engine.Mutators.Enable(ScrapMutator.LastChance);

@@ -12,6 +12,7 @@ public class ChangeCarFriction : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
+        if (MotorBrawl.Core.GameModeConfig.IsRaceMode) return;
         if (other != null && other.CompareTag("PlayerVehicle"))
         {
             PlayerVehicleScript currPlayer = other.GetComponentInParent<PlayerVehicleScript>();
