@@ -1518,18 +1518,39 @@ namespace MotorBrawl.Tests.PlayMode
                 rb1.angularVelocity = Vector3.zero;
                 Physics.SyncTransforms();
 
+                float shooterSpeedBefore = (float)pvType.GetField("vehicleMaxSpeed", AllFlags).GetValue(pv0);
+                float victimSpeedBefore = (float)pvType.GetField("vehicleMaxSpeed", AllFlags).GetValue(pv1);
+
                 Component plungerThrow = p0.GetComponent(plungerThrowType);
                 Assert.IsNotNull(plungerThrow);
                 plungerThrowType.GetField("hasPlunger", AllFlags).SetValue(plungerThrow, true);
                 plungerThrowType.GetMethod("Activate", AllFlags).Invoke(plungerThrow, new object[] { Vector3.forward });
 
                 // Let plunger fly, hook P1, yank P1 straight into P0 at ~20 m/s, and resolve the collision!
+                var piType = GetGameType("plungerInstance");
+                bool sawLatchedKinematicNoCollider = false;
                 float shooterPeakSpeed = 0f;
                 float shooterMaxY = p0.position.y;
                 float victimPeakSpeed = 0f;
                 for (int f = 0; f < 55; f++)
                 {
                     yield return new WaitForFixedUpdate();
+                    GameObject activeP = (GameObject)plungerThrowType.GetProperty("ActivePlungerInstance", AllFlags).GetValue(plungerThrow);
+                    if (activeP != null)
+                    {
+                        Component piComp = activeP.GetComponent(piType);
+                        if (piComp != null && (bool)piType.GetField("plungerHit", AllFlags).GetValue(piComp))
+                        {
+                            Rigidbody prb = activeP.GetComponent<Rigidbody>();
+                            Collider[] pCols = activeP.GetComponentsInChildren<Collider>(true);
+                            bool anyColEnabled = false;
+                            for (int c = 0; c < pCols.Length; c++)
+                                if (pCols[c] != null && pCols[c].enabled) anyColEnabled = true;
+                            Assert.IsTrue(prb != null && prb.isKinematic, "F-227: Latched plunger must be kinematic so it never PhysX-explodes inside rival cars!");
+                            Assert.IsFalse(anyColEnabled, "F-227: Latched plunger must disable solid colliders!");
+                            sawLatchedKinematicNoCollider = true;
+                        }
+                    }
                     float sH = new Vector2(rb0.velocity.x, rb0.velocity.z).magnitude;
                     float vH = new Vector2(rb1.velocity.x, rb1.velocity.z).magnitude;
                     if (sH > shooterPeakSpeed) shooterPeakSpeed = sH;
@@ -1537,11 +1558,42 @@ namespace MotorBrawl.Tests.PlayMode
                     if (p0.position.y > shooterMaxY) shooterMaxY = p0.position.y;
                 }
 
+                Assert.IsTrue(sawLatchedKinematicNoCollider, "F-227: Plunger must latch onto rival with physics/colliders cleanly disabled.");
                 float shooterFinalDist = DerbyArenaEngine.DistanceFromCenterXZ(p0.position, Vector3.zero);
                 Assert.Greater(victimPeakSpeed, 14f, $"F-185: Plunger must still strongly yank & whip the hooked rival (victimPeak={victimPeakSpeed:F1} m/s).");
                 Assert.Less(shooterPeakSpeed, 9.0f, $"F-185: Yanked rival colliding with shooter must NOT kamikaze-launch the shooter (shooterPeak={shooterPeakSpeed:F1} m/s)!");
                 Assert.Less(shooterMaxY, 3.0f, $"F-185: Plunger shooter must NOT be launched skyward (shooterMaxY={shooterMaxY:F2}m)!");
                 Assert.Less(shooterFinalDist, 14.0f, $"F-185: Plunger shooter must remain safely planted near where they fired (r={shooterFinalDist:F1}m)!");
+                float shooterSavedSpeed = (float)pvType.GetField("savedMaxSpeed", AllFlags).GetValue(pv0);
+                float victimSavedSpeed = (float)pvType.GetField("savedMaxSpeed", AllFlags).GetValue(pv1);
+                Assert.GreaterOrEqual((float)pvType.GetField("vehicleMaxSpeed", AllFlags).GetValue(pv0), shooterSavedSpeed - 0.05f,
+                    "F-227: Throwing Plunger must NOT leave shooter's Derby vehicleMaxSpeed stuck below savedMaxSpeed!");
+                Assert.GreaterOrEqual((float)pvType.GetField("vehicleMaxSpeed", AllFlags).GetValue(pv1), victimSavedSpeed - 0.05f,
+                    "F-227: Being hooked by Plunger must NOT leave rival's Derby vehicleMaxSpeed stuck below savedMaxSpeed!");
+
+                // F-227: Hitting a Derby corner bumper with a missed Plunger must retract cleanly instead of reeling shooter into the bumper!
+                GameObject bumper = GameObject.Find("DerbyCornerBumper_0");
+                if (bumper != null)
+                {
+                    Vector3 bPos = bumper.transform.position;
+                    Vector3 fromBumper = -new Vector3(bPos.x, 0f, bPos.z).normalized;
+                    p0.position = new Vector3(bPos.x, 1.0f, bPos.z) + fromBumper * 8f;
+                    p0.rotation = Quaternion.LookRotation(-fromBumper, Vector3.up);
+                    rb0.position = p0.position;
+                    rb0.velocity = Vector3.zero;
+                    p1.position = new Vector3(-bPos.x, 1.0f, -bPos.z) * 0.4f;
+                    rb1.position = p1.position;
+                    rb1.velocity = Vector3.zero;
+                    Physics.SyncTransforms();
+
+                    Vector3 startPosBeforeMiss = p0.position;
+                    plungerThrowType.GetField("hasPlunger", AllFlags).SetValue(plungerThrow, true);
+                    plungerThrowType.GetMethod("Activate", AllFlags).Invoke(plungerThrow, new object[] { -fromBumper });
+                    for (int f = 0; f < 25; f++) yield return new WaitForFixedUpdate();
+                    float driftTowardBumper = Vector3.Distance(startPosBeforeMiss, p0.position);
+                    Assert.Less(driftTowardBumper, 2.5f,
+                        $"F-227: Missed Plunger hitting Derby corner bumper must retract cleanly instead of reeling shooter into it (drift={driftTowardBumper:F2}m)!");
+                }
             }
             finally
             {

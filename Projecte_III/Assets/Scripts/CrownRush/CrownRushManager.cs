@@ -24,6 +24,8 @@ namespace MotorBrawl.CrownRush
         public CompetitiveMatchOutcome? LastOutcome { get; private set; }
 
         private const float LooseCrownPickupRadius = 3.35f;
+        private const float CrownStealContactRadius = 3.15f;
+        private const float CrownStealMaxVerticalGap = 1.85f;
 
         private PlayersManager _playersManager;
         private Transform _cameraObjective;
@@ -117,18 +119,23 @@ namespace MotorBrawl.CrownRush
             var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
             bool isOnline = onlineNet != null && onlineNet.IsOnlineSessionActive;
 
-            int count = Mathf.Clamp(_playersManager.numOfPlayers, 2, Mathf.Min(4, _playersManager.players.Length));
-            if (isOnline)
+            int limit = Mathf.Min(4, _playersManager.players.Length);
+            int maxSlot = Mathf.Clamp(_playersManager.numOfPlayers - 1, 1, limit - 1);
+            for (int i = 0; i < limit; i++)
             {
-                int maxSlot = 1;
-                int limit = Mathf.Min(4, _playersManager.players.Length);
-                for (int i = 0; i < limit; i++)
+                if (isOnline)
                 {
                     if (_playersManager.IsSlotActiveForCurrentSession(i) && i > maxSlot)
                         maxSlot = i;
                 }
-                count = Mathf.Clamp(maxSlot + 1, 2, limit);
+                else
+                {
+                    Transform p = _playersManager.GetPlayer(i);
+                    if (p != null && p.gameObject.activeInHierarchy && i > maxSlot)
+                        maxSlot = i;
+                }
             }
+            int count = Mathf.Clamp(maxSlot + 1, 2, limit);
 
             // Non-stop competitive respawns: falls drop the Crown & award KO bounties instead of sitting out
             for (int i = 0; i < _playersManager.players.Length; i++)
@@ -238,6 +245,10 @@ namespace MotorBrawl.CrownRush
             {
                 KeepLooseCrownReachable();
                 CheckLooseCrownPickup();
+            }
+            else
+            {
+                CheckProximityCrownSteal();
             }
 
             if (_crownVisual != null)
@@ -498,6 +509,48 @@ namespace MotorBrawl.CrownRush
             if (Engine == null || Engine.CrownHolderId < 0 || _playersManager == null)
                 return null;
             return _playersManager.GetPlayer(Engine.CrownHolderId);
+        }
+
+        /// <summary>
+        /// F-228: Continuous proximity steal fallback so bumper-to-bumper grinds, WheelCollider grazes,
+        /// and cars still touching when steal-cooldown or spawn-immunity expires ALWAYS transfer the Crown!
+        /// </summary>
+        private void CheckProximityCrownSteal()
+        {
+            if (Engine == null || !_matchStarted || Engine.MatchFinished || Engine.IsCrownLoose || _playersManager == null)
+                return;
+
+            int holderId = Engine.CrownHolderId;
+            Transform holder = _playersManager.GetPlayer(holderId);
+            if (holder == null || !holder.gameObject.activeInHierarchy)
+                return;
+
+            float bestDistSq = CrownStealContactRadius * CrownStealContactRadius;
+            int closestChallenger = -1;
+            Vector3 holderPos = holder.position;
+
+            for (int i = 0; i < Engine.PlayerCount; i++)
+            {
+                if (i == holderId) continue;
+                Transform other = _playersManager.GetPlayer(i);
+                if (other == null || !other.gameObject.activeInHierarchy) continue;
+                if (IsPlayerImmune(i)) continue;
+
+                Vector3 delta = other.position - holderPos;
+                if (Mathf.Abs(delta.y) > CrownStealMaxVerticalGap) continue;
+                delta.y = 0f;
+                float dSq = delta.sqrMagnitude;
+                if (dSq <= bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    closestChallenger = i;
+                }
+            }
+
+            if (closestChallenger >= 0)
+            {
+                NotifyPlayerCollision(holderId, closestChallenger);
+            }
         }
 
         private void CheckLooseCrownPickup()

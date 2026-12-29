@@ -3155,6 +3155,9 @@ namespace MotorBrawl.Derby
         private void OnCollisionEnter(Collision collision)
         {
             if (collision == null || collision.rigidbody == null || collision.rigidbody.isKinematic) return;
+            // F-227: Only bounce vehicles (never Plunger projectiles or stray debris!)
+            if (collision.collider == null || collision.collider.CompareTag("Plunger")) return;
+            if (collision.collider.GetComponentInParent<PlayerVehicleScript>() == null) return;
             Vector3 pushDir = collision.transform.position - transform.position;
             pushDir.y = 0f;
             if (pushDir.sqrMagnitude < 0.001f) pushDir = Vector3.forward;

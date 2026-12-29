@@ -129,8 +129,6 @@ public class PlayerThrowPlunger : MonoBehaviour
         if (plungerDisappearCooldown <= 0f && plungerInstance != null)
         {
             savedDirection = Vector3.zero;
-            if (player != null)
-                player.vehicleMaxSpeed = player.savedMaxSpeed;
             plungerInstance pi = plungerInstance.GetComponent<plungerInstance>();
             if (pi != null) pi.destroyPlunger = true;
             plungerInstance = null;
@@ -139,13 +137,7 @@ public class PlayerThrowPlunger : MonoBehaviour
         else if (plungerInstance == null)
         {
             savedDirection = Vector3.zero;
-            if (player != null)
-                player.vehicleMaxSpeed = player.savedMaxSpeed;
             plunger = false;
-        }
-        else if (player != null && player.vehicleMaxSpeed > player.savedMaxSpeed)
-        {
-            player.vehicleMaxSpeed = Mathf.Max(player.savedMaxSpeed, player.vehicleMaxSpeed - Time.deltaTime * 10f);
         }
     }
 

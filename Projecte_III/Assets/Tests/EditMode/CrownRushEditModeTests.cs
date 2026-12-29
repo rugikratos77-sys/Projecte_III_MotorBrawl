@@ -35,7 +35,16 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual(8, engine.GetScore(1));
             Assert.AreEqual(1, engine.GetSteals(1));
 
-            // P1 holds for 11 seconds -> +44 pts -> 52 >= 50 -> P1 wins!
+            // F-228: Immediate ping-pong back to P0 is blocked during cooldown, while a 3rd player (P2) can steal cleanly after 0.20s!
+            engine.Tick(0.20f);
+            Assert.IsFalse(engine.TryStealOnCollision(1, 0), "F-228: Previous holder must wait for anti-ping-pong cooldown.");
+            Assert.IsTrue(engine.TryStealOnCollision(1, 2), "F-228: A third challenger colliding after 0.20s must steal cleanly!");
+            Assert.AreEqual(2, engine.CrownHolderId);
+            engine.Tick(1.0f);
+            Assert.IsTrue(engine.TryStealOnCollision(2, 1));
+            Assert.AreEqual(1, engine.CrownHolderId);
+
+            // P1 holds for 11 seconds -> +44 pts -> >= 50 -> P1 wins!
             int winner = -1;
             engine.OnWinnerDetermined += (w, _) => winner = w;
             engine.Tick(11.0f);

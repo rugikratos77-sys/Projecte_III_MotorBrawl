@@ -323,6 +323,17 @@ namespace MotorBrawl.Tests.PlayMode
                 bool stealAfterImmunity = (bool)crType.GetMethod("NotifyPlayerCollision", AllFlags).Invoke(crManager, new object[] { 0, 1 });
                 Assert.IsTrue(stealAfterImmunity, "Non-immune player must be able to steal the Crown once immunity ends.");
                 Assert.AreEqual(0, engine.CrownHolderId);
+
+                // 4. F-228: Sustained bumper-to-bumper contact past cooldown expiry transfers Crown automatically via proximity fallback!
+                Transform p1 = (Transform)getPlayer.Invoke(pm, new object[] { 1 });
+                Component ev1 = p1.GetComponent(eventsType);
+                inmunityField.SetValue(ev1, false);
+                p1.position = p0.position + new Vector3(2.4f, 0f, 0f);
+                engine.Tick(1.0f);
+                yield return null;
+                yield return null;
+                Assert.AreEqual(1, engine.CrownHolderId,
+                    "F-228: Grinding close to the Crown Holder after cooldown expires must reliably transfer the Crown even without a fresh OnCollisionEnter!");
             }
             finally
             {

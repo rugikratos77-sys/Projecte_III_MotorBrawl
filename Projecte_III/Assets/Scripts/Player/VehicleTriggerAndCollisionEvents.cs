@@ -637,6 +637,18 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
         //------Player Death------
         player.vehicleReversed = other.gameObject.CompareTag("ground");
         //------------------------
+
+        // F-228: Sustained car-to-car contact (e.g. grinding bumpers as cooldown/immunity expires) must also transfer Crown/Bomb!
+        if (other != null && !MotorBrawl.Core.GameModeConfig.IsScrapMode)
+        {
+            PlayerVehicleScript otherPlayer = Decals.ResolvePlayer(other.collider) ?? other.transform.GetComponentInParent<PlayerVehicleScript>();
+            if (otherPlayer != null && otherPlayer != player)
+            {
+                if (MotorBrawl.CrownRush.CrownRushManager.Instance != null)
+                    MotorBrawl.CrownRush.CrownRushManager.Instance.NotifyPlayerCollision(player.playerNum, otherPlayer.playerNum);
+                MotorBrawl.Modifiers.HotPotatoBombModifier.NotifyCarCollision(player.playerNum, otherPlayer.playerNum);
+            }
+        }
     }
 
 
@@ -679,7 +691,7 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             player = GetComponent<PlayerVehicleScript>();
         if (player == null) return;
 
-        PlayerVehicleScript otherPlayer = collision.transform.GetComponentInParent<PlayerVehicleScript>();
+        PlayerVehicleScript otherPlayer = Decals.ResolvePlayer(collision.collider) ?? collision.transform.GetComponentInParent<PlayerVehicleScript>();
         if (otherPlayer != null && otherPlayer != player)
         {
             // F-187: In SCRAP co-op mode, allied player cars NEVER Smash-launch, dash-launch, or pass bombs to teammates!
@@ -740,21 +752,30 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
                         whipDir.y = 0f;
                         if (whipDir.sqrMagnitude < 0.01f) whipDir = shooter.transform.forward;
                         whipDir.Normalize();
-                        // Bias cleanly toward the shooter's facing/side so the victim whips off cleanly without hitting the shooter again
+                        // Bias cleanly toward shooter's facing only if generally aligned (never antipodal Slerp when firing backward!)
                         Vector3 shooterFwd = new Vector3(shooter.transform.forward.x, 0f, shooter.transform.forward.z);
                         if (shooterFwd.sqrMagnitude > 0.01f)
-                            whipDir = Vector3.Slerp(whipDir, shooterFwd.normalized, 0.35f).normalized;
+                        {
+                            shooterFwd.Normalize();
+                            if (Vector3.Dot(whipDir, shooterFwd) > 0.15f)
+                                whipDir = Vector3.Slerp(whipDir, shooterFwd, 0.35f).normalized;
+                        }
 
                         Vector3 whipLaunch = new Vector3(whipDir.x * 28f, 8.5f, whipDir.z * 28f);
                         ApplyDerbySmashToCar(hookedVictim, whipLaunch, 0.62f, ((shooter.playerNum + hookedVictim.playerNum) % 2 == 0) ? 1f : -1f);
 
-                        // Plant the Plunger shooter firmly on the arena deck (zero self-launch, zero stun!)
+                        // Plant the Plunger shooter safely without kamikaze recoil or abruptly dead-stopping forward driving!
                         shooter.ClearDerbyKnockbackStun();
                         if (shooter.vehicleRB != null && !shooter.vehicleRB.isKinematic)
                         {
                             Vector3 sHoriz = new Vector3(shooter.vehicleRB.velocity.x, 0f, shooter.vehicleRB.velocity.z);
-                            if (sHoriz.magnitude > 3.0f && sHoriz.sqrMagnitude > 0.0001f)
-                                sHoriz = sHoriz.normalized * 3.0f;
+                            // Strip only backward recoil pushed along -whipDir (the direction the rival slammed from)
+                            float recoilAlongBack = Vector3.Dot(sHoriz, -whipDir);
+                            if (recoilAlongBack > 0f)
+                                sHoriz += whipDir * recoilAlongBack;
+                            float safeSpeedCap = Mathf.Max(3.0f, shooter.vehicleMaxSpeed);
+                            if (sHoriz.magnitude > safeSpeedCap && sHoriz.sqrMagnitude > 0.0001f)
+                                sHoriz = sHoriz.normalized * safeSpeedCap;
                             shooter.vehicleRB.velocity = new Vector3(sHoriz.x, Mathf.Min(0f, shooter.vehicleRB.velocity.y), sHoriz.z);
                             shooter.vehicleRB.angularVelocity = Vector3.zero;
                         }

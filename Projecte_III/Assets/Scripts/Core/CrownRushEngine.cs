@@ -34,7 +34,8 @@ namespace MotorBrawl.Core
         public const float CrownHoldPointsPerSecond = 4f;
         public const int StealBonusPoints = 8;
         public const int KoBountyPoints = 12;
-        public const float DefaultStealCooldown = 0.85f;
+        public const float DefaultStealCooldown = 0.55f;
+        public const float ThirdPartyStealGrace = 0.18f;
         public const float LastAttackerWindowSeconds = 4.0f;
 
         private float[] _scoresFloat;
@@ -44,6 +45,8 @@ namespace MotorBrawl.Core
         private float[] _holdSeconds;
         private int[] _lastAttackerId;
         private float[] _lastAttackerTimestamp;
+        private int _lastCrownDonorId = -1;
+        private float _lastStealElapsed = -999f;
 
         public int PlayerCount { get; private set; }
         public int TargetScore { get; private set; }
@@ -99,6 +102,8 @@ namespace MotorBrawl.Core
             }
 
             CrownHolderId = -1;
+            _lastCrownDonorId = -1;
+            _lastStealElapsed = -999f;
             IsFinalSprint = false;
             IsOvertime = false;
             MatchFinished = false;
@@ -190,6 +195,8 @@ namespace MotorBrawl.Core
                 return false;
 
             CrownHolderId = playerId;
+            _lastCrownDonorId = -1;
+            _lastStealElapsed = ElapsedTime;
             StealCooldownRemaining = StealCooldownDuration;
             OnCrownPickedUp?.Invoke(playerId);
             return true;
@@ -215,7 +222,7 @@ namespace MotorBrawl.Core
             _lastAttackerId[playerB] = playerA;
             _lastAttackerTimestamp[playerB] = ElapsedTime;
 
-            if (CrownHolderId < 0 || StealCooldownRemaining > 0f)
+            if (CrownHolderId < 0)
                 return false;
 
             int thiefId;
@@ -235,7 +242,20 @@ namespace MotorBrawl.Core
                 return false;
             }
 
+            if (StealCooldownRemaining > 0f)
+            {
+                // F-228: Prevent instant ping-pong back to the previous holder (and initial pickup grace),
+                // while allowing a third challenger to steal cleanly after a brief 0.18s anti-bounce grace!
+                bool isThirdPartyAllowed = _lastCrownDonorId >= 0
+                    && thiefId != _lastCrownDonorId
+                    && (ElapsedTime - _lastStealElapsed) >= ThirdPartyStealGrace;
+                if (!isThirdPartyAllowed)
+                    return false;
+            }
+
             CrownHolderId = thiefId;
+            _lastCrownDonorId = oldHolderId;
+            _lastStealElapsed = ElapsedTime;
             StealCooldownRemaining = StealCooldownDuration;
             _steals[thiefId]++;
 
@@ -270,6 +290,7 @@ namespace MotorBrawl.Core
             if (CrownHolderId == victimId)
             {
                 CrownHolderId = -1;
+                _lastCrownDonorId = -1;
                 StealCooldownRemaining = 0f;
                 droppedCrown = true;
                 OnCrownDropped?.Invoke(victimId);
