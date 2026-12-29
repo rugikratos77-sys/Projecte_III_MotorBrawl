@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -299,8 +300,11 @@ public class PlayersHUD : MonoBehaviour
         }
 
         if (initial >= possibleModifiers.Length) initial -= possibleModifiers.Length;
+        // F-226: Snappy item roulette in SCRAP co-op (~0.58s instead of 2.25s) so players can fire items in time against Bosses!
+        int targetSpins = MotorBrawl.Core.GameModeConfig.IsScrapMode ? 2 : 5;
+        float tickWait = MotorBrawl.Core.GameModeConfig.IsScrapMode ? 0.032f : 0.05f;
         int currentSprite = initial + 1;
-        while(timesShown < 5)
+        while (timesShown < targetSpins)
         {
             if (currentSprite >= possibleModifiers.Length) currentSprite = 0;
             if (currentSprite == initial)
@@ -312,7 +316,7 @@ public class PlayersHUD : MonoBehaviour
                 modifier.gameObject.SetActive(true);
 
             currentSprite++;
-            yield return new WaitForSeconds(0.05f);
+            yield return new WaitForSeconds(tickWait);
         }
 
         modifier.sprite = possibleModifiers[_modifierIdx];
@@ -351,8 +355,10 @@ public class PlayersHUD : MonoBehaviour
             initial = (targetIdx + 1) % len;
 
         int timesShown = 0;
+        int targetSpins = MotorBrawl.Core.GameModeConfig.IsScrapMode ? 2 : 5;
+        float tickWait = MotorBrawl.Core.GameModeConfig.IsScrapMode ? 0.032f : 0.05f;
         int currentSprite = initial + 1;
-        while (timesShown < 5)
+        while (timesShown < targetSpins)
         {
             if (currentSprite >= len) currentSprite = 0;
             if (currentSprite == initial)
@@ -366,7 +372,7 @@ public class PlayersHUD : MonoBehaviour
             }
 
             currentSprite++;
-            yield return new WaitForSeconds(0.05f);
+            yield return new WaitForSeconds(tickWait);
         }
 
         if (modifier != null)
@@ -374,6 +380,7 @@ public class PlayersHUD : MonoBehaviour
             modifier.sprite = possibleModifiers[targetIdx];
             if (!modifier.gameObject.activeSelf)
                 modifier.gameObject.SetActive(true);
+            SetModifierCharges(MotorBrawl.Scrap.ScrapGameManager.IsDuplicationActiveStatic ? 2 : 1);
         }
 
         IsRolling = false;
@@ -626,6 +633,100 @@ public class PlayersHUD : MonoBehaviour
     {
         if (modifier != null && modifier.gameObject.activeSelf)
             modifier.gameObject.SetActive(false);
+        SetModifierCharges(0);
+    }
+
+    private Image _chargesBadgeBg;
+    private TextMeshProUGUI _chargesBadgeText;
+    private int _displayedCharges;
+    public int DisplayedModifierCharges => _displayedCharges;
+    public bool IsModifierChargesBadgeVisible => _chargesBadgeBg != null && _chargesBadgeBg.gameObject.activeSelf;
+
+    /// <summary>
+    /// F-225: Shows a crisp golden "x2" corner badge on the item slot whenever SCRAP Duplication
+    /// grants 2 uses per item box, and hides cleanly after Use #1 while keeping the item icon visible!
+    /// </summary>
+    public void SetModifierCharges(int totalUses)
+    {
+        _displayedCharges = Mathf.Max(0, totalUses);
+        bool show = _displayedCharges >= 2 && modifier != null && modifier.gameObject.activeSelf;
+        if (!show)
+        {
+            if (_chargesBadgeBg != null && _chargesBadgeBg.gameObject.activeSelf)
+                _chargesBadgeBg.gameObject.SetActive(false);
+            return;
+        }
+
+        if (_chargesBadgeBg == null && modifier != null)
+        {
+            Transform host = modifier.transform.parent != null ? modifier.transform.parent : modifier.transform;
+            GameObject badgeObj = new GameObject("MB_ItemChargesBadge", typeof(RectTransform), typeof(Image));
+            badgeObj.transform.SetParent(host, false);
+            RectTransform rt = badgeObj.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(1f, 0f);
+            rt.anchorMax = new Vector2(1f, 0f);
+            rt.pivot = new Vector2(1f, 0f);
+            rt.anchoredPosition = new Vector2(8f, -8f);
+            rt.sizeDelta = new Vector2(56f, 34f);
+
+            _chargesBadgeBg = badgeObj.GetComponent<Image>();
+            _chargesBadgeBg.raycastTarget = false;
+            MotorBrawl.Visuals.CartoonUITheme.StyleComicBox(
+                _chargesBadgeBg,
+                MotorBrawl.Visuals.CartoonUITheme.SunGold,
+                pill: true,
+                shadowOffsetY: -2f,
+                addInkBorder: true,
+                borderColor: MotorBrawl.Visuals.CartoonUITheme.InkNavy);
+
+            _chargesBadgeText = MotorBrawl.Visuals.CartoonUITheme.CreateComicText(
+                "ChargesValue",
+                badgeObj.transform,
+                Vector2.zero,
+                Vector2.one,
+                new Vector2(2f, 1f),
+                new Vector2(-2f, -1f),
+                "x2",
+                26f,
+                MotorBrawl.Visuals.CartoonUITheme.InkNavy,
+                TextAlignmentOptions.Center,
+                bold: true,
+                addShadow: false);
+            _chargesBadgeText.raycastTarget = false;
+            _chargesBadgeText.enableWordWrapping = false;
+        }
+
+        if (_chargesBadgeBg != null)
+        {
+            _chargesBadgeBg.gameObject.SetActive(true);
+            _chargesBadgeBg.transform.SetAsLastSibling();
+            _chargesBadgeBg.rectTransform.localScale = Vector3.one * 1.12f;
+            if (_chargesBadgeText != null)
+                _chargesBadgeText.SetText("x{0}", _displayedCharges);
+        }
+    }
+
+    public void PulseModifierIcon()
+    {
+        if (modifier != null && modifier.gameObject.activeSelf)
+            modifier.rectTransform.localScale = Vector3.one * 1.18f;
+    }
+
+    void Update()
+    {
+        float k = 1f - Mathf.Exp(-12f * Time.unscaledDeltaTime);
+        if (_chargesBadgeBg != null && _chargesBadgeBg.gameObject.activeSelf)
+        {
+            Vector3 s = _chargesBadgeBg.rectTransform.localScale;
+            if ((s - Vector3.one).sqrMagnitude > 0.0001f)
+                _chargesBadgeBg.rectTransform.localScale = Vector3.Lerp(s, Vector3.one, k);
+        }
+        if (modifier != null && modifier.gameObject.activeSelf)
+        {
+            Vector3 ms = modifier.rectTransform.localScale;
+            if ((ms - Vector3.one).sqrMagnitude > 0.0001f)
+                modifier.rectTransform.localScale = Vector3.Lerp(ms, Vector3.one, k);
+        }
     }
 
     /// <summary>
@@ -649,7 +750,10 @@ public class PlayersHUD : MonoBehaviour
         if (modifier == null || possibleModifiers == null || _modIdx < 0 || _modIdx >= possibleModifiers.Length)
             return;
         modifier.gameObject.SetActive(true);
+        modifier.rectTransform.localScale = Vector3.one;
         modifier.sprite = possibleModifiers[_modIdx];
+        if (player != null && player.RemainingDuplicateCharges > 0 && MotorBrawl.Core.GameModeConfig.IsScrapMode)
+            SetModifierCharges(1 + player.RemainingDuplicateCharges);
     }
 
     public void DebugPercentages(ref List<Pair_Percentage_Modifier> percentages, int maxPercentage)

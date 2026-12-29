@@ -1196,6 +1196,23 @@ namespace MotorBrawl.Tests.EditMode
                 ScrapCatalog.GetEnemy(ScrapEnemyKind.Hunter), 1, ScrapDifficulty.Normal, playerDashing: false);
             Assert.AreEqual(0f, fasterRam.DamageToPlayer, 0.001f, "F-218: Winning a ram with higher closing speed must be safe!");
 
+            // F-226: Aggressive Boss ram must be safe + peel away cleanly, and even slow Boss bump must cap <= 30 HP (never 1-shot!)
+            ScrapImpact bossRam = ScrapCombatMath.ResolvePlayerEnemyCollision(
+                Vector3.zero, new Vector3(13f, 0f, 0f),
+                new Vector3(4f, 0f, 0f), new Vector3(-7.2f, 0f, 0f),
+                ScrapCatalog.GetEnemy(ScrapEnemyKind.Boss), 10, ScrapDifficulty.Normal, playerDashing: false);
+            Assert.AreEqual(0f, bossRam.DamageToPlayer, 0.001f, "F-226: Actively ramming The Shredder Boss must deal 0 self-damage!");
+            Assert.Greater(bossRam.DamageToEnemy, 40f, "F-226: Actively ramming Boss must still deal strong damage.");
+            Assert.Less(bossRam.PlayerImpulse.x, -6f, "F-226: Boss ram must bounce player cleanly away.");
+            Assert.AreEqual(0f, bossRam.PlayerStun, 0.001f, "F-226: Boss peel-away bounce must NOT stun player.");
+
+            ScrapImpact slowBossBump = ScrapCombatMath.ResolvePlayerEnemyCollision(
+                Vector3.zero, Vector3.zero,
+                new Vector3(4f, 0f, 0f), new Vector3(-8f, 0f, 0f),
+                ScrapCatalog.GetEnemy(ScrapEnemyKind.Boss), 10, ScrapDifficulty.Nightmare, playerDashing: false);
+            Assert.LessOrEqual(slowBossBump.DamageToPlayer, ScrapCombatMath.MaxBossContactDamagePerHit + 0.01f,
+                "F-226: Single Boss contact bump must never 1-shot player (capped <= 30 HP).");
+
             var eng = new ScrapMatchEngine();
             eng.Begin(ScrapDifficulty.Normal, new[] { true, true, false, false }, 20261228);
             eng.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, pos);

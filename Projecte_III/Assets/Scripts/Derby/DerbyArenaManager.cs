@@ -1239,13 +1239,16 @@ namespace MotorBrawl.Derby
                 if (_boxSpawnTimer <= 0f)
                 {
                     bool isFrenzy = ActiveChaosEvent == DerbyChaosEventType.BoxFrenzy;
+                    bool isScrapBossWave = GameModeConfig.IsScrapMode && MotorBrawl.Scrap.ScrapGameManager.IsBossOrTitanActiveStatic;
+                    bool isScrapWave = GameModeConfig.IsScrapMode;
+                    // F-226: Brisker & richer item boxes in SCRAP (especially during Titan/Boss waves) so players always have items!
                     _boxSpawnTimer = isFrenzy
                         ? DerbyArenaEngine.BoxFrenzySpawnInterval
-                        : DerbyArenaEngine.BoxSpawnInterval;
+                        : (isScrapBossWave ? 0.45f : (isScrapWave ? 0.65f : DerbyArenaEngine.BoxSpawnInterval));
                     int maxBoxes = isFrenzy
                         ? DerbyArenaEngine.MaxActiveBoxes + DerbyArenaEngine.BoxFrenzyBonusCap
-                        : (_isFallingPlatformsArena ? 12 : DerbyArenaEngine.MaxActiveBoxes);
-                    int spawnBatch = (isFrenzy || _activeBoxes.Count < DerbyArenaEngine.BoxLowStockThreshold) ? 2 : 1;
+                        : (isScrapBossWave ? 22 : (isScrapWave ? 18 : (_isFallingPlatformsArena ? 12 : DerbyArenaEngine.MaxActiveBoxes)));
+                    int spawnBatch = (isFrenzy || isScrapBossWave || _activeBoxes.Count < DerbyArenaEngine.BoxLowStockThreshold) ? 2 : 1;
                     for (int s = 0; s < spawnBatch && _activeBoxes.Count < maxBoxes; s++)
                         SpawnModifierBox();
                 }

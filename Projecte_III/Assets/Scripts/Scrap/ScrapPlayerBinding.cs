@@ -100,6 +100,11 @@ namespace MotorBrawl.Scrap
             }
         }
 
+        public void GrantHurtGrace(float graceSec)
+        {
+            HurtGraceRemaining = Mathf.Max(HurtGraceRemaining, graceSec);
+        }
+
         /// <summary>
         /// F-204: Flashes the player's car bright crimson red briefly when taking damage and grants a short
         /// post-hit grace window so multi-enemy bumps never melt HP silently in one frame.

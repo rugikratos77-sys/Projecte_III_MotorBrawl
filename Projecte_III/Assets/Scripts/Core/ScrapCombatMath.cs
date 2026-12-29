@@ -23,6 +23,9 @@ namespace MotorBrawl.Core
         public const float MinRamClosingSpeed = 4.0f;
         public const float MaxHorizontalEnemyLaunch = 54.0f;
         public const float PlayerContactDamageThreshold = 0.48f;
+        public const float FastRamSafePlayerClosingSpeed = 12.0f;
+        public const float MaxRegularContactDamagePerHit = 24.0f;
+        public const float MaxBossContactDamagePerHit = 30.0f;
         public const float PairHitCooldownSec = 0.35f;
         public const float ActivePushMinClosingSpeed = 9.5f;
         public const float TurboPushMinClosingSpeed = 15.5f;
@@ -213,26 +216,41 @@ namespace MotorBrawl.Core
             impact.EnemyImpulse = scaledEnemyKb;
             impact.EnemyStun = enemyDef.KnockbackTaken > 0.05f ? Mathf.Max(enemyStun, playerDashing ? 0.65f : 0.25f) : 0f;
 
-            // 3. Damage & knockback back onto player (hitting first is safe!)
+            // 3. F-226: Damage & knockback back onto player — offensive ramming is genuinely safe!
+            // - Dashing, Frenzy, or driving aggressively (>= 12 m/s closing and matching >= 85% of enemy closing) deals 0 self-damage.
+            // - Even when caught slow/flanked, cap single-hit contact damage (24 regular / 30 Boss-Titan) so bumping a Boss NEVER 1-shots!
+            // - Ramming an un-knockable Boss/Titan grants a crisp stun-free peel-away rebound so players can hit-and-run cleanly!
             float totalDrive = playerClosing + enemyClosing + 0.001f;
             float enemyShare = enemyClosing / totalDrive;
-            bool enemyInitiated = !playerDashing && enemyShare > PlayerContactDamageThreshold && closingSpeed >= 2.5f;
+            bool isBossOrTitan = enemyDef.MassKg >= 5000f;
+            bool playerAggressiveRam = playerDashing || frenzyActive
+                || (playerClosing >= FastRamSafePlayerClosingSpeed && playerClosing >= enemyClosing * 0.85f)
+                || (isBossOrTitan && playerClosing >= 9.0f && playerClosing >= enemyClosing * 0.90f);
+            bool enemyInitiated = !playerAggressiveRam && enemyShare > PlayerContactDamageThreshold && closingSpeed >= 2.5f;
 
             if (enemyInitiated && enemyDef.ContactDamage > 0f)
             {
                 float scaledContact = ScrapCatalog.ComputeScaledEnemyDamage(enemyDef.ContactDamage, wave1Based, difficulty);
-                impact.DamageToPlayer = scaledContact * Mathf.Clamp(playerResistanceMult, 0.25f, 2.0f);
+                float maxCap = isBossOrTitan ? MaxBossContactDamagePerHit : MaxRegularContactDamagePerHit;
+                impact.DamageToPlayer = Mathf.Min(scaledContact, maxCap) * Mathf.Clamp(playerResistanceMult, 0.25f, 2.0f);
             }
 
-            if (!frenzyActive && !playerDashing)
+            if (isBossOrTitan && playerClosing >= 6.0f && !playerDashing)
+            {
+                // Clean stun-free peel-away rebound off heavy Boss/Titan chassis so ramming feels punchy & escapable!
+                float bounceSpeed = Mathf.Clamp(8.5f + playerClosing * 0.22f, 8.5f, 13.0f);
+                impact.PlayerImpulse = -dirToEnemy * bounceSpeed + Vector3.up * 1.4f;
+                impact.PlayerStun = 0f;
+            }
+            else if (!frenzyActive && !playerDashing)
             {
                 Vector3 rawPlayerKb = DerbyArenaEngine.ComputeSmashKnockbackImpulse(
                     enemyPos, enemyPreVel, playerPos, playerPreVel, out float pStun);
                 float stab = Mathf.Clamp(playerStabilityMult, 0f, 1.5f);
                 // Keep light enemy recoil mild so players feel powerful ramming crowds
-                float recoilWeight = enemyDef.MassKg >= 1400f ? 0.85f : 0.35f;
+                float recoilWeight = enemyDef.MassKg >= 1400f ? 0.65f : 0.30f;
                 impact.PlayerImpulse = rawPlayerKb * (stab * recoilWeight);
-                impact.PlayerStun = enemyInitiated ? pStun * stab * 0.7f : 0f;
+                impact.PlayerStun = enemyInitiated ? pStun * stab * 0.55f : 0f;
             }
 
             // During Boost dash: plow right through light/medium enemies; cancel dash only on Heavy/Tank/Titan/Boss

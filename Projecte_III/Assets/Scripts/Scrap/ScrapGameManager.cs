@@ -23,6 +23,11 @@ namespace MotorBrawl.Scrap
                 (Instance.NetworkClientMirror && (Instance.ClientMutatorBits & (1 << (int)ScrapMutator.Duplication)) != 0)
                 || (!Instance.NetworkClientMirror && Instance.Engine != null && Instance.Engine.Mutators.Has(ScrapMutator.Duplication)));
 
+        public static bool IsBossOrTitanActiveStatic =>
+            Instance != null && Instance.Engine != null && Instance.Engine.Phase == ScrapPhase.Combat
+            && ((Instance._activeBoss != null && Instance._activeBoss.IsActive)
+                || (Instance._activeTitan != null && Instance._activeTitan.IsActive));
+
         public ushort ClientMutatorBits { get; set; }
 
         public ScrapMatchEngine Engine { get; private set; }
@@ -1002,7 +1007,8 @@ namespace MotorBrawl.Scrap
 
         private void ExecuteBossStompBlast(Vector3 origin, float radius, float baseDamage, int sourceEnemyId)
         {
-            float scaledDmg = ScrapCatalog.ComputeScaledEnemyDamage(baseDamage, Engine.Wave, Engine.Difficulty);
+            // F-226: Keep Boss stomp scary (~40 HP) without unfair full-HP instant deletions!
+            float scaledDmg = Mathf.Min(42f, ScrapCatalog.ComputeScaledEnemyDamage(baseDamage, Engine.Wave, Engine.Difficulty));
             for (int p = 0; p < ScrapMatchEngine.MaxPlayers; p++)
             {
                 if (!_carAliveBuf[p] || _bindings[p] == null || IsPlayerDamageImmune(p)) continue;
@@ -1159,6 +1165,13 @@ namespace MotorBrawl.Scrap
                     if (impact.PlayerStun > 0.05f) player.ApplyDerbyKnockbackStun(impact.PlayerStun);
                 }
             }
+            else if (impact.PlayerImpulse.sqrMagnitude > 0.1f && enemy.Def.MassKg >= 5000f
+                && player.vehicleRB != null && !player.vehicleRB.isKinematic)
+            {
+                // F-226: Clean Boss/Titan peel-away bounce + 0.55s post-ram grace so hit-and-run ramming feels awesome!
+                player.vehicleRB.AddForce(impact.PlayerImpulse, ForceMode.VelocityChange);
+                if (binding != null) binding.GrantHurtGrace(0.55f);
+            }
 
             if (impact.DamageToEnemy > 0f || impact.EnemyImpulse.sqrMagnitude > 0.1f)
             {
@@ -1210,8 +1223,23 @@ namespace MotorBrawl.Scrap
 
         public void ApplyDirectItemHitToEnemy(int casterSlot, ScrapEnemyUnit unit, float damage, Vector3 impulse, float stunSec)
         {
+            float scaledDamage = ScalePlayerItemDamage(casterSlot, unit, damage);
             bool isLaunch = stunSec >= 0.3f || impulse.magnitude >= 10f;
-            ApplyHitToEnemyInternal(casterSlot, unit, damage, impulse, stunSec, isLaunch, causedByChainOrExplosion: false, allowCombo: true);
+            ApplyHitToEnemyInternal(casterSlot, unit, scaledDamage, impulse, stunSec, isLaunch, causedByChainOrExplosion: false, allowCombo: true);
+        }
+
+        private float ScalePlayerItemDamage(int casterSlot, ScrapEnemyUnit unit, float baseDamage)
+        {
+            if (baseDamage <= 0f || unit == null || Engine == null || casterSlot < 0 || casterSlot >= ScrapMatchEngine.MaxPlayers)
+                return baseDamage;
+
+            float dmg = baseDamage * Mathf.Max(1.0f, Engine.GetPlayerEffectiveStats(casterSlot).RamDamageMult);
+            // F-226: Items cannot ring-out Bosses/Titans, so give them punchy Boss-Breaker bonus damage!
+            if (unit.Kind == ScrapEnemyKind.Boss)
+                dmg *= 2.6f;
+            else if (unit.Kind == ScrapEnemyKind.Titan)
+                dmg *= 1.8f;
+            return dmg;
         }
 
         private void ApplyHitToEnemyInternal(
@@ -1394,6 +1422,8 @@ namespace MotorBrawl.Scrap
                 if (dist > radius) continue;
 
                 float dmg = ScrapCombatMath.ComputeAreaDamage(dist, radius, centerDamage, edgeDamage);
+                if (!causedByChainOrExplosion && casterSlot >= 0)
+                    dmg = ScalePlayerItemDamage(casterSlot, u, dmg);
                 Vector3 dir = dist > 0.05f ? (delta / dist) : Vector3.forward;
                 float kb = ScrapCatalog.IsBossOrHeavyUnringoutable(u.Kind) ? 0f : (u.Def.KnockbackTaken * enemyKbScale * forceScale);
                 Vector3 imp = kb > 0.01f

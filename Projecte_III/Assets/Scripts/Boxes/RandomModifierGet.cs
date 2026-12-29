@@ -73,19 +73,10 @@ public class RandomModifierGet : MonoBehaviour
 
         if (currentModifier != ModifierTypes.NONE && inputs != null && player != null && !player.ExternalControlLock && fireHeld && !_scrapDuplicateWaitRelease && _scrapDuplicateCooldown <= 0f && canUseModifier && player.touchingGround && !MotorBrawl.Derby.DerbyArenaManager.IsCarBeingFlushed(transform)) 
         {
-            if (playerHud == null)
-            {
-                GameObject hudObj = GameObject.Find("HUD");
-                if (hudObj != null)
-                {
-                    PlayersHUDManager mgr = hudObj.transform.GetComponentInChildren<PlayersHUDManager>();
-                    PlayerData pd = transform.parent != null ? transform.parent.GetComponent<PlayerData>() : null;
-                    if (mgr != null && pd != null)
-                        playerHud = mgr.GetPlayerHUD(pd.id);
-                }
-            }
-
-            if (playerHud != null)
+            EnsurePlayerHud();
+            bool hasDuplicateReserve = _scrapDuplicateCharges > 0 && MotorBrawl.Core.GameModeConfig.IsScrapMode;
+            // F-225: Do NOT wipe the HUD item icon on Use #1 when Duplication has a 2nd charge ready!
+            if (playerHud != null && !hasDuplicateReserve)
                 playerHud.ClearModifiers();
 
             // F-022: In Derby Mode only, human players throw directional items (Plunger, Paint Gun, Boost) relative to the
@@ -308,21 +299,38 @@ public class RandomModifierGet : MonoBehaviour
             if (_scrapDuplicateCharges > 0 && MotorBrawl.Core.GameModeConfig.IsScrapMode)
             {
                 _scrapDuplicateCharges--;
-                // F-213: Require fire-button release + brief 0.38s re-arm cooldown so holding Fire never blows both
-                // Duplication charges on consecutive FixedUpdate frames!
-                _scrapDuplicateCooldown = 0.38f;
+                // F-213 / F-225: Keep the item visibly armed for Use #2 (drop x2 badge cleanly + pulse icon!)
+                // while requiring fire release + brief 0.35s cooldown so holding Fire never blows both uses at once.
+                _scrapDuplicateCooldown = 0.35f;
                 _scrapDuplicateWaitRelease = true;
                 ModifierTypes keep = currentModifier;
                 ReArmModifierWeapon(keep);
-                if (playerHud != null) playerHud.SetModifierImage((int)keep);
+                if (playerHud != null)
+                {
+                    playerHud.SetModifierImage((int)keep);
+                    playerHud.SetModifierCharges(1 + _scrapDuplicateCharges);
+                    playerHud.PulseModifierIcon();
+                }
             }
             else
             {
                 currentModifier = ModifierTypes.NONE;
+                if (playerHud != null) playerHud.ClearModifiers();
             }
         }
         if (timerModifier > 0f)
             timerModifier -= Time.fixedDeltaTime;
+    }
+
+    private void EnsurePlayerHud()
+    {
+        if (playerHud != null) return;
+        GameObject hudObj = GameObject.Find("HUD");
+        if (hudObj == null) return;
+        PlayersHUDManager mgr = hudObj.transform.GetComponentInChildren<PlayersHUDManager>();
+        PlayerData pd = transform.parent != null ? transform.parent.GetComponent<PlayerData>() : null;
+        if (mgr != null && pd != null)
+            playerHud = mgr.GetPlayerHUD(pd.id);
     }
 
     public void SetModifier(ModifierTypes _type)
@@ -332,6 +340,9 @@ public class RandomModifierGet : MonoBehaviour
         _scrapDuplicateCooldown = 0f;
         _scrapDuplicateWaitRelease = false;
         ReArmModifierWeapon(_type);
+        EnsurePlayerHud();
+        if (playerHud != null)
+            playerHud.SetModifierCharges(_type == ModifierTypes.NONE ? 0 : (1 + _scrapDuplicateCharges));
     }
 
     private void ReArmModifierWeapon(ModifierTypes _type)
@@ -360,6 +371,7 @@ public class RandomModifierGet : MonoBehaviour
         _scrapDuplicateCharges = 0;
         _scrapDuplicateCooldown = 0f;
         _scrapDuplicateWaitRelease = false;
+        if (playerHud != null) playerHud.SetModifierCharges(0);
         PlayerThrowPlunger plunger = GetComponent<PlayerThrowPlunger>();
         if (plunger != null) plunger.hasPlunger = false;
         PlayerOilGun oil = GetComponent<PlayerOilGun>();

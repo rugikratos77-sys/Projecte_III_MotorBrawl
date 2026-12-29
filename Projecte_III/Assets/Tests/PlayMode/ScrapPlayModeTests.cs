@@ -1447,13 +1447,46 @@ namespace MotorBrawl.Tests.PlayMode
                     }
                 }
 
-                // Duplication must grant 1 extra charge AND NOT blow both charges while Fire stays held!
+                // Duplication must grant 1 extra charge, display crisp x2 badge on PlayersHUD, AND keep item visible after Use #1!
                 var rmgType = GetGameType("RandomModifierGet");
                 Component p0Rmg = p0.GetComponent(rmgType);
                 object shockEnum = Enum.Parse(rmgType.GetNestedType("ModifierTypes", AllFlags), "SHOCKWAVE");
+                var pHudMgrT = GetGameType("PlayersHUDManager");
+                var pHudMgrComp = UnityEngine.Object.FindObjectOfType(pHudMgrT, true) as Component;
+                Component p0Hud = pHudMgrComp != null
+                    ? pHudMgrT.GetMethod("GetPlayerHUD", AllFlags).Invoke(pHudMgrComp, new object[] { 0 }) as Component
+                    : null;
+                if (p0Hud != null)
+                    p0Hud.GetType().GetMethod("SetModifierImage", AllFlags).Invoke(p0Hud, new object[] { (int)shockEnum });
                 rmgType.GetMethod("SetModifier", AllFlags).Invoke(p0Rmg, new object[] { shockEnum });
                 Assert.AreEqual(1, (int)rmgType.GetProperty("RemainingDuplicateCharges", AllFlags).GetValue(p0Rmg),
-                    "F-213: Duplication mutator must arm 1 duplicate charge on item pickup.");
+                    "F-213/F-225: Duplication mutator must arm 1 duplicate charge on item pickup.");
+                if (p0Hud != null)
+                {
+                    Assert.IsTrue((bool)p0Hud.GetType().GetProperty("IsModifierChargesBadgeVisible", AllFlags).GetValue(p0Hud),
+                        "F-225: Duplication must display crisp 'x2' badge on player's HUD item slot!");
+                    Assert.AreEqual(2, (int)p0Hud.GetType().GetProperty("DisplayedModifierCharges", AllFlags).GetValue(p0Hud));
+                    yield return null;
+                    CaptureScrapShotIfRequested(Camera.main, "f225_duplication_x2_hud.png");
+                }
+
+                // F-224: HotPotatoBombModifier must transfer cleanly with ZERO duplicate visuals when passed!
+                var hpbType = GetGameType("MotorBrawl.Modifiers.HotPotatoBombModifier");
+                GameModeConfig.SelectExplicitMode(MatchMode.Deathmatch);
+                hpbType.GetMethod("ClearAllActiveBombs", AllFlags).Invoke(null, null);
+                Component p0Bomb = p0.GetComponent(hpbType) ?? p0.gameObject.AddComponent(hpbType);
+                hpbType.GetMethod("Activate", AllFlags).Invoke(p0Bomb, new object[] { 10f });
+                Assert.AreEqual(1, (int)hpbType.GetProperty("ActiveBombCount", AllFlags).GetValue(null));
+                bool passedOk = (bool)hpbType.GetMethod("NotifyCarCollision", AllFlags).Invoke(null, new object[] { 0, 1 });
+                Assert.IsTrue(passedOk, "F-224: Passing Hot Potato Bomb from P0 to P1 must succeed.");
+                Assert.AreEqual(1, (int)hpbType.GetProperty("ActiveBombCount", AllFlags).GetValue(null), "F-224: Bomb count must stay 1 (never duplicate!).");
+                Assert.IsFalse((bool)hpbType.GetMethod("IsPlayerHoldingBomb", AllFlags).Invoke(null, new object[] { 0 }), "F-224: P0 must no longer hold bomb after passing.");
+                Assert.IsTrue((bool)hpbType.GetMethod("IsPlayerHoldingBomb", AllFlags).Invoke(null, new object[] { 1 }), "F-224: P1 must now hold the passed bomb.");
+                var visType = GetGameType("MotorBrawl.HotPotato.HotPotatoBombVisual");
+                Assert.AreEqual(0, p0.GetComponentsInChildren(visType, true).Length, "F-224: Zero bomb visuals may remain on P0 after passing!");
+                Assert.AreEqual(1, p1.GetComponentsInChildren(visType, true).Length, "F-224: Exactly 1 bomb visual must be on P1 after passing!");
+                hpbType.GetMethod("ClearAllActiveBombs", AllFlags).Invoke(null, null);
+                GameModeConfig.SelectExplicitMode(MatchMode.Scrap);
 
                 // 3c. F-212: Verify lively ScrapResultUI (both Defeat & Victory) with crystal-clear Waves Survived!
                 Component resultUi = scrapType.GetProperty("ResultUI", AllFlags).GetValue(scrapMgr) as Component;

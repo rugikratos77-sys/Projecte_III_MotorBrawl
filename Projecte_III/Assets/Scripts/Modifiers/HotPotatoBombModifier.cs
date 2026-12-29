@@ -173,9 +173,14 @@ namespace MotorBrawl.Modifiers
 
         /// <summary>
         /// Activates the Hot Potato Bomb item: spawns a ticking bomb tag directly onto the activating player's car.
+        /// F-224: Never spawns local duplicate bombs on Online Clients or stacks >1 bomb on any car.
         /// </summary>
         public void Activate(float fuseDuration = DefaultFuseDuration)
         {
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            if (onlineNet != null && onlineNet.IsOnlineSessionActive && onlineNet.IsClientOnly)
+                return;
+
             if (_ownerVehicle == null)
                 _ownerVehicle = GetComponent<PlayerVehicleScript>();
             if (_ownerVehicle == null) return;
@@ -194,12 +199,14 @@ namespace MotorBrawl.Modifiers
                     ActiveBombs[i].LastBeepSecond = -1;
                     if (ActiveBombs[i].Visual == null)
                         ActiveBombs[i].Visual = HotPotatoBombVisual.Create();
+                    PurgeStrayVisualsOnCar(_ownerVehicle.transform, ActiveBombs[i].Visual);
                     ActiveBombs[i].Visual.AttachToCar(_ownerVehicle.transform);
                     PlayBeepSfx(1.1f);
                     return;
                 }
             }
 
+            PurgeStrayVisualsOnCar(_ownerVehicle.transform, null);
             HotPotatoBombVisual visual = HotPotatoBombVisual.Create();
             visual.AttachToCar(_ownerVehicle.transform);
 
@@ -242,24 +249,34 @@ namespace MotorBrawl.Modifiers
         }
 
         /// <summary>
-        /// F-187: Transfers an active bomb held by a player slot directly to a SCRAP enemy (2s fuse handled by ScrapGameManager).
+        /// F-187 / F-224: Transfers any active bomb held by a player slot cleanly to a SCRAP enemy,
+        /// purging any duplicate tags or stray bomb visuals from the player's car.
         /// </summary>
         public static bool TryTakeBombFrom(int playerSlot)
         {
+            bool tookAny = false;
             for (int i = ActiveBombs.Count - 1; i >= 0; i--)
             {
                 if (ActiveBombs[i].HolderId == playerSlot)
                 {
                     DestroyTagVisual(ActiveBombs[i]);
                     ActiveBombs.RemoveAt(i);
-                    return true;
+                    tookAny = true;
                 }
             }
-            return false;
+            if (tookAny)
+            {
+                PlayersManager pm = FindPlayersManager();
+                Transform car = pm != null ? GetActiveCarTransform(pm, playerSlot) : null;
+                if (car != null) PurgeStrayVisualsOnCar(car, null);
+            }
+            return tookAny;
         }
 
         /// <summary>
-        /// Transfers any active bomb tag held by playerA to playerB (or vice-versa) when two cars collide.
+        /// Transfers an active bomb tag cleanly from holder to rival when two cars collide.
+        /// F-224: Never passes onto a car already holding a bomb, never double-swaps in one contact,
+        /// and purges any stray HotPotatoBombVisual left on the old holder so bombs NEVER duplicate!
         /// </summary>
         public static bool NotifyCarCollision(int playerA, int playerB)
         {
@@ -269,40 +286,70 @@ namespace MotorBrawl.Modifiers
             PlayersManager pm = FindPlayersManager();
             if (pm == null) return false;
 
-            bool anyPassed = false;
-            for (int i = 0; i < ActiveBombs.Count; i++)
+            bool aHolds = IsPlayerHoldingBomb(playerA);
+            bool bHolds = IsPlayerHoldingBomb(playerB);
+            // If BOTH cars already carry a bomb, don't swap/stack them (which looks like duplication!)
+            if (aHolds == bHolds) return false;
+
+            int fromHolder = aHolds ? playerA : playerB;
+            int toHolder = aHolds ? playerB : playerA;
+            Transform oldCar = GetActiveCarTransform(pm, fromHolder);
+            Transform targetCar = GetActiveCarTransform(pm, toHolder);
+            if (targetCar == null) return false;
+
+            bool passed = false;
+            for (int i = ActiveBombs.Count - 1; i >= 0; i--)
             {
                 ActiveBombTag tag = ActiveBombs[i];
+                if (tag.HolderId != fromHolder) continue;
                 if (tag.PassCooldown > 0f) continue;
 
-                int newHolder = -1;
-                if (tag.HolderId == playerA) newHolder = playerB;
-                else if (tag.HolderId == playerB) newHolder = playerA;
-                if (newHolder < 0) continue;
-
-                Transform targetCar = GetActiveCarTransform(pm, newHolder);
-                if (targetCar == null) continue;
-
-                tag.HolderId = newHolder;
-                tag.PassCooldown = DefaultPassCooldown;
-                if (tag.Visual != null)
-                    tag.Visual.AttachToCar(targetCar);
-
-                PlayBeepSfx(1.45f);
-                if (GameModeConfig.IsDerbyArena)
+                if (!passed)
                 {
-                    DerbyArenaManager.TriggerCameraShake(0.45f, 0.16f);
-                    DerbyArenaManager.SpawnDerbySparkBurst(
-                        targetCar.position + Vector3.up * 1.4f,
-                        CartoonUITheme.SunGold,
-                        CartoonUITheme.HotCrimson,
-                        20,
-                        12f);
+                    tag.HolderId = toHolder;
+                    tag.PassCooldown = DefaultPassCooldown;
+                    if (tag.Visual == null)
+                        tag.Visual = HotPotatoBombVisual.Create();
+                    PurgeStrayVisualsOnCar(targetCar, tag.Visual);
+                    tag.Visual.AttachToCar(targetCar);
+                    if (oldCar != null) PurgeStrayVisualsOnCar(oldCar, null);
+
+                    PlayBeepSfx(1.45f);
+                    if (GameModeConfig.IsDerbyArena)
+                    {
+                        DerbyArenaManager.TriggerCameraShake(0.45f, 0.16f);
+                        DerbyArenaManager.SpawnDerbySparkBurst(
+                            targetCar.position + Vector3.up * 1.4f,
+                            CartoonUITheme.SunGold,
+                            CartoonUITheme.HotCrimson,
+                            20,
+                            12f);
+                    }
+                    passed = true;
                 }
-                anyPassed = true;
+                else
+                {
+                    // Defensive dedupe: destroy any redundant second tag on the same holder!
+                    DestroyTagVisual(tag);
+                    ActiveBombs.RemoveAt(i);
+                }
             }
 
-            return anyPassed;
+            return passed;
+        }
+
+        private static void PurgeStrayVisualsOnCar(Transform carTransform, HotPotatoBombVisual keepVisual)
+        {
+            if (carTransform == null) return;
+            HotPotatoBombVisual[] visuals = carTransform.GetComponentsInChildren<HotPotatoBombVisual>(true);
+            for (int i = 0; i < visuals.Length; i++)
+            {
+                if (visuals[i] != null && visuals[i] != keepVisual)
+                {
+                    visuals[i].Detach();
+                    Destroy(visuals[i].gameObject);
+                }
+            }
         }
 
         public static void TickActiveBombs(float dt)
