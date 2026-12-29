@@ -213,11 +213,11 @@ namespace MotorBrawl.Core
             new ScrapEnemyDef(ScrapEnemyKind.Rammer,      180f,  8.5f, 1400f, 0.60f, 38f,  65f, 1.75f, 1.2f, 14, ScrapTargetPolicy.Player),
             new ScrapEnemyDef(ScrapEnemyKind.Guardian,    240f,  7.2f, 1800f, 0.50f, 15f,  14f, 1.35f, 1.3f, 16, ScrapTargetPolicy.Support),
             new ScrapEnemyDef(ScrapEnemyKind.Splitter,    120f, 10.0f,  900f, 0.80f, 15f,  13f, 1.05f, 1.2f,  8, ScrapTargetPolicy.NearestAny),
-            new ScrapEnemyDef(ScrapEnemyKind.Titan,       900f,  6.6f, 6000f, 0.10f, 42f,  85f, 1.75f, 2.4f, 80, ScrapTargetPolicy.Reactor),
+            new ScrapEnemyDef(ScrapEnemyKind.Titan,       900f,  6.2f, 6000f, 0.10f, 20f,  32f, 2.60f, 2.4f, 80, ScrapTargetPolicy.Reactor),
             new ScrapEnemyDef(ScrapEnemyKind.Mini,         24f, 12.8f,  300f, 1.30f,  7f,   6f, 0.90f, 0.6f,  2, ScrapTargetPolicy.NearestAny),
             new ScrapEnemyDef(ScrapEnemyKind.Convoy,      360f,  4.6f, 3500f, 0.15f, 22f, 450f, 1.80f, 1.8f, 20, ScrapTargetPolicy.Path),
             new ScrapEnemyDef(ScrapEnemyKind.Fugitive,    420f, 15.5f,  900f, 0.50f, 12f,   0f, 1.40f, 1.0f, 60, ScrapTargetPolicy.Path),
-            new ScrapEnemyDef(ScrapEnemyKind.Boss,       3600f,  7.2f, 9000f, 0.00f, 48f, 105f, 1.90f, 3.2f,200, ScrapTargetPolicy.Reactor),
+            new ScrapEnemyDef(ScrapEnemyKind.Boss,       3600f,  6.6f, 9000f, 0.00f, 24f,  38f, 2.80f, 3.2f,200, ScrapTargetPolicy.Reactor),
             new ScrapEnemyDef(ScrapEnemyKind.EscortTruck, 600f,  2.2f, 4000f, 0.00f,  0f,   0f, 9.9f,  2.0f,  0, ScrapTargetPolicy.Path)
         };
 
@@ -294,7 +294,10 @@ namespace MotorBrawl.Core
             if (IsAlliedActor(kind)) return def.Hp;
             ScrapDifficultyDef diff = GetDifficulty(difficulty);
             float waveMult = (1f + 0.12f * Mathf.Max(0, wave1Based - 1)) * GetEarlyWaveHpRamp(wave1Based);
-            return Mathf.Round(def.Hp * GetTeamHpScale(teamSize) * diff.EnemyHpMult * waveMult);
+            // F-231: Keep Titan & Boss challenging multi-phase fights without turning into 10,800 HP unkillable walls!
+            float bossBalanceMult = kind == ScrapEnemyKind.Boss ? 0.36f
+                : (kind == ScrapEnemyKind.Titan ? 0.58f : 1.00f);
+            return Mathf.Round(def.Hp * bossBalanceMult * GetTeamHpScale(teamSize) * diff.EnemyHpMult * waveMult);
         }
 
         public static float ComputeScaledEnemyDamage(float baseDamage, int wave1Based, ScrapDifficulty difficulty)

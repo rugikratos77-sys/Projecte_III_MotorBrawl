@@ -2469,6 +2469,34 @@
     {
       "key": "scrap.hud.clear_short",
       "value": "SUPERADA!"
+    },
+    {
+      "key": "scrap.clear.title",
+      "value": "ONADA {0} SUPERADA!"
+    },
+    {
+      "key": "scrap.clear.praise_0",
+      "value": "BONA FEINA EN EQUIP!"
+    },
+    {
+      "key": "scrap.clear.praise_1",
+      "value": "EQUIP IMPARABLE!"
+    },
+    {
+      "key": "scrap.clear.praise_2",
+      "value": "NETEJA TOTAL!"
+    },
+    {
+      "key": "scrap.clear.bonus_scrap",
+      "value": "+{0} FERRALLA EXTRA!"
+    },
+    {
+      "key": "scrap.clear.reactor_heal",
+      "value": "REACTOR +{0} VIDA"
+    },
+    {
+      "key": "scrap.clear.team_revived",
+      "value": "COMPANYS REANIMATS!"
     }
   ]
 }

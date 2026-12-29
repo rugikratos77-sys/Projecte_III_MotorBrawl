@@ -2469,6 +2469,34 @@
     {
       "key": "scrap.hud.clear_short",
       "value": "CLEAR!"
+    },
+    {
+      "key": "scrap.clear.title",
+      "value": "WAVE {0} CLEARED!"
+    },
+    {
+      "key": "scrap.clear.praise_0",
+      "value": "AWESOME TEAMWORK!"
+    },
+    {
+      "key": "scrap.clear.praise_1",
+      "value": "UNSTOPPABLE CREW!"
+    },
+    {
+      "key": "scrap.clear.praise_2",
+      "value": "CLEAN SWEEP!"
+    },
+    {
+      "key": "scrap.clear.bonus_scrap",
+      "value": "+{0} SCRAP BONUS!"
+    },
+    {
+      "key": "scrap.clear.reactor_heal",
+      "value": "REACTOR +{0} HP"
+    },
+    {
+      "key": "scrap.clear.team_revived",
+      "value": "ALLIES REVIVED!"
     }
   ]
 }

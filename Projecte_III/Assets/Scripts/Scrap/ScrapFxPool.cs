@@ -134,6 +134,25 @@ namespace MotorBrawl.Scrap
             Burst(Take(_sparks, ref _nextSpark, pos), pos, CartoonUITheme.Emerald, 12, 4f, 1.26f, .69f);
         }
 
+        /// <summary>
+        /// F-229: Celebratory emerald-and-gold firework bursts & double pulse rings around the Reactor on Wave Clear!
+        /// </summary>
+        public void PlayWaveClearedCelebration(Vector3 center)
+        {
+            Vector3 ringOrigin = center + Vector3.up * 1.1f;
+            Ring(Take(_orbs, ref _nextOrb, ringOrigin), ringOrigin, CartoonUITheme.SunGold, 32, 1.4f, 9.5f, .88f);
+            Ring(Take(_orbs, ref _nextOrb, ringOrigin), ringOrigin, CartoonUITheme.Emerald, 28, 1.0f, 6.2f, .78f);
+
+            Color[] colors = { CartoonUITheme.SunGold, CartoonUITheme.Emerald, CartoonUITheme.ArcadeBlue, CartoonUITheme.HotOrange };
+            for (int i = 0; i < 4; i++)
+            {
+                float rad = (i * 90f + 45f) * Mathf.Deg2Rad;
+                Vector3 burstPos = center + new Vector3(Mathf.Cos(rad) * 6.5f, 3.6f, Mathf.Sin(rad) * 6.5f);
+                Burst(Take(_sparks, ref _nextSpark, burstPos), burstPos, colors[i], 20, 11.5f, 1.35f, .72f);
+                Burst(Take(_orbs, ref _nextOrb, burstPos), burstPos, colors[(i + 1) & 3], 12, 6.5f, 1.85f, .66f);
+            }
+        }
+
         public void PlaySpawnGateWarning(Vector3 pos, float duration = 1.2f)
         {
             if (duration <= 0) return;

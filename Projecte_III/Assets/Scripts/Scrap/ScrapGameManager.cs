@@ -945,19 +945,19 @@ namespace MotorBrawl.Scrap
         }
 
         /// <summary>
-        /// F-222: Guarantees no active player car can ever wedge inside or beneath the central Reactor.
-        /// Ejects any penetrating car cleanly onto the perimeter while preserving tangential sliding velocity.
+        /// F-222 / F-230: Orientation-aware Reactor anti-wedge guard. Computes exact car footprint clearance
+        /// (~4.33m broadside, ~5.31m nose-in, ~5.45m corner-in) so a car's 3.90m nose or front corner can NEVER
+        /// wedge inside or tilt onto the 3.15m central Reactor, including downed cars for clean ally revives.
         /// </summary>
         public void EnforceReactorAntiWedge(Vector3 arenaCenter)
         {
             Vector3 center = Reactor != null ? Reactor.Position : arenaCenter;
-            float minClearance = ScrapReactor.MinPlayerClearanceRadius;
             bool movedAny = false;
 
             for (int i = 0; i < _bindings.Length; i++)
             {
                 ScrapPlayerBinding b = _bindings[i];
-                if (b == null || b.CarTransform == null || b.IsDownedLocked) continue;
+                if (b == null || b.CarTransform == null) continue;
                 Transform tr = b.CarTransform;
                 if (!tr.gameObject.activeInHierarchy) continue;
                 if (tr.position.y < center.y - 0.6f || tr.position.y > center.y + 6.5f) continue;
@@ -965,27 +965,43 @@ namespace MotorBrawl.Scrap
                 Vector3 delta = tr.position - center;
                 delta.y = 0f;
                 float dist = delta.magnitude;
-                if (dist >= minClearance) continue;
-
                 Vector3 dir = dist > 0.01f
                     ? (delta / dist)
                     : new Vector3(Mathf.Cos(i * 1.57f + 0.4f), 0f, Mathf.Sin(i * 1.57f + 0.4f));
-                float targetR = minClearance + 0.15f;
+
+                float minClearance = ScrapReactor.ComputeOrientedPlayerClearance(dir, tr.forward, tr.right);
+                if (dist >= minClearance) continue;
+
+                float targetR = minClearance + 0.14f;
                 Vector3 safePos = new Vector3(
                     center.x + dir.x * targetR,
-                    Mathf.Max(tr.position.y, center.y + 0.45f),
+                    Mathf.Max(tr.position.y, center.y + 0.48f),
                     center.z + dir.z * targetR);
 
                 tr.position = safePos;
+                bool tilted = Vector3.Dot(tr.up, Vector3.up) < 0.90f;
+                Quaternion levelRot = Quaternion.Euler(0f, tr.eulerAngles.y, 0f);
+                if (tilted) tr.rotation = levelRot;
+
+                if (b.IsDownedLocked)
+                {
+                    b.NudgeDownedAnchor(safePos);
+                }
+
                 Rigidbody rb = b.Rb;
                 if (rb != null && !rb.isKinematic)
                 {
                     rb.position = safePos;
+                    if (tilted)
+                    {
+                        rb.rotation = levelRot;
+                        rb.angularVelocity *= 0.2f;
+                    }
                     Vector3 v = rb.velocity;
                     float radial = v.x * dir.x + v.z * dir.z;
-                    if (radial < 2.5f)
+                    if (radial < 4.5f)
                     {
-                        float pushOut = 2.5f - radial;
+                        float pushOut = 4.5f - radial;
                         rb.velocity = new Vector3(v.x + dir.x * pushOut, Mathf.Max(0f, v.y), v.z + dir.z * pushOut);
                     }
                 }
@@ -1007,8 +1023,8 @@ namespace MotorBrawl.Scrap
 
         private void ExecuteBossStompBlast(Vector3 origin, float radius, float baseDamage, int sourceEnemyId)
         {
-            // F-226: Keep Boss stomp scary (~40 HP) without unfair full-HP instant deletions!
-            float scaledDmg = Mathf.Min(42f, ScrapCatalog.ComputeScaledEnemyDamage(baseDamage, Engine.Wave, Engine.Difficulty));
+            // F-226 / F-231: Keep Boss stomp punchy (~24-26 HP) without unfair deletions!
+            float scaledDmg = Mathf.Min(26f, ScrapCatalog.ComputeScaledEnemyDamage(baseDamage, Engine.Wave, Engine.Difficulty));
             for (int p = 0; p < ScrapMatchEngine.MaxPlayers; p++)
             {
                 if (!_carAliveBuf[p] || _bindings[p] == null || IsPlayerDamageImmune(p)) continue;
@@ -1061,6 +1077,9 @@ namespace MotorBrawl.Scrap
             {
                 unit.ReactorAttackCooldown = Mathf.Max(0.4f, unit.Def.AttackInterval);
                 float dmg = ScrapCatalog.ComputeScaledEnemyDamage(unit.Def.ReactorDamage, Engine.Wave, Engine.Difficulty);
+                // F-231: Cap single-hit Boss/Titan Reactor damage so they threaten the Reactor over 45-55s instead of melting it in 8s!
+                if (unit.Kind == ScrapEnemyKind.Boss) dmg = Mathf.Min(dmg, 95f);
+                else if (unit.Kind == ScrapEnemyKind.Titan) dmg = Mathf.Min(dmg, 75f);
                 Engine.DamageReactor(dmg);
                 if (Reactor != null) Reactor.TriggerHitFlash();
                 if (FxPool != null) FxPool.PlayImpactSparks(arenaCenter + Vector3.up * 1.4f, CartoonUITheme.HotCrimson);
@@ -1168,9 +1187,9 @@ namespace MotorBrawl.Scrap
             else if (impact.PlayerImpulse.sqrMagnitude > 0.1f && enemy.Def.MassKg >= 5000f
                 && player.vehicleRB != null && !player.vehicleRB.isKinematic)
             {
-                // F-226: Clean Boss/Titan peel-away bounce + 0.55s post-ram grace so hit-and-run ramming feels awesome!
+                // F-226 / F-231: Clean Boss/Titan peel-away bounce + 0.85s post-ram grace so hit-and-run ramming feels heroic!
                 player.vehicleRB.AddForce(impact.PlayerImpulse, ForceMode.VelocityChange);
-                if (binding != null) binding.GrantHurtGrace(0.55f);
+                if (binding != null) binding.GrantHurtGrace(0.85f);
             }
 
             if (impact.DamageToEnemy > 0f || impact.EnemyImpulse.sqrMagnitude > 0.1f)
@@ -1234,11 +1253,11 @@ namespace MotorBrawl.Scrap
                 return baseDamage;
 
             float dmg = baseDamage * Mathf.Max(1.0f, Engine.GetPlayerEffectiveStats(casterSlot).RamDamageMult);
-            // F-226: Items cannot ring-out Bosses/Titans, so give them punchy Boss-Breaker bonus damage!
+            // F-226 / F-231: Items cannot ring-out Bosses/Titans, so give them strong Boss-Breaker bonus damage!
             if (unit.Kind == ScrapEnemyKind.Boss)
-                dmg *= 2.6f;
+                dmg *= 3.4f;
             else if (unit.Kind == ScrapEnemyKind.Titan)
-                dmg *= 1.8f;
+                dmg *= 2.4f;
             return dmg;
         }
 
@@ -2056,16 +2075,30 @@ namespace MotorBrawl.Scrap
                     break;
 
                 case ScrapPhase.WaveCleared:
-                    Hud.ShowBanner(
-                        _anyRevivedOnWaveClear
-                            ? LocalizationManager.Get("scrap.revive.wave_clear", "WAVE CLEARED! FALLEN ALLIES BACK AT 50% HP")
-                            : LocalizationManager.Get("scrap.wave_cleared", "WAVE CLEARED!"),
-                        CartoonUITheme.Emerald,
-                        2.5f);
+                {
+                    ScrapWaveSpec clearedSpec = ScrapWaveTable.GetWaveSpec(Engine.Wave, Engine.MatchSeed, Engine.IsCampaignFinale);
+                    int bonusScrap = clearedSpec.CompletionBonusScrap;
+                    int freeHealHp = Mathf.RoundToInt(Engine.ReactorMaxHp * ScrapMatchEngine.WaveClearedFreeReactorHealFraction);
+                    int displayTotal = Engine.IsEndlessMode ? 0 : Engine.TotalWaves;
+                    Hud.ShowWaveClearCelebration(Engine.Wave, displayTotal, bonusScrap, freeHealHp, _anyRevivedOnWaveClear);
                     _anyRevivedOnWaveClear = false;
+
+                    Vector3 center = Reactor != null
+                        ? Reactor.Position
+                        : (DerbyArenaManager.Instance != null ? DerbyArenaManager.Instance.ArenaCenter : Vector3.zero);
                     if (Reactor != null) Reactor.TriggerRepairPulse();
-                    PlayBalancedScrapSfx(ScrapSfxChannel.Event, "ModifierBox_SFX", 1.25f);
+                    if (FxPool != null)
+                    {
+                        FxPool.PlayWaveClearedCelebration(center);
+                        for (int p = 0; p < _bindings.Length; p++)
+                        {
+                            if (_bindings[p] != null && _bindings[p].CarTransform != null && _bindings[p].CarTransform.gameObject.activeInHierarchy)
+                                FxPool.PlayScrapCollect(_bindings[p].CarTransform.position + Vector3.up * 1.1f);
+                        }
+                    }
+                    DerbyArenaManager.TriggerCameraShake(0.32f, 0.16f);
                     break;
+                }
 
                 case ScrapPhase.Vote:
                     OpenVotePanel();

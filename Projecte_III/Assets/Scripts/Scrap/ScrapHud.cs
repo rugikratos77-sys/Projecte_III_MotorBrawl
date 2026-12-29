@@ -35,6 +35,7 @@ namespace MotorBrawl.Scrap
         private RectTransform _counterRt;
         private TextMeshProUGUI _waveText, _objectiveText, _counter, _counterDeltaText, _reactorText, _bannerText, _tipText;
         private float _bannerTime, _tipTime, _vignetteTimer;
+        private Color _vignetteColor = new Color(0.95f, 0.08f, 0.14f, 0f);
         private float _counterPunchTimer, _counterFlashTimer, _counterDeltaTimer;
         private float _counterDisplayFill = 1f, _counterTargetFill = 1f, _counterPulsePhase;
         private int _waveInitialTotal;
@@ -49,12 +50,29 @@ namespace MotorBrawl.Scrap
         private enum Toast { External, Intro, Cleared, Retry }
         private Toast _toast;
 
+        // F-229: Celebratory positive-reinforcement Wave Cleared overlay (sunburst, stamp, reward pills, confetti, 3-note fanfare)
+        private GameObject _clearOverlayRoot;
+        private CanvasGroup _clearOverlayCg;
+        private RectTransform _clearRaysRt, _clearPlaqueRt;
+        private Image _clearScrapPill, _clearReactorPill, _clearRevivePill;
+        private TextMeshProUGUI _clearTitleText, _clearSubtitleText, _clearScrapText, _clearReactorText, _clearReviveText;
+        private RectTransform[] _clearConfettiRts;
+        private Vector2[] _clearConfettiVel;
+        private float[] _clearConfettiSpin;
+        private float _clearAnimElapsed, _clearAnimDuration;
+        private int _clearFanfareStep;
+        private int _clearLastWave, _clearLastBonusScrap, _clearLastReactorHeal;
+        private bool _clearLastRevived;
+
         public string LastCounterText => _counter != null ? _counter.text : string.Empty;
         public float LastCounterFillRatio => _counterTargetFill;
         public bool LastCounterIsTimed => _timed;
         public bool LastCounterIsUrgent => _counterUrgent;
         public bool LastCounterIsClimax => _counterClimax;
         public float LastCounterScale => _counterRt != null ? _counterRt.localScale.x : 1f;
+        public bool IsWaveClearCelebrationVisible => _clearOverlayRoot != null && _clearOverlayRoot.activeSelf;
+        public string LastWaveClearTitle => _clearTitleText != null ? _clearTitleText.text : string.Empty;
+        public string LastWaveClearRewardText => _clearScrapText != null ? _clearScrapText.text : string.Empty;
 
         public static ScrapHud Create()
         {
@@ -139,6 +157,168 @@ namespace MotorBrawl.Scrap
                 _cards[i] = new Card(this, i);
                 _damagePopups[i] = new DamagePopup(this, i);
             }
+
+            BuildWaveClearCelebration();
+        }
+
+        private void BuildWaveClearCelebration()
+        {
+            _clearOverlayRoot = new GameObject("WaveClearCelebration", typeof(RectTransform), typeof(CanvasGroup));
+            RectTransform rootRt = _clearOverlayRoot.GetComponent<RectTransform>();
+            rootRt.SetParent(transform, false);
+            rootRt.anchorMin = rootRt.anchorMax = new Vector2(.5f, .5f);
+            rootRt.anchoredPosition = new Vector2(0f, 78f);
+            rootRt.sizeDelta = new Vector2(760f, 260f);
+            _clearOverlayCg = _clearOverlayRoot.GetComponent<CanvasGroup>();
+            _clearOverlayCg.blocksRaycasts = false;
+            _clearOverlayCg.interactable = false;
+
+            // 1. Rotating golden sunburst rays behind the celebration stamp
+            var raysObj = new GameObject("ClearSunburst", typeof(RectTransform));
+            _clearRaysRt = raysObj.GetComponent<RectTransform>();
+            _clearRaysRt.SetParent(rootRt, false);
+            _clearRaysRt.anchorMin = _clearRaysRt.anchorMax = new Vector2(.5f, .5f);
+            _clearRaysRt.anchoredPosition = new Vector2(0f, 16f);
+            _clearRaysRt.sizeDelta = Vector2.zero;
+            for (int r = 0; r < 8; r++)
+            {
+                Image ray = ScrapUi.Graphic("Ray_" + r, _clearRaysRt, 0f, 0f, 34f, 320f);
+                ray.sprite = Theme.PillFillSprite;
+                ray.type = Image.Type.Sliced;
+                ray.color = (r & 1) == 0
+                    ? new Color(Theme.SunGold.r, Theme.SunGold.g, Theme.SunGold.b, 0.28f)
+                    : new Color(Theme.Emerald.r, Theme.Emerald.g, Theme.Emerald.b, 0.22f);
+                ray.rectTransform.localRotation = Quaternion.Euler(0f, 0f, r * 22.5f);
+            }
+
+            // 2. Pooled celebratory UI confetti ribbons (zero runtime allocations!)
+            const int confettiCount = 24;
+            _clearConfettiRts = new RectTransform[confettiCount];
+            _clearConfettiVel = new Vector2[confettiCount];
+            _clearConfettiSpin = new float[confettiCount];
+            Color[] palette = { Theme.SunGold, Theme.Emerald, Theme.ArcadeBlue, Theme.HotOrange, Theme.CoralRed };
+            for (int c = 0; c < confettiCount; c++)
+            {
+                Image piece = ScrapUi.Graphic("Confetti_" + c, rootRt, 0f, 18f, (c % 3 == 0) ? 16f : 12f, (c % 2 == 0) ? 24f : 16f);
+                piece.color = palette[c % palette.Length];
+                _clearConfettiRts[c] = piece.rectTransform;
+            }
+
+            // 3. Center Emerald & Gold comic stamp plaque
+            Image plaque = ScrapUi.Panel("ClearPlaque", rootRt, 0f, 20f, 628f, 118f, Theme.Emerald, false);
+            _clearPlaqueRt = plaque.rectTransform;
+            Image topRibbon = ScrapUi.Graphic("ClearGoldTrim", plaque.transform, 0f, 48f, 608f, 12f);
+            topRibbon.color = Theme.SunGold;
+            Image leftMedallion = ScrapUi.Panel("LeftPip", plaque.transform, -274f, 2f, 46f, 46f, Theme.SunGold, true);
+            ScrapUi.Text("LeftBang", leftMedallion.transform, 0f, 0f, 40f, 40f, 30f, Theme.InkNavy, outline: false).text = "!";
+            Image rightMedallion = ScrapUi.Panel("RightPip", plaque.transform, 274f, 2f, 46f, 46f, Theme.SunGold, true);
+            ScrapUi.Text("RightBang", rightMedallion.transform, 0f, 0f, 40f, 40f, 30f, Theme.InkNavy, outline: false).text = "!";
+
+            _clearTitleText = ScrapUi.Text("ClearTitle", plaque.transform, 0f, 14f, 504f, 56f, 44f, Color.white, outline: true);
+            _clearSubtitleText = ScrapUi.Text("ClearSubtitle", plaque.transform, 0f, -29f, 504f, 34f, 24f, Theme.SunGold, outline: true);
+
+            // 4. Staggered reward breakdown pills right below the stamp
+            _clearScrapPill = ScrapUi.Panel("BonusScrapPill", rootRt, -152f, -68f, 256f, 44f, Theme.SunGold, true);
+            _clearScrapText = ScrapUi.Text("BonusScrapText", _clearScrapPill.transform, 0f, 0f, 236f, 34f, 23f, Theme.InkNavy, outline: false);
+
+            _clearReactorPill = ScrapUi.Panel("ReactorHealPill", rootRt, 152f, -68f, 248f, 44f, Theme.EmeraldDark, true);
+            _clearReactorText = ScrapUi.Text("ReactorHealText", _clearReactorPill.transform, 0f, 0f, 228f, 34f, 23f, Color.white, outline: true);
+
+            _clearRevivePill = ScrapUi.Panel("RevivePill", rootRt, 0f, -120f, 268f, 40f, Theme.ArcadeBlue, true);
+            _clearReviveText = ScrapUi.Text("ReviveText", _clearRevivePill.transform, 0f, 0f, 246f, 32f, 22f, Color.white, outline: true);
+
+            _clearOverlayRoot.SetActive(false);
+        }
+
+        /// <summary>
+        /// F-229: Plays unmistakable positive reinforcement on Wave Clear (animated Emerald/Gold comic stamp,
+        /// rotating sunburst, 24-piece confetti burst, reward callout pills, joy edge glow & 3-note rising fanfare!).
+        /// </summary>
+        public void ShowWaveClearCelebration(int wave, int totalWaves, int bonusScrap, int reactorHealHp, bool alliesRevived)
+        {
+            if (_clearOverlayRoot == null) return;
+            _clearLastWave = Mathf.Max(1, wave);
+            _clearLastBonusScrap = Mathf.Max(0, bonusScrap);
+            _clearLastReactorHeal = Mathf.Max(0, reactorHealHp);
+            _clearLastRevived = alliesRevived;
+
+            RefreshWaveClearTexts();
+
+            // Reset confetti trajectories deterministically for a joyful fan fountain!
+            for (int i = 0; i < _clearConfettiRts.Length; i++)
+            {
+                float t = (i + 0.5f) / _clearConfettiRts.Length;
+                float angleDeg = Mathf.Lerp(20f, 160f, t) + ((i % 3) - 1) * 7f;
+                float rad = angleDeg * Mathf.Deg2Rad;
+                float speed = 260f + (i % 5) * 58f;
+                _clearConfettiRts[i].anchoredPosition = new Vector2((t - 0.5f) * 320f, 20f);
+                _clearConfettiRts[i].localRotation = Quaternion.Euler(0f, 0f, i * 29f);
+                _clearConfettiVel[i] = new Vector2(Mathf.Cos(rad) * speed, Mathf.Sin(rad) * speed + 110f);
+                _clearConfettiSpin[i] = ((i & 1) == 0 ? 1f : -1f) * (240f + (i % 4) * 90f);
+            }
+
+            // Suppress small plain top alert banner so the big centerpiece celebration owns the moment cleanly!
+            _bannerTime = 0f;
+            if (_banner != null) _banner.gameObject.SetActive(false);
+
+            _clearAnimElapsed = 0f;
+            _clearAnimDuration = ScrapMatchEngine.WaveClearedDurationSec;
+            _clearFanfareStep = 0;
+            _clearOverlayCg.alpha = 1f;
+            _clearPlaqueRt.localScale = Vector3.one * 0.48f;
+            _clearOverlayRoot.SetActive(true);
+
+            // Soft celebratory emerald-gold screen-edge flash
+            _vignetteColor = new Color(0.18f, 0.92f, 0.52f, 0f);
+            _vignetteTimer = 0.50f;
+            for (int i = 0; i < _vignetteEdges.Length; i++)
+                if (_vignetteEdges[i] != null) _vignetteEdges[i].gameObject.SetActive(true);
+        }
+
+        private void RefreshWaveClearTexts()
+        {
+            if (_clearTitleText == null) return;
+            string titleFmt = LocalizationManager.Get("scrap.clear.title", "WAVE {0} CLEARED!");
+            _clearTitleText.text = string.Format(titleFmt, _clearLastWave);
+
+            int praiseIdx = (_clearLastWave - 1) % 3;
+            string praiseKey = $"scrap.clear.praise_{praiseIdx}";
+            string praiseFb = praiseIdx == 0 ? "AWESOME TEAMWORK!" : (praiseIdx == 1 ? "UNSTOPPABLE CREW!" : "CLEAN SWEEP!");
+            _clearSubtitleText.text = LocalizationManager.Get(praiseKey, praiseFb);
+
+            bool showScrap = _clearLastBonusScrap > 0;
+            bool showHeal = _clearLastReactorHeal > 0;
+            _clearScrapPill.gameObject.SetActive(showScrap);
+            _clearReactorPill.gameObject.SetActive(showHeal);
+            _clearRevivePill.gameObject.SetActive(_clearLastRevived);
+
+            if (showScrap)
+                _clearScrapText.text = string.Format(LocalizationManager.Get("scrap.clear.bonus_scrap", "+{0} SCRAP BONUS!"), _clearLastBonusScrap);
+            if (showHeal)
+                _clearReactorText.text = string.Format(LocalizationManager.Get("scrap.clear.reactor_heal", "REACTOR +{0} HP"), _clearLastReactorHeal);
+            if (_clearLastRevived)
+                _clearReviveText.text = LocalizationManager.Get("scrap.clear.team_revived", "ALLIES REVIVED!");
+
+            if (showScrap && showHeal)
+            {
+                _clearScrapPill.rectTransform.anchoredPosition = new Vector2(-142f, -68f);
+                _clearReactorPill.rectTransform.anchoredPosition = new Vector2(142f, -68f);
+            }
+            else if (showScrap)
+            {
+                _clearScrapPill.rectTransform.anchoredPosition = new Vector2(0f, -68f);
+            }
+            else if (showHeal)
+            {
+                _clearReactorPill.rectTransform.anchoredPosition = new Vector2(0f, -68f);
+            }
+        }
+
+        public void HideWaveClearCelebration()
+        {
+            if (_clearOverlayRoot != null && _clearOverlayRoot.activeSelf)
+                _clearOverlayRoot.SetActive(false);
+            _clearAnimDuration = 0f;
         }
 
         private Image CreateVignetteEdge(string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax, Color color)
@@ -170,6 +350,7 @@ namespace MotorBrawl.Scrap
             _damagePopups[slot].Show(Mathf.CeilToInt(damageAmount), worldPos);
             if (isHumanPlayer)
             {
+                _vignetteColor = new Color(0.95f, 0.08f, 0.14f, 0f);
                 _vignetteTimer = 0.34f;
                 for (int i = 0; i < _vignetteEdges.Length; i++)
                     if (_vignetteEdges[i] != null) _vignetteEdges[i].gameObject.SetActive(true);
@@ -275,13 +456,20 @@ namespace MotorBrawl.Scrap
             _started = true;
             if (stageChanged)
             {
+                if (phase != ScrapPhase.WaveCleared)
+                    HideWaveClearCelebration();
                 if (retry && (phase == ScrapPhase.Intro || phase == ScrapPhase.Combat))
                     PhaseBanner(Toast.Retry, Theme.HotOrange);
                 else if (phase == ScrapPhase.Intro) PhaseBanner(Toast.Intro, Theme.RoyalPurpleDark);
                 else if (phase == ScrapPhase.WaveCleared)
                 {
-                    PhaseBanner(Toast.Cleared, Theme.EmeraldDark);
-                    TriggerCounterPunch(Theme.Emerald, _clearShort, playClearGo: true);
+                    TriggerCounterPunch(Theme.Emerald, _clearShort, playClearGo: false);
+                    if (!IsWaveClearCelebrationVisible)
+                    {
+                        int estBonus = ScrapWaveTable.GetWaveSpec(wave).CompletionBonusScrap;
+                        int estHeal = Mathf.RoundToInt(Mathf.Max(0f, reactorMaxHp) * ScrapMatchEngine.WaveClearedFreeReactorHealFraction);
+                        ShowWaveClearCelebration(wave, totalWaves, estBonus, estHeal, false);
+                    }
                 }
                 else if (phase == ScrapPhase.Combat && prevPhase == ScrapPhase.Intro)
                 {
@@ -503,10 +691,13 @@ namespace MotorBrawl.Scrap
                 for (int i = 0; i < _vignetteEdges.Length; i++)
                     if (_vignetteEdges[i] != null && _vignetteEdges[i].gameObject.activeSelf)
                         _vignetteEdges[i].gameObject.SetActive(false);
+                if (_clearOverlayRoot != null && _clearOverlayRoot.activeSelf)
+                    _clearOverlayRoot.SetActive(false);
                 return;
             }
 
             float dt = Time.deltaTime;
+            TickWaveClearCelebration(dt);
             if (_bannerTime > 0)
             {
                 _bannerTime -= dt;
@@ -520,13 +711,13 @@ namespace MotorBrawl.Scrap
             if (_vignetteTimer > 0f)
             {
                 _vignetteTimer = Mathf.Max(0f, _vignetteTimer - dt);
-                float alpha = (_vignetteTimer / 0.34f) * 0.38f;
+                float alpha = Mathf.Clamp01(_vignetteTimer / 0.34f) * 0.38f;
                 for (int i = 0; i < _vignetteEdges.Length; i++)
                 {
                     if (_vignetteEdges[i] == null) continue;
                     if (_vignetteTimer > 0f && !_vignetteEdges[i].gameObject.activeSelf)
                         _vignetteEdges[i].gameObject.SetActive(true);
-                    Color c = _vignetteEdges[i].color;
+                    Color c = _vignetteColor;
                     c.a = alpha;
                     _vignetteEdges[i].color = c;
                     if (_vignetteTimer <= 0f) _vignetteEdges[i].gameObject.SetActive(false);
@@ -594,10 +785,71 @@ namespace MotorBrawl.Scrap
             }
         }
 
+        private void TickWaveClearCelebration(float dt)
+        {
+            if (_clearOverlayRoot == null || !_clearOverlayRoot.activeSelf || _clearAnimDuration <= 0f)
+                return;
+
+            // Rising 3-note celebratory arcade fanfare chord (0.00s, 0.13s, 0.26s)
+            if (_clearFanfareStep == 0)
+            {
+                _clearFanfareStep = 1;
+                PlayHudTickSfx("Psx98_CountdownGo_SFX", 1.04f);
+            }
+            else if (_clearFanfareStep == 1 && _clearAnimElapsed >= 0.13f)
+            {
+                _clearFanfareStep = 2;
+                PlayHudTickSfx("ModifierBox_SFX", 1.24f);
+            }
+            else if (_clearFanfareStep == 2 && _clearAnimElapsed >= 0.26f)
+            {
+                _clearFanfareStep = 3;
+                PlayHudTickSfx("ModifierBox_SFX", 1.52f);
+            }
+
+            _clearAnimElapsed += Mathf.Min(dt, 0.05f);
+
+            // Elastic pop-in -> gentle celebratory breathe -> smooth fade-out into Vote/Shop
+            float popT = Mathf.Clamp01(_clearAnimElapsed / 0.26f);
+            float scale = popT < 0.70f
+                ? Mathf.Lerp(0.48f, 1.12f, 1f - Mathf.Pow(1f - popT / 0.70f, 3f))
+                : Mathf.Lerp(1.12f, 1.00f, (popT - 0.70f) / 0.30f);
+            if (popT >= 1f)
+                scale = 1.0f + Mathf.Sin((_clearAnimElapsed - 0.26f) * 6.5f) * 0.025f;
+            _clearPlaqueRt.localScale = Vector3.one * scale;
+
+            // Staggered bounce-in on reward pills
+            float p1 = Mathf.Clamp01((_clearAnimElapsed - 0.10f) / 0.18f);
+            float p2 = Mathf.Clamp01((_clearAnimElapsed - 0.20f) / 0.18f);
+            float p3 = Mathf.Clamp01((_clearAnimElapsed - 0.30f) / 0.18f);
+            if (_clearScrapPill != null && _clearScrapPill.gameObject.activeSelf)
+                _clearScrapPill.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.2f, 1f, 1f - Mathf.Pow(1f - p1, 3f));
+            if (_clearReactorPill != null && _clearReactorPill.gameObject.activeSelf)
+                _clearReactorPill.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.2f, 1f, 1f - Mathf.Pow(1f - p2, 3f));
+            if (_clearRevivePill != null && _clearRevivePill.gameObject.activeSelf)
+                _clearRevivePill.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.2f, 1f, 1f - Mathf.Pow(1f - p3, 3f));
+
+            if (_clearRaysRt != null)
+                _clearRaysRt.Rotate(0f, 0f, -36f * dt);
+
+            for (int i = 0; i < _clearConfettiRts.Length; i++)
+            {
+                _clearConfettiVel[i].y -= 620f * dt;
+                _clearConfettiRts[i].anchoredPosition += _clearConfettiVel[i] * dt;
+                _clearConfettiRts[i].Rotate(0f, 0f, _clearConfettiSpin[i] * dt);
+            }
+
+            float remaining = _clearAnimDuration - _clearAnimElapsed;
+            _clearOverlayCg.alpha = remaining < 0.35f ? Mathf.Clamp01(remaining / 0.35f) : 1f;
+            if (remaining <= 0f)
+                HideWaveClearCelebration();
+        }
+
         private void OnLanguageChanged(GameLanguage language)
         {
             LoadLanguage();
             if (_bannerTime > 0) SetPhaseText();
+            if (IsWaveClearCelebrationVisible) RefreshWaveClearTexts();
             if (_tipTime > 0 && _tipText != null)
                 _tipText.text = LocalizationManager.Get("scrap.tip.combat_rules", "RAM FAST TO ATTACK SAFELY  •  DODGE ENEMY CHARGES & BLASTS!");
             if (!_started) return;

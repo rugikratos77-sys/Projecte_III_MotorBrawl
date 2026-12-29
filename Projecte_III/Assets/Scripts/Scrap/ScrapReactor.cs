@@ -7,7 +7,30 @@ namespace MotorBrawl.Scrap
     {
         public const float CollisionRadius = 3.15f;
         public const float MinPlayerClearanceRadius = CollisionRadius + 1.25f;
+        // F-230: Exact Vehicle Set 1 BoxCollider half-extents (1.95m half-Z, 0.98m half-X) + bumper margin
+        public const float PlayerHalfLength = 2.02f;
+        public const float PlayerHalfWidth = 1.04f;
+        public const float OrientationMargin = 0.14f;
         public Vector3 Position => transform.position;
+
+        /// <summary>
+        /// F-230: Orientation-aware horizontal center-to-center clearance so a car's 3.90m nose or corner
+        /// can NEVER penetrate the 3.15m Reactor cylinder (~4.33m broadside, ~5.31m nose-in, ~5.45m corner-in).
+        /// </summary>
+        public static float ComputeOrientedPlayerClearance(Vector3 radialDirXZ, Vector3 carForward, Vector3 carRight)
+        {
+            Vector3 dir = new Vector3(radialDirXZ.x, 0f, radialDirXZ.z);
+            if (dir.sqrMagnitude < 0.0001f)
+                return CollisionRadius + PlayerHalfLength + OrientationMargin;
+            dir.Normalize();
+
+            Vector3 fwd = new Vector3(carForward.x, 0f, carForward.z);
+            Vector3 right = new Vector3(carRight.x, 0f, carRight.z);
+            float fProj = fwd.sqrMagnitude > 0.0001f ? Mathf.Abs(Vector3.Dot(fwd.normalized, dir)) : 1f;
+            float rProj = right.sqrMagnitude > 0.0001f ? Mathf.Abs(Vector3.Dot(right.normalized, dir)) : 0f;
+            float footprintExtent = fProj * PlayerHalfLength + rProj * PlayerHalfWidth;
+            return Mathf.Max(MinPlayerClearanceRadius, CollisionRadius + footprintExtent + OrientationMargin);
+        }
 
         private const float FlashDuration = .12f;
         private const float RepairDuration = .7f;

@@ -23,9 +23,10 @@ namespace MotorBrawl.Core
         public const float MinRamClosingSpeed = 4.0f;
         public const float MaxHorizontalEnemyLaunch = 54.0f;
         public const float PlayerContactDamageThreshold = 0.48f;
-        public const float FastRamSafePlayerClosingSpeed = 12.0f;
-        public const float MaxRegularContactDamagePerHit = 24.0f;
-        public const float MaxBossContactDamagePerHit = 30.0f;
+        public const float FastRamSafePlayerClosingSpeed = 10.5f;
+        public const float BossRamSafePlayerClosingSpeed = 5.5f;
+        public const float MaxRegularContactDamagePerHit = 18.0f;
+        public const float MaxBossContactDamagePerHit = 20.0f;
         public const float PairHitCooldownSec = 0.35f;
         public const float ActivePushMinClosingSpeed = 9.5f;
         public const float TurboPushMinClosingSpeed = 15.5f;
@@ -216,16 +217,18 @@ namespace MotorBrawl.Core
             impact.EnemyImpulse = scaledEnemyKb;
             impact.EnemyStun = enemyDef.KnockbackTaken > 0.05f ? Mathf.Max(enemyStun, playerDashing ? 0.65f : 0.25f) : 0f;
 
-            // 3. F-226: Damage & knockback back onto player — offensive ramming is genuinely safe!
-            // - Dashing, Frenzy, or driving aggressively (>= 12 m/s closing and matching >= 85% of enemy closing) deals 0 self-damage.
-            // - Even when caught slow/flanked, cap single-hit contact damage (24 regular / 30 Boss-Titan) so bumping a Boss NEVER 1-shots!
-            // - Ramming an un-knockable Boss/Titan grants a crisp stun-free peel-away rebound so players can hit-and-run cleanly!
+            // 3. F-226 / F-231: Damage & knockback back onto player — offensive ramming is genuinely safe & rewarding!
+            // - Dashing, Frenzy, or driving aggressively (>= 8 m/s regular / >= 5.5 m/s Boss-Titan) deals 0 self-damage!
+            // - Ramming Bosses/Titans deals +40% bonus ram damage and grants a clean stun-free peel-away rebound!
+            // - Even when caught stationary/flanked, cap single-hit contact damage (18 regular / 20 Boss-Titan)!
             float totalDrive = playerClosing + enemyClosing + 0.001f;
             float enemyShare = enemyClosing / totalDrive;
             bool isBossOrTitan = enemyDef.MassKg >= 5000f;
+            if (isBossOrTitan && impact.DamageToEnemy > 0f)
+                impact.DamageToEnemy *= 1.40f;
             bool playerAggressiveRam = playerDashing || frenzyActive
-                || (playerClosing >= FastRamSafePlayerClosingSpeed && playerClosing >= enemyClosing * 0.85f)
-                || (isBossOrTitan && playerClosing >= 9.0f && playerClosing >= enemyClosing * 0.90f);
+                || (playerClosing >= FastRamSafePlayerClosingSpeed && playerClosing >= enemyClosing * 0.75f)
+                || (isBossOrTitan && playerClosing >= BossRamSafePlayerClosingSpeed && playerClosing >= enemyClosing * 0.70f);
             bool enemyInitiated = !playerAggressiveRam && enemyShare > PlayerContactDamageThreshold && closingSpeed >= 2.5f;
 
             if (enemyInitiated && enemyDef.ContactDamage > 0f)
@@ -235,10 +238,10 @@ namespace MotorBrawl.Core
                 impact.DamageToPlayer = Mathf.Min(scaledContact, maxCap) * Mathf.Clamp(playerResistanceMult, 0.25f, 2.0f);
             }
 
-            if (isBossOrTitan && playerClosing >= 6.0f && !playerDashing)
+            if (isBossOrTitan && playerClosing >= 4.5f && !playerDashing)
             {
                 // Clean stun-free peel-away rebound off heavy Boss/Titan chassis so ramming feels punchy & escapable!
-                float bounceSpeed = Mathf.Clamp(8.5f + playerClosing * 0.22f, 8.5f, 13.0f);
+                float bounceSpeed = Mathf.Clamp(9.5f + playerClosing * 0.25f, 9.5f, 14.0f);
                 impact.PlayerImpulse = -dirToEnemy * bounceSpeed + Vector3.up * 1.4f;
                 impact.PlayerStun = 0f;
             }

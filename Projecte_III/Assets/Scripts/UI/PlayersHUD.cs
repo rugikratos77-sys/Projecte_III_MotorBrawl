@@ -300,9 +300,9 @@ public class PlayersHUD : MonoBehaviour
         }
 
         if (initial >= possibleModifiers.Length) initial -= possibleModifiers.Length;
-        // F-226: Snappy item roulette in SCRAP co-op (~0.58s instead of 2.25s) so players can fire items in time against Bosses!
-        int targetSpins = MotorBrawl.Core.GameModeConfig.IsScrapMode ? 2 : 5;
-        float tickWait = MotorBrawl.Core.GameModeConfig.IsScrapMode ? 0.032f : 0.05f;
+        // F-226 / F-231: Lightning-fast item roulette in SCRAP co-op (~0.27s instead of 2.25s) so players can fire immediately!
+        int targetSpins = MotorBrawl.Core.GameModeConfig.IsScrapMode ? 1 : 5;
+        float tickWait = MotorBrawl.Core.GameModeConfig.IsScrapMode ? 0.030f : 0.05f;
         int currentSprite = initial + 1;
         while (timesShown < targetSpins)
         {
@@ -355,8 +355,8 @@ public class PlayersHUD : MonoBehaviour
             initial = (targetIdx + 1) % len;
 
         int timesShown = 0;
-        int targetSpins = MotorBrawl.Core.GameModeConfig.IsScrapMode ? 2 : 5;
-        float tickWait = MotorBrawl.Core.GameModeConfig.IsScrapMode ? 0.032f : 0.05f;
+        int targetSpins = MotorBrawl.Core.GameModeConfig.IsScrapMode ? 1 : 5;
+        float tickWait = MotorBrawl.Core.GameModeConfig.IsScrapMode ? 0.030f : 0.05f;
         int currentSprite = initial + 1;
         while (timesShown < targetSpins)
         {

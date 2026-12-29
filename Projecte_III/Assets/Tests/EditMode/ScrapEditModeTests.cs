@@ -1211,7 +1211,19 @@ namespace MotorBrawl.Tests.EditMode
                 new Vector3(4f, 0f, 0f), new Vector3(-8f, 0f, 0f),
                 ScrapCatalog.GetEnemy(ScrapEnemyKind.Boss), 10, ScrapDifficulty.Nightmare, playerDashing: false);
             Assert.LessOrEqual(slowBossBump.DamageToPlayer, ScrapCombatMath.MaxBossContactDamagePerHit + 0.01f,
-                "F-226: Single Boss contact bump must never 1-shot player (capped <= 30 HP).");
+                "F-226/F-231: Single Boss contact bump must never 1-shot player (capped <= 20 HP).");
+
+            // F-231: Moderate deliberate Boss ram (6.5 m/s) must ALSO be safe, Boss scaled HP must be fair (< 4500 Normal W10),
+            // and Boss/Titan stomp telegraphs must give >= 1.4s dodge window!
+            ScrapImpact midBossRam = ScrapCombatMath.ResolvePlayerEnemyCollision(
+                Vector3.zero, new Vector3(6.5f, 0f, 0f),
+                new Vector3(4f, 0f, 0f), new Vector3(-6.2f, 0f, 0f),
+                ScrapCatalog.GetEnemy(ScrapEnemyKind.Boss), 10, ScrapDifficulty.Normal, playerDashing: false);
+            Assert.AreEqual(0f, midBossRam.DamageToPlayer, 0.001f, "F-231: Deliberately ramming Boss at 6.5 m/s must deal 0 self-damage!");
+            float normalW10BossHp = ScrapCatalog.ComputeScaledEnemyHp(ScrapEnemyKind.Boss, 10, 2, ScrapDifficulty.Normal);
+            Assert.Less(normalW10BossHp, 4500f, $"F-231: Normal W10 Boss HP must be fair/killable (got {normalW10BossHp}).");
+            Assert.GreaterOrEqual(ScrapBossState.Phase2StompTelegraphSec, 1.4f, "F-231: Boss stomp telegraph must be dodgeable!");
+            Assert.GreaterOrEqual(ScrapTitanBrain.StompWarningSec, 1.4f, "F-231: Titan stomp warning must be dodgeable!");
 
             var eng = new ScrapMatchEngine();
             eng.Begin(ScrapDifficulty.Normal, new[] { true, true, false, false }, 20261228);

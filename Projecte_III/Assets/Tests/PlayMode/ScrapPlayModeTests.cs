@@ -1382,6 +1382,19 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.GreaterOrEqual(afterDelta.magnitude, 4.35f,
                     $"F-222: Player wedged inside Reactor must eject cleanly outside perimeter (got r={afterDelta.magnitude:F2}m).");
 
+                // F-230: Nose-first car at r=4.60m (front bumper buried inside 3.15m Reactor!) tilted must eject cleanly >= 5.30m & upright!
+                p0.position = reactorCenter + new Vector3(0f, 0.5f, -4.60f);
+                p0.rotation = Quaternion.Euler(28f, 0f, 12f); // nose pointed straight into Reactor (+Z) and tilted!
+                p0.GetComponent<Rigidbody>().position = p0.position;
+                p0.GetComponent<Rigidbody>().rotation = p0.rotation;
+                Physics.SyncTransforms();
+                scrapType.GetMethod("EnforceReactorAntiWedge", AllFlags).Invoke(scrapMgr, new object[] { reactorCenter });
+                Vector3 noseAfter = p0.position - reactorCenter;
+                noseAfter.y = 0f;
+                Assert.GreaterOrEqual(noseAfter.magnitude, 5.25f,
+                    $"F-230: Nose-in car at r=4.60m must eject past orientation-aware clearance (~5.31m), got r={noseAfter.magnitude:F2}m!");
+                Assert.Greater(Vector3.Dot(p0.up, Vector3.up), 0.95f, "F-230: Tilted car wedged against Reactor must level upright!");
+
                 engine.Begin(ScrapDifficulty.Normal, new[] { true, true, false, false }, 20261228);
                 engine.Tick(ScrapMatchEngine.IntroDurationSec + 0.1f, new[] { p0.position, p1.position, Vector3.zero, Vector3.zero });
                 engine.Mutators.Enable(ScrapMutator.LastChance);
@@ -1440,6 +1453,25 @@ namespace MotorBrawl.Tests.PlayMode
                         Assert.IsTrue((bool)hudObj.GetType().GetProperty("LastCounterIsClimax", AllFlags).GetValue(hudObj), "F-216: <=3 remaining enemies must trigger climax state.");
                         Assert.AreEqual(0.25f, (float)hudObj.GetType().GetProperty("LastCounterFillRatio", AllFlags).GetValue(hudObj), 0.02f);
                         CaptureScrapShotIfRequested(Camera.main, "f216_hud_enemies_climax_en.png");
+
+                        // F-229: Verify juicy Wave Cleared positive-reinforcement celebration overlay (EN & CA)!
+                        var showClearMi = hudObj.GetType().GetMethod("ShowWaveClearCelebration", AllFlags);
+                        showClearMi.Invoke(hudObj, new object[] { 1, 10, 45, 45, true });
+                        float cw = 0f;
+                        while (cw < 0.40f) { cw += Mathf.Min(Time.deltaTime, 0.04f); yield return null; }
+                        Assert.IsTrue((bool)hudObj.GetType().GetProperty("IsWaveClearCelebrationVisible", AllFlags).GetValue(hudObj),
+                            "F-229: Wave Cleared celebration overlay must be visible!");
+                        string clearTitleEn = hudObj.GetType().GetProperty("LastWaveClearTitle", AllFlags).GetValue(hudObj) as string;
+                        Assert.IsTrue(clearTitleEn.Contains("1") && clearTitleEn.Contains("CLEARED"), $"F-229: Expected EN wave cleared title, got '{clearTitleEn}'.");
+                        CaptureScrapShotIfRequested(Camera.main, "f229_wave_cleared_en.png");
+
+                        LocalizationManager.SetLanguage(GameLanguage.Catalan, savePreference: false);
+                        yield return null;
+                        string clearTitleCa = hudObj.GetType().GetProperty("LastWaveClearTitle", AllFlags).GetValue(hudObj) as string;
+                        Assert.IsTrue(clearTitleCa.Contains("ONADA 1"), $"F-229: Expected CA wave cleared title, got '{clearTitleCa}'.");
+                        CaptureScrapShotIfRequested(Camera.main, "f229_wave_cleared_ca.png");
+                        LocalizationManager.SetLanguage(GameLanguage.English, savePreference: false);
+                        hudObj.GetType().GetMethod("HideWaveClearCelebration", AllFlags).Invoke(hudObj, null);
                     }
                     finally
                     {

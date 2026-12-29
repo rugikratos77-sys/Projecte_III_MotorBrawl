@@ -425,14 +425,14 @@ namespace MotorBrawl.Core
         public const float Phase3Threshold = 0.33f;
         public const float PhaseTransitionInvulnSec = 2.0f;
         public const float Phase1FrontArmorDamageMult = 0.20f; // -80% damage from front!
-        public const float Phase2VacuumDurationSec = 3.0f;
-        public const float Phase2VacuumPullSpeed = 11.5f;
-        public const float Phase2StompTelegraphSec = 0.85f;
-        public const float Phase2StompRadius = 11.0f;
-        public const float Phase2StompDamage = 42f;
-        public const float Phase3SpeedMult = 1.45f;
-        public const float Phase3BumperStunSec = 3.5f;
-        public const float Phase3KamikazeIntervalSec = 9.5f;
+        public const float Phase2VacuumDurationSec = 2.6f;
+        public const float Phase2VacuumPullSpeed = 7.2f;
+        public const float Phase2StompTelegraphSec = 1.50f;
+        public const float Phase2StompRadius = 8.5f;
+        public const float Phase2StompDamage = 26f;
+        public const float Phase3SpeedMult = 1.32f;
+        public const float Phase3BumperStunSec = 4.0f;
+        public const float Phase3KamikazeIntervalSec = 14.0f;
 
         public float Hp { get; private set; }
         public float MaxHp { get; private set; }
@@ -629,10 +629,10 @@ namespace MotorBrawl.Core
     /// </summary>
     public static class ScrapTitanBrain
     {
-        public const float AbilityIntervalSec = 5.8f;
-        public const float StompWarningSec = 0.95f;
-        public const float StompRadius = 9.0f;
-        public const float StompDamage = 36.0f;
+        public const float AbilityIntervalSec = 8.0f;
+        public const float StompWarningSec = 1.55f;
+        public const float StompRadius = 7.5f;
+        public const float StompDamage = 22.0f;
         public const int SummonRookieCount = 3;
 
         public static ScrapTitanStepOutput Step(
