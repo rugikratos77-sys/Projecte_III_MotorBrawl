@@ -31,6 +31,7 @@ namespace MotorBrawl.Derby
         public FallingPlatformPhase CurrentFallingPhase => _fallingCycle.Phase;
         public ushort CurrentFallingSafeMask => _fallingCycle.SafeMask;
         public float CurrentFallingPhaseNormalizedT => _fallingCycle.PhaseNormalizedT;
+        public float CurrentFallingPhaseElapsed => _fallingCycle.PhaseElapsed;
         public int CurrentFallingCycleIndex => _fallingCycle.CycleIndex;
         public FallingPlatformsArenaRig FallingPlatformsRig => _fallingPlatformsRig;
         public int ToiletFlushCount { get; private set; }
@@ -1223,16 +1224,17 @@ namespace MotorBrawl.Derby
 
             UpdateDynamicDerbyCamera(dt, isOnlineClient);
             UpdateStadiumAnimations(dt);
+            bool matchStarted = HasDerbyMatchStarted();
             if (_isToiletArena)
                 UpdateToiletArena(dt, isOnlineClient);
             if (_isFallingPlatformsArena)
-                UpdateFallingPlatformsArena(dt, isOnlineClient);
+                UpdateFallingPlatformsArena(dt, isOnlineClient, matchStarted);
             CleanupLists();
 
             if (!isOnlineClient)
             {
                 bool skipChaosAndObstacles = _isFallingPlatformsArena || GameModeConfig.IsScrapMode;
-                if (!skipChaosAndObstacles)
+                if (!skipChaosAndObstacles && matchStarted)
                     UpdateChaosEvents(dt);
 
                 _boxSpawnTimer -= dt;
@@ -1253,7 +1255,7 @@ namespace MotorBrawl.Derby
                         SpawnModifierBox();
                 }
 
-                if (!skipChaosAndObstacles)
+                if (!skipChaosAndObstacles && matchStarted)
                 {
                     _obstacleSpawnTimer -= dt;
                     if (_obstacleSpawnTimer <= 0f)
@@ -1264,6 +1266,33 @@ namespace MotorBrawl.Derby
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// F-232: True only once intro/tutorial/pause/victory modals are closed AND the 3-2-1-GO countdown
+        /// has finished on at least one active car (raceStarted && timerStartRace <= 0).
+        /// Prevents Falling Platforms, Chaos Events, and arena obstacles from acting before the race begins!
+        /// </summary>
+        public bool HasDerbyMatchStarted()
+        {
+            if (MotorBrawl.Visuals.SceneUIBeautifier.IsBlockingArenaModalOpen())
+                return false;
+            if (_playersManager == null || _playersManager.players == null)
+                return false;
+
+            bool foundAnyVehicle = false;
+            int limit = Mathf.Min(4, _playersManager.players.Length);
+            for (int i = 0; i < limit; i++)
+            {
+                Transform car = _playersManager.GetPlayer(i);
+                if (car == null || !car.gameObject.activeInHierarchy) continue;
+                PlayerVehicleScript pv = car.GetComponent<PlayerVehicleScript>();
+                if (pv == null) continue;
+                foundAnyVehicle = true;
+                if (pv.raceStarted && pv.timerStartRace <= 0f)
+                    return true;
+            }
+            return !foundAnyVehicle;
         }
 
         // =========================================================================
@@ -1278,7 +1307,7 @@ namespace MotorBrawl.Derby
             UpdateFallingPlatformsBanner();
         }
 
-        private void UpdateFallingPlatformsArena(float dt, bool isOnlineClient)
+        private void UpdateFallingPlatformsArena(float dt, bool isOnlineClient, bool matchStarted)
         {
             if (_fallingPlatformsRig == null || _fallingPlatformsRig.Tiles == null) return;
 
@@ -1286,14 +1315,18 @@ namespace MotorBrawl.Derby
             FallingPlatformPhase newPhase;
             if (!isOnlineClient)
             {
-                transitioned = _fallingCycle.Step(dt, _rng, out newPhase);
-                if (transitioned)
+                // F-232: Never tick the Falling Platforms cycle while Tutorial is open or during the 3-2-1 countdown!
+                if (matchStarted)
                 {
-                    OnFallingPlatformsPhaseEntered(newPhase);
-                    BroadcastFallingPlatformsState();
+                    transitioned = _fallingCycle.Step(dt, _rng, out newPhase);
+                    if (transitioned)
+                    {
+                        OnFallingPlatformsPhaseEntered(newPhase);
+                        BroadcastFallingPlatformsState();
+                    }
                 }
             }
-            else
+            else if (matchStarted || _fallingCycle.Phase != FallingPlatformPhase.Idle)
             {
                 // Online client interpolates smoothly within current phase; Host broadcasts authoritative transitions!
                 float maxLocalElapsed = Mathf.Max(0.01f, _fallingCycle.PhaseDuration - 0.02f);

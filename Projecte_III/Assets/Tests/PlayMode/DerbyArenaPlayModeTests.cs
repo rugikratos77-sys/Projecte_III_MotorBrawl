@@ -1709,20 +1709,49 @@ namespace MotorBrawl.Tests.PlayMode
                 yield return null;
                 yield return new WaitForFixedUpdate();
 
-                var tutType = GetGameType("TutorialWindow");
-                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
-                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
-                Time.timeScale = 1f;
-
                 var derbyType = GetGameType("MotorBrawl.Derby.DerbyArenaManager");
                 var derby = UnityEngine.Object.FindObjectOfType(derbyType, true) as Component;
                 Assert.IsNotNull(derby, "DerbyArenaManager must activate for Falling Platforms.");
                 Assert.IsTrue((bool)derbyType.GetProperty("IsFallingPlatformsArena", AllFlags).GetValue(derby));
 
+                // F-232: While TutorialWindow is still open (before countdown even starts), platforms MUST stay completely frozen in Idle!
+                for (int pre = 0; pre < 8; pre++) yield return null;
+                Assert.IsFalse((bool)derbyType.GetMethod("HasDerbyMatchStarted", AllFlags).Invoke(derby, null),
+                    "F-232: Match must NOT count as started while TutorialWindow is still open!");
+                Assert.AreEqual(FallingPlatformPhase.Idle, derbyType.GetProperty("CurrentFallingPhase", AllFlags).GetValue(derby));
+                Assert.AreEqual(0f, (float)derbyType.GetProperty("CurrentFallingPhaseElapsed", AllFlags).GetValue(derby), 0.001f,
+                    "F-232: Falling Platforms timer must stay at 0.0s before countdown starts!");
+
+                var tutType = GetGameType("TutorialWindow");
+                var tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+
+                // F-232: During the 3-2-1 countdown (raceStarted == false, timerStartRace > 0), platforms MUST STILL stay at 0.0s Idle!
+                for (int cd = 0; cd < 10; cd++) yield return new WaitForFixedUpdate();
+                Assert.IsFalse((bool)derbyType.GetMethod("HasDerbyMatchStarted", AllFlags).Invoke(derby, null),
+                    "F-232: Match must NOT count as started during the 3-2-1 countdown!");
+                Assert.AreEqual(FallingPlatformPhase.Idle, derbyType.GetProperty("CurrentFallingPhase", AllFlags).GetValue(derby));
+                Assert.AreEqual(0f, (float)derbyType.GetProperty("CurrentFallingPhaseElapsed", AllFlags).GetValue(derby), 0.001f,
+                    "F-232: Falling Platforms timer must stay frozen at 0.0s throughout the 3-2-1 countdown!");
+
                 // Verify all 9 platform tiles exist and are initially solid at y=0
                 GameObject grid = GameObject.Find("FallingPlatformsGrid");
                 Assert.IsNotNull(grid, "FallingPlatformsGrid must be constructed.");
                 Assert.AreEqual(9, grid.transform.childCount, "Falling Platforms Arena must have exactly 9 tiles (#1..#9).");
+
+                // F-232: Once GO! hits (raceStarted = true, timerStartRace <= 0), Falling Platforms cycle advances normally!
+                var pvType = GetGameType("PlayerVehicleScript");
+                Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                Component pv0 = p0.GetComponent(pvType);
+                pvType.GetField("timerStartRace", AllFlags).SetValue(pv0, -1f);
+                pvType.GetField("raceStarted", AllFlags).SetValue(pv0, true);
+                yield return null;
+                yield return null;
+                Assert.IsTrue((bool)derbyType.GetMethod("HasDerbyMatchStarted", AllFlags).Invoke(derby, null),
+                    "F-232: Match must be started once countdown finishes!");
+                Assert.Greater((float)derbyType.GetProperty("CurrentFallingPhaseElapsed", AllFlags).GetValue(derby), 0f,
+                    "F-232: Falling Platforms cycle must start advancing cleanly after GO!");
 
                 // Capture IDLE shot
                 yield return null;
