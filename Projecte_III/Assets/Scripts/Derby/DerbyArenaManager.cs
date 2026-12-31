@@ -1003,8 +1003,10 @@ namespace MotorBrawl.Derby
             basePlate.name = "BoostPlate";
             Destroy(basePlate.GetComponent<Collider>());
             basePlate.transform.SetParent(pad.transform, false);
-            basePlate.transform.localScale = new Vector3(3.4f, 0.12f, 5.2f);
-            basePlate.GetComponent<MeshRenderer>().sharedMaterial = frameMat;
+            basePlate.transform.localScale = new Vector3(3.4f, 0.10f, 5.2f);
+            MeshRenderer bpmr = basePlate.GetComponent<MeshRenderer>();
+            bpmr.sharedMaterial = frameMat;
+            bpmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             for (int c = -1; c <= 1; c++)
             {
@@ -1012,9 +1014,11 @@ namespace MotorBrawl.Derby
                 chev.name = $"BoostChevron_{c}";
                 Destroy(chev.GetComponent<Collider>());
                 chev.transform.SetParent(pad.transform, false);
-                chev.transform.localPosition = new Vector3(0f, 0.09f, c * 1.4f);
-                chev.transform.localScale = new Vector3(2.5f, 0.06f, 0.55f);
-                chev.GetComponent<MeshRenderer>().sharedMaterial = stripMat;
+                chev.transform.localPosition = new Vector3(0f, 0.12f, c * 1.4f);
+                chev.transform.localScale = new Vector3(2.5f, 0.08f, 0.55f);
+                MeshRenderer cmr = chev.GetComponent<MeshRenderer>();
+                cmr.sharedMaterial = stripMat;
+                cmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
 
             BoxCollider trig = pad.AddComponent<BoxCollider>();
@@ -3325,14 +3329,17 @@ namespace MotorBrawl.Derby
         private void ApplyPadBoost(Collider other)
         {
             if (other == null) return;
+            // F-242: Never fire boost pads or spam Boost_SFX during Tutorial modal or 3-2-1 countdown!
+            if (DerbyArenaManager.Instance != null && !DerbyArenaManager.Instance.HasDerbyMatchStarted())
+                return;
             PlayerVehicleScript car = other.GetComponentInParent<PlayerVehicleScript>();
-            if (car == null || car.vehicleRB == null || car.vehicleRB.isKinematic) return;
+            if (car == null || car.vehicleRB == null || car.vehicleRB.isKinematic || !car.raceStarted) return;
 
             int id = car.GetInstanceID();
             float now = Time.time;
             if (_cooldowns.TryGetValue(id, out float nextAllowed) && now < nextAllowed)
                 return;
-            _cooldowns[id] = now + 0.55f;
+            _cooldowns[id] = now + 0.85f;
 
             // Always boost cleanly along the car's own aimed forward direction so players keep full steering control!
             Vector3 boostDir = car.transform.forward;

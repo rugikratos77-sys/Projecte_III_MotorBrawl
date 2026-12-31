@@ -146,6 +146,9 @@ namespace MotorBrawl.Cosmetics
                 case HatId.ScrapWelder:
                     BuildScrapWelder(_activeHatVisual.transform);
                     break;
+                case HatId.Barretina:
+                    BuildBarretina(_activeHatVisual.transform);
+                    break;
             }
         }
 
@@ -804,6 +807,33 @@ namespace MotorBrawl.Cosmetics
             }, 14);
             CreateMeshPart(pipe, root, "ExhaustHornL", new Vector3(-0.37f, 0.24f, -0.04f), rustBrass, Quaternion.Euler(-16f, 0f, 34f));
             CreateMeshPart(pipe, root, "ExhaustHornR", new Vector3( 0.37f, 0.24f, -0.04f), rustBrass, Quaternion.Euler(-16f, 0f, -34f));
+        }
+
+        private static void BuildBarretina(Transform root)
+        {
+            // F-245: Iconic traditional Catalan Barretina (jet-black folded wool headband + rich crimson drooping wool sack)
+            Color blackWool = new Color(0.10f, 0.10f, 0.13f, 1f);
+            Color crimsonWool = new Color(0.84f, 0.10f, 0.14f, 1f);
+            Color deepCrimson = new Color(0.68f, 0.07f, 0.11f, 1f);
+
+            // Thick jet-black folded cuff band hugging the car roof cleanly
+            Mesh blackBand = CarHatMeshFactory.BuildLatheMesh("BarretinaBlackBand", new[]
+            {
+                new Vector2(0.415f, 0.000f),
+                new Vector2(0.455f, 0.032f),
+                new Vector2(0.460f, 0.125f),
+                new Vector2(0.438f, 0.175f),
+                new Vector2(0.395f, 0.185f),
+            }, 24);
+            CreateMeshPart(blackBand, root, "BarretinaBlackBand", Vector3.zero, blackWool);
+
+            // Subtle crisp rolled lip seam where the black band meets the crimson wool
+            Mesh cuffRoll = CarHatMeshFactory.BuildTorusMesh("BarretinaCuffRoll", 0.432f, 0.026f, 24, 10);
+            CreateMeshPart(cuffRoll, root, "BarretinaCuffRoll", new Vector3(0f, 0.168f, 0f), deepCrimson);
+
+            // Sculpted crimson drooping wool cap curving proudly back-and-right!
+            Mesh woolSack = CarHatMeshFactory.BuildBarretinaBody("BarretinaRedSack");
+            CreateMeshPart(woolSack, root, "BarretinaRedSack", new Vector3(0f, 0.02f, 0.04f), crimsonWool);
         }
 
         private static void AttachHatParticleAura(

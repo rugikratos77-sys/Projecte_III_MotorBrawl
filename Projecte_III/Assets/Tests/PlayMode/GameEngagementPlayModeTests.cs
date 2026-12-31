@@ -130,8 +130,10 @@ namespace MotorBrawl.Tests.PlayMode
             for (int i = 0; i < 6; i++) yield return null;
             CaptureGpuIfRequested(Camera.main, "f238_garage_3d_spoilers_ca.png");
 
+            CosmeticProgressStore.Shared.SetEquippedHat(0, HatId.Barretina);
             selectTab.Invoke(hub, new[] { Enum.Parse(tabEnum, "Hats") });
             for (int i = 0; i < 6; i++) yield return null;
+            Assert.IsNotNull(GameObject.Find("GalleryHatIcon_Barretina"), "F-245: Unified Hats tab must render Catalan Barretina icon.");
             Assert.IsNotNull(GameObject.Find("GalleryHatIcon_RoyalCrown"), "Unified Hats tab must render HatIconFactory icons.");
             CaptureGpuIfRequested(Camera.main, "f238_garage_3d_hats_ca.png");
 
@@ -488,6 +490,19 @@ namespace MotorBrawl.Tests.PlayMode
                     GameObject deck = GameObject.Find("DerbyArenaDeck");
                     Assert.IsNotNull(deck, $"F-238: {a.Map} must spawn solid DerbyArenaDeck.");
                     Assert.IsTrue(deck.CompareTag("Road"), $"F-238: {a.Map} deck must be tagged Road.");
+                    if (a.Map == ArenaMapType.RooftopArena)
+                    {
+                        // F-242: Verify Neon Rooftop boost pads sit strictly clear of the 4 diagonal corner spawns (±17.32, ±17.32)!
+                        Vector3[] spawns = DerbyArenaEngine.ComputeCarSpawnPositions(4, Vector3.zero);
+                        foreach (string padName in new[] { "RooftopTurbo_E", "RooftopTurbo_W", "RooftopTurbo_N", "RooftopTurbo_S" })
+                        {
+                            GameObject pad = GameObject.Find(padName);
+                            Assert.IsNotNull(pad, $"F-242: {padName} must exist on Neon Rooftop.");
+                            for (int s = 0; s < spawns.Length; s++)
+                                Assert.Greater(Vector3.Distance(pad.transform.position, spawns[s]), 10f,
+                                    $"F-242: {padName} must stay well clear of corner spawn {s} to prevent countdown audio/boost spam!");
+                        }
+                    }
                     CaptureGpuIfRequested(Camera.main, a.Shot);
                 }
 
@@ -512,8 +527,66 @@ namespace MotorBrawl.Tests.PlayMode
                     Assert.IsNotNull(GameObject.Find("RaceCircuitDeck"), $"F-238: {r.Map} must spawn RaceCircuitDeck.");
                     Assert.IsNotNull(GameObject.Find("RaceStartFinishGantry"), $"F-238: {r.Map} must spawn Start/Finish gantry.");
                     Assert.IsNotNull(GameObject.Find(r.LandmarkName), $"F-238: {r.Map} must build themed landmark {r.LandmarkName}.");
+                    if (r.Map == RaceMapType.SnowCircuit)
+                    {
+                        // F-244: Every AlpineChalet & AlpinePine must sit strictly clear of the track deck!
+                        RaceTrackSample[] snowSamps = RaceCircuitEngine.GetCenterlineSamples(RaceMapType.SnowCircuit);
+                        foreach (var go in UnityEngine.Object.FindObjectsOfType<GameObject>())
+                        {
+                            if (go == null) continue;
+                            if (go.name.StartsWith("AlpineChalet_") || go.name.StartsWith("AlpinePine_"))
+                            {
+                                float minDist = float.MaxValue;
+                                for (int si = 0; si < snowSamps.Length; si++)
+                                {
+                                    float d = Vector2.Distance(new Vector2(go.transform.position.x, go.transform.position.z),
+                                        new Vector2(snowSamps[si].Position.x, snowSamps[si].Position.z));
+                                    if (d < minDist) minDist = d;
+                                }
+                                float req = go.name.StartsWith("AlpineChalet_") ? (RaceCircuitEngine.TrackHalfWidth + 14f) : (RaceCircuitEngine.TrackHalfWidth + 8f);
+                                Assert.Greater(minDist, req, $"F-244: {go.name} must never overlap Alpine Snow Pass track (dist={minDist:F1}m).");
+                            }
+                        }
+                    }
                     CaptureGpuIfRequested(Camera.main, r.Shot);
                 }
+
+                // 4. F-240: Verify Paint Skin renders stably with ZERO flicker across 35 consecutive Lobby frames!
+                var store = PlayerProgressionStore.Shared;
+                store.ResetProgression();
+                store.Data.level = 15;
+                store.Data.coins = 500;
+                store.TryPurchasePaintFinish(PaintFinishId.RacingStripes);
+                store.EquipPaintFinish(PaintFinishId.RacingStripes);
+                store.TryPurchaseWheelStyle(WheelStyleId.NeonCyanRim);
+                store.EquipWheelStyle(WheelStyleId.NeonCyanRim);
+
+                LocalizationManager.SetLanguage(GameLanguage.Catalan);
+                SceneManager.LoadScene("Current Building Scene");
+                for (int i = 0; i < 8; i++) yield return null;
+
+                GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+                Assert.IsNotNull(pmObj);
+                var pmComp = pmObj.GetComponent(GetGameType("PlayersManager"));
+                Transform p1 = GetGameType("PlayersManager").GetMethod("GetPlayer").Invoke(pmComp, new object[] { 0 }) as Transform;
+                Assert.IsNotNull(p1);
+                var evComp = p1.GetComponent(GetGameType("VehicleTriggerAndCollisionEvents"));
+                Assert.IsNotNull(evComp);
+                PropertyInfo defMatProp = GetGameType("VehicleTriggerAndCollisionEvents").GetProperty("DefaultMaterial");
+                MeshRenderer p1Mr = p1.GetChild(0).GetChild(0).GetComponent<MeshRenderer>();
+                Assert.IsNotNull(p1Mr);
+
+                for (int f = 0; f < 35; f++)
+                {
+                    yield return null;
+                    Material curMat = p1Mr.sharedMaterial;
+                    Material defMat = defMatProp.GetValue(evComp) as Material;
+                    Assert.IsNotNull(curMat);
+                    Assert.AreSame(defMat, curMat, $"F-240: Frame {f} Lobby sharedMaterial must match DefaultMaterial (zero flicker!).");
+                    Assert.IsTrue(curMat.HasProperty("_PaintFinishId") && curMat.GetFloat("_PaintFinishId") > 0.5f,
+                        $"F-240: Frame {f} Lobby car must keep RacingStripes _PaintFinishId active!");
+                }
+                CaptureGpuIfRequested(Camera.main, "f240_lobby_skin_fixed.png");
             }
             finally
             {

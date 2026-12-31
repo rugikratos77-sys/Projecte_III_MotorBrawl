@@ -180,7 +180,7 @@ namespace MotorBrawl.Tests.EditMode
         public void FreshProgress_StartsWithOnlyStarterHats_AndQueuesPendingLobbyUnlocksAcrossReload()
         {
             var store = new CosmeticProgressStore(_tempSavePath);
-            Assert.AreEqual(2, store.GetUnlockedHats().Count, "Fresh profile must start with only 2 starter options (No Hat + Traffic Cone).");
+            Assert.AreEqual(3, store.GetUnlockedHats().Count, "Fresh profile must start with only 3 starter options (No Hat + Traffic Cone + Barretina).");
             Assert.IsFalse(store.HasPendingLobbyUnlocks, "Fresh profile must have zero pending lobby unlocks.");
 
             var unlocked = store.RecordCampaignLevelCleared(2);

@@ -183,6 +183,12 @@ public class DoneButtonManager : MonoBehaviour
             MotorBrawl.Core.TournamentSession.EndTournament();
             MotorBrawl.Core.GameModeConfig.RollRandomMatch();
         }
+        // F-241: When per-mode Random Map is enabled (Deathmatch / Crown Rush / Race Mode), roll a fresh map within that mode!
+        else if (!MotorBrawl.Core.CampaignSession.IsActive && MotorBrawl.Core.GameModeConfig.IsRandomMapEnabled && !MotorBrawl.Core.GameModeConfig.IsScrapMode)
+        {
+            MotorBrawl.Core.TournamentSession.EndTournament();
+            MotorBrawl.Core.GameModeConfig.RollRandomMapForCurrentMode();
+        }
         else
         {
             MotorBrawl.Core.TournamentSession.EndTournament();

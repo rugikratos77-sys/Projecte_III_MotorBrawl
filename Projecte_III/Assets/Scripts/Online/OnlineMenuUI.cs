@@ -315,10 +315,7 @@ namespace MotorBrawl.Online
                 PlayClickSfx();
                 return;
             }
-            if (GameModeConfig.IsRaceMode)
-                GameModeConfig.ToggleRaceMapType();
-            else
-                GameModeConfig.ToggleMapType();
+            GameModeConfig.CycleMapOrRandom();
             PlayClickSfx();
         }
 
@@ -859,6 +856,12 @@ namespace MotorBrawl.Online
                     string diffWord = LocalizationManager.Get(ScrapCatalog.GetDifficulty(curDiff).LocalizationKey, curDiff.ToString().ToUpperInvariant());
                     _lobbyMapButtonText.text = $"SCRAP: {diffWord}";
                     _lobbyMapButtonBg.color = new Color(0.84f, 0.34f, 0.14f, 1f);
+                    _lobbyMapButtonText.color = Color.white;
+                }
+                else if ((connected && net != null) ? net.LobbyState.RandomMapEnabled : GameModeConfig.IsRandomMapEnabled)
+                {
+                    _lobbyMapButtonText.text = "MAP: RANDOM";
+                    _lobbyMapButtonBg.color = new Color(0.86f, 0.22f, 0.66f, 1f);
                     _lobbyMapButtonText.color = Color.white;
                 }
                 else if (curMode == MatchMode.RaceMode)

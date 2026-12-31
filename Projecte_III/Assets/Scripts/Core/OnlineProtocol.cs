@@ -205,6 +205,7 @@ namespace MotorBrawl.Core
         public ArenaMapType MapType = ArenaMapType.Road;
         public RaceMapType RaceMapType = RaceMapType.CoastalCircuit;
         public bool RandomMatchEnabled;
+        public bool RandomMapEnabled;
         public bool TournamentModeEnabled;
         public byte TournamentRoundCount = (byte)TournamentEngine.DefaultRounds;
         public TournamentCupPreset TournamentCup = TournamentCupPreset.AllModesGrandPrix;
@@ -448,7 +449,9 @@ namespace MotorBrawl.Core
                 w.Write(AiPlayerCount);
                 w.Write(ChatTtsEnabled);
                 w.Write((byte)RaceMapType);
-                w.Write(RandomMatchEnabled);
+                // F-241: Pack RandomMapEnabled into bit 1 of the existing 1-byte Random flags slot (0 extra wire bytes, 100% legacy compatible!)
+                byte randomFlags = (byte)((RandomMatchEnabled ? 1 : 0) | (RandomMapEnabled ? 2 : 0));
+                w.Write(randomFlags);
                 w.Write(TournamentModeEnabled);
                 w.Write(TournamentRoundCount);
                 w.Write((byte)TournamentCup);
@@ -625,7 +628,11 @@ namespace MotorBrawl.Core
                     if (ms.Position + 1 <= ms.Length)
                         state.RaceMapType = (RaceMapType)Mathf.Clamp(r.ReadByte(), 0, 4);
                     if (ms.Position + 1 <= ms.Length)
-                        state.RandomMatchEnabled = r.ReadBoolean();
+                    {
+                        byte randomFlags = r.ReadByte();
+                        state.RandomMatchEnabled = (randomFlags & 1) != 0;
+                        state.RandomMapEnabled = (randomFlags & 2) != 0;
+                    }
                     if (ms.Position + 1 <= ms.Length)
                         state.TournamentModeEnabled = r.ReadBoolean();
                     if (ms.Position + 1 <= ms.Length)

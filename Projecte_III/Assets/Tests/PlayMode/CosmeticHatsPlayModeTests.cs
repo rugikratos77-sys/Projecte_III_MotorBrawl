@@ -531,9 +531,9 @@ namespace MotorBrawl.Tests.PlayMode
                     CosmeticProgressStore.Shared.SaveFilePath.EndsWith(CosmeticProgressStore.DefaultSaveFileName, StringComparison.OrdinalIgnoreCase),
                     "F-038: Automated PlayMode tests must use an isolated temp cosmetics save path, not the player's real save.");
 
-                // 1. Fresh Lobby starts with ONLY 2/7 hats unlocked and NO unlock banner
-                Assert.AreEqual(2, CosmeticProgressStore.Shared.GetUnlockedHats().Count,
-                    "F-038: Fresh profile must start with only 2 starter hats (None + TrafficCone), not 7/7.");
+                // 1. Fresh Lobby starts with ONLY 3 starter hats unlocked (None + TrafficCone + Barretina) and NO unlock banner
+                Assert.AreEqual(3, CosmeticProgressStore.Shared.GetUnlockedHats().Count,
+                    "F-038/F-245: Fresh profile must start with only 3 starter hats (None + TrafficCone + Barretina).");
 
                 SceneManager.LoadScene("Current Building Scene");
                 yield return null;
@@ -594,7 +594,7 @@ namespace MotorBrawl.Tests.PlayMode
                 yield return null;
                 Assert.AreEqual(0, CosmeticProgressStore.Shared.Data.matchesPlayed);
                 Assert.AreEqual(0, CosmeticProgressStore.Shared.Data.highestCampaignLevelCleared);
-                Assert.AreEqual(2, CosmeticProgressStore.Shared.GetUnlockedHats().Count);
+                Assert.AreEqual(3, CosmeticProgressStore.Shared.GetUnlockedHats().Count);
                 Assert.AreEqual(HatId.None, CosmeticProgressStore.Shared.GetEquippedHat(0));
             }
             finally

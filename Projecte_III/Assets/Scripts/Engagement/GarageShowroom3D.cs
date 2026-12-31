@@ -45,8 +45,8 @@ namespace MotorBrawl.Engagement
             // Studio Camera framed with clean arcade breathing room around the entire 3D car & glowing turntable
             GameObject camObj = new GameObject("ShowroomCamera");
             camObj.transform.SetParent(transform, false);
-            camObj.transform.localPosition = new Vector3(0f, 2.55f, 7.15f);
-            camObj.transform.localRotation = Quaternion.Euler(16.8f, 180f, 0f);
+            camObj.transform.localPosition = new Vector3(0f, 2.55f, 7.55f);
+            camObj.transform.localRotation = Quaternion.Euler(14.8f, 180f, 0f);
             _cam = camObj.AddComponent<Camera>();
             _cam.clearFlags = CameraClearFlags.SolidColor;
             _cam.backgroundColor = new Color(0.065f, 0.082f, 0.165f, 1f);

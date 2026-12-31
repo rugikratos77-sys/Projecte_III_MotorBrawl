@@ -73,8 +73,11 @@ namespace MotorBrawl.Race
             };
             for (int i = 0; i < mesas.Length; i++)
             {
-                float h = 14f + (i % 4) * 5.5f;
                 float w = (i < 3) ? 13f : 22f;
+                if (!IsClearOfTrack(samples, mesas[i], RaceCircuitEngine.TrackHalfWidth + w * 0.65f + 8f))
+                    continue;
+                // Keep inner infield mesas below road deck level so aerial Race cameras never get blocked!
+                float h = (i < 3) ? 10.5f : (14f + (i % 4) * 5.5f);
                 GameObject m = new GameObject($"DesertMesa_{i}");
                 m.transform.SetParent(root, false);
                 m.transform.localPosition = mesas[i];
@@ -86,13 +89,15 @@ namespace MotorBrawl.Race
             BuildTrackSpanArch(root, samples[samples.Length / 2], "DesertCanyonArch_North", 13.5f, mesaRedMat, mesaCapMat);
             BuildTrackSpanArch(root, samples[samples.Length / 6], "DesertCanyonArch_East", 13.5f, mesaRedMat, mesaCapMat);
 
-            // 20 Saguaro Cacti around the infield & outer canyon rim
+            // 20 Saguaro Cacti strictly clear of the track deck
             for (int c = 0; c < 20; c++)
             {
                 RaceTrackSample s = samples[(c * 8 + 4) % samples.Length];
                 float side = (c % 2 == 0) ? 1f : -1f;
-                Vector3 pos = s.Position + s.Right * (side * (RaceCircuitEngine.TrackHalfWidth + 10.5f));
+                Vector3 pos = s.Position + s.Right * (side * (RaceCircuitEngine.TrackHalfWidth + 12.5f));
                 pos.y = -11.8f;
+                if (!IsClearOfTrack(samples, pos, RaceCircuitEngine.TrackHalfWidth + 7.5f))
+                    continue;
                 BuildSaguaroCactus(root, $"Cactus_{c}", pos, 1.35f + (c % 3) * 0.35f, cactusMat);
             }
         }
@@ -139,44 +144,48 @@ namespace MotorBrawl.Race
             // Shimmering Frozen Glacial Lake beneath the Eastern loop
             CreateDeco(PrimitiveType.Cylinder, "AlpineFrozenLake", root, new Vector3(44f, -11.6f, -18f), Quaternion.identity, new Vector3(62f, 0.4f, 54f), lakeMat);
 
-            // 6 Cozy Mountain Ski Chalets with steep snow roofs & glowing amber windows
+            // F-244: Cozy Mountain Ski Chalets strictly placed far outside the road perimeter (with top roofs below track deck!)
             Vector3[] chalets =
             {
-                new Vector3(-18f, -12f, -18f),
-                new Vector3( 26f, -12f,  20f),
-                new Vector3(-76f, -12f,  22f),
-                new Vector3(-74f, -12f, -30f),
-                new Vector3( 76f, -12f,  44f),
-                new Vector3( -8f, -12f,  74f)
+                new Vector3(-24f, -12f, -14f),
+                new Vector3(-92f, -12f,  26f),
+                new Vector3(-90f, -12f, -32f),
+                new Vector3( 92f, -12f,  42f),
+                new Vector3( 94f, -12f, -24f),
+                new Vector3(  2f, -12f,  76f)
             };
             for (int c = 0; c < chalets.Length; c++)
             {
+                if (!IsClearOfTrack(samples, chalets[c], RaceCircuitEngine.TrackHalfWidth + 16.0f))
+                    continue;
                 GameObject ch = new GameObject($"AlpineChalet_{c}");
                 ch.transform.SetParent(root, false);
                 ch.transform.localPosition = chalets[c];
                 ch.transform.localRotation = Quaternion.Euler(0f, c * 42f, 0f);
-                CreateDeco(PrimitiveType.Cube, "Walls", ch.transform, new Vector3(0f, 5f, 0f), Quaternion.identity, new Vector3(13f, 10f, 11f), woodMat);
-                CreateDeco(PrimitiveType.Cube, "SnowRoof", ch.transform, new Vector3(0f, 11.4f, 0f), Quaternion.identity, new Vector3(15.2f, 3.2f, 13.0f), curbB);
-                CreateDeco(PrimitiveType.Cube, "WindowGlow", ch.transform, new Vector3(0f, 5.2f, -5.6f), Quaternion.identity, new Vector3(4.5f, 3.2f, 0.35f), warmWinMat);
+                CreateDeco(PrimitiveType.Cube, "Walls", ch.transform, new Vector3(0f, 3.6f, 0f), Quaternion.identity, new Vector3(11.5f, 7.2f, 9.5f), woodMat);
+                CreateDeco(PrimitiveType.Cube, "SnowRoof", ch.transform, new Vector3(0f, 8.2f, 0f), Quaternion.identity, new Vector3(13.2f, 2.2f, 11.2f), curbB);
+                CreateDeco(PrimitiveType.Cube, "WindowGlow", ch.transform, new Vector3(0f, 3.8f, -4.85f), Quaternion.identity, new Vector3(4.2f, 2.8f, 0.35f), warmWinMat);
             }
 
-            // 32 Snow-Capped Evergreen Pine Trees ringing the alpine slopes!
+            // 32 Snow-Capped Evergreen Pine Trees strictly clear of BOTH the track deck AND the frozen glacial lake!
             for (int p = 0; p < 32; p++)
             {
                 RaceTrackSample s = samples[(p * 5 + 2) % samples.Length];
                 float side = (p % 2 == 0) ? 1f : -1f;
-                Vector3 pos = s.Position + s.Right * (side * (RaceCircuitEngine.TrackHalfWidth + 11.5f + (p % 3) * 4.5f));
+                Vector3 pos = s.Position + s.Right * (side * (RaceCircuitEngine.TrackHalfWidth + 13.5f + (p % 3) * 4.5f));
                 pos.y = -11.8f;
-                // Keep the shimmering frozen glacial lake 100% clear of pine trees!
+                // Keep the shimmering frozen glacial lake & the entire track surface 100% clear of pine trees!
                 if (Vector2.Distance(new Vector2(pos.x, pos.z), new Vector2(44f, -18f)) < 32f)
+                    continue;
+                if (!IsClearOfTrack(samples, pos, RaceCircuitEngine.TrackHalfWidth + 9.0f))
                     continue;
                 GameObject pine = new GameObject($"AlpinePine_{p}");
                 pine.transform.SetParent(root, false);
                 pine.transform.localPosition = pos;
-                CreateDeco(PrimitiveType.Cylinder, "Trunk", pine.transform, new Vector3(0f, 2.2f, 0f), Quaternion.identity, new Vector3(1.1f, 2.2f, 1.1f), woodMat);
-                CreateDeco(PrimitiveType.Cylinder, "Bough1", pine.transform, new Vector3(0f, 5.5f, 0f), Quaternion.identity, new Vector3(6.2f, 2.0f, 6.2f), pineMat);
-                CreateDeco(PrimitiveType.Cylinder, "Bough2", pine.transform, new Vector3(0f, 8.8f, 0f), Quaternion.identity, new Vector3(4.5f, 1.8f, 4.5f), pineMat);
-                CreateDeco(PrimitiveType.Cylinder, "SnowTip", pine.transform, new Vector3(0f, 11.4f, 0f), Quaternion.identity, new Vector3(2.8f, 1.4f, 2.8f), curbB);
+                CreateDeco(PrimitiveType.Cylinder, "Trunk", pine.transform, new Vector3(0f, 2.0f, 0f), Quaternion.identity, new Vector3(1.0f, 2.0f, 1.0f), woodMat);
+                CreateDeco(PrimitiveType.Cylinder, "Bough1", pine.transform, new Vector3(0f, 4.8f, 0f), Quaternion.identity, new Vector3(5.6f, 1.8f, 5.6f), pineMat);
+                CreateDeco(PrimitiveType.Cylinder, "Bough2", pine.transform, new Vector3(0f, 7.6f, 0f), Quaternion.identity, new Vector3(4.0f, 1.6f, 4.0f), pineMat);
+                CreateDeco(PrimitiveType.Cylinder, "SnowTip", pine.transform, new Vector3(0f, 9.8f, 0f), Quaternion.identity, new Vector3(2.5f, 1.2f, 2.5f), curbB);
             }
         }
 
@@ -219,13 +228,15 @@ namespace MotorBrawl.Race
                 BuildTrackSpanArch(root, samples[idx], $"NeonLaserArch_{a}", 11.5f, sideMat, archColors[a % archColors.Length]);
             }
 
-            // 18 Glowing Cyber Skyline Monoliths ringing the speedway horizon!
+            // 18 Glowing Cyber Skyline Monoliths strictly outside the speedway track!
             for (int t = 0; t < 18; t++)
             {
                 float ang = (t * 20f + 5f) * Mathf.Deg2Rad;
-                float dist = (t % 2 == 0) ? 94f : 114f;
+                float dist = (t % 2 == 0) ? 98f : 116f;
                 float h = 34f + (t % 4) * 10f;
                 Vector3 pos = new Vector3(Mathf.Cos(ang) * dist, -13f + h * 0.5f, Mathf.Sin(ang) * dist);
+                if (!IsClearOfTrack(samples, pos, RaceCircuitEngine.TrackHalfWidth + 16f))
+                    continue;
                 GameObject tw = new GameObject($"NeonMonolith_{t}");
                 tw.transform.SetParent(root, false);
                 tw.transform.localPosition = pos;
@@ -450,6 +461,20 @@ namespace MotorBrawl.Race
                     s.Position + Vector3.down * (RaceCircuitEngine.TrackDeckThickness + pierH * 0.5f),
                     Quaternion.identity, new Vector3(3.4f, pierH * 0.5f, 3.4f), pierMat);
             }
+        }
+
+        private static bool IsClearOfTrack(RaceTrackSample[] samples, Vector3 worldPos, float minClearanceXZ)
+        {
+            if (samples == null) return true;
+            float minSqr = minClearanceXZ * minClearanceXZ;
+            for (int i = 0; i < samples.Length; i++)
+            {
+                float dx = worldPos.x - samples[i].Position.x;
+                float dz = worldPos.z - samples[i].Position.z;
+                if (dx * dx + dz * dz < minSqr)
+                    return false;
+            }
+            return true;
         }
 
         private static GameObject CreateDeco(PrimitiveType type, string name, Transform parent, Vector3 pos, Quaternion rot, Vector3 scale, Material mat)

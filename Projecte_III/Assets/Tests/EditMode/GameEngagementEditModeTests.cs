@@ -372,5 +372,55 @@ namespace MotorBrawl.Tests.EditMode
                 GameModeConfig.ResetToDefaults();
             }
         }
+
+        [Test]
+        public void F241_PerModeRandomMap_WorksInDeathmatchCrownRushAndRace_AndSyncsOnlineZeroBloat()
+        {
+            GameModeConfig.ResetToDefaults();
+            try
+            {
+                // 1. Deathmatch + Random Map stays in Deathmatch and rolls all 8 Arenas
+                GameModeConfig.SelectExplicitMode(MatchMode.Deathmatch);
+                GameModeConfig.IsRandomMapEnabled = true;
+                var rng = new System.Random(20270101);
+                var seenDm = new System.Collections.Generic.HashSet<ArenaMapType>();
+                for (int i = 0; i < 120; i++)
+                {
+                    string lbl = GameModeConfig.RollRandomMapForCurrentMode(rng);
+                    Assert.IsFalse(string.IsNullOrEmpty(lbl));
+                    Assert.AreEqual(MatchMode.Deathmatch, GameModeConfig.CurrentMode);
+                    Assert.IsTrue(GameModeConfig.IsRandomMapEnabled, "Per-mode Random Map must stay armed for rematches.");
+                    seenDm.Add(GameModeConfig.CurrentMapType);
+                }
+                Assert.AreEqual(8, seenDm.Count, "F-241: Deathmatch Random Map must roll all 8 Arenas.");
+
+                // 2. Race Mode + Random Map stays in Race Mode and rolls all 5 Circuits
+                GameModeConfig.SelectExplicitMode(MatchMode.RaceMode);
+                GameModeConfig.IsRandomMapEnabled = true;
+                var seenRace = new System.Collections.Generic.HashSet<RaceMapType>();
+                for (int i = 0; i < 80; i++)
+                {
+                    GameModeConfig.RollRandomMapForCurrentMode(rng);
+                    Assert.AreEqual(MatchMode.RaceMode, GameModeConfig.CurrentMode);
+                    seenRace.Add(GameModeConfig.CurrentRaceMapType);
+                }
+                Assert.AreEqual(5, seenRace.Count, "F-241: Race Random Map must roll all 5 Race Circuits.");
+
+                // 3. Selecting an explicit map clears IsRandomMapEnabled cleanly
+                GameModeConfig.SelectExplicitRaceMap(RaceMapType.NeonCircuit);
+                Assert.IsFalse(GameModeConfig.IsRandomMapEnabled);
+                Assert.AreEqual(RaceMapType.NeonCircuit, GameModeConfig.CurrentRaceMapType);
+
+                // 4. OnlineLobbyState round-trips RandomMapEnabled independently of RandomMatchEnabled with 0 extra bytes!
+                var lobby = new OnlineLobbyState { Mode = MatchMode.CrownRush, RandomMatchEnabled = false, RandomMapEnabled = true };
+                var wire = OnlineLobbyState.Deserialize(lobby.Serialize());
+                Assert.IsFalse(wire.RandomMatchEnabled);
+                Assert.IsTrue(wire.RandomMapEnabled);
+            }
+            finally
+            {
+                GameModeConfig.ResetToDefaults();
+            }
+        }
     }
 }

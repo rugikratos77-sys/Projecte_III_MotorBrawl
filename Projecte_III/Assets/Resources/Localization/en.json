@@ -3261,6 +3261,34 @@
     {
       "key": "ALL 21 COMBOS",
       "value": "ALL 21 COMBOS"
+    },
+    {
+      "key": "RANDOM MAP",
+      "value": "RANDOM MAP"
+    },
+    {
+      "key": "RANDOM MAP  (ACTIVE)",
+      "value": "RANDOM MAP  (ACTIVE)"
+    },
+    {
+      "key": "MAP: RANDOM MAP",
+      "value": "MAP: RANDOM MAP"
+    },
+    {
+      "key": "PLAY DEATHMATCH (RANDOM MAP) >",
+      "value": "PLAY DEATHMATCH (RANDOM MAP) >"
+    },
+    {
+      "key": "PLAY CROWN RUSH (RANDOM MAP) >",
+      "value": "PLAY CROWN RUSH (RANDOM MAP) >"
+    },
+    {
+      "key": "PLAY RACE MODE (RANDOM MAP) >",
+      "value": "PLAY RACE MODE (RANDOM MAP) >"
+    },
+    {
+      "key": "Barretina",
+      "value": "Barretina"
     }
   ]
 }

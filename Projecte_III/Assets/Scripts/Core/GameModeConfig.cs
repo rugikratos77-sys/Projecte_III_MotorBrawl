@@ -48,6 +48,7 @@ namespace MotorBrawl.Core
         private const string PrefMapType = "MotorBrawl_MapType";
         private const string PrefRaceMapType = "MotorBrawl_RaceMapType";
         private const string PrefRandomMatch = "MotorBrawl_RandomMatch";
+        private const string PrefRandomMap = "MotorBrawl_RandomMap";
         private const string PrefTournamentMode = "MotorBrawl_TournamentMode";
         private const string PrefTournamentRounds = "MotorBrawl_TournamentRounds";
         private const string PrefTournamentCup = "MotorBrawl_TournamentCup";
@@ -77,11 +78,13 @@ namespace MotorBrawl.Core
         private static ArenaMapType _currentMapType = ArenaMapType.Road;
         private static RaceMapType _currentRaceMapType = RaceMapType.CoastalCircuit;
         private static bool _randomMatchEnabled;
+        private static bool _randomMapEnabled;
         private static bool _tournamentModeEnabled;
         private static int _tournamentRoundCount = TournamentEngine.DefaultRounds;
         private static TournamentCupPreset _tournamentCup = TournamentCupPreset.AllModesGrandPrix;
         private static ScrapDifficulty _scrapDifficulty = ScrapDifficulty.Normal;
         private static int _lastRandomComboIndex = -1;
+        private static int _lastRandomMapIndex = -1;
         private static HotPotatoExplosionRule _hotPotatoRule = HotPotatoExplosionRule.EliminateHolder;
         private static float _bombDuration = DefaultBombDuration;
         private static float _passCooldown = DefaultPassCooldown;
@@ -307,6 +310,125 @@ namespace MotorBrawl.Core
                 PlayerPrefs.SetInt(PrefTournamentMode, _tournamentModeEnabled ? 1 : 0);
                 PlayerPrefs.Save();
                 OnConfigChanged?.Invoke();
+            }
+        }
+
+        public static bool IsRandomMapEnabled
+        {
+            get
+            {
+                EnsureLoaded();
+                return _randomMapEnabled;
+            }
+            set
+            {
+                EnsureLoaded();
+                if (_randomMapEnabled == value) return;
+                _randomMapEnabled = value;
+                PlayerPrefs.SetInt(PrefRandomMap, _randomMapEnabled ? 1 : 0);
+                PlayerPrefs.Save();
+                OnConfigChanged?.Invoke();
+            }
+        }
+
+        public static void SelectExplicitArenaMap(ArenaMapType mapType)
+        {
+            EnsureLoaded();
+            bool changed = _randomMapEnabled || _currentMapType != mapType;
+            _randomMapEnabled = false;
+            _currentMapType = mapType;
+            PlayerPrefs.SetInt(PrefRandomMap, 0);
+            PlayerPrefs.SetInt(PrefMapType, (int)_currentMapType);
+            PlayerPrefs.Save();
+            if (changed) OnConfigChanged?.Invoke();
+        }
+
+        public static void SelectExplicitRaceMap(RaceMapType raceMapType)
+        {
+            EnsureLoaded();
+            bool changed = _randomMapEnabled || _currentRaceMapType != raceMapType;
+            _randomMapEnabled = false;
+            _currentRaceMapType = raceMapType;
+            PlayerPrefs.SetInt(PrefRandomMap, 0);
+            PlayerPrefs.SetInt(PrefRaceMapType, (int)_currentRaceMapType);
+            PlayerPrefs.Save();
+            if (changed) OnConfigChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// F-241: Cycles across all concrete maps for the active mode PLUS a final "Random Map" slot!
+        /// </summary>
+        public static void CycleMapOrRandom()
+        {
+            EnsureLoaded();
+            if (IsRaceMode)
+            {
+                if (_randomMapEnabled)
+                {
+                    SelectExplicitRaceMap(RaceMapType.CoastalCircuit);
+                }
+                else if (_currentRaceMapType == RaceMapType.NeonCircuit)
+                {
+                    IsRandomMapEnabled = true;
+                }
+                else
+                {
+                    SelectExplicitRaceMap((RaceMapType)((int)_currentRaceMapType + 1));
+                }
+            }
+            else
+            {
+                if (_randomMapEnabled)
+                {
+                    SelectExplicitArenaMap(ArenaMapType.Road);
+                }
+                else if (_currentMapType == ArenaMapType.PirateArena)
+                {
+                    IsRandomMapEnabled = true;
+                }
+                else
+                {
+                    SelectExplicitArenaMap((ArenaMapType)((int)_currentMapType + 1));
+                }
+            }
+        }
+
+        /// <summary>
+        /// F-241: Rolls a fresh random map strictly within the active concrete mode (8 Arenas for Deathmatch/CrownRush,
+        /// 5 Circuits for Race Mode) while preserving CurrentMode and keeping IsRandomMapEnabled = true for rematches!
+        /// </summary>
+        public static string RollRandomMapForCurrentMode(System.Random rng = null)
+        {
+            EnsureLoaded();
+            if (IsRaceMode)
+            {
+                int picked = 0;
+                for (int attempt = 0; attempt < 6; attempt++)
+                {
+                    picked = rng != null ? rng.Next(0, 5) : UnityEngine.Random.Range(0, 5);
+                    if (rng != null || picked != _lastRandomMapIndex) break;
+                }
+                _lastRandomMapIndex = picked;
+                _currentRaceMapType = (RaceMapType)picked;
+                PlayerPrefs.SetInt(PrefRaceMapType, (int)_currentRaceMapType);
+                PlayerPrefs.Save();
+                OnConfigChanged?.Invoke();
+                return $"{GetModeDisplayName(_currentMode)} - {GetRaceMapDisplayName(_currentRaceMapType)}";
+            }
+            else
+            {
+                int picked = 0;
+                for (int attempt = 0; attempt < 6; attempt++)
+                {
+                    picked = rng != null ? rng.Next(0, 8) : UnityEngine.Random.Range(0, 8);
+                    if (rng != null || picked != _lastRandomMapIndex) break;
+                }
+                _lastRandomMapIndex = picked;
+                _currentMapType = (ArenaMapType)picked;
+                PlayerPrefs.SetInt(PrefMapType, (int)_currentMapType);
+                PlayerPrefs.Save();
+                OnConfigChanged?.Invoke();
+                return $"{GetModeDisplayName(_currentMode)} - {GetMapDisplayName(_currentMapType)}";
             }
         }
 
@@ -592,6 +714,7 @@ namespace MotorBrawl.Core
             _tournamentModeEnabled = false;
             _currentMode = mode;
             PlayerPrefs.SetInt(PrefRandomMatch, 0);
+            PlayerPrefs.SetInt(PrefRandomMap, 0);
             PlayerPrefs.SetInt(PrefTournamentMode, 0);
             PlayerPrefs.SetInt(PrefMatchMode, (int)_currentMode);
             PlayerPrefs.Save();
@@ -776,11 +899,13 @@ namespace MotorBrawl.Core
             _currentMapType = ArenaMapType.Road;
             _currentRaceMapType = RaceMapType.CoastalCircuit;
             _randomMatchEnabled = false;
+            _randomMapEnabled = false;
             _tournamentModeEnabled = false;
             _tournamentRoundCount = TournamentEngine.DefaultRounds;
             _tournamentCup = TournamentCupPreset.AllModesGrandPrix;
             _scrapDifficulty = ScrapDifficulty.Normal;
             _lastRandomComboIndex = -1;
+            _lastRandomMapIndex = -1;
             TournamentSession.EndTournament();
             _hotPotatoRule = HotPotatoExplosionRule.EliminateHolder;
             _bombDuration = DefaultBombDuration;
@@ -794,6 +919,7 @@ namespace MotorBrawl.Core
             PlayerPrefs.SetInt(PrefMapType, (int)_currentMapType);
             PlayerPrefs.SetInt(PrefRaceMapType, (int)_currentRaceMapType);
             PlayerPrefs.SetInt(PrefRandomMatch, 0);
+            PlayerPrefs.SetInt(PrefRandomMap, 0);
             PlayerPrefs.SetInt(PrefTournamentMode, 0);
             PlayerPrefs.SetInt(PrefTournamentRounds, _tournamentRoundCount);
             PlayerPrefs.SetInt(PrefTournamentCup, (int)_tournamentCup);
@@ -820,6 +946,7 @@ namespace MotorBrawl.Core
             _currentMapType = (ArenaMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefMapType, (int)ArenaMapType.Road), 0, 7);
             _currentRaceMapType = (RaceMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefRaceMapType, (int)RaceMapType.CoastalCircuit), 0, 4);
             _randomMatchEnabled = PlayerPrefs.GetInt(PrefRandomMatch, 0) != 0;
+            _randomMapEnabled = PlayerPrefs.GetInt(PrefRandomMap, 0) != 0;
             _tournamentModeEnabled = !_randomMatchEnabled && (PlayerPrefs.GetInt(PrefTournamentMode, 0) != 0);
             _tournamentRoundCount = Mathf.Clamp(
                 PlayerPrefs.GetInt(PrefTournamentRounds, TournamentEngine.DefaultRounds),

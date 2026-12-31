@@ -91,8 +91,8 @@ namespace MotorBrawl.HotPotato
                     mgrObj.AddComponent<CrownRushManager>();
                 }
 
-                // F-084: When playing Multiplayer Random mode, show a brief bottom-center surprise roll banner!
-                if (!CampaignSession.IsActive && GameModeConfig.IsRandomMatchEnabled
+                // F-084 / F-241: When playing Random mode OR per-mode Random Map, show a brief surprise roll banner!
+                if (!CampaignSession.IsActive && (GameModeConfig.IsRandomMatchEnabled || (GameModeConfig.IsRandomMapEnabled && !GameModeConfig.IsScrapMode))
                     && Object.FindObjectOfType<RandomMatchToastUI>() == null)
                 {
                     GameObject toastObj = new GameObject("RandomMatchToast");

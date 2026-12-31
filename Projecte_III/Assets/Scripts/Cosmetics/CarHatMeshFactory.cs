@@ -647,5 +647,98 @@ namespace MotorBrawl.Cosmetics
                 return m;
             });
         }
+
+        /// <summary>
+        /// F-245: Sculpted 3D Catalan Barretina crimson wool sack sweeping smoothly upward from the black folded band
+        /// and drooping gracefully back-and-sideways with an authentic soft fabric fold and rounded wool tip (~860 tris).
+        /// </summary>
+        public static Mesh BuildBarretinaBody(string key)
+        {
+            return GetOrBuild(key, () =>
+            {
+                const int rings = 18;
+                const int segs = 24;
+                var verts = new List<Vector3>((rings + 1) * (segs + 1) + 2);
+                var tris = new List<int>(rings * segs * 6 + segs * 3);
+
+                // Smooth spine points from head base (y=0.11) up through soft arch and drooping floppy tail (-Z, +X)
+                Vector3[] spine = new Vector3[rings + 1];
+                float[] rxArr = new float[rings + 1];
+                float[] rzArr = new float[rings + 1];
+
+                for (int r = 0; r <= rings; r++)
+                {
+                    float t = r / (float)rings;
+                    // Rise cleanly to peak at t ~ 0.38, then droop gracefully sideways & back like a classic Catalan barretina!
+                    float y = t < 0.40f
+                        ? Mathf.Lerp(0.10f, 0.48f, Mathf.Sin((t / 0.40f) * Mathf.PI * 0.5f))
+                        : Mathf.Lerp(0.48f, 0.16f, Mathf.Pow((t - 0.40f) / 0.60f, 1.30f));
+                    float z = -0.02f - Mathf.Pow(t, 1.65f) * 0.58f;
+                    float x = Mathf.Pow(t, 1.55f) * 0.38f;
+                    spine[r] = new Vector3(x, y, z);
+
+                    // Broad cozy wool body tapering softly into a flattened drooping pocket tip
+                    float fullness = Mathf.Sin(Mathf.Clamp01(t * 0.92f + 0.08f) * Mathf.PI);
+                    float baseScale = Mathf.Lerp(0.41f, 0.34f, t) * (0.42f + 0.68f * fullness);
+                    if (r == rings) baseScale = 0.015f;
+                    rxArr[r] = baseScale * Mathf.Lerp(1.00f, 1.18f, t);
+                    rzArr[r] = baseScale * Mathf.Lerp(1.04f, 0.58f, t);
+                }
+
+                for (int r = 0; r <= rings; r++)
+                {
+                    Vector3 tang;
+                    if (r == 0) tang = (spine[1] - spine[0]).normalized;
+                    else if (r == rings) tang = (spine[rings] - spine[rings - 1]).normalized;
+                    else tang = (spine[r + 1] - spine[r - 1]).normalized;
+
+                    Vector3 right = Vector3.Cross(Vector3.up, tang);
+                    if (right.sqrMagnitude < 0.001f) right = Vector3.right;
+                    right.Normalize();
+                    Vector3 up = Vector3.Cross(tang, right).normalized;
+
+                    float t = r / (float)rings;
+                    for (int s = 0; s <= segs; s++)
+                    {
+                        float ang = (s / (float)segs) * Mathf.PI * 2f;
+                        // Subtle wool fabric wrinkle near the mid-fold
+                        float crease = 1f + 0.055f * Mathf.Sin(ang * 2f + t * 5f) * Mathf.Sin(t * Mathf.PI);
+                        Vector3 offset = (right * (Mathf.Cos(ang) * rxArr[r]) + up * (Mathf.Sin(ang) * rzArr[r])) * crease;
+                        verts.Add(spine[r] + offset);
+                    }
+                }
+
+                int stride = segs + 1;
+                for (int r = 0; r < rings; r++)
+                {
+                    for (int s = 0; s < segs; s++)
+                    {
+                        int a = r * stride + s;
+                        int b = (r + 1) * stride + s;
+                        int c = (r + 1) * stride + s + 1;
+                        int d = r * stride + s + 1;
+                        tris.Add(a); tris.Add(d); tris.Add(b);
+                        tris.Add(b); tris.Add(d); tris.Add(c);
+                    }
+                }
+
+                // Close base cleanly
+                int bottomCenter = verts.Count;
+                verts.Add(spine[0]);
+                for (int s = 0; s < segs; s++)
+                {
+                    tris.Add(bottomCenter);
+                    tris.Add(s);
+                    tris.Add(s + 1);
+                }
+
+                Mesh m = new Mesh();
+                m.SetVertices(verts);
+                m.SetTriangles(tris, 0);
+                m.RecalculateNormals();
+                m.RecalculateBounds();
+                return m;
+            });
+        }
     }
 }

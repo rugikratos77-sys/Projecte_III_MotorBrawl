@@ -158,6 +158,7 @@ namespace MotorBrawl.Core
             if (def == null) return;
             TournamentSession.EndTournament();
             GameModeConfig.IsRandomMatchEnabled = false;
+            GameModeConfig.IsRandomMapEnabled = false;
             GameModeConfig.IsTournamentModeEnabled = false;
             GameModeConfig.CurrentMode = def.Mode;
             GameModeConfig.CurrentMapType = def.MapType;

@@ -419,10 +419,10 @@ namespace MotorBrawl.Derby
             Material neonGoldMat = getSolidMat("RooftopNeonGold", new Color(1.00f, 0.86f, 0.16f, 1f), 0.92f, true);
             Material steelMat = getSolidMat("RooftopSteel", new Color(0.32f, 0.36f, 0.46f, 1f), 0.42f, false);
 
-            const float deckSize = 64f;
+            const float deckSize = 70f;
             const float deckThick = 3.6f;
 
-            // 1. Solid 64m x 64m Skyscraper Helipad Deck (tagged "Road", top face strictly flush at y = 0!)
+            // 1. Solid 70m x 70m Skyscraper Helipad Deck (tagged "Road", top face strictly flush at y = 0!)
             GameObject deckColObj = new GameObject("DerbyArenaDeck");
             deckColObj.transform.SetParent(arenaRoot.transform, false);
             deckColObj.tag = "Road";
@@ -430,28 +430,28 @@ namespace MotorBrawl.Derby
             box.center = new Vector3(0f, -deckThick * 0.5f, 0f);
             box.size = new Vector3(deckSize, deckThick, deckSize);
 
-            // Tall skyscraper tower body descending into the glowing cyber-night abyss below!
+            // Tall skyscraper tower body cleanly recessed below top deck (top at y = -0.85m -> ZERO PSX Z-fighting!)
             CreateDecoPrimitive(PrimitiveType.Cube, "RooftopMainSkyscraper", arenaRoot.transform,
-                new Vector3(0f, -24.5f, 0f), Quaternion.identity, new Vector3(deckSize - 0.8f, 48.0f, deckSize - 0.8f), roofConcreteMat);
+                new Vector3(0f, -24.85f, 0f), Quaternion.identity, new Vector3(deckSize - 0.6f, 48.0f, deckSize - 0.6f), roofConcreteMat);
 
-            // Helipad top surface quad at y = +0.035f with crisp H-pad & hazard borders
+            // Helipad subdivided 16x16 surface mesh at y = +0.04f (eliminates PSX giant-triangle warping & Z-fighting!)
             Texture2D helipadTex = BuildRooftopHelipadTexture(512);
             ownedAssets.Add(helipadTex);
             Mesh quadMesh = CreateSquareTopQuadMesh(deckSize, ownedAssets);
             GameObject surface = new GameObject("DerbyArenaSurfaceOverlay");
             surface.transform.SetParent(arenaRoot.transform, false);
-            surface.transform.localPosition = new Vector3(0f, 0.035f, 0f);
+            surface.transform.localPosition = new Vector3(0f, 0.04f, 0f);
             surface.AddComponent<MeshFilter>().sharedMesh = quadMesh;
             MeshRenderer smr = surface.AddComponent<MeshRenderer>();
             smr.sharedMaterial = createRoadTexturedMat(helipadTex);
             smr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
-            // Glowing Cyan & Magenta neon perimeter LED rails along all 4 skyscraper ledges
+            // Glowing Cyan & Magenta neon perimeter LED rails raised cleanly above the roof deck (bottom at y = +0.16f -> ZERO Z-fighting!)
             float half = deckSize * 0.5f - 0.35f;
-            CreateDecoPrimitive(PrimitiveType.Cube, "NeonEdgeN", arenaRoot.transform, new Vector3(0f, 0.12f,  half), Quaternion.identity, new Vector3(deckSize, 0.18f, 0.65f), neonCyanMat);
-            CreateDecoPrimitive(PrimitiveType.Cube, "NeonEdgeS", arenaRoot.transform, new Vector3(0f, 0.12f, -half), Quaternion.identity, new Vector3(deckSize, 0.18f, 0.65f), neonCyanMat);
-            CreateDecoPrimitive(PrimitiveType.Cube, "NeonEdgeE", arenaRoot.transform, new Vector3( half, 0.12f, 0f), Quaternion.identity, new Vector3(0.65f, 0.18f, deckSize), neonMagentaMat);
-            CreateDecoPrimitive(PrimitiveType.Cube, "NeonEdgeW", arenaRoot.transform, new Vector3(-half, 0.12f, 0f), Quaternion.identity, new Vector3(0.65f, 0.18f, deckSize), neonMagentaMat);
+            CreateDecoPrimitive(PrimitiveType.Cube, "NeonEdgeN", arenaRoot.transform, new Vector3(0f, 0.28f,  half), Quaternion.identity, new Vector3(deckSize, 0.24f, 0.72f), neonCyanMat);
+            CreateDecoPrimitive(PrimitiveType.Cube, "NeonEdgeS", arenaRoot.transform, new Vector3(0f, 0.28f, -half), Quaternion.identity, new Vector3(deckSize, 0.24f, 0.72f), neonCyanMat);
+            CreateDecoPrimitive(PrimitiveType.Cube, "NeonEdgeE", arenaRoot.transform, new Vector3( half, 0.28f, 0f), Quaternion.identity, new Vector3(0.72f, 0.24f, deckSize), neonMagentaMat);
+            CreateDecoPrimitive(PrimitiveType.Cube, "NeonEdgeW", arenaRoot.transform, new Vector3(-half, 0.28f, 0f), Quaternion.identity, new Vector3(0.72f, 0.24f, deckSize), neonMagentaMat);
 
             // Deep midnight city floor far below
             CreateDecoPrimitive(PrimitiveType.Cube, "RooftopCityFloor", arenaRoot.transform,
@@ -498,13 +498,14 @@ namespace MotorBrawl.Derby
             for (int b = 0; b < bumpers.Length; b++)
                 createBumperPillar(bumpers[b], $"RooftopHvacBumper_{b}", 1.05f);
 
-            // 4 Corner Neon Turbo Launch Strips aiming diagonally inward across the helipad!
+            // F-242: Place Neon Turbo Launch Strips on the 4 INNER CARDINAL runways (±12m) — completely clear of
+            // the 4 diagonal corner spawn points (±17.32, ±17.32) and cleanly raised at y = 0.20f (0 Z-fighting!)
             if (createBoostPad != null)
             {
-                createBoostPad(new Vector3( 17f, 0.16f,  17f), new Vector3(-1f, 0f, -1f).normalized, "RooftopTurbo_NE");
-                createBoostPad(new Vector3(-17f, 0.16f,  17f), new Vector3( 1f, 0f, -1f).normalized, "RooftopTurbo_NW");
-                createBoostPad(new Vector3( 17f, 0.16f, -17f), new Vector3(-1f, 0f,  1f).normalized, "RooftopTurbo_SE");
-                createBoostPad(new Vector3(-17f, 0.16f, -17f), new Vector3( 1f, 0f,  1f).normalized, "RooftopTurbo_SW");
+                createBoostPad(new Vector3( 12.5f, 0.20f,   0f), Vector3.left,    "RooftopTurbo_E");
+                createBoostPad(new Vector3(-12.5f, 0.20f,   0f), Vector3.right,   "RooftopTurbo_W");
+                createBoostPad(new Vector3(   0f,  0.20f,  12.5f), Vector3.back,  "RooftopTurbo_N");
+                createBoostPad(new Vector3(   0f,  0.20f, -12.5f), Vector3.forward, "RooftopTurbo_S");
             }
         }
 
@@ -685,23 +686,46 @@ namespace MotorBrawl.Derby
 
         private static Mesh CreateSquareTopQuadMesh(float size, List<UnityEngine.Object> ownedAssets)
         {
-            float h = size * 0.5f;
-            Mesh m = new Mesh { name = "RooftopSurfaceQuad" };
-            m.vertices = new[]
+            // F-242: Subdivided 16x16 grid mesh eliminates PSX clip-snap giant-triangle distortion & depth Z-fighting!
+            const int divs = 16;
+            int vertsPerSide = divs + 1;
+            float half = size * 0.5f;
+            Vector3[] verts = new Vector3[vertsPerSide * vertsPerSide];
+            Vector2[] uvs = new Vector2[verts.Length];
+            int[] tris = new int[divs * divs * 6];
+
+            for (int z = 0; z < vertsPerSide; z++)
             {
-                new Vector3(-h, 0f, -h),
-                new Vector3( h, 0f, -h),
-                new Vector3( h, 0f,  h),
-                new Vector3(-h, 0f,  h)
-            };
-            m.uv = new[]
+                float vz = (float)z / divs;
+                float wz = Mathf.Lerp(-half, half, vz);
+                for (int x = 0; x < vertsPerSide; x++)
+                {
+                    float vx = (float)x / divs;
+                    float wx = Mathf.Lerp(-half, half, vx);
+                    int idx = z * vertsPerSide + x;
+                    verts[idx] = new Vector3(wx, 0f, wz);
+                    uvs[idx] = new Vector2(vx, vz);
+                }
+            }
+
+            int ti = 0;
+            for (int z = 0; z < divs; z++)
             {
-                new Vector2(0f, 0f),
-                new Vector2(1f, 0f),
-                new Vector2(1f, 1f),
-                new Vector2(0f, 1f)
-            };
-            m.triangles = new[] { 0, 2, 1, 0, 3, 2 };
+                for (int x = 0; x < divs; x++)
+                {
+                    int v0 = z * vertsPerSide + x;
+                    int v1 = v0 + 1;
+                    int v2 = v0 + vertsPerSide;
+                    int v3 = v2 + 1;
+                    tris[ti++] = v0; tris[ti++] = v2; tris[ti++] = v1;
+                    tris[ti++] = v1; tris[ti++] = v2; tris[ti++] = v3;
+                }
+            }
+
+            Mesh m = new Mesh { name = "RooftopSurfaceGrid" };
+            m.vertices = verts;
+            m.uv = uvs;
+            m.triangles = tris;
             m.RecalculateNormals();
             m.RecalculateBounds();
             ownedAssets.Add(m);

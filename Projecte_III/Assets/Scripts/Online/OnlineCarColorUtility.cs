@@ -233,16 +233,26 @@ namespace MotorBrawl.Online
             Material chosen = GetDisplayMaterial(colorIndex, applyToonIfEnabled);
             if (chosen == null) return false;
 
+            // F-240: Preserve active Rocket League Paint Finish when Online color sync updates a car!
+            var progVis = carTransform.GetComponent<MotorBrawl.Engagement.CarProgressionVisuals>();
+            Material effective = chosen;
+            if (progVis != null && progVis.CurrentPaintFinish != MotorBrawl.Core.PaintFinishId.Standard)
+            {
+                Color swatch = GetSwatchColor(colorIndex);
+                effective = MotorBrawl.Engagement.CarPaintTextureFactory.GetCarBodyMaterial(
+                    progVis.CurrentPaintFinish, swatch, chosen, colorIndex) ?? chosen;
+            }
+
             VehicleTriggerAndCollisionEvents ev = carTransform.GetComponent<VehicleTriggerAndCollisionEvents>();
             if (ev != null)
-                ev.DefaultMaterial = chosen;
+                ev.DefaultMaterial = effective;
 
             if (carTransform.childCount > 0 && carTransform.GetChild(0).childCount > 0)
             {
                 MeshRenderer mr = carTransform.GetChild(0).GetChild(0).GetComponent<MeshRenderer>();
                 if (mr != null)
                 {
-                    mr.sharedMaterial = (blinkGhost && ghostMaterial != null) ? ghostMaterial : chosen;
+                    mr.sharedMaterial = (blinkGhost && ghostMaterial != null) ? ghostMaterial : effective;
                 }
             }
 

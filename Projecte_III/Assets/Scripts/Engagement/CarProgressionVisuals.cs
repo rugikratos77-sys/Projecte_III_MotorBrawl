@@ -33,8 +33,10 @@ namespace MotorBrawl.Engagement
 
         private Transform _mountParent;
         private Rigidbody _rb;
+        private VehicleTriggerAndCollisionEvents _vehicleEvents;
         private MeshRenderer _bodyRenderer;
         private Material _originalBodyMaterial;
+        private Material _activeAppliedMaterial;
         private Color _lastAppliedBodyColor = new Color(0.94f, 0.18f, 0.22f, 1f);
         private int _lastBodyColorIndex = -1;
         private bool _hasBodyColorOverride;
@@ -58,6 +60,7 @@ namespace MotorBrawl.Engagement
         private void Awake()
         {
             _rb = GetComponent<Rigidbody>();
+            _vehicleEvents = GetComponent<VehicleTriggerAndCollisionEvents>();
             ResolveBodyReferences();
             _outerMpb = new MaterialPropertyBlock();
             _innerMpb = new MaterialPropertyBlock();
@@ -66,6 +69,8 @@ namespace MotorBrawl.Engagement
 
         private void ResolveBodyReferences()
         {
+            if (_vehicleEvents == null)
+                _vehicleEvents = GetComponent<VehicleTriggerAndCollisionEvents>();
             if (_mountParent == null)
             {
                 Transform chasis = transform.Find("vehicleChasis");
@@ -75,7 +80,19 @@ namespace MotorBrawl.Engagement
             {
                 _bodyRenderer = _mountParent.GetChild(0).GetComponent<MeshRenderer>();
                 if (_bodyRenderer != null && _originalBodyMaterial == null)
-                    _originalBodyMaterial = _bodyRenderer.sharedMaterial;
+                {
+                    Material cur = _bodyRenderer.sharedMaterial;
+                    // Never capture an already-skinned paint finish material as the clean un-skinned base!
+                    if (cur != null && cur.HasProperty("_PaintFinishId") && cur.GetFloat("_PaintFinishId") > 0.5f)
+                    {
+                        int ci = MotorBrawl.Online.OnlineCarColorUtility.ResolveColorIndex(cur.name);
+                        _originalBodyMaterial = MotorBrawl.Online.OnlineCarColorUtility.GetDisplayMaterial(ci) ?? cur;
+                    }
+                    else
+                    {
+                        _originalBodyMaterial = cur;
+                    }
+                }
             }
         }
 
@@ -124,7 +141,8 @@ namespace MotorBrawl.Engagement
         public void NotifyBaseColorMaterialChanged(Material newBaseMaterial, Color baseColor, int colorIndex = -1)
         {
             ResolveBodyReferences();
-            _originalBodyMaterial = newBaseMaterial;
+            if (newBaseMaterial != null && (!newBaseMaterial.HasProperty("_PaintFinishId") || newBaseMaterial.GetFloat("_PaintFinishId") < 0.5f))
+                _originalBodyMaterial = newBaseMaterial;
             _lastAppliedBodyColor = baseColor;
             _lastBodyColorIndex = colorIndex;
             _hasBodyColorOverride = false;
@@ -143,6 +161,15 @@ namespace MotorBrawl.Engagement
                 Material colorMat = MotorBrawl.Online.OnlineCarColorUtility.GetDisplayMaterial(explicitColorIndex);
                 if (colorMat != null) _originalBodyMaterial = colorMat;
             }
+            else if (_originalBodyMaterial == null && _vehicleEvents != null && _vehicleEvents.DefaultMaterial != null)
+            {
+                Material dm = _vehicleEvents.DefaultMaterial;
+                if (dm.HasProperty("_PaintFinishId") && dm.GetFloat("_PaintFinishId") > 0.5f)
+                    _originalBodyMaterial = MotorBrawl.Online.OnlineCarColorUtility.GetDisplayMaterial(
+                        MotorBrawl.Online.OnlineCarColorUtility.ResolveColorIndex(dm.name)) ?? dm;
+                else
+                    _originalBodyMaterial = dm;
+            }
 
             if (explicitBaseColor.HasValue)
             {
@@ -156,15 +183,32 @@ namespace MotorBrawl.Engagement
                     _lastAppliedBodyColor = extracted;
             }
 
-            if (paintFinish == PaintFinishId.Standard && _originalBodyMaterial != null)
+            Material targetMat;
+            if (paintFinish == PaintFinishId.Standard)
             {
-                _bodyRenderer.sharedMaterial = _originalBodyMaterial;
-                return;
+                targetMat = _originalBodyMaterial;
+            }
+            else
+            {
+                targetMat = CarPaintTextureFactory.GetCarBodyMaterial(paintFinish, _lastAppliedBodyColor, _originalBodyMaterial, _lastBodyColorIndex);
             }
 
-            Material mat = CarPaintTextureFactory.GetCarBodyMaterial(paintFinish, _lastAppliedBodyColor, _originalBodyMaterial, _lastBodyColorIndex);
-            if (mat != null)
-                _bodyRenderer.sharedMaterial = mat;
+            if (targetMat == null) return;
+            _activeAppliedMaterial = targetMat;
+
+            // F-240: Update BOTH VehicleTriggerAndCollisionEvents.DefaultMaterial AND _bodyRenderer.sharedMaterial!
+            // Without updating DefaultMaterial, VehicleTriggerAndCollisionEvents.Update() immediately reverts the
+            // mesh back to the un-skinned base material on the very next frame (causing the skin to disappear & flicker!).
+            if (_vehicleEvents != null && _vehicleEvents.DefaultMaterial != targetMat)
+                _vehicleEvents.DefaultMaterial = targetMat;
+
+            // Preserve active respawn ghost-blink material during immunity; VehicleTriggerAndCollisionEvents
+            // will cleanly restore our skinned DefaultMaterial on the very next non-ghost frame!
+            bool isGhostBlinking = _vehicleEvents != null && _vehicleEvents.inmunity
+                && _bodyRenderer.sharedMaterial != null
+                && _bodyRenderer.sharedMaterial.name.IndexOf("Ghost", System.StringComparison.OrdinalIgnoreCase) >= 0;
+            if (!isGhostBlinking && _bodyRenderer.sharedMaterial != targetMat)
+                _bodyRenderer.sharedMaterial = targetMat;
         }
 
         private static Color ExtractMaterialColor(Material mat)

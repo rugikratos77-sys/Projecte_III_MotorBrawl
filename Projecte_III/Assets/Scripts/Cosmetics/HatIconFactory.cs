@@ -78,6 +78,9 @@ namespace MotorBrawl.Cosmetics
                 case HatId.ScrapWelder:
                     DrawScrapWelder(canvas, size, ink, goldDeep, blue);
                     break;
+                case HatId.Barretina:
+                    DrawBarretina(canvas, size, ink, crimson);
+                    break;
                 default:
                     DrawNoHatIcon(canvas, size, ink);
                     break;
@@ -488,6 +491,25 @@ namespace MotorBrawl.Cosmetics
                         SetPixel(buf, s, x, y, outline);
                 }
             }
+        }
+
+        private static void DrawBarretina(Color[] buf, int s, Color ink, Color crimson)
+        {
+            Color woolRed = new Color(0.86f, 0.11f, 0.15f, 1f);
+            Color woolHi = new Color(0.98f, 0.28f, 0.30f, 1f);
+            Color woolDark = new Color(0.62f, 0.06f, 0.10f, 1f);
+            Color bandBlack = new Color(0.13f, 0.14f, 0.18f, 1f);
+
+            // Drooping crimson Barretina sack arching from center-left up and flopping cleanly to the right
+            FillCircleOutlined(buf, s, 0.44f, 0.56f, 0.25f, woolRed, ink, 0.040f);
+            FillCircleOutlined(buf, s, 0.62f, 0.66f, 0.20f, woolRed, ink, 0.040f);
+            FillCircleOutlined(buf, s, 0.77f, 0.55f, 0.13f, woolDark, ink, 0.038f);
+            // Smooth inner fill bridging the curve + bright top wool highlight
+            FillCircleOutlined(buf, s, 0.53f, 0.63f, 0.19f, woolRed, woolRed, 0.0f);
+            FillCircleOutlined(buf, s, 0.68f, 0.61f, 0.14f, woolRed, woolRed, 0.0f);
+            FillCircleOutlined(buf, s, 0.50f, 0.71f, 0.08f, woolHi, woolHi, 0.0f);
+            // Iconic jet-black folded wool headband across the bottom
+            FillRoundedRectOutlined(buf, s, 0.46f, 0.28f, 0.31f, 0.11f, 0.05f, bandBlack, ink, 0.040f);
         }
 
         private static void FillRoundedRectOutlined(Color[] buf, int s, float cx, float cy, float hx, float hy, float cornerR, Color fill, Color outline, float stroke)

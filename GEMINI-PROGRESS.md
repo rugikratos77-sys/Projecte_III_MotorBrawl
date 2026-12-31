@@ -2103,3 +2103,27 @@
   - Full EditMode: **`107/107` passed (`0` failures)** including mathematical zero-pinch ribbon verification across all 3 new circuits.
   - Full PlayMode: **`104/104` passed (`0` failures)** including `F238_NewMapsPack_BuildsAll4NewArenasAnd3NewRaceCircuits_WithZeroLeaks` and `MemoryBudgetPlayModeTests` (`272 -> 272` materials, **`delta=0`**, `525.3 -> 525.3 MB`).
   - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.
+
+
+---
+
+## Fixes & Features F-240–F-245 (`feature/game-engagement`): Paint Skin Visibility/Zero-Flicker, Per-Mode Random Map, Neon Rooftop Polish, Lobby Map Debounce, Circuit Prop Clearance & Catalan Barretina Hat
+- **F-240 (Car Paint Skin Disappearing & Flickering — `CarProgressionVisuals.cs`, `OnlineCarColorUtility.cs`)**:
+  - Fixed `CarProgressionVisuals.ApplyPaintFinish()` to synchronize BOTH `_vehicleEvents.DefaultMaterial` and `_bodyRenderer.sharedMaterial` (preserving active respawn ghost-blink and clean un-skinned `_originalBodyMaterial` tracking), preventing `VehicleTriggerAndCollisionEvents.Update()` from overwriting painted car bodies every frame across Lobby, Garage, Arena, and Online.
+  - Updated `OnlineCarColorUtility.ApplyColorToCar()` to preserve active `PaintFinishId` across Online color sync updates.
+- **F-241 (Per-Mode Selectable Random Map — `GameModeConfig.cs`, `OnlineProtocol.cs`, `OnlineMultiplayerManager.cs`, `DoneButtonManager.cs`, `HotPotatoBootstrap.cs`, `CampaignEngine.cs`, `MainMenuModeSelectorUI.cs`, `OnlineMenuUI.cs`, `en.json`, `ca.json`)**:
+  - Added persisted `GameModeConfig.IsRandomMapEnabled`, `SelectExplicitArenaMap`, `SelectExplicitRaceMap`, `CycleMapOrRandom()`, and `RollRandomMapForCurrentMode()` so players can select **Random Map** inside any concrete mode (Deathmatch / Crown Rush across all 8 Arenas; Race Mode across all 5 Race Circuits), staying armed across rematches with match-start toast announcements.
+  - Packed `OnlineLobbyState.RandomMapEnabled` into bit 1 of the existing 1-byte `RandomMatchEnabled` slot (**0 extra wire bytes**, 100% backward-compatible) and wired clickable `RANDOM MAP` / `MAPA ALEATORI` toggles in Mode Select, Lobby, and Online Room.
+- **F-242 (Neon Rooftop Audio Spam & Visual Z-Fighting — `NewArenasBuilder.cs`, `DerbyArenaManager.cs`)**:
+  - Moved the 4 Neon Rooftop turbo launch strips off the diagonal `(±17.3, ±17.3)` car spawn corners onto inner cardinal runways `(±12.5, 0.20, 0)` and `(0, 0.20, ±12.5)`, gated `DerbyBoostPadBehaviour.ApplyPadBoost` behind `HasDerbyMatchStarted()` & `car.raceStarted` (`0.85s` cooldown), subdivided `CreateSquareTopQuadMesh` into a `16×16` `70m` grid, recessed `RooftopMainSkyscraper` to `-0.85m`, and elevated `NeonEdge` rails cleanly to `y = 0.28m`.
+- **F-243 (Lobby Map Button Double-Trigger Fix — `MainMenuModeSelectorUI.cs`)**:
+  - Added `Navigation.Mode.None` + `ClearLobbyEventSystemSelection()` on Lobby top-bar buttons so `A`/`Enter`/`Space` never fires both Unity UI `Submit` and custom Lobby navigation, added `0.18s` unscaled pointer-click debounce (`OnLobbyMapButtonPointerClick`), `0.16s` `UpdateLobbyModeGamepadNavigation` cooldown, and Left-Stick hysteresis (`0.62` engage / `0.30` release).
+- **F-244 (Race Circuit Track-Overlapping Roofs & Props — `NewRaceCircuitsBuilder.cs`)**:
+  - Added strict spline clearance filtering (`IsClearOfTrack`) across all Desert Mesas, Cacti, Alpine Ski Chalets, Alpine Pines, and Neon Monoliths; moved Alpine Snow Pass chalets well clear of the circuit with roofs strictly below road deck (`y <= -2.7m`), and capped inner Desert Mesas below road deck (`-1.5m`).
+- **F-245 (Sculpted 3D Catalan Barretina Hat — `CosmeticHats.cs`, `CarHatMeshFactory.cs`, `CarHatAttachment.cs`, `HatIconFactory.cs`, `ProgressionHubUI.cs`, `GarageShowroom3D.cs`, `en.json`, `ca.json`)**:
+  - Added `HatId.Barretina = 12` (`AlwaysUnlocked` starter hat) with sculpted 3D crimson drooping wool sack, folded jet-black headband cuff, and rolled seam (~1,200 tris), custom `128×128` cartoon icon (`DrawBarretina`), compact Garage `HatCardsGrid` (`70px` rows) fitting all 13 hats cleanly without clipping, refined Showroom framing (`z=7.55`, `pitch=14.8°`), and full EN/CA localization (`822/822` exact 1:1 parity).
+- **Verification Results**:
+  - Visually verified live Metal GPU renders (`f240_lobby_skin_fixed.png`, `f238_map_rooftop.png`, `f245_shots/f238_garage_3d_hats_ca.png`).
+  - Full EditMode: **`108/108` passed (`0` failures)**.
+  - Full PlayMode: **`104/104` passed (`0` failures)** including F-240 35-frame zero-flicker check, F-242 Rooftop spawn clearance, F-244 Alpine Snow Pass track clearance, F-245 Barretina Showroom/icon checks, and `MemoryBudgetPlayModeTests` (`275 -> 275` materials, **`delta=0`**, `528.7 -> 528.7 MB`).
+  - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.

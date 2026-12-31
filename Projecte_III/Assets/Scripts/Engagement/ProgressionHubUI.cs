@@ -1269,8 +1269,8 @@ namespace MotorBrawl.Engagement
             rt.offsetMax = Vector2.zero;
 
             GridLayoutGroup glg = host.AddComponent<GridLayoutGroup>();
-            glg.cellSize = new Vector2(394f, 82f);
-            glg.spacing = new Vector2(12f, 8f);
+            glg.cellSize = new Vector2(394f, 70f);
+            glg.spacing = new Vector2(12f, 6f);
             glg.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             glg.constraintCount = 2;
             glg.childAlignment = TextAnchor.UpperCenter;
@@ -1304,7 +1304,7 @@ namespace MotorBrawl.Engagement
                 dRt.anchorMax = new Vector2(0f, 0.5f);
                 dRt.pivot = new Vector2(0f, 0.5f);
                 dRt.anchoredPosition = new Vector2(10f, 0f);
-                dRt.sizeDelta = new Vector2(52f, 52f);
+                dRt.sizeDelta = new Vector2(46f, 46f);
                 Image dImg = dot.AddComponent<Image>();
                 Color swatch = swatchPalette[i % swatchPalette.Length];
                 Color badgeFill = unlocked ? Color.Lerp(swatch, CartoonUITheme.CreamCard, 0.55f) : new Color(0.16f, 0.19f, 0.28f, 1f);

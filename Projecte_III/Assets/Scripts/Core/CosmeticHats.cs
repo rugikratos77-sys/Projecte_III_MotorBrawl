@@ -18,7 +18,8 @@ namespace MotorBrawl.Core
         UnusualHat = 8,
         HardHat = 9,
         RacingHelmet = 10,
-        ScrapWelder = 11
+        ScrapWelder = 11,
+        Barretina = 12
     }
 
     public enum HatUnlockMetric
@@ -98,6 +99,7 @@ namespace MotorBrawl.Core
         {
             new HatDefinition(HatId.None, "No Hat", HatUnlockMetric.AlwaysUnlocked, 0, "Unlocked by default"),
             new HatDefinition(HatId.TrafficCone, "Traffic Cone", HatUnlockMetric.AlwaysUnlocked, 0, "Unlocked by default"),
+            new HatDefinition(HatId.Barretina, "Barretina", HatUnlockMetric.AlwaysUnlocked, 0, "Unlocked by default"),
             new HatDefinition(HatId.TopHat, "Top Hat", HatUnlockMetric.CampaignLevel, 1, "Clear Campaign Lv 1"),
             new HatDefinition(HatId.VikingHelmet, "Viking Helmet", HatUnlockMetric.CampaignLevel, 2, "Clear Campaign Lv 2"),
             new HatDefinition(HatId.PropellerCap, "Propeller Cap", HatUnlockMetric.CampaignLevel, 3, "Clear Campaign Lv 3"),

@@ -284,6 +284,7 @@ namespace MotorBrawl.Online
                 MapType = GameModeConfig.CurrentMapType,
                 RaceMapType = GameModeConfig.CurrentRaceMapType,
                 RandomMatchEnabled = GameModeConfig.IsRandomMatchEnabled,
+                RandomMapEnabled = GameModeConfig.IsRandomMapEnabled,
                 TournamentModeEnabled = GameModeConfig.IsTournamentModeEnabled,
                 TournamentRoundCount = (byte)GameModeConfig.TournamentRoundCount,
                 TournamentCup = GameModeConfig.CurrentTournamentCup,
@@ -402,6 +403,7 @@ namespace MotorBrawl.Online
             LobbyState.MapType = GameModeConfig.CurrentMapType;
             LobbyState.RaceMapType = GameModeConfig.CurrentRaceMapType;
             LobbyState.RandomMatchEnabled = GameModeConfig.IsRandomMatchEnabled;
+            LobbyState.RandomMapEnabled = GameModeConfig.IsRandomMapEnabled;
             LobbyState.TournamentModeEnabled = GameModeConfig.IsTournamentModeEnabled;
             LobbyState.TournamentRoundCount = (byte)GameModeConfig.TournamentRoundCount;
             LobbyState.TournamentCup = GameModeConfig.CurrentTournamentCup;
@@ -610,10 +612,12 @@ namespace MotorBrawl.Online
             else
             {
                 TournamentSession.EndTournament();
-                // F-084: When Host has Random mode enabled, roll a fresh random Mode & Map once on Host
-                // so every connected Client receives the exact same surprise combo!
+                // F-084 / F-241: Roll full Random Mode+Map OR per-mode Random Map once on Host
+                // so every connected Client receives the exact same rolled match!
                 if (GameModeConfig.IsRandomMatchEnabled)
                     GameModeConfig.RollRandomMatch();
+                else if (GameModeConfig.IsRandomMapEnabled && !GameModeConfig.IsScrapMode)
+                    GameModeConfig.RollRandomMapForCurrentMode();
             }
 
             MatchInProgress = true;
@@ -624,6 +628,7 @@ namespace MotorBrawl.Online
             LobbyState.MapType = GameModeConfig.CurrentMapType;
             LobbyState.RaceMapType = GameModeConfig.CurrentRaceMapType;
             LobbyState.RandomMatchEnabled = GameModeConfig.IsRandomMatchEnabled;
+            LobbyState.RandomMapEnabled = GameModeConfig.IsRandomMapEnabled;
             LobbyState.TournamentModeEnabled = GameModeConfig.IsTournamentModeEnabled;
             LobbyState.TournamentRoundCount = (byte)GameModeConfig.TournamentRoundCount;
             LobbyState.TournamentCup = GameModeConfig.CurrentTournamentCup;
@@ -1150,6 +1155,7 @@ namespace MotorBrawl.Online
             {
                 GameModeConfig.IsTournamentModeEnabled = false;
                 GameModeConfig.IsRandomMatchEnabled = LobbyState.RandomMatchEnabled;
+                GameModeConfig.IsRandomMapEnabled = LobbyState.RandomMapEnabled;
             }
             GameModeConfig.HotPotatoRule = LobbyState.HotPotatoRule;
             GameModeConfig.HotPotatoBombDuration = LobbyState.BombDuration;
@@ -1186,6 +1192,7 @@ namespace MotorBrawl.Online
                 TournamentSession.EndTournament();
                 GameModeConfig.IsTournamentModeEnabled = false;
                 GameModeConfig.IsRandomMatchEnabled = LobbyState.RandomMatchEnabled;
+                GameModeConfig.IsRandomMapEnabled = LobbyState.RandomMapEnabled;
             }
             GameModeConfig.HotPotatoRule = LobbyState.HotPotatoRule;
             GameModeConfig.HotPotatoBombDuration = LobbyState.BombDuration;

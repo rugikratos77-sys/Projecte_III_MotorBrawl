@@ -3261,6 +3261,34 @@
     {
       "key": "ALL 21 COMBOS",
       "value": "TOTS 21 COMBOS"
+    },
+    {
+      "key": "RANDOM MAP",
+      "value": "MAPA ALEATORI"
+    },
+    {
+      "key": "RANDOM MAP  (ACTIVE)",
+      "value": "MAPA ALEATORI  (ACTIU)"
+    },
+    {
+      "key": "MAP: RANDOM MAP",
+      "value": "MAPA: ALEATORI"
+    },
+    {
+      "key": "PLAY DEATHMATCH (RANDOM MAP) >",
+      "value": "JUGA LLUITA A MORT (ALEATORI) >"
+    },
+    {
+      "key": "PLAY CROWN RUSH (RANDOM MAP) >",
+      "value": "JUGA FEBRE CORONA (ALEATORI) >"
+    },
+    {
+      "key": "PLAY RACE MODE (RANDOM MAP) >",
+      "value": "JUGA MODE CARRERA (ALEATORI) >"
+    },
+    {
+      "key": "Barretina",
+      "value": "Barretina"
     }
   ]
 }
