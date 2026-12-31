@@ -4,6 +4,7 @@ using UnityEngine;
 
 public class RandomModifierGet : MonoBehaviour
 {
+    public static event System.Action<int> OnItemUsedBySlot;
     const float INIT_TIMER_MODIFIER = 5.0f;
 
     public enum ModifierTypes { PLUNGER, SPATULA, OIL, PAINT_GUN, SALTO_BOMBA, BOOST, SHOCKWAVE, GRAVITY_CHAOS, HOT_POTATO_BOMB, COUNT, NONE };
@@ -99,6 +100,7 @@ public class RandomModifierGet : MonoBehaviour
             var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
             bool broadcastHostItem = onlineNet != null && onlineNet.IsHost;
             byte casterSlot = (byte)Mathf.Clamp(player.playerNum, 0, 3);
+            OnItemUsedBySlot?.Invoke(casterSlot);
 
             switch (currentModifier)
             {

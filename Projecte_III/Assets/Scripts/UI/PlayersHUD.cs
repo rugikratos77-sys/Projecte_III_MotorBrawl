@@ -104,6 +104,111 @@ public class PlayersHUD : MonoBehaviour
         PlayersHUDManager mgr = transform.parent != null ? transform.parent.GetComponent<PlayersHUDManager>() : null;
         if (mgr != null) camLimit = mgr.GetCamLimit();
         EnsureModifierSpritesInitialized();
+        RefreshDriverLevelBadge();
+    }
+
+    private Image _levelBadgeBg;
+    private TextMeshProUGUI _levelBadgeText;
+    public bool IsDriverLevelBadgeVisible => _levelBadgeBg != null && _levelBadgeBg.gameObject.activeSelf;
+
+    /// <summary>
+    /// F-233: Displays a crisp corner career level badge (LV X / P1 LV X) on active human player HUD cards
+    /// (showing each player's synced progression in Online Multiplayer or local P1 career rank offline).
+    /// </summary>
+    public void RefreshDriverLevelBadge()
+    {
+        var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+        if (onlineNet != null && onlineNet.IsOnlineSessionActive && onlineNet.LobbyState != null
+            && id >= 0 && id < onlineNet.LobbyState.Slots.Length)
+        {
+            var slot = onlineNet.LobbyState.Slots[id];
+            if (slot.Occupied)
+            {
+                SetDriverLevelBadge(slot.PlayerLevel, slot.Prestige);
+                return;
+            }
+            SetDriverLevelBadge(0, 0);
+            return;
+        }
+
+        // Offline/local: show Player 1's persistent Career Level badge when P1 is a human driver
+        bool isHumanP1 = id == 0;
+        if (isHumanP1 && pManager != null)
+        {
+            Transform p0 = pManager.GetPlayer(0);
+            PlayerVehicleScript pv = p0 != null ? p0.GetComponent<PlayerVehicleScript>() : null;
+            if (pv != null && pv.iaEnabled) isHumanP1 = false;
+        }
+        if (isHumanP1)
+        {
+            var prog = MotorBrawl.Core.PlayerProgressionStore.Shared;
+            SetDriverLevelBadge(prog.Level, prog.Prestige);
+        }
+        else
+        {
+            SetDriverLevelBadge(0, 0);
+        }
+    }
+
+    public void SetDriverLevelBadge(int level, int prestige)
+    {
+        if (level <= 0)
+        {
+            if (_levelBadgeBg != null) _levelBadgeBg.gameObject.SetActive(false);
+            return;
+        }
+
+        if (_levelBadgeBg == null)
+        {
+            GameObject badgeObj = new GameObject("MB_DriverLevelBadge", typeof(RectTransform), typeof(Image));
+            badgeObj.transform.SetParent(transform, false);
+            RectTransform rt = badgeObj.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(1f, 1f);
+            rt.anchorMax = new Vector2(1f, 1f);
+            rt.pivot = new Vector2(1f, 1f);
+            rt.anchoredPosition = new Vector2(-10f, 12f);
+            rt.sizeDelta = new Vector2(78f, 26f);
+
+            _levelBadgeBg = badgeObj.GetComponent<Image>();
+            _levelBadgeBg.raycastTarget = false;
+            MotorBrawl.Visuals.CartoonUITheme.StyleComicBox(
+                _levelBadgeBg,
+                MotorBrawl.Visuals.CartoonUITheme.SunGold,
+                pill: true,
+                shadowOffsetY: -2f,
+                addInkBorder: true,
+                borderColor: MotorBrawl.Visuals.CartoonUITheme.InkNavy);
+
+            _levelBadgeText = MotorBrawl.Visuals.CartoonUITheme.CreateComicText(
+                "LevelValue",
+                badgeObj.transform,
+                Vector2.zero,
+                Vector2.one,
+                new Vector2(4f, 0f),
+                new Vector2(-4f, 0f),
+                "LV 1",
+                14f,
+                MotorBrawl.Visuals.CartoonUITheme.InkNavy,
+                TextAlignmentOptions.Center,
+                bold: true,
+                addShadow: false);
+            _levelBadgeText.raycastTarget = false;
+            _levelBadgeText.enableWordWrapping = false;
+            _levelBadgeText.enableAutoSizing = true;
+            _levelBadgeText.fontSizeMin = 10f;
+            _levelBadgeText.fontSizeMax = 14f;
+        }
+
+        Color rankCol = MotorBrawl.Core.PlayerProgressionStore.GetCareerRankColor(level, prestige);
+        bool bright = (rankCol.r * 0.299f + rankCol.g * 0.587f + rankCol.b * 0.114f) > 0.62f;
+        _levelBadgeBg.color = rankCol;
+        _levelBadgeBg.gameObject.SetActive(true);
+        _levelBadgeBg.transform.SetAsLastSibling();
+        if (_levelBadgeText != null)
+        {
+            _levelBadgeText.color = bright ? MotorBrawl.Visuals.CartoonUITheme.InkNavy : Color.white;
+            _levelBadgeText.text = MotorBrawl.Core.PlayerProgressionStore.FormatLevelBadge(level, prestige);
+        }
     }
 
     private void EnsureModifierSpritesInitialized()

@@ -2497,6 +2497,398 @@
     {
       "key": "scrap.clear.team_revived",
       "value": "ALLIES REVIVED!"
+    },
+    {
+      "key": "mode.deathmatch",
+      "value": "DEATHMATCH"
+    },
+    {
+      "key": "mode.crownrush",
+      "value": "CROWN RUSH"
+    },
+    {
+      "key": "mode.racemode",
+      "value": "RACE MODE"
+    },
+    {
+      "key": "mode.scrap",
+      "value": "SCRAP CO-OP"
+    },
+    {
+      "key": "mode.tournament",
+      "value": "TOURNAMENT"
+    },
+    {
+      "key": "prog.rank.rookie",
+      "value": "ROOKIE"
+    },
+    {
+      "key": "prog.rank.brawler",
+      "value": "BRAWLER"
+    },
+    {
+      "key": "prog.rank.contender",
+      "value": "CONTENDER"
+    },
+    {
+      "key": "prog.rank.ace",
+      "value": "ACE"
+    },
+    {
+      "key": "prog.rank.champion",
+      "value": "CHAMPION"
+    },
+    {
+      "key": "prog.rank.legend",
+      "value": "LEGEND"
+    },
+    {
+      "key": "prog.rank.mythic",
+      "value": "MYTHIC"
+    },
+    {
+      "key": "prog.trail.none",
+      "value": "Standard Exhaust"
+    },
+    {
+      "key": "prog.trail.turbo_sparks",
+      "value": "Turbo Sparks"
+    },
+    {
+      "key": "prog.trail.blaze_flame",
+      "value": "Blaze Flame"
+    },
+    {
+      "key": "prog.trail.toxic_slime",
+      "value": "Acid Slime"
+    },
+    {
+      "key": "prog.trail.cyber_lightning",
+      "value": "Cyber Bolts"
+    },
+    {
+      "key": "prog.trail.starlight_confetti",
+      "value": "Party Confetti"
+    },
+    {
+      "key": "prog.trail.royal_plasma",
+      "value": "Royal Plasma"
+    },
+    {
+      "key": "prog.trail.rainbow_nitro",
+      "value": "Rainbow Nitro"
+    },
+    {
+      "key": "prog.glow.none",
+      "value": "No Underglow"
+    },
+    {
+      "key": "prog.glow.neon_cyan",
+      "value": "Street Cyan"
+    },
+    {
+      "key": "prog.glow.sun_gold",
+      "value": "Champion Gold"
+    },
+    {
+      "key": "prog.glow.hot_crimson",
+      "value": "Inferno Red"
+    },
+    {
+      "key": "prog.glow.emerald_pulse",
+      "value": "Radioactive Green"
+    },
+    {
+      "key": "prog.glow.royal_violet",
+      "value": "Royal Amethyst"
+    },
+    {
+      "key": "prog.glow.arctic_frost",
+      "value": "Arctic Crystal"
+    },
+    {
+      "key": "prog.glow.rainbow_shift",
+      "value": "Chroma RGB"
+    },
+    {
+      "key": "prog.title.rookie",
+      "value": "Rookie Driver"
+    },
+    {
+      "key": "prog.title.brawler",
+      "value": "Bumper Brawler"
+    },
+    {
+      "key": "prog.title.ringout_king",
+      "value": "Ring-Out King"
+    },
+    {
+      "key": "prog.title.crown_thief",
+      "value": "Crown Thief"
+    },
+    {
+      "key": "prog.title.speed_demon",
+      "value": "Speed Demon"
+    },
+    {
+      "key": "prog.title.scrap_survivor",
+      "value": "Scrap Survivor"
+    },
+    {
+      "key": "prog.title.chaos_master",
+      "value": "Chaos Master"
+    },
+    {
+      "key": "prog.title.boss_slayer",
+      "value": "Boss Slayer"
+    },
+    {
+      "key": "prog.title.unstoppable",
+      "value": "Unstoppable"
+    },
+    {
+      "key": "prog.title.arena_legend",
+      "value": "Arena Legend"
+    },
+    {
+      "key": "prog.title.grand_champion",
+      "value": "Grand Champion"
+    },
+    {
+      "key": "prog.title.mythic",
+      "value": "Mythic Brawler"
+    },
+    {
+      "key": "prog.contract.play_2",
+      "value": "Play {0} matches"
+    },
+    {
+      "key": "prog.contract.win_1",
+      "value": "Win {0} match in any mode"
+    },
+    {
+      "key": "prog.contract.ko_3",
+      "value": "Score {0} knockouts"
+    },
+    {
+      "key": "prog.contract.items_4",
+      "value": "Use {0} power-up items"
+    },
+    {
+      "key": "prog.contract.arena_2",
+      "value": "Play {0} Arena matches"
+    },
+    {
+      "key": "prog.contract.steal_2",
+      "value": "Steal the Crown {0} times"
+    },
+    {
+      "key": "prog.contract.race_podium",
+      "value": "Finish on the Race podium"
+    },
+    {
+      "key": "prog.contract.scrap_waves_3",
+      "value": "Clear {0} SCRAP co-op waves"
+    },
+    {
+      "key": "prog.contract.scrap_kills_20",
+      "value": "Wreck {0} SCRAP enemies"
+    },
+    {
+      "key": "prog.contract.win_2",
+      "value": "Win {0} matches"
+    },
+    {
+      "key": "prog.contract.ko_6",
+      "value": "Score {0} total knockouts"
+    },
+    {
+      "key": "prog.contract.play_4",
+      "value": "Complete {0} matches"
+    },
+    {
+      "key": "prog.hub_title",
+      "value": "CAREER & ARMORY"
+    },
+    {
+      "key": "prog.entry_cta",
+      "value": "CAREER & ARMORY"
+    },
+    {
+      "key": "prog.lobby_pill",
+      "value": "CAREER"
+    },
+    {
+      "key": "prog.contracts_short",
+      "value": "3 MISSIONS"
+    },
+    {
+      "key": "prog.coins_short",
+      "value": "C"
+    },
+    {
+      "key": "prog.coins_fmt",
+      "value": "COINS: {0}"
+    },
+    {
+      "key": "prog.back",
+      "value": "BACK"
+    },
+    {
+      "key": "prog.tab.career",
+      "value": "CAREER"
+    },
+    {
+      "key": "prog.tab.trails",
+      "value": "TRAILS"
+    },
+    {
+      "key": "prog.tab.underglow",
+      "value": "UNDERGLOW"
+    },
+    {
+      "key": "prog.tab.titles",
+      "value": "TITLES"
+    },
+    {
+      "key": "prog.tab.milestones",
+      "value": "MILESTONES"
+    },
+    {
+      "key": "prog.max_level_prestige",
+      "value": "MAX LV · PRESTIGE READY!"
+    },
+    {
+      "key": "prog.next.prestige_ready",
+      "value": "PRESTIGE READY IN CAREER HUB!"
+    },
+    {
+      "key": "prog.next.all_unlocked",
+      "value": "ALL LEVEL REWARDS UNLOCKED!"
+    },
+    {
+      "key": "prog.next.unlock_fmt",
+      "value": "NEXT AT LV {0}: {1}"
+    },
+    {
+      "key": "prog.stat.matches",
+      "value": "MATCHES / WINS"
+    },
+    {
+      "key": "prog.stat.streak",
+      "value": "WIN STREAK (BEST)"
+    },
+    {
+      "key": "prog.stat.kos",
+      "value": "KNOCKOUTS"
+    },
+    {
+      "key": "prog.stat.contracts",
+      "value": "CONTRACTS / WAVES"
+    },
+    {
+      "key": "prog.prestige_btn",
+      "value": "PRESTIGE NOW! (+15% XP & +500 C)"
+    },
+    {
+      "key": "prog.prestige_locked",
+      "value": "PRESTIGE AT LV 50 (+15% XP FOREVER)"
+    },
+    {
+      "key": "prog.contracts_header",
+      "value": "ACTIVE CONTRACTS (PLAY ANY MODE)"
+    },
+    {
+      "key": "prog.reroll_fmt",
+      "value": "REROLL ({0})"
+    },
+    {
+      "key": "prog.mastery_header",
+      "value": "MODE MASTERY RANKS"
+    },
+    {
+      "key": "prog.mastery_rank_fmt",
+      "value": "RANK {0}/{1}"
+    },
+    {
+      "key": "prog.unlocked",
+      "value": "UNLOCKED"
+    },
+    {
+      "key": "prog.locked",
+      "value": "LOCKED"
+    },
+    {
+      "key": "prog.next_badge",
+      "value": "NEXT!"
+    },
+    {
+      "key": "prog.equipped",
+      "value": "EQUIPPED"
+    },
+    {
+      "key": "prog.equip",
+      "value": "EQUIP"
+    },
+    {
+      "key": "prog.buy_fmt",
+      "value": "BUY {0}"
+    },
+    {
+      "key": "prog.unlock_prestige",
+      "value": "REACH LV 50 OR PRESTIGE"
+    },
+    {
+      "key": "prog.unlock_rule_fmt",
+      "value": "LV {0}  OR  {1} {2}"
+    },
+    {
+      "key": "prog.milestone_prestige",
+      "value": "PRESTIGE STAR (+15% XP) + MYTHIC BRAWLER"
+    },
+    {
+      "key": "prog.post.title",
+      "value": "MATCH REWARDS"
+    },
+    {
+      "key": "prog.post.level_up",
+      "value": "LEVEL UP!  LV {0} -> LV {1}!"
+    },
+    {
+      "key": "prog.post.base",
+      "value": "Match Completed"
+    },
+    {
+      "key": "prog.post.placement",
+      "value": "Placement Bonus"
+    },
+    {
+      "key": "prog.post.combat",
+      "value": "Combat & Objectives"
+    },
+    {
+      "key": "prog.post.streak_fmt",
+      "value": "Win Streak x{0}"
+    },
+    {
+      "key": "prog.post.daily",
+      "value": "Daily First Win!"
+    },
+    {
+      "key": "prog.post.contracts",
+      "value": "Contracts Cleared"
+    },
+    {
+      "key": "prog.post.prestige_xp",
+      "value": "Prestige Multiplier"
+    },
+    {
+      "key": "prog.post.mastery_up",
+      "value": "{0} MASTERY -> RANK {1}!"
+    },
+    {
+      "key": "prog.post.new_unlock",
+      "value": "NEW UNLOCK"
     }
   ]
 }

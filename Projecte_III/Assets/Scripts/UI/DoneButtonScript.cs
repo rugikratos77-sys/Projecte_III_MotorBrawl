@@ -52,6 +52,7 @@ public class DoneButtonScript : MonoBehaviour
 
         if (MotorBrawl.Cosmetics.HatPickerLobbyUI.IsAnyGalleryOpen
             || MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen
+            || MotorBrawl.Engagement.ProgressionHubUI.IsAnyModalOpen
             || MotorBrawl.HotPotato.MainMenuModeSelectorUI.IsLobbyModePanelFocused)
             return;
 
@@ -74,7 +75,7 @@ public class DoneButtonScript : MonoBehaviour
 
     public void SetReadyByClick()
     {
-        if (isActive && !MotorBrawl.Cosmetics.HatPickerLobbyUI.IsAnyGalleryOpen && !MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen)
+        if (isActive && !MotorBrawl.Cosmetics.HatPickerLobbyUI.IsAnyGalleryOpen && !MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen && !MotorBrawl.Engagement.ProgressionHubUI.IsAnyModalOpen)
         {
             SetReady();
         }

@@ -153,7 +153,8 @@ namespace MotorBrawl.Cosmetics
                 return;
             }
 
-            if (MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen)
+            if (MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen
+                || MotorBrawl.Engagement.ProgressionHubUI.IsAnyModalOpen)
                 return;
 
             bool modeBarFocused = MotorBrawl.HotPotato.MainMenuModeSelectorUI.IsLobbyModePanelFocused;

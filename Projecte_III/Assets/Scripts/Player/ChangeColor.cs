@@ -164,6 +164,7 @@ public class ChangeColor : MonoBehaviour
         if (playerInputs == null) return;
         if (MotorBrawl.Cosmetics.HatPickerLobbyUI.IsAnyGalleryOpen
             || MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen
+            || MotorBrawl.Engagement.ProgressionHubUI.IsAnyModalOpen
             || MotorBrawl.HotPotato.MainMenuModeSelectorUI.IsLobbyModePanelFocused)
             return;
         // When this player moved controller focus to the Hat row (via Up/Down), Left/Right switches hats instead of car color

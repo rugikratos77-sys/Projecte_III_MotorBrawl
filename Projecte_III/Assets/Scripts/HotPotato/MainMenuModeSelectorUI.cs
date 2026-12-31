@@ -218,7 +218,9 @@ namespace MotorBrawl.HotPotato
                 return;
             }
 
-            if (MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen || MotorBrawl.Cosmetics.HatPickerLobbyUI.IsAnyGalleryOpen)
+            if (MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen
+                || MotorBrawl.Cosmetics.HatPickerLobbyUI.IsAnyGalleryOpen
+                || MotorBrawl.Engagement.ProgressionHubUI.IsAnyModalOpen)
             {
                 if (IsLobbyModePanelFocused)
                 {

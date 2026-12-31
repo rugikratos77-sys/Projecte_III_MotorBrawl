@@ -177,6 +177,11 @@ namespace MotorBrawl.Core
         public int ColorIndex;
         public HatId Hat = HatId.None;
         public bool Ready;
+        public ushort PlayerLevel = 1;
+        public byte Prestige;
+        public TitleId Title = TitleId.RookieDriver;
+        public TrailId Trail = TrailId.None;
+        public UnderglowId Underglow = UnderglowId.None;
     }
 
     public sealed class OnlineLobbyState
@@ -263,6 +268,11 @@ namespace MotorBrawl.Core
                     Slots[i].Hat = hat;
                     Slots[i].ColorIndex = resolvedColor;
                     Slots[i].Ready = i == 0;
+                    Slots[i].PlayerLevel = 1;
+                    Slots[i].Prestige = 0;
+                    Slots[i].Title = TitleId.RookieDriver;
+                    Slots[i].Trail = TrailId.None;
+                    Slots[i].Underglow = UnderglowId.None;
                     return i;
                 }
             }
@@ -331,6 +341,11 @@ namespace MotorBrawl.Core
             Slots[idx].PlayerName = "";
             Slots[idx].Hat = HatId.None;
             Slots[idx].Ready = false;
+            Slots[idx].PlayerLevel = 1;
+            Slots[idx].Prestige = 0;
+            Slots[idx].Title = TitleId.RookieDriver;
+            Slots[idx].Trail = TrailId.None;
+            Slots[idx].Underglow = UnderglowId.None;
             return true;
         }
 
@@ -354,6 +369,11 @@ namespace MotorBrawl.Core
                     dst.ColorIndex = src.ColorIndex;
                     dst.Hat = src.Hat;
                     dst.Ready = src.Ready;
+                    dst.PlayerLevel = src.PlayerLevel < 1 ? (ushort)1 : src.PlayerLevel;
+                    dst.Prestige = src.Prestige;
+                    dst.Title = src.Title;
+                    dst.Trail = src.Trail;
+                    dst.Underglow = src.Underglow;
                     bool wasDefaultName = string.IsNullOrWhiteSpace(src.PlayerName) || src.PlayerName == $"Player {read + 1}";
                     dst.PlayerName = wasDefaultName ? $"Player {write + 1}" : src.PlayerName;
 
@@ -362,6 +382,11 @@ namespace MotorBrawl.Core
                     src.PlayerName = "";
                     src.Hat = HatId.None;
                     src.Ready = false;
+                    src.PlayerLevel = 1;
+                    src.Prestige = 0;
+                    src.Title = TitleId.RookieDriver;
+                    src.Trail = TrailId.None;
+                    src.Underglow = UnderglowId.None;
                 }
                 write++;
             }
@@ -408,8 +433,35 @@ namespace MotorBrawl.Core
                 w.Write(TournamentRoundCount);
                 w.Write((byte)TournamentCup);
                 w.Write((byte)ScrapDifficulty);
+                // F-233: Compactly append progression tail only when any slot has non-default progression
+                // (keeps default lobby packets byte-identical to pre-F233 wire layout!)
+                if (HasAnyNonDefaultProgression())
+                {
+                    for (int i = 0; i < MaxSlots; i++)
+                    {
+                        var s = Slots[i];
+                        w.Write(s.PlayerLevel < 1 ? (ushort)1 : s.PlayerLevel);
+                        w.Write(s.Prestige);
+                        w.Write((byte)s.Title);
+                        w.Write((byte)s.Trail);
+                        w.Write((byte)s.Underglow);
+                    }
+                }
                 return ms.ToArray();
             }
+        }
+
+        private bool HasAnyNonDefaultProgression()
+        {
+            for (int i = 0; i < MaxSlots; i++)
+            {
+                var s = Slots[i];
+                if (s == null) continue;
+                if (s.PlayerLevel > 1 || s.Prestige > 0 || s.Title != TitleId.RookieDriver
+                    || s.Trail != TrailId.None || s.Underglow != UnderglowId.None)
+                    return true;
+            }
+            return false;
         }
 
         internal static bool TryReadBoundedString(BinaryReader r, MemoryStream ms, int maxByteLen, out string value)
@@ -536,6 +588,20 @@ namespace MotorBrawl.Core
                         state.TournamentCup = (TournamentCupPreset)Mathf.Clamp(r.ReadByte(), 0, 5);
                     if (ms.Position + 1 <= ms.Length)
                         state.ScrapDifficulty = (ScrapDifficulty)Mathf.Clamp(r.ReadByte(), 0, 4);
+                    // F-233: Optional progression showcase tail (backward-compatible with legacy snapshots)
+                    if (ms.Position + MaxSlots * 6 <= ms.Length)
+                    {
+                        for (int i = 0; i < MaxSlots; i++)
+                        {
+                            var s = state.Slots[i];
+                            ushort lv = r.ReadUInt16();
+                            s.PlayerLevel = lv < 1 ? (ushort)1 : (ushort)Mathf.Min(lv, PlayerProgressionStore.MaxLevelBeforePrestige);
+                            s.Prestige = r.ReadByte();
+                            s.Title = (TitleId)Mathf.Clamp(r.ReadByte(), 0, PlayerProgressionStore.Titles.Length - 1);
+                            s.Trail = (TrailId)Mathf.Clamp(r.ReadByte(), 0, PlayerProgressionStore.Trails.Length - 1);
+                            s.Underglow = (UnderglowId)Mathf.Clamp(r.ReadByte(), 0, PlayerProgressionStore.Underglows.Length - 1);
+                        }
+                    }
                     return true;
                 }
             }
@@ -553,9 +619,32 @@ namespace MotorBrawl.Core
         public bool Ready;
         public byte ColorIndex;
         public bool HasColor;
+        public bool HasProgression;
+        public ushort PlayerLevel;
+        public byte Prestige;
+        public TitleId Title;
+        public TrailId Trail;
+        public UnderglowId Underglow;
 
         public byte[] Serialize()
         {
+            if (HasProgression)
+            {
+                ushort lv = PlayerLevel < 1 ? (ushort)1 : PlayerLevel;
+                return new byte[]
+                {
+                    (byte)Hat,
+                    (byte)(Ready ? 1 : 0),
+                    ColorIndex,
+                    (byte)(HasColor ? 1 : 0),
+                    (byte)(lv & 0xFF),
+                    (byte)((lv >> 8) & 0xFF),
+                    Prestige,
+                    (byte)Title,
+                    (byte)Trail,
+                    (byte)Underglow
+                };
+            }
             if (!HasColor)
             {
                 return new byte[]
@@ -578,7 +667,19 @@ namespace MotorBrawl.Core
             if (data == null || data.Length < 2) return pkt;
             pkt.Hat = (HatId)data[0];
             pkt.Ready = data[1] != 0;
-            if (data.Length >= 3)
+            if (data.Length >= 10)
+            {
+                pkt.ColorIndex = data[2];
+                pkt.HasColor = data[3] != 0;
+                pkt.HasProgression = true;
+                ushort rawLv = (ushort)(data[4] | (data[5] << 8));
+                pkt.PlayerLevel = rawLv < 1 ? (ushort)1 : (ushort)Mathf.Min(rawLv, PlayerProgressionStore.MaxLevelBeforePrestige);
+                pkt.Prestige = data[6];
+                pkt.Title = (TitleId)Mathf.Clamp(data[7], 0, PlayerProgressionStore.Titles.Length - 1);
+                pkt.Trail = (TrailId)Mathf.Clamp(data[8], 0, PlayerProgressionStore.Trails.Length - 1);
+                pkt.Underglow = (UnderglowId)Mathf.Clamp(data[9], 0, PlayerProgressionStore.Underglows.Length - 1);
+            }
+            else if (data.Length >= 3)
             {
                 pkt.ColorIndex = data[2];
                 pkt.HasColor = true;

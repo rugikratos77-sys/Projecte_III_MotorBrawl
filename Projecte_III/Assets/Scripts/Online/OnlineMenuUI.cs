@@ -1034,42 +1034,103 @@ namespace MotorBrawl.Online
                 {
                     string colorName = OnlineCarColorUtility.GetDisplayName(s.ColorIndex).ToUpperInvariant();
                     string hatName = CosmeticProgressStore.GetDefinition(s.Hat).DisplayName.ToUpperInvariant();
+                    int slotLv = s.PlayerLevel < 1 ? 1 : s.PlayerLevel;
+                    int slotPrestige = s.Prestige;
+                    Color rankColor = PlayerProgressionStore.GetCareerRankColor(slotLv, slotPrestige);
+                    bool brightRank = (rankColor.r * 0.299f + rankColor.g * 0.587f + rankColor.b * 0.114f) > 0.62f;
+                    TitleDefinition titleDef = PlayerProgressionStore.GetTitleDef(s.Title);
+                    string titleLabel = PlayerProgressionStore.GetLocalizedTitle(s.Title).ToUpperInvariant();
+                    bool brightTitle = (titleDef.BannerColor.r * 0.299f + titleDef.BannerColor.g * 0.587f + titleDef.BannerColor.b * 0.114f) > 0.62f;
+
+                    // Player name + synced Career Level badge row
                     CartoonUITheme.CreateComicText("PlayerLabel", card.transform,
-                        new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(14f, -110f), new Vector2(-14f, -74f),
-                        (s.PlayerName ?? $"Player {i + 1}").ToUpperInvariant(), 18f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
+                        new Vector2(0f, 1f), new Vector2(0.62f, 1f), new Vector2(12f, -98f), new Vector2(-4f, -68f),
+                        (s.PlayerName ?? $"Player {i + 1}").ToUpperInvariant(), 16.5f, CartoonUITheme.InkNavy, TextAlignmentOptions.MidlineLeft, true, false);
+
+                    GameObject lvBadge = new GameObject("SlotLevelBadge");
+                    lvBadge.transform.SetParent(card.transform, false);
+                    RectTransform lvRt = lvBadge.AddComponent<RectTransform>();
+                    lvRt.anchorMin = new Vector2(1f, 1f);
+                    lvRt.anchorMax = new Vector2(1f, 1f);
+                    lvRt.pivot = new Vector2(1f, 1f);
+                    lvRt.anchoredPosition = new Vector2(-12f, -69f);
+                    lvRt.sizeDelta = new Vector2(88f, 28f);
+                    Image lvImg = lvBadge.AddComponent<Image>();
+                    CartoonUITheme.StyleComicBox(lvImg, rankColor, pill: true, shadowOffsetY: -2f, addInkBorder: true);
+                    TextMeshProUGUI lvTxt = CartoonUITheme.CreateComicText("LevelLabel", lvBadge.transform,
+                        Vector2.zero, Vector2.one, new Vector2(4f, 0f), new Vector2(-4f, 0f),
+                        PlayerProgressionStore.FormatLevelBadge(slotLv, slotPrestige), 14.5f,
+                        brightRank ? CartoonUITheme.InkNavy : Color.white, TextAlignmentOptions.Center, true, !brightRank);
+                    lvTxt.enableWordWrapping = false;
+                    lvTxt.enableAutoSizing = true;
+                    lvTxt.fontSizeMin = 10.5f;
+                    lvTxt.fontSizeMax = 14.5f;
+
+                    // Synced Driver Title banner
+                    GameObject titleBox = new GameObject("SlotTitleBadge");
+                    titleBox.transform.SetParent(card.transform, false);
+                    RectTransform tbRt = titleBox.AddComponent<RectTransform>();
+                    tbRt.anchorMin = new Vector2(0.5f, 1f);
+                    tbRt.anchorMax = new Vector2(0.5f, 1f);
+                    tbRt.pivot = new Vector2(0.5f, 1f);
+                    tbRt.anchoredPosition = new Vector2(0f, -102f);
+                    tbRt.sizeDelta = new Vector2(216f, 28f);
+                    Image tbImg = titleBox.AddComponent<Image>();
+                    CartoonUITheme.StyleComicBox(tbImg, titleDef.BannerColor, pill: true, shadowOffsetY: -2f, addInkBorder: true);
+                    TextMeshProUGUI tbTxt = CartoonUITheme.CreateComicText("TitleLabel", titleBox.transform,
+                        Vector2.zero, Vector2.one, new Vector2(8f, 0f), new Vector2(-8f, 0f),
+                        titleLabel, 13.5f, brightTitle ? CartoonUITheme.InkNavy : Color.white,
+                        TextAlignmentOptions.Center, true, !brightTitle);
+                    tbTxt.enableWordWrapping = false;
+                    tbTxt.enableAutoSizing = true;
+                    tbTxt.fontSizeMin = 10f;
+                    tbTxt.fontSizeMax = 13.5f;
 
                     // Synced Car Color pill inside vertical bay column
                     GameObject colorBox = new GameObject("SlotColorBox");
                     colorBox.transform.SetParent(card.transform, false);
                     RectTransform cbRt = colorBox.AddComponent<RectTransform>();
-                    cbRt.anchorMin = new Vector2(0.5f, 0.5f);
-                    cbRt.anchorMax = new Vector2(0.5f, 0.5f);
-                    cbRt.pivot = new Vector2(0.5f, 0.5f);
-                    cbRt.anchoredPosition = new Vector2(0f, 18f);
-                    cbRt.sizeDelta = new Vector2(210f, 50f);
+                    cbRt.anchorMin = new Vector2(0.5f, 1f);
+                    cbRt.anchorMax = new Vector2(0.5f, 1f);
+                    cbRt.pivot = new Vector2(0.5f, 1f);
+                    cbRt.anchoredPosition = new Vector2(0f, -138f);
+                    cbRt.sizeDelta = new Vector2(216f, 40f);
                     Image cbImg = colorBox.AddComponent<Image>();
                     CartoonUITheme.StyleComicBox(cbImg, bayColor, pill: true, shadowOffsetY: -2f, addInkBorder: true);
                     CartoonUITheme.CreateComicText("ColorLabel", colorBox.transform,
                         Vector2.zero, Vector2.one, new Vector2(8f, 2f), new Vector2(-8f, -2f),
-                        $"CAR: {colorName}", 15.5f,
+                        $"CAR: {colorName}", 15f,
                         brightHeader ? CartoonUITheme.InkNavy : Color.white,
                         TextAlignmentOptions.Center, true, !brightHeader);
 
-                    // Hat pill inside vertical bay column
+                    // Synced Hat + Trail/Underglow kit card inside vertical bay column
+                    string kitTail = "";
+                    if (s.Trail != TrailId.None)
+                        kitTail = PlayerProgressionStore.GetLocalizedTrailName(s.Trail).ToUpperInvariant();
+                    if (s.Underglow != UnderglowId.None)
+                        kitTail = string.IsNullOrEmpty(kitTail)
+                            ? PlayerProgressionStore.GetLocalizedUnderglowName(s.Underglow).ToUpperInvariant()
+                            : $"{kitTail} + {PlayerProgressionStore.GetLocalizedUnderglowName(s.Underglow).ToUpperInvariant()}";
+
                     GameObject hatBox = new GameObject("SlotHatBox");
                     hatBox.transform.SetParent(card.transform, false);
                     RectTransform hbRt = hatBox.AddComponent<RectTransform>();
-                    hbRt.anchorMin = new Vector2(0.5f, 0.5f);
-                    hbRt.anchorMax = new Vector2(0.5f, 0.5f);
-                    hbRt.pivot = new Vector2(0.5f, 0.5f);
-                    hbRt.anchoredPosition = new Vector2(0f, -46f);
-                    hbRt.sizeDelta = new Vector2(210f, 58f);
+                    hbRt.anchorMin = new Vector2(0.5f, 1f);
+                    hbRt.anchorMax = new Vector2(0.5f, 1f);
+                    hbRt.pivot = new Vector2(0.5f, 1f);
+                    hbRt.anchoredPosition = new Vector2(0f, -186f);
+                    hbRt.sizeDelta = new Vector2(216f, 58f);
                     Image hbImg = hatBox.AddComponent<Image>();
                     CartoonUITheme.StyleComicBox(hbImg, CartoonUITheme.CreamWarm, pill: false, shadowOffsetY: -2f, addInkBorder: true);
-                    CartoonUITheme.CreateComicText("HatLabel", hatBox.transform,
-                        Vector2.zero, Vector2.one, new Vector2(8f, 4f), new Vector2(-8f, -4f),
-                        $"<size=11><color=#253053>EQUIPPED HAT</color></size>\n{hatName}",
-                        15.5f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
+                    string hatTextBody = string.IsNullOrEmpty(kitTail)
+                        ? $"<size=11><color=#253053>EQUIPPED HAT</color></size>\n{hatName}"
+                        : $"<size=10.5><color=#253053>HAT & FX</color></size>\n{hatName}\n<size=11><color=#42188A>{kitTail}</color></size>";
+                    TextMeshProUGUI hbTxt = CartoonUITheme.CreateComicText("HatLabel", hatBox.transform,
+                        Vector2.zero, Vector2.one, new Vector2(8f, 3f), new Vector2(-8f, -3f),
+                        hatTextBody, 14.5f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
+                    hbTxt.enableAutoSizing = true;
+                    hbTxt.fontSizeMin = 10.5f;
+                    hbTxt.fontSizeMax = 14.5f;
 
                     // Bottom Ready pill
                     GameObject statusPill = new GameObject("ReadyPill");
@@ -1078,8 +1139,8 @@ namespace MotorBrawl.Online
                     spRt.anchorMin = new Vector2(0.5f, 0f);
                     spRt.anchorMax = new Vector2(0.5f, 0f);
                     spRt.pivot = new Vector2(0.5f, 0f);
-                    spRt.anchoredPosition = new Vector2(0f, 18f);
-                    spRt.sizeDelta = new Vector2(194f, 44f);
+                    spRt.anchoredPosition = new Vector2(0f, 14f);
+                    spRt.sizeDelta = new Vector2(194f, 42f);
                     Image spImg = statusPill.AddComponent<Image>();
                     CartoonUITheme.StyleComicBox(spImg, s.Ready ? CartoonUITheme.Emerald : CartoonUITheme.SunGold,
                         pill: true, shadowOffsetY: -3f, addInkBorder: true);

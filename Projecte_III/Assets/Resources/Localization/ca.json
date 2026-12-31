@@ -2497,6 +2497,398 @@
     {
       "key": "scrap.clear.team_revived",
       "value": "COMPANYS REANIMATS!"
+    },
+    {
+      "key": "mode.deathmatch",
+      "value": "BATALLA"
+    },
+    {
+      "key": "mode.crownrush",
+      "value": "FEBRE DE LA CORONA"
+    },
+    {
+      "key": "mode.racemode",
+      "value": "CURSA"
+    },
+    {
+      "key": "mode.scrap",
+      "value": "FERRALLA CO-OP"
+    },
+    {
+      "key": "mode.tournament",
+      "value": "TORNEIG"
+    },
+    {
+      "key": "prog.rank.rookie",
+      "value": "NOVAT"
+    },
+    {
+      "key": "prog.rank.brawler",
+      "value": "LLUITADOR"
+    },
+    {
+      "key": "prog.rank.contender",
+      "value": "ASPIRANT"
+    },
+    {
+      "key": "prog.rank.ace",
+      "value": "AS DEL VOLANT"
+    },
+    {
+      "key": "prog.rank.champion",
+      "value": "CAMPIÓ"
+    },
+    {
+      "key": "prog.rank.legend",
+      "value": "LLEGENDA"
+    },
+    {
+      "key": "prog.rank.mythic",
+      "value": "MÍTIC"
+    },
+    {
+      "key": "prog.trail.none",
+      "value": "Tub d'escapament base"
+    },
+    {
+      "key": "prog.trail.turbo_sparks",
+      "value": "Espurnes Turbo"
+    },
+    {
+      "key": "prog.trail.blaze_flame",
+      "value": "Flama Infernal"
+    },
+    {
+      "key": "prog.trail.toxic_slime",
+      "value": "Llim Àcid"
+    },
+    {
+      "key": "prog.trail.cyber_lightning",
+      "value": "Llamps Ciber"
+    },
+    {
+      "key": "prog.trail.starlight_confetti",
+      "value": "Confeti Estel·lar"
+    },
+    {
+      "key": "prog.trail.royal_plasma",
+      "value": "Plasma Reial"
+    },
+    {
+      "key": "prog.trail.rainbow_nitro",
+      "value": "Nitro Arc de Sant Martí"
+    },
+    {
+      "key": "prog.glow.none",
+      "value": "Sense Neó"
+    },
+    {
+      "key": "prog.glow.neon_cyan",
+      "value": "Cian Urbà"
+    },
+    {
+      "key": "prog.glow.sun_gold",
+      "value": "Or de Campió"
+    },
+    {
+      "key": "prog.glow.hot_crimson",
+      "value": "Vermell Infern"
+    },
+    {
+      "key": "prog.glow.emerald_pulse",
+      "value": "Verd Radioactiu"
+    },
+    {
+      "key": "prog.glow.royal_violet",
+      "value": "Ametista Reial"
+    },
+    {
+      "key": "prog.glow.arctic_frost",
+      "value": "Cristall Àrtic"
+    },
+    {
+      "key": "prog.glow.rainbow_shift",
+      "value": "Croma RGB"
+    },
+    {
+      "key": "prog.title.rookie",
+      "value": "Pilot Novat"
+    },
+    {
+      "key": "prog.title.brawler",
+      "value": "Lluitador de Xoc"
+    },
+    {
+      "key": "prog.title.ringout_king",
+      "value": "Rei del Ring-Out"
+    },
+    {
+      "key": "prog.title.crown_thief",
+      "value": "Lladre de Corones"
+    },
+    {
+      "key": "prog.title.speed_demon",
+      "value": "Dimoni de la Velocitat"
+    },
+    {
+      "key": "prog.title.scrap_survivor",
+      "value": "Supervivent Ferralla"
+    },
+    {
+      "key": "prog.title.chaos_master",
+      "value": "Mestre del Caos"
+    },
+    {
+      "key": "prog.title.boss_slayer",
+      "value": "Caçador de Caps"
+    },
+    {
+      "key": "prog.title.unstoppable",
+      "value": "Imparable"
+    },
+    {
+      "key": "prog.title.arena_legend",
+      "value": "Llegenda d'Arena"
+    },
+    {
+      "key": "prog.title.grand_champion",
+      "value": "Gran Campió"
+    },
+    {
+      "key": "prog.title.mythic",
+      "value": "Campió Mític"
+    },
+    {
+      "key": "prog.contract.play_2",
+      "value": "Juga {0} partides"
+    },
+    {
+      "key": "prog.contract.win_1",
+      "value": "Guanya {0} partida a qualsevol mode"
+    },
+    {
+      "key": "prog.contract.ko_3",
+      "value": "Aconsegueix {0} KOs"
+    },
+    {
+      "key": "prog.contract.items_4",
+      "value": "Fes servir {0} objectes"
+    },
+    {
+      "key": "prog.contract.arena_2",
+      "value": "Juga {0} partides d'Arena"
+    },
+    {
+      "key": "prog.contract.steal_2",
+      "value": "Roba la Corona {0} vegades"
+    },
+    {
+      "key": "prog.contract.race_podium",
+      "value": "Acaba al podi de Cursa"
+    },
+    {
+      "key": "prog.contract.scrap_waves_3",
+      "value": "Supera {0} onades de Ferralla"
+    },
+    {
+      "key": "prog.contract.scrap_kills_20",
+      "value": "Destrossa {0} enemics de Ferralla"
+    },
+    {
+      "key": "prog.contract.win_2",
+      "value": "Guanya {0} partides"
+    },
+    {
+      "key": "prog.contract.ko_6",
+      "value": "Aconsegueix {0} KOs totals"
+    },
+    {
+      "key": "prog.contract.play_4",
+      "value": "Completa {0} partides"
+    },
+    {
+      "key": "prog.hub_title",
+      "value": "CARRERA I ARSENAL"
+    },
+    {
+      "key": "prog.entry_cta",
+      "value": "CARRERA I ARSENAL"
+    },
+    {
+      "key": "prog.lobby_pill",
+      "value": "CARRERA"
+    },
+    {
+      "key": "prog.contracts_short",
+      "value": "3 MISSIONS"
+    },
+    {
+      "key": "prog.coins_short",
+      "value": "M"
+    },
+    {
+      "key": "prog.coins_fmt",
+      "value": "MONEDES: {0}"
+    },
+    {
+      "key": "prog.back",
+      "value": "ENRERE"
+    },
+    {
+      "key": "prog.tab.career",
+      "value": "CARRERA"
+    },
+    {
+      "key": "prog.tab.trails",
+      "value": "ESTELES"
+    },
+    {
+      "key": "prog.tab.underglow",
+      "value": "NEÓ"
+    },
+    {
+      "key": "prog.tab.titles",
+      "value": "TÍTOLS"
+    },
+    {
+      "key": "prog.tab.milestones",
+      "value": "FITES"
+    },
+    {
+      "key": "prog.max_level_prestige",
+      "value": "NIV MÀX · PRESTIGI LLEST!"
+    },
+    {
+      "key": "prog.next.prestige_ready",
+      "value": "PRESTIGI DISPONIBLE A CARRERA!"
+    },
+    {
+      "key": "prog.next.all_unlocked",
+      "value": "TOTES LES RECOMPENSES DESBLOQUEJADES!"
+    },
+    {
+      "key": "prog.next.unlock_fmt",
+      "value": "PROPER AL NIV {0}: {1}"
+    },
+    {
+      "key": "prog.stat.matches",
+      "value": "PARTIDES / VICTÒRIES"
+    },
+    {
+      "key": "prog.stat.streak",
+      "value": "RATXA (RÈCORD)"
+    },
+    {
+      "key": "prog.stat.kos",
+      "value": "ELIMINACIONS"
+    },
+    {
+      "key": "prog.stat.contracts",
+      "value": "CONTRACTES / ONADES"
+    },
+    {
+      "key": "prog.prestige_btn",
+      "value": "PUJA DE PRESTIGI! (+15% XP I +500 M)"
+    },
+    {
+      "key": "prog.prestige_locked",
+      "value": "PRESTIGI AL NIV 50 (+15% XP PER SEMPRE)"
+    },
+    {
+      "key": "prog.contracts_header",
+      "value": "CONTRACTES ACTIUS (QUALSEVOL MODE)"
+    },
+    {
+      "key": "prog.reroll_fmt",
+      "value": "CANVIA ({0})"
+    },
+    {
+      "key": "prog.mastery_header",
+      "value": "DOMINI DE MODES"
+    },
+    {
+      "key": "prog.mastery_rank_fmt",
+      "value": "RANG {0}/{1}"
+    },
+    {
+      "key": "prog.unlocked",
+      "value": "DESBLOQUEJAT"
+    },
+    {
+      "key": "prog.locked",
+      "value": "BLOQUEJAT"
+    },
+    {
+      "key": "prog.next_badge",
+      "value": "PROPER!"
+    },
+    {
+      "key": "prog.equipped",
+      "value": "EQUIPAT"
+    },
+    {
+      "key": "prog.equip",
+      "value": "EQUIPAR"
+    },
+    {
+      "key": "prog.buy_fmt",
+      "value": "COMPRAR {0}"
+    },
+    {
+      "key": "prog.unlock_prestige",
+      "value": "ARRIBA AL NIV 50 O PRESTIGI"
+    },
+    {
+      "key": "prog.unlock_rule_fmt",
+      "value": "NIV {0}  O  {1} {2}"
+    },
+    {
+      "key": "prog.milestone_prestige",
+      "value": "ESTRELLA PRESTIGI (+15% XP) + CAMPIÓ MÍTIC"
+    },
+    {
+      "key": "prog.post.title",
+      "value": "RECOMPENSES"
+    },
+    {
+      "key": "prog.post.level_up",
+      "value": "PUJADA DE NIVELL!  NIV {0} -> NIV {1}!"
+    },
+    {
+      "key": "prog.post.base",
+      "value": "Partida completada"
+    },
+    {
+      "key": "prog.post.placement",
+      "value": "Bonus de posició"
+    },
+    {
+      "key": "prog.post.combat",
+      "value": "Combat i objectius"
+    },
+    {
+      "key": "prog.post.streak_fmt",
+      "value": "Ratxa de victòries x{0}"
+    },
+    {
+      "key": "prog.post.daily",
+      "value": "Primera victòria del dia!"
+    },
+    {
+      "key": "prog.post.contracts",
+      "value": "Contractes completats"
+    },
+    {
+      "key": "prog.post.prestige_xp",
+      "value": "Multiplicador de Prestigi"
+    },
+    {
+      "key": "prog.post.mastery_up",
+      "value": "DOMINI {0} -> RANG {1}!"
+    },
+    {
+      "key": "prog.post.new_unlock",
+      "value": "NOU DESBLOQUEIG"
     }
   ]
 }

@@ -1,0 +1,254 @@
+using System;
+using System.IO;
+using MotorBrawl.Core;
+using NUnit.Framework;
+
+namespace MotorBrawl.Tests.EditMode
+{
+    /// <summary>
+    /// F-233: Pure unit tests for PlayerProgressionStore (XP curve, leveling, Coins, dual-path Armory
+    /// unlocks, Prestige Stars, rotating Contracts & Rerolls, 5 Mode Mastery tracks, Daily First-Win,
+    /// Win Streaks, JSON persistence) AND backward-compatible OnlineProtocol progression sync.
+    /// </summary>
+    public class GameEngagementEditModeTests
+    {
+        private string _tempSavePath;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _tempSavePath = Path.Combine(
+                Path.GetTempPath(),
+                $"mb_f233_editmode_{Guid.NewGuid():N}.json");
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (!string.IsNullOrEmpty(_tempSavePath) && File.Exists(_tempSavePath))
+                File.Delete(_tempSavePath);
+        }
+
+        [Test]
+        public void RecordMatchCompleted_AwardsXpCoinsLevelUp_AndPersistsAcrossReload()
+        {
+            var store = new PlayerProgressionStore(_tempSavePath);
+            Assert.AreEqual(1, store.Level);
+            Assert.AreEqual(100, store.Coins);
+            Assert.AreEqual(PlayerProgressionStore.ActiveContractSlots, store.Data.activeContracts.Count);
+
+            var summary = store.RecordMatchCompleted(new MatchPerformanceReport
+            {
+                Mode = MasteryModeId.Deathmatch,
+                IsArenaVariant = true,
+                IsOnline = true,
+                Won = true,
+                Placement0To3 = 0,
+                Eliminations = 4,
+                ItemsUsed = 5
+            }, utcDateOverride: "2026-12-31");
+
+            Assert.Greater(summary.TotalXp, 300, "Win + KOs + Daily bonus should award >300 XP.");
+            Assert.Greater(summary.TotalCoins, 150, "Win + Daily bonus + Level-up should award >150 Coins.");
+            Assert.IsTrue(summary.DailyBonusTriggered);
+            Assert.IsTrue(summary.LeveledUp, "First big win should level player from Lv 1 to at least Lv 2!");
+            Assert.GreaterOrEqual(store.Level, 2);
+            Assert.IsTrue(store.IsTrailUnlocked(TrailId.TurboSparks), "Lv 2 should auto-unlock Turbo Sparks trail!");
+            Assert.IsTrue(store.IsTitleUnlocked(TitleId.BumperBrawler), "Lv 2 should auto-unlock Bumper Brawler title!");
+            Assert.Greater(store.GetModeMasteryXp(MasteryModeId.Deathmatch), 0);
+
+            // Reload from disk into a fresh instance and verify full persistence
+            var reloaded = new PlayerProgressionStore(_tempSavePath);
+            reloaded.Load();
+            Assert.AreEqual(store.Level, reloaded.Level);
+            Assert.AreEqual(store.Coins, reloaded.Coins);
+            Assert.AreEqual(store.Data.totalXpEarned, reloaded.Data.totalXpEarned);
+            Assert.AreEqual(store.Data.currentWinStreak, reloaded.Data.currentWinStreak);
+            Assert.AreEqual(store.GetModeMasteryXp(MasteryModeId.Deathmatch), reloaded.GetModeMasteryXp(MasteryModeId.Deathmatch));
+        }
+
+        [Test]
+        public void DualPathUnlock_PurchaseWithCoins_Equip_AndRejectInsufficientFunds()
+        {
+            var store = new PlayerProgressionStore(_tempSavePath);
+            Assert.IsFalse(store.IsUnderglowUnlocked(UnderglowId.NeonCyan));
+            Assert.IsFalse(store.EquipUnderglow(UnderglowId.NeonCyan));
+
+            // Starting coins = 100, NeonCyan costs 150 -> should fail cleanly
+            Assert.IsFalse(store.TryPurchaseUnderglow(UnderglowId.NeonCyan));
+            Assert.AreEqual(100, store.Coins);
+
+            // Earn coins via match win -> buy NeonCyan early before Level 3!
+            store.Data.coins = 300;
+            Assert.IsTrue(store.TryPurchaseUnderglow(UnderglowId.NeonCyan));
+            Assert.AreEqual(150, store.Coins);
+            Assert.IsTrue(store.IsUnderglowUnlocked(UnderglowId.NeonCyan));
+            Assert.AreEqual(UnderglowId.NeonCyan, store.EquippedUnderglow);
+
+            // Buy a Title early & verify reload retains both equipped items
+            Assert.IsTrue(store.TryPurchaseTitle(TitleId.BumperBrawler));
+            Assert.AreEqual(TitleId.BumperBrawler, store.EquippedTitle);
+
+            var reloaded = new PlayerProgressionStore(_tempSavePath);
+            reloaded.Load();
+            Assert.AreEqual(UnderglowId.NeonCyan, reloaded.EquippedUnderglow);
+            Assert.AreEqual(TitleId.BumperBrawler, reloaded.EquippedTitle);
+        }
+
+        [Test]
+        public void DailyFirstWin_AndWinStreak_DeduplicateAndResetCleanly()
+        {
+            var store = new PlayerProgressionStore(_tempSavePath);
+
+            var win1 = store.RecordMatchCompleted(new MatchPerformanceReport { Mode = MasteryModeId.CrownRush, Won = true }, "2026-12-31");
+            Assert.IsTrue(win1.DailyBonusTriggered);
+            Assert.AreEqual(1, win1.NewWinStreak);
+            Assert.AreEqual(0, win1.StreakXp);
+
+            var win2SameDay = store.RecordMatchCompleted(new MatchPerformanceReport { Mode = MasteryModeId.CrownRush, Won = true }, "2026-12-31");
+            Assert.IsFalse(win2SameDay.DailyBonusTriggered, "Daily bonus must trigger at most once per UTC day.");
+            Assert.AreEqual(2, win2SameDay.NewWinStreak);
+            Assert.Greater(win2SameDay.StreakXp, 0, "Win streak x2 should grant bonus Streak XP.");
+
+            var loss = store.RecordMatchCompleted(new MatchPerformanceReport { Mode = MasteryModeId.CrownRush, Won = false, Placement0To3 = 2 }, "2026-12-31");
+            Assert.AreEqual(0, loss.NewWinStreak);
+            Assert.AreEqual(2, store.Data.bestWinStreak);
+
+            var winNextDay = store.RecordMatchCompleted(new MatchPerformanceReport { Mode = MasteryModeId.CrownRush, Won = true }, "2027-01-01");
+            Assert.IsTrue(winNextDay.DailyBonusTriggered, "Next UTC day should re-enable Daily First-Win Bonus.");
+        }
+
+        [Test]
+        public void Contracts_CompleteAutoRefill_AndRerollCostsCoins()
+        {
+            var store = new PlayerProgressionStore(_tempSavePath);
+            // Force slot 0 to template 2 (Win 1 match)
+            store.Data.activeContracts[0] = new ActiveContractState { templateId = 2, progress = 0 };
+            int beforeCompleted = store.Data.contractsCompleted;
+
+            var summary = store.RecordMatchCompleted(new MatchPerformanceReport
+            {
+                Mode = MasteryModeId.RaceMode,
+                Won = true,
+                Placement0To3 = 0
+            }, "2026-12-31");
+
+            Assert.Greater(store.Data.contractsCompleted, beforeCompleted);
+            Assert.Greater(summary.ContractXp, 0);
+            Assert.Greater(summary.CompletedContractLabels.Count, 0);
+            Assert.AreNotEqual(2, store.Data.activeContracts[0].templateId, "Completed contract should refill with a fresh template.");
+
+            int prevTemplate = store.Data.activeContracts[1].templateId;
+            int coinsBefore = store.Coins;
+            Assert.IsTrue(store.TryRerollContract(1));
+            Assert.AreEqual(coinsBefore - PlayerProgressionStore.ContractRerollCost, store.Coins);
+            Assert.AreNotEqual(prevTemplate, store.Data.activeContracts[1].templateId);
+        }
+
+        [Test]
+        public void Prestige_RequiresLevel50_GrantsStarCoinsMultiplierAndMythicTitle()
+        {
+            var store = new PlayerProgressionStore(_tempSavePath);
+            Assert.IsFalse(store.CanPrestige);
+            Assert.IsFalse(store.TryPrestige());
+
+            store.Data.level = PlayerProgressionStore.MaxLevelBeforePrestige;
+            Assert.IsTrue(store.CanPrestige);
+            int coinsBefore = store.Coins;
+
+            Assert.IsTrue(store.TryPrestige());
+            Assert.AreEqual(1, store.Prestige);
+            Assert.AreEqual(1, store.Level);
+            Assert.AreEqual(coinsBefore + PlayerProgressionStore.PrestigeCoinBonus, store.Coins);
+            Assert.Greater(store.PrestigeXpMultiplier, 1.14f);
+            Assert.IsTrue(store.IsTitleUnlocked(TitleId.MythicBrawler));
+
+            var postPrestigeMatch = store.RecordMatchCompleted(new MatchPerformanceReport
+            {
+                Mode = MasteryModeId.Scrap,
+                Won = true,
+                ScrapWavesCleared = 4,
+                ScrapEnemiesDefeated = 25
+            }, "2026-12-31");
+            Assert.Greater(postPrestigeMatch.PrestigeBonusXp, 0, "Prestige 1 should add +15% XP bonus.");
+        }
+
+        [Test]
+        public void OnlineProtocol_ProgressionTailRoundTrip_AndLegacyBackwardCompatibility()
+        {
+            // 1. Full OnlineLobbyState round-trip including Progression fields
+            var lobby = new OnlineLobbyState { RoomName = "Flex Arena" };
+            int s0 = lobby.AssignClient(10UL, "Xavi", HatId.RoyalCrown, 7);
+            int s2 = lobby.AssignClient(30UL, "Roger", HatId.ChampionHalo, 0);
+            Assert.AreEqual(0, s0);
+            Assert.AreEqual(1, s2);
+
+            lobby.Slots[0].PlayerLevel = 27;
+            lobby.Slots[0].Prestige = 2;
+            lobby.Slots[0].Title = TitleId.ArenaLegend;
+            lobby.Slots[0].Trail = TrailId.RainbowNitro;
+            lobby.Slots[0].Underglow = UnderglowId.SunGold;
+
+            lobby.Slots[1].PlayerLevel = 12;
+            lobby.Slots[1].Prestige = 0;
+            lobby.Slots[1].Title = TitleId.CrownThief;
+            lobby.Slots[1].Trail = TrailId.CyberLightning;
+            lobby.Slots[1].Underglow = UnderglowId.NeonCyan;
+
+            byte[] wire = lobby.Serialize();
+            Assert.IsTrue(OnlineLobbyState.TryDeserialize(wire, out OnlineLobbyState parsed));
+            Assert.AreEqual(27, parsed.Slots[0].PlayerLevel);
+            Assert.AreEqual(2, parsed.Slots[0].Prestige);
+            Assert.AreEqual(TitleId.ArenaLegend, parsed.Slots[0].Title);
+            Assert.AreEqual(TrailId.RainbowNitro, parsed.Slots[0].Trail);
+            Assert.AreEqual(UnderglowId.SunGold, parsed.Slots[0].Underglow);
+            Assert.AreEqual(12, parsed.Slots[1].PlayerLevel);
+            Assert.AreEqual(TitleId.CrownThief, parsed.Slots[1].Title);
+            Assert.AreEqual(TrailId.CyberLightning, parsed.Slots[1].Trail);
+
+            // CompactOccupiedSlots preserves progression when a middle slot leaves
+            lobby.RemoveClient(10UL);
+            lobby.CompactOccupiedSlots();
+            Assert.AreEqual(12, lobby.Slots[0].PlayerLevel);
+            Assert.AreEqual(TitleId.CrownThief, lobby.Slots[0].Title);
+            Assert.AreEqual(TrailId.CyberLightning, lobby.Slots[0].Trail);
+
+            // 2. OnlineLobbyUpdatePacket 10-byte progression round-trip + legacy 2-byte/3-byte compat
+            var fullPkt = new OnlineLobbyUpdatePacket
+            {
+                Hat = HatId.PropellerCap,
+                Ready = true,
+                ColorIndex = 5,
+                HasColor = true,
+                HasProgression = true,
+                PlayerLevel = 19,
+                Prestige = 1,
+                Title = TitleId.ChaosMaster,
+                Trail = TrailId.RoyalPlasma,
+                Underglow = UnderglowId.RoyalViolet
+            };
+            byte[] fullBytes = fullPkt.Serialize();
+            Assert.AreEqual(10, fullBytes.Length);
+            var parsedFull = OnlineLobbyUpdatePacket.Deserialize(fullBytes);
+            Assert.IsTrue(parsedFull.HasProgression);
+            Assert.IsTrue(parsedFull.HasColor);
+            Assert.AreEqual(19, parsedFull.PlayerLevel);
+            Assert.AreEqual(1, parsedFull.Prestige);
+            Assert.AreEqual(TitleId.ChaosMaster, parsedFull.Title);
+            Assert.AreEqual(TrailId.RoyalPlasma, parsedFull.Trail);
+            Assert.AreEqual(UnderglowId.RoyalViolet, parsedFull.Underglow);
+
+            var legacy2 = OnlineLobbyUpdatePacket.Deserialize(new byte[] { (byte)HatId.TopHat, 1 });
+            Assert.AreEqual(HatId.TopHat, legacy2.Hat);
+            Assert.IsTrue(legacy2.Ready);
+            Assert.IsFalse(legacy2.HasColor);
+            Assert.IsFalse(legacy2.HasProgression);
+
+            var legacy3 = OnlineLobbyUpdatePacket.Deserialize(new byte[] { (byte)HatId.VikingHelmet, 0, 8 });
+            Assert.AreEqual(HatId.VikingHelmet, legacy3.Hat);
+            Assert.IsTrue(legacy3.HasColor);
+            Assert.AreEqual(8, legacy3.ColorIndex);
+            Assert.IsFalse(legacy3.HasProgression);
+        }
+    }
+}

@@ -183,6 +183,36 @@ namespace MotorBrawl.Online
             EnsureNetcodeComponents();
             OnlineChatUI.EnsureAttached(this);
             SceneManager.sceneLoaded += HandleSceneLoaded;
+            PlayerProgressionStore.Shared.OnProgressionChanged += HandleLocalProgressionChanged;
+        }
+
+        private static void ApplyLocalProgressionToSlot(OnlineSlotInfo slot)
+        {
+            if (slot == null) return;
+            var prog = PlayerProgressionStore.Shared;
+            slot.PlayerLevel = (ushort)Mathf.Clamp(prog.Level, 1, PlayerProgressionStore.MaxLevelBeforePrestige);
+            slot.Prestige = (byte)Mathf.Clamp(prog.Prestige, 0, 255);
+            slot.Title = prog.EquippedTitle;
+            slot.Trail = prog.EquippedTrail;
+            slot.Underglow = prog.EquippedUnderglow;
+        }
+
+        private void HandleLocalProgressionChanged()
+        {
+            if (!IsOnlineSessionActive || LocalSlotIndex < 0 || LocalSlotIndex >= OnlineLobbyState.MaxSlots)
+                return;
+            var slot = LobbyState.Slots[LocalSlotIndex];
+            ApplyLocalProgressionToSlot(slot);
+            if (IsHost)
+            {
+                BroadcastLobbySnapshot();
+                OnLobbyStateChanged?.Invoke();
+            }
+            else if (IsClientOnly)
+            {
+                SendClientLobbyUpdate(slot.Hat, slot.Ready, slot.ColorIndex, includeColor: true);
+                OnLobbyStateChanged?.Invoke();
+            }
         }
 
         private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
@@ -275,6 +305,8 @@ namespace MotorBrawl.Online
 
             Role = OnlineRole.Host;
             LocalSlotIndex = LobbyState.AssignClient(_networkManager.LocalClientId, "Host (P1)", _localPreferredHat, _localPreferredColorIndex);
+            if (LocalSlotIndex >= 0 && LocalSlotIndex < OnlineLobbyState.MaxSlots)
+                ApplyLocalProgressionToSlot(LobbyState.Slots[LocalSlotIndex]);
             LobbyState.EnsureDistinctBotColors(OnlineCarColorUtility.Count);
             RegisterNamedMessages();
 
@@ -974,12 +1006,19 @@ namespace MotorBrawl.Online
         private void SendClientLobbyUpdate(HatId hat, bool ready, int colorIndex, bool includeColor = true)
         {
             if (!IsClientOnly) return;
+            var prog = PlayerProgressionStore.Shared;
             var pkt = new OnlineLobbyUpdatePacket
             {
                 Hat = hat,
                 Ready = ready,
                 ColorIndex = (byte)OnlineCarColorUtility.WrapIndex(colorIndex),
-                HasColor = includeColor
+                HasColor = includeColor,
+                HasProgression = true,
+                PlayerLevel = (ushort)Mathf.Clamp(prog.Level, 1, PlayerProgressionStore.MaxLevelBeforePrestige),
+                Prestige = (byte)Mathf.Clamp(prog.Prestige, 0, 255),
+                Title = prog.EquippedTitle,
+                Trail = prog.EquippedTrail,
+                Underglow = prog.EquippedUnderglow
             };
             SendNamedMessage(MsgLobbyUpdate, NetworkManager.ServerClientId, pkt.Serialize(), NetworkDelivery.ReliableSequenced);
         }
@@ -1041,6 +1080,14 @@ namespace MotorBrawl.Online
             {
                 LobbyState.Slots[slot].ColorIndex = OnlineCarColorUtility.WrapIndex(pkt.ColorIndex);
                 LobbyState.EnsureDistinctBotColors(OnlineCarColorUtility.Count);
+            }
+            if (pkt.HasProgression)
+            {
+                LobbyState.Slots[slot].PlayerLevel = pkt.PlayerLevel < 1 ? (ushort)1 : pkt.PlayerLevel;
+                LobbyState.Slots[slot].Prestige = pkt.Prestige;
+                LobbyState.Slots[slot].Title = pkt.Title;
+                LobbyState.Slots[slot].Trail = pkt.Trail;
+                LobbyState.Slots[slot].Underglow = pkt.Underglow;
             }
             BroadcastLobbySnapshot();
             OnLobbyStateChanged?.Invoke();
@@ -1580,6 +1627,7 @@ namespace MotorBrawl.Online
         private void OnDestroy()
         {
             SceneManager.sceneLoaded -= HandleSceneLoaded;
+            PlayerProgressionStore.Shared.OnProgressionChanged -= HandleLocalProgressionChanged;
             if (Instance == this)
             {
                 Disconnect();
