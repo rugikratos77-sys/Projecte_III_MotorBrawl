@@ -84,10 +84,10 @@ namespace MotorBrawl.Engagement
                         glow = slot.Underglow;
                     }
                 }
-                else if (i == 0)
+                else
                 {
-                    trail = store.EquippedTrail;
-                    glow = store.EquippedUnderglow;
+                    trail = store.GetEquippedTrail(i);
+                    glow = store.GetEquippedUnderglow(i);
                 }
 
                 CarProgressionVisuals vis = p.GetComponent<CarProgressionVisuals>();

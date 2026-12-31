@@ -8,11 +8,10 @@ using UnityEngine.UI;
 namespace MotorBrawl.Engagement
 {
     /// <summary>
-    /// F-233: Sleek, animated Post-Match XP & Unlock Breakdown Card shown on the left side
-    /// after ANY match ends (never blocking the centered Victory/Defeat NEXT ROUND / EXIT buttons!).
-    /// Animates XP bar fill, count-up numbers, Level-Up celebration badge, Coins earned,
-    /// completed Contracts, newly unlocked Armory rewards, and the "NEXT UNLOCK" teaser.
-    /// Runs on Time.unscaledDeltaTime so it animates smoothly even when FinishRoundMenu freezes timeScale=0!
+    /// F-233 / F-235: Seamlessly integrated horizontal Post-Match Progression Banner matching
+    /// FinishRoundMenu's exact 780px width & Cartoon Arcade framing, docked cleanly centered directly
+    /// underneath the Victory panel (or top-center above ScrapResultUI in SCRAP Co-op) so Victory +
+    /// Career XP feel like one unified native end-of-match screen!
     /// </summary>
     public sealed class PostMatchProgressionUI : MonoBehaviour
     {
@@ -30,6 +29,9 @@ namespace MotorBrawl.Engagement
         private GameObject _levelUpBadge;
         private RectTransform _levelUpRt;
 
+        private bool _dockTop;
+        private float _restY;
+        private float _startY;
         private float _elapsed;
         private bool _playedLevelUpSfx;
         private const float CountDuration = 1.25f;
@@ -71,100 +73,88 @@ namespace MotorBrawl.Engagement
             _playedLevelUpSfx = false;
             CartoonUITheme.RefreshFontCache();
 
-            // Left-docked comic card — leaves centered Victory/SCRAP/Campaign buttons 100% clear!
+            // Match FinishRoundMenu's exact 780px width docked cleanly centered beneath Victory
+            // (or cleanly top-center above ScrapResultUI in SCRAP Co-op so nothing ever overlaps!).
+            _dockTop = GameModeConfig.IsScrapMode;
+            float height = _dockTop ? 156f : 212f;
+            _restY = _dockTop ? -14f : 24f;
+            _startY = _dockTop ? 170f : -230f;
+
             GameObject card = new GameObject("MatchRewardsCard", typeof(RectTransform));
             card.transform.SetParent(transform, false);
             _cardRt = card.GetComponent<RectTransform>();
-            _cardRt.anchorMin = new Vector2(0f, 0.5f);
-            _cardRt.anchorMax = new Vector2(0f, 0.5f);
-            _cardRt.pivot = new Vector2(0f, 0.5f);
-            _cardRt.anchoredPosition = new Vector2(-460f, -12f);
-            _cardRt.sizeDelta = new Vector2(438f, 492f);
+            _cardRt.anchorMin = new Vector2(0.5f, _dockTop ? 1f : 0f);
+            _cardRt.anchorMax = new Vector2(0.5f, _dockTop ? 1f : 0f);
+            _cardRt.pivot = new Vector2(0.5f, _dockTop ? 1f : 0f);
+            _cardRt.anchoredPosition = new Vector2(0f, _startY);
+            _cardRt.sizeDelta = new Vector2(780f, height);
 
             _cg = card.AddComponent<CanvasGroup>();
             _cg.alpha = 0f;
 
             Image bg = card.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(bg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -10f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
+            CartoonUITheme.StyleComicBox(bg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -8f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
 
-            // Top Ribbon
-            GameObject ribbon = new GameObject("HeaderRibbon", typeof(RectTransform));
-            ribbon.transform.SetParent(card.transform, false);
-            RectTransform ribRt = ribbon.GetComponent<RectTransform>();
-            ribRt.anchorMin = new Vector2(0.5f, 1f);
-            ribRt.anchorMax = new Vector2(0.5f, 1f);
-            ribRt.pivot = new Vector2(0.5f, 0.5f);
-            ribRt.anchoredPosition = new Vector2(0f, 2f);
-            ribRt.sizeDelta = new Vector2(316f, 46f);
-            Image ribBg = ribbon.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(ribBg, CartoonUITheme.RoyalPurple, pill: true, shadowOffsetY: -4f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
-            CartoonUITheme.CreateComicText("RibTxt", ribbon.transform,
-                Vector2.zero, Vector2.one, new Vector2(10f, 0f), new Vector2(-10f, 0f),
-                LocalizationManager.Get("prog.post.title", "MATCH REWARDS"), 22f, Color.white, TextAlignmentOptions.Center, true, true);
+            // LEFT COLUMN (0..49%): Rank Level Circle + Animated XP Bar + XP/Coins Pills + Level-Up Stamp
+            GameObject lvObj = new GameObject("LevelCircle", typeof(RectTransform));
+            lvObj.transform.SetParent(card.transform, false);
+            RectTransform lRt = lvObj.GetComponent<RectTransform>();
+            lRt.anchorMin = new Vector2(0f, 1f);
+            lRt.anchorMax = new Vector2(0f, 1f);
+            lRt.pivot = new Vector2(0f, 1f);
+            lRt.anchoredPosition = new Vector2(18f, -16f);
+            lRt.sizeDelta = new Vector2(68f, 68f);
+            _levelPillBg = lvObj.AddComponent<Image>();
+            Color initRankCol = PlayerProgressionStore.GetCareerRankColor(summary.OldLevel, PlayerProgressionStore.Shared.Prestige);
+            CartoonUITheme.StyleComicCircle(_levelPillBg, initRankCol, -3f, true, CartoonUITheme.InkNavy);
+            _levelPillText = CartoonUITheme.CreateComicText("LvTxt", lvObj.transform,
+                Vector2.zero, Vector2.one, new Vector2(4f, 0f), new Vector2(-4f, 0f),
+                PlayerProgressionStore.FormatLevelBadge(summary.OldLevel, PlayerProgressionStore.Shared.Prestige),
+                18f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
+            _levelPillText.enableWordWrapping = false;
+            _levelPillText.enableAutoSizing = true;
+            _levelPillText.fontSizeMin = 11f;
+            _levelPillText.fontSizeMax = 18f;
 
-            // Dismiss X button
-            CartoonUITheme.CreateComicButton("CloseBtn", card.transform,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-12f, -12f), new Vector2(34f, 34f),
-                CartoonUITheme.CoralRed, "X", 16f, Color.white,
-                () => Destroy(gameObject), out _, out _, pill: true, shadowY: -2f);
-
-            // Big XP + Coins Hero Pills Row
+            // +XP and +Coins pills next to level circle
             GameObject xpPill = new GameObject("XpGainPill", typeof(RectTransform));
             xpPill.transform.SetParent(card.transform, false);
             RectTransform xpRt = xpPill.GetComponent<RectTransform>();
             xpRt.anchorMin = new Vector2(0f, 1f);
-            xpRt.anchorMax = new Vector2(0.52f, 1f);
-            xpRt.offsetMin = new Vector2(18f, -86f);
-            xpRt.offsetMax = new Vector2(-6f, -38f);
+            xpRt.anchorMax = new Vector2(0f, 1f);
+            xpRt.pivot = new Vector2(0f, 1f);
+            xpRt.anchoredPosition = new Vector2(96f, -18f);
+            xpRt.sizeDelta = new Vector2(138f, 34f);
             Image xpBg = xpPill.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(xpBg, CartoonUITheme.ArcadeBlue, pill: true, shadowOffsetY: -3f, addInkBorder: true);
+            CartoonUITheme.StyleComicBox(xpBg, CartoonUITheme.ArcadeBlue, pill: true, shadowOffsetY: -2f, addInkBorder: true);
             _xpGainText = CartoonUITheme.CreateComicText("XpGainTxt", xpPill.transform,
-                Vector2.zero, Vector2.one, new Vector2(8f, 0f), new Vector2(-8f, 0f),
-                "+0 XP", 23f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
+                Vector2.zero, Vector2.one, new Vector2(6f, 0f), new Vector2(-6f, 0f),
+                "+0 XP", 19f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
 
             GameObject coinPill = new GameObject("CoinsGainPill", typeof(RectTransform));
             coinPill.transform.SetParent(card.transform, false);
             RectTransform cRt = coinPill.GetComponent<RectTransform>();
-            cRt.anchorMin = new Vector2(0.52f, 1f);
-            cRt.anchorMax = new Vector2(1f, 1f);
-            cRt.offsetMin = new Vector2(6f, -86f);
-            cRt.offsetMax = new Vector2(-18f, -38f);
+            cRt.anchorMin = new Vector2(0f, 1f);
+            cRt.anchorMax = new Vector2(0f, 1f);
+            cRt.pivot = new Vector2(0f, 1f);
+            cRt.anchoredPosition = new Vector2(242f, -18f);
+            cRt.sizeDelta = new Vector2(130f, 34f);
             Image cBg = coinPill.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(cBg, CartoonUITheme.SunGold, pill: true, shadowOffsetY: -3f, addInkBorder: true);
+            CartoonUITheme.StyleComicBox(cBg, CartoonUITheme.SunGold, pill: true, shadowOffsetY: -2f, addInkBorder: true);
             string coinsShort = LocalizationManager.Get("prog.coins_short", "C");
             _coinsGainText = CartoonUITheme.CreateComicText("CoinsGainTxt", coinPill.transform,
-                Vector2.zero, Vector2.one, new Vector2(8f, 0f), new Vector2(-8f, 0f),
-                $"+0 {coinsShort}", 23f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
+                Vector2.zero, Vector2.one, new Vector2(6f, 0f), new Vector2(-6f, 0f),
+                $"+0 {coinsShort}", 19f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
 
-            // Level Pill + Animated XP Bar
-            GameObject lvPill = new GameObject("LevelPill", typeof(RectTransform));
-            lvPill.transform.SetParent(card.transform, false);
-            RectTransform lRt = lvPill.GetComponent<RectTransform>();
-            lRt.anchorMin = new Vector2(0f, 1f);
-            lRt.anchorMax = new Vector2(0f, 1f);
-            lRt.pivot = new Vector2(0f, 1f);
-            lRt.anchoredPosition = new Vector2(18f, -98f);
-            lRt.sizeDelta = new Vector2(92f, 32f);
-            _levelPillBg = lvPill.AddComponent<Image>();
-            Color initRankCol = PlayerProgressionStore.GetCareerRankColor(summary.OldLevel, PlayerProgressionStore.Shared.Prestige);
-            CartoonUITheme.StyleComicBox(_levelPillBg, initRankCol, pill: true, shadowOffsetY: -2f, addInkBorder: true);
-            _levelPillText = CartoonUITheme.CreateComicText("LvTxt", lvPill.transform,
-                Vector2.zero, Vector2.one, new Vector2(4f, 0f), new Vector2(-4f, 0f),
-                PlayerProgressionStore.FormatLevelBadge(summary.OldLevel, PlayerProgressionStore.Shared.Prestige),
-                15.5f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
-            _levelPillText.enableWordWrapping = false;
-            _levelPillText.enableAutoSizing = true;
-            _levelPillText.fontSizeMin = 10.5f;
-            _levelPillText.fontSizeMax = 15.5f;
-
+            // Animated XP Progress Bar
             GameObject track = new GameObject("XpTrack", typeof(RectTransform));
             track.transform.SetParent(card.transform, false);
             RectTransform trRt = track.GetComponent<RectTransform>();
             trRt.anchorMin = new Vector2(0f, 1f);
-            trRt.anchorMax = new Vector2(1f, 1f);
-            trRt.offsetMin = new Vector2(118f, -128f);
-            trRt.offsetMax = new Vector2(-18f, -100f);
+            trRt.anchorMax = new Vector2(0f, 1f);
+            trRt.pivot = new Vector2(0f, 1f);
+            trRt.anchoredPosition = new Vector2(96f, -58f);
+            trRt.sizeDelta = new Vector2(276f, 26f);
             Image trImg = track.AddComponent<Image>();
 
             GameObject fill = new GameObject("XpFill", typeof(RectTransform));
@@ -175,103 +165,113 @@ namespace MotorBrawl.Engagement
             fRt.offsetMin = new Vector2(2f, 2f);
             fRt.offsetMax = new Vector2(-2f, -2f);
             _xpFillImg = fill.AddComponent<Image>();
-            CartoonUITheme.StyleProgressBar(trImg, _xpFillImg, CartoonUITheme.NavyDeep, CartoonUITheme.Emerald, 28f);
+            CartoonUITheme.StyleProgressBar(trImg, _xpFillImg, CartoonUITheme.NavyDeep, CartoonUITheme.Emerald, 26f);
 
             _xpBarNumText = CartoonUITheme.CreateComicText("XpBarNum", track.transform,
                 Vector2.zero, Vector2.one, new Vector2(6f, 0f), new Vector2(-6f, 0f),
                 "0 / 250 XP", 14.5f, Color.white, TextAlignmentOptions.Center, true, false);
 
-            // Optional Level-Up Celebration Banner
-            float bodyTopY = -140f;
+            // Level-Up Celebration Banner (or Next Unlock Teaser inside left bottom)
             if (summary.LeveledUp)
             {
                 _levelUpBadge = new GameObject("LevelUpBanner", typeof(RectTransform));
                 _levelUpBadge.transform.SetParent(card.transform, false);
                 _levelUpRt = _levelUpBadge.GetComponent<RectTransform>();
                 _levelUpRt.anchorMin = new Vector2(0f, 1f);
-                _levelUpRt.anchorMax = new Vector2(1f, 1f);
-                _levelUpRt.offsetMin = new Vector2(18f, -180f);
-                _levelUpRt.offsetMax = new Vector2(-18f, -138f);
+                _levelUpRt.anchorMax = new Vector2(0f, 1f);
+                _levelUpRt.pivot = new Vector2(0f, 1f);
+                _levelUpRt.anchoredPosition = new Vector2(18f, -96f);
+                _levelUpRt.sizeDelta = new Vector2(354f, 36f);
                 Image luBg = _levelUpBadge.AddComponent<Image>();
-                CartoonUITheme.StyleComicBox(luBg, CartoonUITheme.Emerald, pill: true, shadowOffsetY: -3f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
+                CartoonUITheme.StyleComicBox(luBg, CartoonUITheme.Emerald, pill: true, shadowOffsetY: -2f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
                 string luFmt = LocalizationManager.Get("prog.post.level_up", "LEVEL UP!  LV {0} -> LV {1}!");
-                CartoonUITheme.CreateComicText("LuTxt", _levelUpBadge.transform,
+                TextMeshProUGUI luTxt = CartoonUITheme.CreateComicText("LuTxt", _levelUpBadge.transform,
                     Vector2.zero, Vector2.one, new Vector2(8f, 0f), new Vector2(-8f, 0f),
-                    string.Format(luFmt, summary.OldLevel, summary.NewLevel), 18f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
+                    string.Format(luFmt, summary.OldLevel, summary.NewLevel), 16.5f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
+                luTxt.enableWordWrapping = false;
+                luTxt.enableAutoSizing = true;
+                luTxt.fontSizeMin = 12f;
+                luTxt.fontSizeMax = 16.5f;
                 _levelUpBadge.SetActive(false);
-                bodyTopY = -188f;
             }
 
-            // Itemized Breakdown & Highlights Box
+            // RIGHT COLUMN (50..100%): Compact Cream Breakdown & Unlocks Card
             GameObject bodyBox = new GameObject("BreakdownBox", typeof(RectTransform));
             bodyBox.transform.SetParent(card.transform, false);
             RectTransform bbRt = bodyBox.GetComponent<RectTransform>();
-            bbRt.anchorMin = new Vector2(0f, 0f);
+            bbRt.anchorMin = new Vector2(0.50f, 0f);
             bbRt.anchorMax = new Vector2(1f, 1f);
-            bbRt.offsetMin = new Vector2(18f, 68f);
-            bbRt.offsetMax = new Vector2(-18f, bodyTopY);
+            bbRt.offsetMin = new Vector2(4f, _dockTop ? 14f : 52f);
+            bbRt.offsetMax = new Vector2(-16f, -14f);
             Image bbImg = bodyBox.AddComponent<Image>();
             CartoonUITheme.StyleComicBox(bbImg, CartoonUITheme.CreamCard, pill: false, shadowOffsetY: -3f, addInkBorder: true);
 
             string breakdownText = BuildBreakdownMarkup(summary);
             TextMeshProUGUI bodyTxt = CartoonUITheme.CreateComicText("BreakdownText", bodyBox.transform,
-                Vector2.zero, Vector2.one, new Vector2(14f, 10f), new Vector2(-14f, -10f),
-                breakdownText, 19.5f, CartoonUITheme.InkNavy, TextAlignmentOptions.TopLeft, true, false);
+                Vector2.zero, Vector2.one, new Vector2(12f, 6f), new Vector2(-12f, -6f),
+                breakdownText, 16.5f, CartoonUITheme.InkNavy, TextAlignmentOptions.MidlineLeft, true, false);
             bodyTxt.richText = true;
-            bodyTxt.lineSpacing = 6f;
+            bodyTxt.lineSpacing = 2.5f;
             bodyTxt.enableWordWrapping = true;
             bodyTxt.enableAutoSizing = true;
-            bodyTxt.fontSizeMin = 14f;
-            bodyTxt.fontSizeMax = 19.5f;
+            bodyTxt.fontSizeMin = 11.5f;
+            bodyTxt.fontSizeMax = 16.5f;
 
-            // Bottom "NEXT UNLOCK" Teaser Strip
-            GameObject nextStrip = new GameObject("NextUnlockStrip", typeof(RectTransform));
-            nextStrip.transform.SetParent(card.transform, false);
-            RectTransform nsRt = nextStrip.GetComponent<RectTransform>();
-            nsRt.anchorMin = new Vector2(0f, 0f);
-            nsRt.anchorMax = new Vector2(1f, 0f);
-            nsRt.offsetMin = new Vector2(18f, 16f);
-            nsRt.offsetMax = new Vector2(-18f, 58f);
-            Image nsImg = nextStrip.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(nsImg, CartoonUITheme.NavyDeep, pill: true, shadowOffsetY: -2f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
-            TextMeshProUGUI nsTxt = CartoonUITheme.CreateComicText("NextTeaserTxt", nextStrip.transform,
-                Vector2.zero, Vector2.one, new Vector2(12f, 0f), new Vector2(-12f, 0f),
-                summary.NextUnlockHint, 16.5f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, true, false);
-            nsTxt.enableWordWrapping = false;
-            nsTxt.enableAutoSizing = true;
-            nsTxt.fontSizeMin = 12f;
-            nsTxt.fontSizeMax = 16.5f;
+            // Full-width bottom "NEXT UNLOCK" teaser strip (shown on standard 212px card)
+            if (!_dockTop)
+            {
+                GameObject nextStrip = new GameObject("NextUnlockStrip", typeof(RectTransform));
+                nextStrip.transform.SetParent(card.transform, false);
+                RectTransform nsRt = nextStrip.GetComponent<RectTransform>();
+                nsRt.anchorMin = new Vector2(0f, 0f);
+                nsRt.anchorMax = new Vector2(1f, 0f);
+                nsRt.offsetMin = new Vector2(18f, 12f);
+                nsRt.offsetMax = new Vector2(-16f, 44f);
+                Image nsImg = nextStrip.AddComponent<Image>();
+                CartoonUITheme.StyleComicBox(nsImg, CartoonUITheme.NavyDeep, pill: true, shadowOffsetY: -2f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
+                TextMeshProUGUI nsTxt = CartoonUITheme.CreateComicText("NextTeaserTxt", nextStrip.transform,
+                    Vector2.zero, Vector2.one, new Vector2(12f, 0f), new Vector2(-12f, 0f),
+                    summary.NextUnlockHint, 15.5f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, true, false);
+                nsTxt.enableWordWrapping = false;
+                nsTxt.enableAutoSizing = true;
+                nsTxt.fontSizeMin = 11.5f;
+                nsTxt.fontSizeMax = 15.5f;
+            }
 
             Transform cBorder = card.transform.Find("MB_ComicBorder");
             if (cBorder != null) cBorder.SetAsLastSibling();
-            ribbon.transform.SetAsLastSibling();
         }
 
         private static string BuildBreakdownMarkup(MatchRewardSummary s)
         {
-            var lines = new List<string>(10);
-            lines.Add($"{LocalizationManager.Get("prog.post.base", "Match Completed")}:  <color=#0F62C9>+{s.BaseXp} XP</color>");
+            var lines = new List<string>(8);
+            string baseLine = $"{LocalizationManager.Get("prog.post.base", "Match")}: <color=#0F62C9>+{s.BaseXp}</color>";
             if (s.WinXp > 0)
-                lines.Add($"{LocalizationManager.Get("prog.post.placement", "Placement Bonus")}:  <color=#0E8A36>+{s.WinXp} XP</color>");
-            if (s.PerformanceXp > 0)
-                lines.Add($"{LocalizationManager.Get("prog.post.combat", "Combat & Objectives")}:  <color=#C9480A>+{s.PerformanceXp} XP</color>");
-            if (s.StreakXp > 0)
-                lines.Add($"{string.Format(LocalizationManager.Get("prog.post.streak_fmt", "Win Streak x{0}"), s.NewWinStreak)}:  <color=#D9381E>+{s.StreakXp} XP</color>");
-            if (s.DailyBonusTriggered)
-                lines.Add($"{LocalizationManager.Get("prog.post.daily", "Daily First Win!")}:  <color=#9E24CC>+{s.DailyBonusXp} XP</color>");
-            if (s.ContractXp > 0)
-                lines.Add($"{LocalizationManager.Get("prog.post.contracts", "Contracts Cleared")}:  <color=#0E8A36>+{s.ContractXp} XP</color>");
-            if (s.PrestigeBonusXp > 0)
-                lines.Add($"{LocalizationManager.Get("prog.post.prestige_xp", "Prestige Multiplier")}:  <color=#9E24CC>+{s.PrestigeBonusXp} XP</color>");
+                baseLine += $"  |  {LocalizationManager.Get("prog.post.placement", "Placement")}: <color=#0E8A36>+{s.WinXp}</color>";
+            lines.Add(baseLine);
 
+            if (s.PerformanceXp > 0 || s.StreakXp > 0)
+            {
+                string second = "";
+                if (s.PerformanceXp > 0)
+                    second = $"{LocalizationManager.Get("prog.post.combat", "Combat")}: <color=#C9480A>+{s.PerformanceXp}</color>";
+                if (s.StreakXp > 0)
+                {
+                    string st = $"{string.Format(LocalizationManager.Get("prog.post.streak_fmt", "Streak x{0}"), s.NewWinStreak)}: <color=#D9381E>+{s.StreakXp}</color>";
+                    second = string.IsNullOrEmpty(second) ? st : $"{second}  |  {st}";
+                }
+                lines.Add(second);
+            }
+            if (s.DailyBonusTriggered)
+                lines.Add($"{LocalizationManager.Get("prog.post.daily", "Daily First Win!")}: <color=#9E24CC>+{s.DailyBonusXp} XP</color>");
             if (s.MasteryRankedUp)
             {
                 string mFmt = LocalizationManager.Get("prog.post.mastery_up", "{0} MASTERY -> RANK {1}!");
                 lines.Add($"<color=#5B1BB5>{string.Format(mFmt, PlayerProgressionStore.GetModeName(s.Mode), s.NewMasteryRank)}</color>");
             }
-            for (int i = 0; i < s.CompletedContractLabels.Count && i < 2; i++)
+            for (int i = 0; i < s.CompletedContractLabels.Count && i < 1; i++)
                 lines.Add($"<color=#0E8A36>[OK] {s.CompletedContractLabels[i]}</color>");
-            for (int i = 0; i < s.NewlyUnlockedLabels.Count && i < 3; i++)
+            for (int i = 0; i < s.NewlyUnlockedLabels.Count && i < 2; i++)
             {
                 string unlPrefix = LocalizationManager.Get("prog.post.new_unlock", "NEW UNLOCK");
                 lines.Add($"<color=#C9216B>[+] {unlPrefix}: {s.NewlyUnlockedLabels[i].ToUpperInvariant()}</color>");
@@ -284,15 +284,13 @@ namespace MotorBrawl.Engagement
             if (_summary == null) return;
             _elapsed += Time.unscaledDeltaTime;
 
-            // Smooth slide-in from left
-            float slideT = Mathf.Clamp01(_elapsed / 0.34f);
+            float slideT = Mathf.Clamp01(_elapsed / 0.32f);
             float slideEase = 1f - Mathf.Pow(1f - slideT, 3f);
             if (_cg != null) _cg.alpha = slideEase;
             if (_cardRt != null)
-                _cardRt.anchoredPosition = new Vector2(Mathf.Lerp(-460f, 26f, slideEase), -12f);
+                _cardRt.anchoredPosition = new Vector2(0f, Mathf.Lerp(_startY, _restY, slideEase));
 
-            // Animated XP & Coin count-up + XP bar fill
-            float progT = Mathf.Clamp01((_elapsed - 0.15f) / CountDuration);
+            float progT = Mathf.Clamp01((_elapsed - 0.14f) / CountDuration);
             float progEase = 1f - Mathf.Pow(1f - progT, 2.6f);
 
             int shownXp = Mathf.RoundToInt(Mathf.Lerp(0f, _summary.TotalXp, progEase));
@@ -313,14 +311,12 @@ namespace MotorBrawl.Engagement
             {
                 if (progEase < 0.55f)
                 {
-                    float sub = progEase / 0.55f;
-                    displayFill = Mathf.Lerp(startNorm, 1f, sub);
+                    displayFill = Mathf.Lerp(startNorm, 1f, progEase / 0.55f);
                     displayLevel = _summary.OldLevel;
                 }
                 else
                 {
-                    float sub = (progEase - 0.55f) / 0.45f;
-                    displayFill = Mathf.Lerp(0.02f, endNorm, sub);
+                    displayFill = Mathf.Lerp(0.02f, endNorm, (progEase - 0.55f) / 0.45f);
                     displayLevel = _summary.NewLevel;
                     if (_levelUpBadge != null && !_levelUpBadge.activeSelf)
                     {

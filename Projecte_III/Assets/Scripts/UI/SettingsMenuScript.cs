@@ -13,6 +13,9 @@ public class SettingsMenuScript : MonoBehaviour
     int lastIdx = 0;
     InputSystem.KeyData playerManaging = null;
     int _openedFrame = -1;
+    float _horizHoldTimer = 0f;
+    float _horizRepeatTimer = 0f;
+    int _horizHoldDir = 0;
 
     private void Awake()
     {
@@ -90,12 +93,14 @@ public class SettingsMenuScript : MonoBehaviour
         {
             idx = FindNextValidIndex(idx, -1);
             SetOptionSelectedFeedback(lastIdx, idx);
+            _horizHoldDir = 0;
             if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("Hover_SFX");
         }
         else if (inputs.DownPressed && IsManagingDeviceInput(inputs.DownData.deviceId))
         {
             idx = FindNextValidIndex(idx, 1);
             SetOptionSelectedFeedback(lastIdx, idx);
+            _horizHoldDir = 0;
             if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("Hover_SFX");
         }
         else if (inputs.AcceptPressed && IsManagingDeviceInput(inputs.AcceptData.deviceId))
@@ -105,10 +110,16 @@ public class SettingsMenuScript : MonoBehaviour
         else if (inputs.RightPressed && IsManagingDeviceInput(inputs.RightData.deviceId))
         {
             if (options[idx] != null) options[idx].Interact_Right(true);
+            _horizHoldDir = 1;
+            _horizHoldTimer = 0f;
+            _horizRepeatTimer = 0f;
         }
         else if (inputs.LeftPressed && IsManagingDeviceInput(inputs.LeftData.deviceId))
         {
             if (options[idx] != null) options[idx].Interact_Left(true);
+            _horizHoldDir = -1;
+            _horizHoldTimer = 0f;
+            _horizRepeatTimer = 0f;
         }
         else if ((inputs.DeclinePressed && IsManagingDeviceInput(inputs.DeclineData.deviceId))
             || (inputs.EscapeBttnPressed && IsManagingDeviceInput(inputs.EscapeBttnData.deviceId)))
@@ -120,11 +131,43 @@ public class SettingsMenuScript : MonoBehaviour
                 ingameMenu.CloseSettings();
             }
         }
+        else if (options[idx] is SettingsOptionSlider)
+        {
+            // F-236: Smooth hold-to-repeat on volume sliders with gamepad/keyboard Left/Right
+            int heldDir = 0;
+            if (inputs.Right && IsManagingDeviceInput(inputs.RightData.deviceId)) heldDir = 1;
+            else if (inputs.Left && IsManagingDeviceInput(inputs.LeftData.deviceId)) heldDir = -1;
+
+            if (heldDir != 0 && heldDir == _horizHoldDir)
+            {
+                _horizHoldTimer += Time.unscaledDeltaTime;
+                if (_horizHoldTimer >= 0.30f)
+                {
+                    _horizRepeatTimer += Time.unscaledDeltaTime;
+                    if (_horizRepeatTimer >= 0.09f)
+                    {
+                        _horizRepeatTimer = 0f;
+                        if (heldDir > 0) options[idx].Interact_Right(true);
+                        else options[idx].Interact_Left(true);
+                    }
+                }
+            }
+            else
+            {
+                _horizHoldDir = heldDir;
+                _horizHoldTimer = 0f;
+                _horizRepeatTimer = 0f;
+            }
+        }
+        else
+        {
+            _horizHoldDir = 0;
+        }
     }
 
     bool IsManagingDeviceInput(int _inputDeviceOrigin)
     {
-        if (!usePlayerManaging || playerManaging == null) return true;
+        if (!usePlayerManaging || playerManaging == null || playerManaging.deviceId < 0) return true;
         return _inputDeviceOrigin == playerManaging.deviceId;
     }
 

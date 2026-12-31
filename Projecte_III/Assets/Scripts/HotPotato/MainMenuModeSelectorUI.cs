@@ -18,6 +18,7 @@ namespace MotorBrawl.HotPotato
         public static MainMenuModeSelectorUI Instance { get; private set; }
         public static bool IsLobbyModePanelFocused { get; private set; }
         public static int LastLobbyModeClosedFrame { get; private set; } = -1;
+        public static int LastModeMenuClosedFrame { get; private set; } = -1;
 
         public bool IsMainMenuModal => _isMainMenu;
         public bool IsModeMenuOpen => _isMainMenu && _modalBackdrop != null && _modalBackdrop.activeSelf && !_modalFadingOut;
@@ -72,6 +73,7 @@ namespace MotorBrawl.HotPotato
         private bool _modalPrevDeclineHeld;
         private bool _modalPrevMapToggleHeld;
         private bool _modalPrevInfoHeld;
+        private bool _modalPrevAiCycleHeld;
         private TextMeshProUGUI _startMatchBtnText;
         private Image _rankProgressFill;
         private TextMeshProUGUI _rankNextGoalText;
@@ -461,11 +463,10 @@ namespace MotorBrawl.HotPotato
             if (_globalInputs == null && _mainMenuInputs != null)
                 _globalInputs = _mainMenuInputs.GetComponent<GlobalMenuInputs>();
 
-            // F-161: Unified single rising-edge input detection across Keyboard, ALL Gamepads, and GlobalMenuInputs!
-            // Prevents GlobalMenuInputs' alternating odd/even UpdateInputs/UpdateMap frames from firing 2-3 times per press.
+            // F-161 / F-236: Unified single rising-edge input detection across Keyboard, ALL Gamepads, and GlobalMenuInputs!
             ReadModalHeldInputs(
                 out bool rightHeld, out bool leftHeld, out bool upHeld, out bool downHeld,
-                out bool acceptHeld, out bool declineHeld, out bool mapToggleHeld, out bool infoHeld);
+                out bool acceptHeld, out bool declineHeld, out bool mapToggleHeld, out bool infoHeld, out bool aiCycleHeld);
 
             bool rightPressed = rightHeld && !_modalPrevRightHeld;
             bool leftPressed = leftHeld && !_modalPrevLeftHeld;
@@ -475,6 +476,7 @@ namespace MotorBrawl.HotPotato
             bool declinePressed = declineHeld && !_modalPrevDeclineHeld;
             bool mapTogglePressed = mapToggleHeld && !_modalPrevMapToggleHeld;
             bool infoPressed = infoHeld && !_modalPrevInfoHeld;
+            bool aiCyclePressed = aiCycleHeld && !_modalPrevAiCycleHeld;
 
             _modalPrevRightHeld = rightHeld;
             _modalPrevLeftHeld = leftHeld;
@@ -484,6 +486,7 @@ namespace MotorBrawl.HotPotato
             _modalPrevDeclineHeld = declineHeld;
             _modalPrevMapToggleHeld = mapToggleHeld;
             _modalPrevInfoHeld = infoHeld;
+            _modalPrevAiCycleHeld = aiCycleHeld;
 
             // F-156: Separate "?" Info Popup toggle (I key or Gamepad Y/Triangle button)
             if (_modeInfoModal != null && _modeInfoModal.activeSelf)
@@ -503,6 +506,11 @@ namespace MotorBrawl.HotPotato
                 OnToggleMapTypeClicked();
             }
 
+            if (aiCyclePressed)
+            {
+                OnCycleAiCountClicked();
+            }
+
             if (rightPressed && (Time.unscaledTime - _lastInputSwitchTime) >= 0.14f)
             {
                 _lastInputSwitchTime = Time.unscaledTime;
@@ -519,11 +527,17 @@ namespace MotorBrawl.HotPotato
                 {
                     OnCycleTournamentCupClicked();
                 }
-                else if (!GameModeConfig.IsRandomMatchEnabled)
+                else if (GameModeConfig.IsRandomMatchEnabled)
+                {
+                    OnCycleAiCountClicked();
+                }
+                else
                 {
                     if (GameModeConfig.IsHotPotato) OnToggleRuleClicked();
                     else if (GameModeConfig.IsCrownRush) OnCycleCrownTargetClicked();
                     else if (GameModeConfig.IsRaceMode) OnToggleRaceMapClicked();
+                    else if (GameModeConfig.IsScrapMode) OnCycleScrapDifficultyClicked();
+                    else OnToggleMapTypeClicked();
                 }
             }
             else if (downPressed)
@@ -532,11 +546,17 @@ namespace MotorBrawl.HotPotato
                 {
                     OnCycleTournamentRoundsClicked();
                 }
-                else if (!GameModeConfig.IsRandomMatchEnabled)
+                else if (GameModeConfig.IsRandomMatchEnabled)
+                {
+                    OnCycleAiCountClicked();
+                }
+                else
                 {
                     if (GameModeConfig.IsHotPotato) OnCycleTimerClicked();
                     else if (GameModeConfig.IsCrownRush) OnCycleCrownTargetClicked();
                     else if (GameModeConfig.IsRaceMode) OnToggleRaceMapClicked();
+                    else if (GameModeConfig.IsScrapMode) OnCycleAiCountClicked();
+                    else OnCycleAiCountClicked();
                 }
             }
             else if (acceptPressed)
@@ -551,7 +571,7 @@ namespace MotorBrawl.HotPotato
 
         private void ReadModalHeldInputs(
             out bool rightHeld, out bool leftHeld, out bool upHeld, out bool downHeld,
-            out bool acceptHeld, out bool declineHeld, out bool mapToggleHeld, out bool infoHeld)
+            out bool acceptHeld, out bool declineHeld, out bool mapToggleHeld, out bool infoHeld, out bool aiCycleHeld)
         {
             var kb = UnityEngine.InputSystem.Keyboard.current;
             var pads = UnityEngine.InputSystem.Gamepad.all;
@@ -578,6 +598,8 @@ namespace MotorBrawl.HotPotato
                 || (kb != null && kb.tabKey.isPressed);
             infoHeld = Input.GetKey(KeyCode.I)
                 || (kb != null && kb.iKey.isPressed);
+            aiCycleHeld = Input.GetKey(KeyCode.B)
+                || (kb != null && kb.bKey.isPressed);
 
             for (int i = 0; i < pads.Count; i++)
             {
@@ -592,6 +614,7 @@ namespace MotorBrawl.HotPotato
                 if (g.buttonEast.isPressed) declineHeld = true;
                 if (g.leftShoulder.isPressed || g.rightShoulder.isPressed) mapToggleHeld = true;
                 if (g.buttonNorth.isPressed) infoHeld = true;
+                if (g.buttonWest.isPressed) aiCycleHeld = true;
             }
         }
 
@@ -647,7 +670,7 @@ namespace MotorBrawl.HotPotato
             // F-161: Snapshot live held states on open and clear EventSystem selection so opening Accept never double-fires!
             ReadModalHeldInputs(
                 out _modalPrevRightHeld, out _modalPrevLeftHeld, out _modalPrevUpHeld, out _modalPrevDownHeld,
-                out _modalPrevAcceptHeld, out _modalPrevDeclineHeld, out _modalPrevMapToggleHeld, out _modalPrevInfoHeld);
+                out _modalPrevAcceptHeld, out _modalPrevDeclineHeld, out _modalPrevMapToggleHeld, out _modalPrevInfoHeld, out _modalPrevAiCycleHeld);
             _modalPrevAcceptHeld = true;
             if (UnityEngine.EventSystems.EventSystem.current != null)
                 UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
@@ -759,9 +782,13 @@ namespace MotorBrawl.HotPotato
         public void CloseModeMenu()
         {
             if (!_isMainMenu || _modalBackdrop == null) return;
+            LastModeMenuClosedFrame = Time.frameCount;
             _modalFadingOut = true;
             _modalFadeOutTimer = 0f;
             PlayClickSfx(0.7f);
+
+            if (_globalInputs != null)
+                _globalInputs.ConsumePressedEdges(1);
 
             if (_mainMenuInputs == null)
                 _mainMenuInputs = FindObjectOfType<MainMenuManageInputs>();
@@ -772,7 +799,7 @@ namespace MotorBrawl.HotPotato
                 if (_mainMenuInputs.mainButtons != null && _mainMenuInputs.mainButtons.Length > 0 && _mainMenuInputs.mainButtons[0] != null)
                 {
                     _mainMenuInputs.mainIdx = 0;
-                    _mainMenuInputs.mainButtons[0].Select();
+                    _mainMenuInputs.SelectCurrentMainButton();
                 }
             }
         }

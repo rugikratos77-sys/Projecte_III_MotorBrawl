@@ -1,5 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
+using MotorBrawl.Visuals;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -14,6 +16,7 @@ public class SettingsOptionSlider : SettingsOptionClass
 
     bool sliderSelected;
     bool validValueChange = true;
+    TextMeshProUGUI _titleTmp;
 
     Quaternion initialRot = Quaternion.identity;
     bool _hasInitialRot;
@@ -25,12 +28,20 @@ public class SettingsOptionSlider : SettingsOptionClass
             initialRot = handle.rotation;
             _hasInitialRot = true;
         }
+        ResolveTitleTmp();
+    }
+
+    private void ResolveTitleTmp()
+    {
+        if (_titleTmp != null) return;
+        _titleTmp = GetComponentInChildren<TextMeshProUGUI>(true);
     }
 
     // Start is called before the first frame update
     void Start()
     {
         sliderSelected = false;
+        ResolveTitleTmp();
         if (!_hasInitialRot && handle != null)
         {
             initialRot = handle.rotation;
@@ -58,23 +69,29 @@ public class SettingsOptionSlider : SettingsOptionClass
         if (MouseFilterCheck(_calledFromScript) || slider == null)
             return;
 
-        slider.value += sliderSpeed;
+        slider.value = Mathf.Min(slider.maxValue, slider.value + sliderSpeed);
     }
     public override void Interact_Left(bool _calledFromScript = false)
     {
         if (MouseFilterCheck(_calledFromScript) || slider == null)
             return;
 
-        slider.value -= sliderSpeed;
+        slider.value = Mathf.Max(slider.minValue, slider.value - sliderSpeed);
     }
 
     public override void Select()
     {
         sliderSelected = true;
+        ResolveTitleTmp();
+        if (_titleTmp != null)
+            _titleTmp.color = CartoonUITheme.SunGold;
     }
     public override void Deselect()
     {
         sliderSelected = false;
+        ResolveTitleTmp();
+        if (_titleTmp != null)
+            _titleTmp.color = CartoonUITheme.CreamCard;
 
         if (handle != null)
             handle.rotation = _hasInitialRot ? initialRot : Quaternion.identity;

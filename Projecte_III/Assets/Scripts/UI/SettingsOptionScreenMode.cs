@@ -57,6 +57,7 @@ public class SettingsOptionScreenMode : SettingsOptionClass
 
     public override void Interact_Accept(bool _calledFromScript = false)
     {
+        Interact_Right(_calledFromScript);
     }
     public override void Interact_Right(bool _calledFromScript = false)
     {

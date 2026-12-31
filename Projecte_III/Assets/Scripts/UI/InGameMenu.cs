@@ -149,11 +149,14 @@ public class InGameMenu : MonoBehaviour
                 if (menuSet.activeSelf)
                 {
                     EnsureTopOverlaySorting(menuSet, PauseOverlaySortingOrder);
+                    if (UnityEngine.EventSystems.EventSystem.current != null)
+                        UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
                     _openedFrame = Time.frameCount;
                     idx = 0;
                     ResetButtonColors();
                     SetButtonColor(0, idx);
                     UpdateOnlinePauseLabels();
+                    inputs.ConsumePressedEdges(1);
                     // Never freeze Time.timeScale during live Online sessions (freezing Host stalls every connected peer).
                     if (!isOnlineActive)
                     {

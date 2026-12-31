@@ -2889,6 +2889,34 @@
     {
       "key": "prog.post.new_unlock",
       "value": "NEW UNLOCK"
+    },
+    {
+      "key": "prog.menu_btn",
+      "value": "GARAGE"
+    },
+    {
+      "key": "prog.lobby_locker_btn",
+      "value": "GARAGE & CAREER"
+    },
+    {
+      "key": "prog.tab.hats",
+      "value": "HATS"
+    },
+    {
+      "key": "prog.bay.trail_active",
+      "value": "TRAIL  < >"
+    },
+    {
+      "key": "prog.bay.trail_idle",
+      "value": "TRAIL (UP/DN)"
+    },
+    {
+      "key": "prog.bay.glow_active",
+      "value": "NEON  < >"
+    },
+    {
+      "key": "prog.bay.glow_idle",
+      "value": "NEON (UP/DN)"
     }
   ]
 }

@@ -1,6 +1,8 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using MotorBrawl.Core;
+using MotorBrawl.Cosmetics;
 using MotorBrawl.Visuals;
 using TMPro;
 using UnityEngine;
@@ -10,11 +12,12 @@ using UnityEngine.UI;
 namespace MotorBrawl.Engagement
 {
     /// <summary>
-    /// F-233: Cartoon Arcade Driver Career & Armory Hub UI.
-    /// - Main Menu: Sleek top-left Driver Profile & XP Card (opens the 5-tab Career & Armory Hub).
-    /// - Lobby: Compact top-left Career Pill aligned cleanly right next to the Back Button (zero overlap!).
-    /// - Full 5-Tab Modal: CAREER & MISSIONS | TRAILS | UNDERGLOW | TITLES | MILESTONES.
-    /// Fully EN/CA localized with zero leaked GPU materials.
+    /// F-233 / F-235: Natively integrated Unified Garage & Career Locker Hub.
+    /// - Main Menu: Integrated directly into MainMenuButtons stack right beneath Campaign (ZERO floating corner boxes!),
+    ///   with a compact rank-colored LV badge built right into the button and full keyboard/gamepad Up/Down selection.
+    /// - Lobby: Accessed natively through the unified bottom progression ribbon (CosmeticsFooter) alongside the inline
+    ///   per-bay < COLOR >, < HAT >, < TRAIL >, < NEON > rows (ZERO extra top-bar pills!).
+    /// - Unified 6-Tab Modal: CAREER | HATS | TRAILS | NEON | TITLES | MILESTONES (with LB/RB gamepad tab switching!).
     /// </summary>
     public sealed class ProgressionHubUI : MonoBehaviour
     {
@@ -25,30 +28,46 @@ namespace MotorBrawl.Engagement
         public enum HubTab
         {
             Career = 0,
-            Trails = 1,
-            Underglow = 2,
-            Titles = 3,
-            Milestones = 4
+            Hats = 1,
+            Trails = 2,
+            Underglow = 3,
+            Titles = 4,
+            Milestones = 5
         }
+
+        private const int TabCount = 6;
 
         public bool IsModalOpen => _modalRoot != null && _modalRoot.activeSelf && !_modalFadingOut;
         public HubTab ActiveTab => _activeTab;
-        public bool IsEntryWidgetVisible => _entryObj != null && _entryObj.activeSelf;
+        public int SelectedItemIndex => _selectedItemIdx;
+        public int FocusableCount => _focusables.Count;
+        public bool IsEntryWidgetVisible => _isMainMenu
+            ? (_integratedMenuBtnObj != null && _integratedMenuBtnObj.activeInHierarchy)
+            : (HatPickerLobbyUI.Instance != null);
+
+        private struct HubFocusable
+        {
+            public GameObject CardObj;
+            public Color BaseBorderColor;
+            public Action OnActivate;
+            public bool CanActivate;
+        }
 
         private bool _isMainMenu;
         private MainMenuManageInputs _mainMenuInputs;
-        private MenuFunctions _menuFunctions;
         private HubTab _activeTab = HubTab.Career;
+        private readonly List<HubFocusable> _focusables = new List<HubFocusable>();
+        private int _selectedItemIdx;
+        private int _gridColumns = 1;
+        private int _openedFrame = -1;
+        private bool _prevLeftHeld, _prevRightHeld, _prevUpHeld, _prevDownHeld;
+        private bool _prevAcceptHeld, _prevDeclineHeld, _prevPrevTabHeld, _prevNextTabHeld;
 
         private GameObject _canvasObj;
-        private GameObject _entryObj;
-        private Image _entryLevelCircleBg;
-        private TextMeshProUGUI _entryLevelText;
-        private TextMeshProUGUI _entryHeadlineText;
-        private TextMeshProUGUI _entryCoinsText;
-        private Image _entryXpFill;
-        private TextMeshProUGUI _entryXpLabel;
-        private TextMeshProUGUI _entryFooterHint;
+        private GameObject _integratedMenuBtnObj;
+        private TextMeshProUGUI _integratedMenuBtnText;
+        private Image _menuBtnLevelPillBg;
+        private TextMeshProUGUI _menuBtnLevelPillText;
 
         private GameObject _modalRoot;
         private CanvasGroup _modalCg;
@@ -59,8 +78,8 @@ namespace MotorBrawl.Engagement
         private TextMeshProUGUI _headerRibbonTitle;
         private TextMeshProUGUI _headerCoinsText;
         private TextMeshProUGUI _backBtnText;
-        private readonly Image[] _tabBgs = new Image[5];
-        private readonly TextMeshProUGUI[] _tabTexts = new TextMeshProUGUI[5];
+        private readonly Image[] _tabBgs = new Image[TabCount];
+        private readonly TextMeshProUGUI[] _tabTexts = new TextMeshProUGUI[TabCount];
         private Transform _contentRoot;
 
         private void Awake()
@@ -78,22 +97,44 @@ namespace MotorBrawl.Engagement
             CartoonUITheme.RefreshFontCache();
             _isMainMenu = SceneManager.GetActiveScene().name == "Menu";
             if (_isMainMenu)
-            {
                 _mainMenuInputs = FindObjectOfType<MainMenuManageInputs>();
-                _menuFunctions = FindObjectOfType<MenuFunctions>();
-            }
 
             BuildUI();
             RefreshAll();
 
+            if (_isMainMenu)
+                StartCoroutine(EnsureMainMenuButtonOrderNextFrame());
+
             PlayerProgressionStore.Shared.OnProgressionChanged += RefreshAll;
+            CosmeticProgressStore.Shared.OnProgressChanged += RefreshAll;
             LocalizationManager.OnLanguageChanged += HandleLanguageChanged;
+        }
+
+        private IEnumerator EnsureMainMenuButtonOrderNextFrame()
+        {
+            yield return null;
+            if (!_isMainMenu || _integratedMenuBtnObj == null) yield break;
+            GameObject mainBtns = GameObject.Find("MainMenuButtons");
+            if (mainBtns == null) yield break;
+
+            // Guarantee exact order: Play (0), CampaignButton (1), CareerButton (2), Settings (3)...
+            Transform camp = mainBtns.transform.Find("CampaignButton");
+            int targetIdx = camp != null ? (camp.GetSiblingIndex() + 1) : 1;
+            targetIdx = Mathf.Clamp(targetIdx, 1, mainBtns.transform.childCount - 1);
+            if (_integratedMenuBtnObj.transform.GetSiblingIndex() != targetIdx)
+                _integratedMenuBtnObj.transform.SetSiblingIndex(targetIdx);
+
+            SceneUIBeautifier.LayoutMainMenuButtons();
+            if (_mainMenuInputs != null)
+                _mainMenuInputs.RefreshMainButtons();
+            RefreshEntryWidget();
         }
 
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
             PlayerProgressionStore.Shared.OnProgressionChanged -= RefreshAll;
+            CosmeticProgressStore.Shared.OnProgressChanged -= RefreshAll;
             LocalizationManager.OnLanguageChanged -= HandleLanguageChanged;
             if (_canvasObj != null) Destroy(_canvasObj);
         }
@@ -136,46 +177,175 @@ namespace MotorBrawl.Engagement
                 }
             }
 
-            UpdateEntryVisibility();
-
             if (IsModalOpen)
             {
-                bool close = Input.GetKeyDown(KeyCode.Escape)
-                    || (UnityEngine.InputSystem.Gamepad.current != null
-                        && UnityEngine.InputSystem.Gamepad.current.buttonEast.wasPressedThisFrame);
-                if (close)
-                    CloseModal();
+                UpdateModalInput();
             }
         }
 
-        private void UpdateEntryVisibility()
+        private void ReadHubHeldInputs(
+            out bool leftHeld, out bool rightHeld, out bool upHeld, out bool downHeld,
+            out bool acceptHeld, out bool declineHeld, out bool prevTabHeld, out bool nextTabHeld)
         {
-            if (_entryObj == null) return;
-            bool blockedByOtherModal = MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen
-                || MotorBrawl.Campaign.CampaignMenuUI.IsAnyModalOpen
-                || MotorBrawl.Cosmetics.HatPickerLobbyUI.IsAnyGalleryOpen
-                || IsModalOpen;
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            leftHeld = Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A)
+                || (kb != null && (kb.leftArrowKey.isPressed || kb.aKey.isPressed));
+            rightHeld = Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D)
+                || (kb != null && (kb.rightArrowKey.isPressed || kb.dKey.isPressed));
+            upHeld = Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.W)
+                || (kb != null && (kb.upArrowKey.isPressed || kb.wKey.isPressed));
+            downHeld = Input.GetKey(KeyCode.DownArrow) || Input.GetKey(KeyCode.S)
+                || (kb != null && (kb.downArrowKey.isPressed || kb.sKey.isPressed));
+            acceptHeld = Input.GetKey(KeyCode.Return) || Input.GetKey(KeyCode.KeypadEnter) || Input.GetKey(KeyCode.Space)
+                || (kb != null && (kb.enterKey.isPressed || kb.numpadEnterKey.isPressed || kb.spaceKey.isPressed));
+            declineHeld = Input.GetKey(KeyCode.Escape) || Input.GetKey(KeyCode.Backspace)
+                || (kb != null && (kb.escapeKey.isPressed || kb.backspaceKey.isPressed));
+            prevTabHeld = Input.GetKey(KeyCode.Q) || (kb != null && kb.qKey.isPressed);
+            nextTabHeld = Input.GetKey(KeyCode.E) || (kb != null && kb.eKey.isPressed);
 
-            bool show = !blockedByOtherModal;
-            if (_isMainMenu)
+            var pads = UnityEngine.InputSystem.Gamepad.all;
+            for (int i = 0; i < pads.Count; i++)
             {
-                bool splashFinished = _menuFunctions == null || _menuFunctions.IsReadyForInput;
-                bool mainState = _mainMenuInputs == null || _mainMenuInputs.menuState == MainMenuManageInputs.MenuState.MAIN;
-                bool modeMenuOpen = MotorBrawl.HotPotato.MainMenuModeSelectorUI.Instance != null
-                    && MotorBrawl.HotPotato.MainMenuModeSelectorUI.Instance.IsModeMenuOpen;
-                show = show && splashFinished && mainState && !modeMenuOpen;
+                var g = pads[i];
+                if (g == null) continue;
+                Vector2 ls = g.leftStick.ReadValue();
+                if (g.dpad.left.isPressed || ls.x < -0.55f) leftHeld = true;
+                if (g.dpad.right.isPressed || ls.x > 0.55f) rightHeld = true;
+                if (g.dpad.up.isPressed || ls.y > 0.55f) upHeld = true;
+                if (g.dpad.down.isPressed || ls.y < -0.55f) downHeld = true;
+                if (g.buttonSouth.isPressed) acceptHeld = true;
+                if (g.buttonEast.isPressed) declineHeld = true;
+                if (g.leftShoulder.isPressed) prevTabHeld = true;
+                if (g.rightShoulder.isPressed) nextTabHeld = true;
+            }
+        }
+
+        private void UpdateModalInput()
+        {
+            ReadHubHeldInputs(
+                out bool leftHeld, out bool rightHeld, out bool upHeld, out bool downHeld,
+                out bool acceptHeld, out bool declineHeld, out bool prevTabHeld, out bool nextTabHeld);
+
+            bool leftPressed = leftHeld && !_prevLeftHeld;
+            bool rightPressed = rightHeld && !_prevRightHeld;
+            bool upPressed = upHeld && !_prevUpHeld;
+            bool downPressed = downHeld && !_prevDownHeld;
+            bool acceptPressed = acceptHeld && !_prevAcceptHeld;
+            bool declinePressed = declineHeld && !_prevDeclineHeld;
+            bool prevTabPressed = prevTabHeld && !_prevPrevTabHeld;
+            bool nextTabPressed = nextTabHeld && !_prevNextTabHeld;
+
+            _prevLeftHeld = leftHeld;
+            _prevRightHeld = rightHeld;
+            _prevUpHeld = upHeld;
+            _prevDownHeld = downHeld;
+            _prevAcceptHeld = acceptHeld;
+            _prevDeclineHeld = declineHeld;
+            _prevPrevTabHeld = prevTabHeld;
+            _prevNextTabHeld = nextTabHeld;
+
+            if (Time.frameCount <= _openedFrame)
+                return;
+
+            if (declinePressed)
+            {
+                CloseModal();
+                return;
             }
 
-            if (_entryObj.activeSelf != show)
-                _entryObj.SetActive(show);
+            if (prevTabPressed)
+            {
+                SelectTab((HubTab)(((int)_activeTab + TabCount - 1) % TabCount));
+                return;
+            }
+            if (nextTabPressed)
+            {
+                SelectTab((HubTab)(((int)_activeTab + 1) % TabCount));
+                return;
+            }
+
+            if (_focusables.Count == 0)
+                return;
+
+            _selectedItemIdx = Mathf.Clamp(_selectedItemIdx, 0, _focusables.Count - 1);
+            int nextIdx = _selectedItemIdx;
+            int cols = Mathf.Max(1, _gridColumns);
+
+            if (cols == 1)
+            {
+                if (upPressed) nextIdx = (_selectedItemIdx - 1 + _focusables.Count) % _focusables.Count;
+                else if (downPressed) nextIdx = (_selectedItemIdx + 1) % _focusables.Count;
+            }
+            else
+            {
+                if (leftPressed) nextIdx = Mathf.Max(0, _selectedItemIdx - 1);
+                else if (rightPressed) nextIdx = Mathf.Min(_focusables.Count - 1, _selectedItemIdx + 1);
+                else if (upPressed) nextIdx = Mathf.Max(0, _selectedItemIdx - cols);
+                else if (downPressed) nextIdx = Mathf.Min(_focusables.Count - 1, _selectedItemIdx + cols);
+            }
+
+            if (nextIdx != _selectedItemIdx)
+            {
+                _selectedItemIdx = nextIdx;
+                ApplyFocusableHighlight();
+                if (AudioManager.Instance != null)
+                    AudioManager.Instance.Play_SFX("Hover_SFX");
+                return;
+            }
+
+            if (acceptPressed)
+            {
+                HubFocusable f = _focusables[_selectedItemIdx];
+                if (f.CanActivate && f.OnActivate != null)
+                    f.OnActivate.Invoke();
+                else if (AudioManager.Instance != null)
+                    AudioManager.Instance.Play_SFX("Hover_SFX");
+            }
+        }
+
+        private void RegisterFocusable(GameObject cardObj, Color baseBorderColor, bool canActivate, Action onActivate)
+        {
+            _focusables.Add(new HubFocusable
+            {
+                CardObj = cardObj,
+                BaseBorderColor = baseBorderColor,
+                CanActivate = canActivate,
+                OnActivate = onActivate
+            });
+        }
+
+        private void ApplyFocusableHighlight()
+        {
+            if (_focusables.Count == 0) return;
+            _selectedItemIdx = Mathf.Clamp(_selectedItemIdx, 0, _focusables.Count - 1);
+            for (int i = 0; i < _focusables.Count; i++)
+            {
+                HubFocusable f = _focusables[i];
+                if (f.CardObj == null) continue;
+                bool sel = (i == _selectedItemIdx);
+                f.CardObj.transform.localScale = sel ? Vector3.one * 1.032f : Vector3.one;
+                Transform b = f.CardObj.transform.Find("MB_ComicBorder");
+                Image bImg = b != null ? b.GetComponent<Image>() : null;
+                if (bImg != null)
+                    bImg.color = sel ? Color.white : f.BaseBorderColor;
+            }
         }
 
         public void OpenModal(HubTab initialTab = HubTab.Career)
         {
             if (_modalRoot == null) return;
             _activeTab = initialTab;
+            _selectedItemIdx = 0;
+            _openedFrame = Time.frameCount;
             _modalFadingOut = false;
             _modalAnimTimer = 0f;
+            ReadHubHeldInputs(
+                out _prevLeftHeld, out _prevRightHeld, out _prevUpHeld, out _prevDownHeld,
+                out _prevAcceptHeld, out _prevDeclineHeld, out _prevPrevTabHeld, out _prevNextTabHeld);
+            _prevAcceptHeld = true;
+            _prevDeclineHeld = true;
+            if (UnityEngine.EventSystems.EventSystem.current != null)
+                UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
             if (_modalCg != null) _modalCg.alpha = 0f;
             if (_modalWindowRt != null) _modalWindowRt.localScale = Vector3.one * 0.90f;
             _modalRoot.SetActive(true);
@@ -190,11 +360,19 @@ namespace MotorBrawl.Engagement
             _modalFadingOut = true;
             _modalAnimTimer = 0f;
             PlayClickSfx();
+            if (_isMainMenu && _mainMenuInputs != null)
+            {
+                GlobalMenuInputs gmi = _mainMenuInputs.GetComponent<GlobalMenuInputs>();
+                if (gmi != null) gmi.ConsumePressedEdges(1);
+                _mainMenuInputs.menuState = MainMenuManageInputs.MenuState.MAIN;
+                _mainMenuInputs.SelectMainButtonByNameContains("Career");
+            }
         }
 
         public void SelectTab(HubTab tab)
         {
             _activeTab = tab;
+            _selectedItemIdx = 0;
             RefreshModalContent();
             PlayClickSfx();
         }
@@ -213,201 +391,92 @@ namespace MotorBrawl.Engagement
             _canvasObj.AddComponent<GraphicRaycaster>();
 
             if (_isMainMenu)
-                BuildMainMenuEntryCard();
-            else
-                BuildLobbyEntryPill();
+                BuildIntegratedMainMenuButton();
 
             BuildModal();
         }
 
-        private void BuildMainMenuEntryCard()
+        private void BuildIntegratedMainMenuButton()
         {
-            _entryObj = new GameObject("DriverProfileEntryCard", typeof(RectTransform));
-            _entryObj.transform.SetParent(_canvasObj.transform, false);
-            RectTransform rt = _entryObj.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0f, 1f);
-            rt.anchorMax = new Vector2(0f, 1f);
-            rt.pivot = new Vector2(0f, 1f);
-            rt.anchoredPosition = new Vector2(18f, -10f);
-            rt.sizeDelta = new Vector2(384f, 74f);
+            GameObject mainBtns = GameObject.Find("MainMenuButtons");
+            if (mainBtns == null || mainBtns.transform.childCount == 0) return;
 
-            Image bg = _entryObj.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(bg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -6f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
+            Transform existing = mainBtns.transform.Find("CareerButton");
+            if (existing != null)
+            {
+                _integratedMenuBtnObj = existing.gameObject;
+            }
+            else
+            {
+                Transform template = mainBtns.transform.GetChild(0);
+                GameObject cloned = Instantiate(template.gameObject, mainBtns.transform);
+                cloned.name = "CareerButton";
+                Transform camp = mainBtns.transform.Find("CampaignButton");
+                int targetIdx = camp != null ? (camp.GetSiblingIndex() + 1) : Mathf.Min(2, mainBtns.transform.childCount - 1);
+                cloned.transform.SetSiblingIndex(Mathf.Clamp(targetIdx, 1, mainBtns.transform.childCount - 1));
+                cloned.transform.localScale = Vector3.one;
 
-            Button btn = _entryObj.AddComponent<Button>();
-            btn.targetGraphic = bg;
-            btn.onClick.AddListener(() => OpenModal(HubTab.Career));
-            CartoonUITheme.AttachButtonJuice(_entryObj, 1.03f);
+                Button btn = cloned.GetComponent<Button>();
+                if (btn != null)
+                {
+                    btn.onClick = new Button.ButtonClickedEvent();
+                    btn.onClick.AddListener(() => OpenModal(HubTab.Career));
+                }
+                _integratedMenuBtnObj = cloned;
+            }
 
-            // Left Rank Level Medallion
-            GameObject lvObj = new GameObject("LevelCircle", typeof(RectTransform));
-            lvObj.transform.SetParent(_entryObj.transform, false);
-            RectTransform lvRt = lvObj.GetComponent<RectTransform>();
-            lvRt.anchorMin = new Vector2(0f, 0.5f);
-            lvRt.anchorMax = new Vector2(0f, 0.5f);
-            lvRt.pivot = new Vector2(0f, 0.5f);
-            lvRt.anchoredPosition = new Vector2(10f, 0f);
-            lvRt.sizeDelta = new Vector2(54f, 54f);
-            _entryLevelCircleBg = lvObj.AddComponent<Image>();
-            _entryLevelCircleBg.raycastTarget = false;
-            CartoonUITheme.StyleComicCircle(_entryLevelCircleBg, CartoonUITheme.ArcadeBlue, -3f, true, CartoonUITheme.InkNavy);
+            foreach (TextMeshProUGUI candidate in _integratedMenuBtnObj.GetComponentsInChildren<TextMeshProUGUI>(true))
+            {
+                if (candidate != null && candidate.gameObject.name != "CareerLevelBadgeText")
+                {
+                    _integratedMenuBtnText = candidate;
+                    break;
+                }
+            }
 
-            _entryLevelText = CartoonUITheme.CreateComicText("LevelTxt", lvObj.transform,
-                Vector2.zero, Vector2.one, new Vector2(4f, 2f), new Vector2(-4f, -2f),
-                "LV 1", 20f, Color.white, TextAlignmentOptions.Center, true, true);
-            _entryLevelText.enableWordWrapping = false;
-            _entryLevelText.enableAutoSizing = true;
-            _entryLevelText.fontSizeMin = 12f;
-            _entryLevelText.fontSizeMax = 20f;
-            _entryLevelText.raycastTarget = false;
+            // Sleek compact rank-colored LV pill tucked cleanly on the right edge of the native Career button
+            Transform existingBadge = _integratedMenuBtnObj.transform.Find("MB_CareerLevelPill");
+            if (existingBadge == null)
+            {
+                GameObject pillObj = new GameObject("MB_CareerLevelPill", typeof(RectTransform));
+                pillObj.transform.SetParent(_integratedMenuBtnObj.transform, false);
+                RectTransform pRt = pillObj.GetComponent<RectTransform>();
+                pRt.anchorMin = new Vector2(1f, 0.5f);
+                pRt.anchorMax = new Vector2(1f, 0.5f);
+                pRt.pivot = new Vector2(1f, 0.5f);
+                pRt.anchoredPosition = new Vector2(-12f, 0f);
+                pRt.sizeDelta = new Vector2(76f, 32f);
+                _menuBtnLevelPillBg = pillObj.AddComponent<Image>();
+                _menuBtnLevelPillBg.raycastTarget = false;
+                CartoonUITheme.StyleComicBox(_menuBtnLevelPillBg, CartoonUITheme.NavyPanel, pill: true, shadowOffsetY: -2f, addInkBorder: true);
 
-            // Top line: Rank + Equipped Title
-            _entryHeadlineText = CartoonUITheme.CreateComicText("DriverHeadline", _entryObj.transform,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(74f, -30f), new Vector2(-102f, -5f),
-                "ROOKIE · ROOKIE DRIVER", 16f, CartoonUITheme.CreamCard, TextAlignmentOptions.MidlineLeft, true, false);
-            _entryHeadlineText.enableWordWrapping = false;
-            _entryHeadlineText.enableAutoSizing = true;
-            _entryHeadlineText.fontSizeMin = 12f;
-            _entryHeadlineText.fontSizeMax = 17.5f;
-            _entryHeadlineText.raycastTarget = false;
+                _menuBtnLevelPillText = CartoonUITheme.CreateComicText("CareerLevelBadgeText", pillObj.transform,
+                    Vector2.zero, Vector2.one, new Vector2(4f, 0f), new Vector2(-4f, 0f),
+                    "LV 1", 15f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, true, false);
+                _menuBtnLevelPillText.raycastTarget = false;
+                _menuBtnLevelPillText.enableWordWrapping = false;
+                _menuBtnLevelPillText.enableAutoSizing = true;
+                _menuBtnLevelPillText.fontSizeMin = 10f;
+                _menuBtnLevelPillText.fontSizeMax = 15f;
+            }
+            else
+            {
+                _menuBtnLevelPillBg = existingBadge.GetComponent<Image>();
+                _menuBtnLevelPillText = existingBadge.GetComponentInChildren<TextMeshProUGUI>(true);
+            }
 
-            // Top-right Gold Coin pill
-            GameObject coinPill = new GameObject("CoinPill", typeof(RectTransform));
-            coinPill.transform.SetParent(_entryObj.transform, false);
-            RectTransform cpRt = coinPill.GetComponent<RectTransform>();
-            cpRt.anchorMin = new Vector2(1f, 1f);
-            cpRt.anchorMax = new Vector2(1f, 1f);
-            cpRt.pivot = new Vector2(1f, 1f);
-            cpRt.anchoredPosition = new Vector2(-10f, -7f);
-            cpRt.sizeDelta = new Vector2(88f, 22f);
-            Image cpBg = coinPill.AddComponent<Image>();
-            cpBg.raycastTarget = false;
-            CartoonUITheme.StyleComicBox(cpBg, CartoonUITheme.SunGold, pill: true, shadowOffsetY: -2f, addInkBorder: true);
-            _entryCoinsText = CartoonUITheme.CreateComicText("CoinTxt", coinPill.transform,
-                Vector2.zero, Vector2.one, new Vector2(6f, 0f), new Vector2(-6f, 0f),
-                "100 C", 15f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
-            _entryCoinsText.enableWordWrapping = false;
-            _entryCoinsText.enableAutoSizing = true;
-            _entryCoinsText.fontSizeMin = 11f;
-            _entryCoinsText.fontSizeMax = 15f;
-            _entryCoinsText.raycastTarget = false;
+            SceneUIBeautifier.LayoutMainMenuButtons();
 
-            // Middle XP Progress Bar
-            GameObject track = new GameObject("XpTrack", typeof(RectTransform));
-            track.transform.SetParent(_entryObj.transform, false);
-            RectTransform trRt = track.GetComponent<RectTransform>();
-            trRt.anchorMin = new Vector2(0f, 1f);
-            trRt.anchorMax = new Vector2(1f, 1f);
-            trRt.pivot = new Vector2(0.5f, 1f);
-            trRt.offsetMin = new Vector2(74f, -49f);
-            trRt.offsetMax = new Vector2(-12f, -33f);
-            Image trackImg = track.AddComponent<Image>();
-            trackImg.raycastTarget = false;
-
-            GameObject fill = new GameObject("XpFill", typeof(RectTransform));
-            fill.transform.SetParent(track.transform, false);
-            RectTransform fRt = fill.GetComponent<RectTransform>();
-            fRt.anchorMin = new Vector2(0f, 0f);
-            fRt.anchorMax = new Vector2(0.35f, 1f);
-            fRt.offsetMin = new Vector2(2f, 2f);
-            fRt.offsetMax = new Vector2(-2f, -2f);
-            _entryXpFill = fill.AddComponent<Image>();
-            _entryXpFill.raycastTarget = false;
-            CartoonUITheme.StyleProgressBar(trackImg, _entryXpFill, CartoonUITheme.NavyDeep, CartoonUITheme.ArcadeBlue, 20f);
-
-            _entryXpLabel = CartoonUITheme.CreateComicText("XpLabel", track.transform,
-                Vector2.zero, Vector2.one, new Vector2(6f, 0f), new Vector2(-6f, 0f),
-                "0 / 250 XP", 13.5f, Color.white, TextAlignmentOptions.Center, true, false);
-            _entryXpLabel.enableWordWrapping = false;
-            _entryXpLabel.raycastTarget = false;
-
-            // Bottom hint row
-            _entryFooterHint = CartoonUITheme.CreateComicText("FooterHint", _entryObj.transform,
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(74f, 4f), new Vector2(-12f, 22f),
-                "CAREER & ARMORY  ·  3 CONTRACTS", 13.5f, CartoonUITheme.SunGold, TextAlignmentOptions.MidlineLeft, true, false);
-            _entryFooterHint.enableWordWrapping = false;
-            _entryFooterHint.enableAutoSizing = true;
-            _entryFooterHint.fontSizeMin = 11f;
-            _entryFooterHint.fontSizeMax = 14.5f;
-            _entryFooterHint.raycastTarget = false;
-
-            Transform border = _entryObj.transform.Find("MB_ComicBorder");
-            if (border != null) border.SetAsLastSibling();
-        }
-
-        private void BuildLobbyEntryPill()
-        {
-            _entryObj = new GameObject("LobbyCareerPill", typeof(RectTransform));
-            _entryObj.transform.SetParent(_canvasObj.transform, false);
-            RectTransform rt = _entryObj.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0f, 1f);
-            rt.anchorMax = new Vector2(0f, 1f);
-            rt.pivot = new Vector2(0f, 1f);
-            rt.anchoredPosition = new Vector2(202f, -14f);
-            rt.sizeDelta = new Vector2(288f, 58f);
-
-            Image bg = _entryObj.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(bg, CartoonUITheme.NavyPanel, pill: true, shadowOffsetY: -5f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
-
-            Button btn = _entryObj.AddComponent<Button>();
-            btn.targetGraphic = bg;
-            btn.onClick.AddListener(() => OpenModal(HubTab.Career));
-            CartoonUITheme.AttachButtonJuice(_entryObj, 1.04f);
-
-            GameObject lvObj = new GameObject("LevelCircle", typeof(RectTransform));
-            lvObj.transform.SetParent(_entryObj.transform, false);
-            RectTransform lvRt = lvObj.GetComponent<RectTransform>();
-            lvRt.anchorMin = new Vector2(0f, 0.5f);
-            lvRt.anchorMax = new Vector2(0f, 0.5f);
-            lvRt.pivot = new Vector2(0f, 0.5f);
-            lvRt.anchoredPosition = new Vector2(10f, 0f);
-            lvRt.sizeDelta = new Vector2(44f, 44f);
-            _entryLevelCircleBg = lvObj.AddComponent<Image>();
-            _entryLevelCircleBg.raycastTarget = false;
-            CartoonUITheme.StyleComicCircle(_entryLevelCircleBg, CartoonUITheme.ArcadeBlue, -2f, true, CartoonUITheme.InkNavy);
-
-            _entryLevelText = CartoonUITheme.CreateComicText("LevelTxt", lvObj.transform,
-                Vector2.zero, Vector2.one, new Vector2(2f, 0f), new Vector2(-2f, 0f),
-                "LV 1", 14.5f, Color.white, TextAlignmentOptions.Center, true, false);
-            _entryLevelText.enableWordWrapping = false;
-            _entryLevelText.enableAutoSizing = true;
-            _entryLevelText.fontSizeMin = 10f;
-            _entryLevelText.fontSizeMax = 14.5f;
-            _entryLevelText.raycastTarget = false;
-
-            _entryHeadlineText = CartoonUITheme.CreateComicText("LobbyCareerLabel", _entryObj.transform,
-                new Vector2(0f, 0.42f), new Vector2(1f, 1f), new Vector2(62f, 0f), new Vector2(-14f, -4f),
-                "CAREER & ARMORY", 16f, CartoonUITheme.SunGold, TextAlignmentOptions.MidlineLeft, true, false);
-            _entryHeadlineText.enableWordWrapping = false;
-            _entryHeadlineText.enableAutoSizing = true;
-            _entryHeadlineText.fontSizeMin = 11.5f;
-            _entryHeadlineText.fontSizeMax = 16f;
-            _entryHeadlineText.raycastTarget = false;
-
-            // Slim bottom XP strip
-            GameObject track = new GameObject("XpTrack", typeof(RectTransform));
-            track.transform.SetParent(_entryObj.transform, false);
-            RectTransform trRt = track.GetComponent<RectTransform>();
-            trRt.anchorMin = new Vector2(0f, 0f);
-            trRt.anchorMax = new Vector2(1f, 0f);
-            trRt.offsetMin = new Vector2(62f, 9f);
-            trRt.offsetMax = new Vector2(-18f, 19f);
-            Image trackImg = track.AddComponent<Image>();
-            trackImg.raycastTarget = false;
-
-            GameObject fill = new GameObject("XpFill", typeof(RectTransform));
-            fill.transform.SetParent(track.transform, false);
-            RectTransform fRt = fill.GetComponent<RectTransform>();
-            fRt.anchorMin = Vector2.zero;
-            fRt.anchorMax = new Vector2(0.35f, 1f);
-            fRt.offsetMin = new Vector2(1f, 1f);
-            fRt.offsetMax = new Vector2(-1f, -1f);
-            _entryXpFill = fill.AddComponent<Image>();
-            _entryXpFill.raycastTarget = false;
-            CartoonUITheme.StyleProgressBar(trackImg, _entryXpFill, CartoonUITheme.NavyDeep, CartoonUITheme.ArcadeBlue, 10f);
-
-            Transform border = _entryObj.transform.Find("MB_ComicBorder");
-            if (border != null) border.SetAsLastSibling();
+            if (_mainMenuInputs != null)
+            {
+                _mainMenuInputs.RefreshMainButtons();
+                if (_mainMenuInputs.mainButtons != null && _mainMenuInputs.mainButtons.Length > 0
+                    && _mainMenuInputs.mainIdx < _mainMenuInputs.mainButtons.Length
+                    && _mainMenuInputs.mainButtons[_mainMenuInputs.mainIdx] != null)
+                {
+                    _mainMenuInputs.mainButtons[_mainMenuInputs.mainIdx].Select();
+                }
+            }
         }
 
         private void BuildModal()
@@ -429,7 +498,7 @@ namespace MotorBrawl.Engagement
             _modalWindowRt.anchorMin = new Vector2(0.5f, 0.5f);
             _modalWindowRt.anchorMax = new Vector2(0.5f, 0.5f);
             _modalWindowRt.pivot = new Vector2(0.5f, 0.5f);
-            _modalWindowRt.sizeDelta = new Vector2(1180f, 708f);
+            _modalWindowRt.sizeDelta = new Vector2(1180f, 718f);
             Image winBg = window.AddComponent<Image>();
             CartoonUITheme.StyleComicBox(winBg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -12f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
 
@@ -441,13 +510,13 @@ namespace MotorBrawl.Engagement
             ribRt.anchorMax = new Vector2(0.5f, 1f);
             ribRt.pivot = new Vector2(0.5f, 0.5f);
             ribRt.anchoredPosition = new Vector2(0f, 2f);
-            ribRt.sizeDelta = new Vector2(520f, 56f);
+            ribRt.sizeDelta = new Vector2(540f, 56f);
             Image ribBg = ribbon.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(ribBg, CartoonUITheme.RoyalPurple, pill: true, shadowOffsetY: -5f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
+            CartoonUITheme.StyleComicBox(ribBg, CartoonUITheme.SunGold, pill: true, shadowOffsetY: -5f, addInkBorder: true, borderColor: CartoonUITheme.CoralRed);
 
             _headerRibbonTitle = CartoonUITheme.CreateComicText("RibbonTitle", ribbon.transform,
                 Vector2.zero, Vector2.one, new Vector2(16f, 0f), new Vector2(-16f, 0f),
-                "CAREER & ARMORY", 27f, Color.white, TextAlignmentOptions.Center, true, true);
+                "GARAGE & CAREER", 27f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center, true, false);
 
             // Top-left live Gold Coins pill
             GameObject coinBar = new GameObject("HeaderCoinsPill", typeof(RectTransform));
@@ -475,7 +544,7 @@ namespace MotorBrawl.Engagement
                 CartoonUITheme.CoralRed, "BACK", 18.5f, Color.white,
                 CloseModal, out _, out _backBtnText, pill: true, shadowY: -4f);
 
-            // 5 Tab bar
+            // 6 Unified Tabs bar: CAREER | HATS | TRAILS | NEON | TITLES | MILESTONES
             GameObject tabRow = new GameObject("TabRow", typeof(RectTransform));
             tabRow.transform.SetParent(window.transform, false);
             RectTransform trRt = tabRow.GetComponent<RectTransform>();
@@ -484,13 +553,13 @@ namespace MotorBrawl.Engagement
             trRt.offsetMin = new Vector2(26f, -118f);
             trRt.offsetMax = new Vector2(-26f, -72f);
             HorizontalLayoutGroup hlg = tabRow.AddComponent<HorizontalLayoutGroup>();
-            hlg.spacing = 10f;
+            hlg.spacing = 8f;
             hlg.childControlWidth = true;
             hlg.childControlHeight = true;
             hlg.childForceExpandWidth = true;
             hlg.childForceExpandHeight = true;
 
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < TabCount; i++)
             {
                 HubTab tab = (HubTab)i;
                 GameObject tbObj = new GameObject($"TabBtn_{tab}", typeof(RectTransform));
@@ -503,18 +572,18 @@ namespace MotorBrawl.Engagement
                 CartoonUITheme.AttachButtonJuice(tbObj, 1.03f);
 
                 TextMeshProUGUI lbl = CartoonUITheme.CreateComicText("Label", tbObj.transform,
-                    Vector2.zero, Vector2.one, new Vector2(8f, 0f), new Vector2(-8f, 0f),
-                    tab.ToString().ToUpperInvariant(), 17.5f, Color.white, TextAlignmentOptions.Center, true, false);
+                    Vector2.zero, Vector2.one, new Vector2(6f, 0f), new Vector2(-6f, 0f),
+                    tab.ToString().ToUpperInvariant(), 16.5f, Color.white, TextAlignmentOptions.Center, true, false);
                 lbl.enableWordWrapping = false;
                 lbl.enableAutoSizing = true;
-                lbl.fontSizeMin = 12f;
-                lbl.fontSizeMax = 17.5f;
+                lbl.fontSizeMin = 11.5f;
+                lbl.fontSizeMax = 16.5f;
 
                 _tabBgs[i] = tbBg;
                 _tabTexts[i] = lbl;
             }
 
-            // Tab content root (1128 x 558 workspace)
+            // Tab content root (1128 x 568 workspace)
             GameObject content = new GameObject("ContentRoot", typeof(RectTransform));
             content.transform.SetParent(window.transform, false);
             RectTransform cRt = content.GetComponent<RectTransform>();
@@ -541,52 +610,27 @@ namespace MotorBrawl.Engagement
 
         private void RefreshEntryWidget()
         {
+            if (!_isMainMenu || _integratedMenuBtnObj == null) return;
+
             PlayerProgressionStore store = PlayerProgressionStore.Shared;
+            if (_integratedMenuBtnText != null)
+            {
+                _integratedMenuBtnText.text = LocalizationManager.Get("prog.menu_btn", "GARAGE").ToUpperInvariant();
+                RectTransform lRt = _integratedMenuBtnText.rectTransform;
+                if (lRt != null)
+                {
+                    lRt.offsetMin = new Vector2(22f, 4f);
+                    lRt.offsetMax = new Vector2(-94f, -4f);
+                }
+            }
+
             Color rankCol = PlayerProgressionStore.GetCareerRankColor(store.Level, store.Prestige);
             bool brightRank = IsBright(rankCol);
-            string lvStr = PlayerProgressionStore.FormatLevelBadge(store.Level, store.Prestige);
-
-            if (_entryLevelCircleBg != null) _entryLevelCircleBg.color = rankCol;
-            if (_entryLevelText != null)
+            if (_menuBtnLevelPillBg != null) _menuBtnLevelPillBg.color = rankCol;
+            if (_menuBtnLevelPillText != null)
             {
-                _entryLevelText.text = lvStr;
-                _entryLevelText.color = brightRank ? CartoonUITheme.InkNavy : Color.white;
-            }
-
-            if (_entryXpFill != null)
-            {
-                RectTransform fRt = _entryXpFill.rectTransform;
-                float pct = Mathf.Max(0.04f, store.CurrentLevelProgress01);
-                fRt.anchorMax = new Vector2(pct, 1f);
-            }
-
-            string coinsWord = LocalizationManager.Get("prog.coins_short", "C");
-            if (_isMainMenu)
-            {
-                string rankName = PlayerProgressionStore.GetCareerRankLabel(store.Level, store.Prestige);
-                string titleName = PlayerProgressionStore.GetLocalizedTitle(store.EquippedTitle).ToUpperInvariant();
-                if (_entryHeadlineText != null)
-                    _entryHeadlineText.text = $"{rankName}  ·  {titleName}";
-                if (_entryCoinsText != null)
-                    _entryCoinsText.text = $"{store.Coins} {coinsWord}";
-                if (_entryXpLabel != null)
-                {
-                    _entryXpLabel.text = store.CanPrestige
-                        ? LocalizationManager.Get("prog.max_level_prestige", "MAX LV · PRESTIGE READY!")
-                        : $"{store.Data.xpInLevel} / {store.XpRequiredForCurrentLevel} XP";
-                }
-                if (_entryFooterHint != null)
-                {
-                    string cta = LocalizationManager.Get("prog.entry_cta", "CAREER & ARMORY");
-                    string miss = LocalizationManager.Get("prog.contracts_short", "3 MISSIONS");
-                    _entryFooterHint.text = $"{cta}  ·  {miss}";
-                }
-            }
-            else
-            {
-                string cta = LocalizationManager.Get("prog.lobby_pill", "CAREER");
-                if (_entryHeadlineText != null)
-                    _entryHeadlineText.text = $"{cta}  ·  {store.Coins} {coinsWord}";
+                _menuBtnLevelPillText.text = PlayerProgressionStore.FormatLevelBadge(store.Level, store.Prestige);
+                _menuBtnLevelPillText.color = brightRank ? CartoonUITheme.InkNavy : Color.white;
             }
         }
 
@@ -594,7 +638,7 @@ namespace MotorBrawl.Engagement
         {
             PlayerProgressionStore store = PlayerProgressionStore.Shared;
             if (_headerRibbonTitle != null)
-                _headerRibbonTitle.text = LocalizationManager.Get("prog.hub_title", "CAREER & ARMORY");
+                _headerRibbonTitle.text = LocalizationManager.Get("prog.lobby_locker_btn", "GARAGE & CAREER");
             if (_headerCoinsText != null)
                 _headerCoinsText.text = string.Format(LocalizationManager.Get("prog.coins_fmt", "COINS: {0}"), store.Coins);
             if (_backBtnText != null)
@@ -603,13 +647,14 @@ namespace MotorBrawl.Engagement
             string[] tabLabels =
             {
                 LocalizationManager.Get("prog.tab.career", "CAREER"),
+                LocalizationManager.Get("prog.tab.hats", "HATS"),
                 LocalizationManager.Get("prog.tab.trails", "TRAILS"),
-                LocalizationManager.Get("prog.tab.underglow", "UNDERGLOW"),
+                LocalizationManager.Get("prog.tab.underglow", "NEON"),
                 LocalizationManager.Get("prog.tab.titles", "TITLES"),
                 LocalizationManager.Get("prog.tab.milestones", "MILESTONES")
             };
 
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < TabCount; i++)
             {
                 bool selected = (int)_activeTab == i;
                 if (_tabBgs[i] != null)
@@ -626,16 +671,25 @@ namespace MotorBrawl.Engagement
         {
             RefreshModalChrome();
             if (_contentRoot == null) return;
+            _focusables.Clear();
+            _gridColumns = (_activeTab == HubTab.Career) ? 1 : 2;
             for (int i = _contentRoot.childCount - 1; i >= 0; i--)
                 Destroy(_contentRoot.GetChild(i).gameObject);
 
             switch (_activeTab)
             {
                 case HubTab.Career: BuildCareerTab(); break;
+                case HubTab.Hats: BuildHatsTab(); break;
                 case HubTab.Trails: BuildTrailsTab(); break;
                 case HubTab.Underglow: BuildUnderglowTab(); break;
                 case HubTab.Titles: BuildTitlesTab(); break;
                 case HubTab.Milestones: BuildMilestonesTab(); break;
+            }
+
+            if (_focusables.Count > 0)
+            {
+                _selectedItemIdx = Mathf.Clamp(_selectedItemIdx, 0, _focusables.Count - 1);
+                ApplyFocusableHighlight();
             }
         }
 
@@ -648,7 +702,6 @@ namespace MotorBrawl.Engagement
             TitleDefinition titleDef = PlayerProgressionStore.GetTitleDef(store.EquippedTitle);
             bool brightTitle = IsBright(titleDef.BannerColor);
 
-            // LEFT COLUMN: Driver Career Card
             GameObject leftCol = new GameObject("DriverProfileColumn", typeof(RectTransform));
             leftCol.transform.SetParent(_contentRoot, false);
             RectTransform lRt = leftCol.GetComponent<RectTransform>();
@@ -659,7 +712,6 @@ namespace MotorBrawl.Engagement
             Image lBg = leftCol.AddComponent<Image>();
             CartoonUITheme.StyleComicBox(lBg, CartoonUITheme.CreamCard, pill: false, shadowOffsetY: -6f, addInkBorder: true);
 
-            // Hero Level Medallion
             GameObject med = new GameObject("HeroLevelCircle", typeof(RectTransform));
             med.transform.SetParent(leftCol.transform, false);
             RectTransform mRt = med.GetComponent<RectTransform>();
@@ -679,7 +731,6 @@ namespace MotorBrawl.Engagement
             mTxt.fontSizeMin = 14f;
             mTxt.fontSizeMax = 25f;
 
-            // Rank label + Prestige badge
             string rankLine = store.Prestige > 0
                 ? $"{PlayerProgressionStore.GetCareerRankLabel(store.Level, store.Prestige)}  [P{store.Prestige} +{store.Prestige * 15}% XP]"
                 : PlayerProgressionStore.GetCareerRankLabel(store.Level, store.Prestige);
@@ -691,7 +742,6 @@ namespace MotorBrawl.Engagement
             rankTxt.fontSizeMin = 14f;
             rankTxt.fontSizeMax = 22f;
 
-            // Equipped Driver Title pill
             GameObject titlePill = new GameObject("EquippedTitlePill", typeof(RectTransform));
             titlePill.transform.SetParent(leftCol.transform, false);
             RectTransform tpRt = titlePill.GetComponent<RectTransform>();
@@ -710,7 +760,6 @@ namespace MotorBrawl.Engagement
             tpTxt.fontSizeMin = 11.5f;
             tpTxt.fontSizeMax = 16.5f;
 
-            // XP Progress Bar
             GameObject xpTrack = new GameObject("HeroXpTrack", typeof(RectTransform));
             xpTrack.transform.SetParent(leftCol.transform, false);
             RectTransform xtRt = xpTrack.GetComponent<RectTransform>();
@@ -737,7 +786,6 @@ namespace MotorBrawl.Engagement
                 Vector2.zero, Vector2.one, new Vector2(8f, 0f), new Vector2(-8f, 0f),
                 xpStr, 15.5f, Color.white, TextAlignmentOptions.Center, true, false);
 
-            // Next Unlock Teaser Banner
             GameObject nextBox = new GameObject("NextUnlockTeaser", typeof(RectTransform));
             nextBox.transform.SetParent(leftCol.transform, false);
             RectTransform nbRt = nextBox.GetComponent<RectTransform>();
@@ -755,7 +803,6 @@ namespace MotorBrawl.Engagement
             nbTxt.fontSizeMin = 11f;
             nbTxt.fontSizeMax = 15f;
 
-            // Career Stats 2x2 Grid
             GameObject statsGrid = new GameObject("StatsGrid", typeof(RectTransform));
             statsGrid.transform.SetParent(leftCol.transform, false);
             RectTransform sgRt = statsGrid.GetComponent<RectTransform>();
@@ -764,7 +811,7 @@ namespace MotorBrawl.Engagement
             sgRt.offsetMin = new Vector2(20f, 92f);
             sgRt.offsetMax = new Vector2(-20f, -220f);
             GridLayoutGroup glg = statsGrid.AddComponent<GridLayoutGroup>();
-            glg.cellSize = new Vector2(205f, 108f);
+            glg.cellSize = new Vector2(205f, 112f);
             glg.spacing = new Vector2(12f, 12f);
             glg.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             glg.constraintCount = 2;
@@ -774,7 +821,6 @@ namespace MotorBrawl.Engagement
             CreateStatCard(statsGrid.transform, LocalizationManager.Get("prog.stat.kos", "KNOCKOUTS"), d.totalEliminations.ToString(), CartoonUITheme.CoralRed);
             CreateStatCard(statsGrid.transform, LocalizationManager.Get("prog.stat.contracts", "CONTRACTS / WAVES"), $"{d.contractsCompleted} / {d.totalScrapWaves}", CartoonUITheme.EmeraldDark);
 
-            // Bottom Prestige Action / Info Button
             bool canPrestige = store.CanPrestige;
             string prestigeLabel = canPrestige
                 ? LocalizationManager.Get("prog.prestige_btn", "PRESTIGE NOW! (+15% XP & +500 C)")
@@ -791,6 +837,11 @@ namespace MotorBrawl.Engagement
                 },
                 out _, out TextMeshProUGUI pBtnTxt, pill: true, shadowY: -4f);
             pBtn.interactable = canPrestige;
+            RegisterFocusable(pBtn.gameObject, CartoonUITheme.InkNavy, canPrestige, () =>
+            {
+                if (store.TryPrestige())
+                    PlayUnlockSfx();
+            });
             if (pBtnTxt != null)
             {
                 pBtnTxt.enableWordWrapping = false;
@@ -802,7 +853,7 @@ namespace MotorBrawl.Engagement
             Transform lBorder = leftCol.transform.Find("MB_ComicBorder");
             if (lBorder != null) lBorder.SetAsLastSibling();
 
-            // RIGHT-TOP: Active Contracts (3 mission cards)
+            // RIGHT-TOP: Active Contracts
             GameObject contractsBox = new GameObject("ContractsPanel", typeof(RectTransform));
             contractsBox.transform.SetParent(_contentRoot, false);
             RectTransform cRt = contractsBox.GetComponent<RectTransform>();
@@ -833,9 +884,7 @@ namespace MotorBrawl.Engagement
             vlg.childForceExpandHeight = true;
 
             for (int i = 0; i < d.activeContracts.Count; i++)
-            {
                 BuildContractRow(listObj.transform, i, d.activeContracts[i], store);
-            }
 
             Transform cBorder = contractsBox.transform.Find("MB_ComicBorder");
             if (cBorder != null) cBorder.SetAsLastSibling();
@@ -889,6 +938,178 @@ namespace MotorBrawl.Engagement
             if (mBorder != null) mBorder.SetAsLastSibling();
         }
 
+        /// <summary>
+        /// F-235: Unified Hats Locker tab with full HatIconFactory art, direct P1 Equip, unlock progress,
+        /// and Reset Unlocks — seamlessly merging Hats with Trails, Underglows, and Titles!
+        /// </summary>
+        private void BuildHatsTab()
+        {
+            var hatStore = CosmeticProgressStore.Shared;
+            HatId equippedP1 = hatStore.GetEquippedHat(0);
+
+            GameObject host = new GameObject("HatCardsGrid", typeof(RectTransform));
+            host.transform.SetParent(_contentRoot, false);
+            RectTransform rt = host.GetComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = new Vector2(0f, 44f);
+            rt.offsetMax = Vector2.zero;
+
+            GridLayoutGroup glg = host.AddComponent<GridLayoutGroup>();
+            glg.cellSize = new Vector2(552f, 78f);
+            glg.spacing = new Vector2(16f, 8f);
+            glg.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            glg.constraintCount = 2;
+            glg.childAlignment = TextAnchor.UpperCenter;
+
+            Color[] swatchPalette =
+            {
+                CartoonUITheme.SoftSlate, CartoonUITheme.ArcadeBlue, CartoonUITheme.SunGold,
+                CartoonUITheme.HotOrange, CartoonUITheme.CoralRed, CartoonUITheme.NavyPanelMid,
+                CartoonUITheme.Emerald, CartoonUITheme.HotOrange, CartoonUITheme.CoralRed,
+                CartoonUITheme.ArcadeBlue, CartoonUITheme.SunGold, CartoonUITheme.RoyalPurple
+            };
+
+            for (int i = 0; i < CosmeticProgressStore.Catalog.Length; i++)
+            {
+                HatDefinition def = CosmeticProgressStore.Catalog[i];
+                bool unlocked = hatStore.IsUnlocked(def.Id);
+                bool equipped = unlocked && equippedP1 == def.Id;
+                int cur = hatStore.GetCurrentMetricValue(def);
+
+                GameObject card = new GameObject($"HatCard_{def.Id}", typeof(RectTransform));
+                card.transform.SetParent(host.transform, false);
+                Image cardBg = card.AddComponent<Image>();
+                Color fill = equipped ? CartoonUITheme.CreamCard : (unlocked ? CartoonUITheme.CreamWarm : CartoonUITheme.NavyPanelMid);
+                Color bCol = equipped ? CartoonUITheme.Emerald : (unlocked ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy);
+                CartoonUITheme.StyleComicBox(cardBg, fill, pill: false, shadowOffsetY: -3f, addInkBorder: true, borderColor: bCol);
+
+                GameObject dot = new GameObject("Swatch", typeof(RectTransform));
+                dot.transform.SetParent(card.transform, false);
+                RectTransform dRt = dot.GetComponent<RectTransform>();
+                dRt.anchorMin = new Vector2(0f, 0.5f);
+                dRt.anchorMax = new Vector2(0f, 0.5f);
+                dRt.pivot = new Vector2(0f, 0.5f);
+                dRt.anchoredPosition = new Vector2(12f, 0f);
+                dRt.sizeDelta = new Vector2(56f, 56f);
+                Image dImg = dot.AddComponent<Image>();
+                Color swatch = swatchPalette[i % swatchPalette.Length];
+                Color badgeFill = unlocked ? Color.Lerp(swatch, CartoonUITheme.CreamCard, 0.55f) : new Color(0.16f, 0.19f, 0.28f, 1f);
+                CartoonUITheme.StyleComicCircle(dImg, badgeFill, -2f, true);
+
+                GameObject hatIconObj = new GameObject($"GalleryHatIcon_{def.Id}", typeof(RectTransform));
+                hatIconObj.transform.SetParent(dot.transform, false);
+                RectTransform hiRt = hatIconObj.GetComponent<RectTransform>();
+                hiRt.anchorMin = new Vector2(0.10f, 0.10f);
+                hiRt.anchorMax = new Vector2(0.90f, 0.90f);
+                hiRt.offsetMin = Vector2.zero;
+                hiRt.offsetMax = Vector2.zero;
+                Image hiImg = hatIconObj.AddComponent<Image>();
+                hiImg.sprite = HatIconFactory.GetIcon(def.Id);
+                hiImg.preserveAspect = true;
+                hiImg.color = unlocked ? Color.white : new Color(0.68f, 0.72f, 0.82f, 0.72f);
+                hiImg.raycastTarget = false;
+
+                TextMeshProUGUI nameTmp = CartoonUITheme.CreateComicText("HatName", card.transform,
+                    new Vector2(0f, 0.48f), new Vector2(1f, 0.96f),
+                    new Vector2(80f, 0f), new Vector2(-148f, -2f),
+                    LocalizationManager.TranslateText(def.DisplayName).ToUpperInvariant(), 17.5f,
+                    unlocked ? CartoonUITheme.InkNavy : CartoonUITheme.CreamCard,
+                    TextAlignmentOptions.MidlineLeft, bold: true, addShadow: false);
+                nameTmp.enableWordWrapping = false;
+                nameTmp.enableAutoSizing = true;
+                nameTmp.fontSizeMin = 12f;
+                nameTmp.fontSizeMax = 17.5f;
+
+                string hintStr = unlocked
+                    ? LocalizationManager.Get("prog.unlocked", "UNLOCKED")
+                    : (def.Metric == HatUnlockMetric.CampaignLevel || def.Metric == HatUnlockMetric.RoadEasterEgg
+                        ? def.UnlockHint
+                        : $"{def.UnlockHint} ({cur}/{def.Threshold})");
+                TextMeshProUGUI hintTmp = CartoonUITheme.CreateComicText("HatHint", card.transform,
+                    new Vector2(0f, 0.04f), new Vector2(1f, 0.48f),
+                    new Vector2(80f, 2f), new Vector2(-148f, 0f),
+                    hintStr, 13.5f,
+                    unlocked ? CartoonUITheme.ArcadeBlueDark : CartoonUITheme.SoftSlate,
+                    TextAlignmentOptions.MidlineLeft, bold: true, addShadow: false);
+                hintTmp.enableWordWrapping = false;
+                hintTmp.enableAutoSizing = true;
+                hintTmp.fontSizeMin = 10.5f;
+                hintTmp.fontSizeMax = 13.5f;
+
+                HatId capturedHat = def.Id;
+                string btnLabel = equipped
+                    ? LocalizationManager.Get("prog.equipped", "EQUIPPED")
+                    : (unlocked
+                        ? LocalizationManager.Get("prog.equip", "EQUIP")
+                        : (def.Metric == HatUnlockMetric.CampaignLevel
+                            ? $"LV {def.Threshold}"
+                            : (def.Metric == HatUnlockMetric.RoadEasterEgg ? "SECRET" : $"{cur}/{def.Threshold}")));
+                Color btnCol = equipped
+                    ? CartoonUITheme.Emerald
+                    : (unlocked ? CartoonUITheme.ArcadeBlue : (def.Metric == HatUnlockMetric.RoadEasterEgg ? CartoonUITheme.RoyalPurple : CartoonUITheme.NavyDeep));
+                Color btnFg = (equipped || unlocked) ? CartoonUITheme.InkNavy : CartoonUITheme.SoftSlate;
+
+                Button eqBtn = CartoonUITheme.CreateComicButton("HatActionBtn", card.transform,
+                    new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+                    new Vector2(-12f, 0f), new Vector2(124f, 40f),
+                    btnCol, btnLabel, 14.5f, btnFg,
+                    () =>
+                    {
+                        if (hatStore.SetEquippedHat(0, capturedHat))
+                        {
+                            if (MotorBrawl.Online.OnlineMultiplayerManager.Instance != null)
+                                MotorBrawl.Online.OnlineMultiplayerManager.Instance.NotifyLocalLobbyHatChanged(0, capturedHat);
+                            PlayClickSfx();
+                            RefreshAll();
+                        }
+                    },
+                    out _, out TextMeshProUGUI eqTxt, pill: true, shadowY: -2f);
+                eqBtn.interactable = unlocked && !equipped;
+                RegisterFocusable(card, bCol, unlocked && !equipped, () =>
+                {
+                    if (hatStore.SetEquippedHat(0, capturedHat))
+                    {
+                        if (MotorBrawl.Online.OnlineMultiplayerManager.Instance != null)
+                            MotorBrawl.Online.OnlineMultiplayerManager.Instance.NotifyLocalLobbyHatChanged(0, capturedHat);
+                        PlayClickSfx();
+                        RefreshAll();
+                    }
+                });
+                if (eqTxt != null)
+                {
+                    eqTxt.enableWordWrapping = false;
+                    eqTxt.enableAutoSizing = true;
+                    eqTxt.fontSizeMin = 10.5f;
+                    eqTxt.fontSizeMax = 14.5f;
+                }
+
+                Transform cBorder = card.transform.Find("MB_ComicBorder");
+                if (cBorder != null) cBorder.SetAsLastSibling();
+            }
+
+            // Compact bottom Reset Hat Unlocks button cleanly below grid
+            Button resetBtn = CartoonUITheme.CreateComicButton("ResetUnlocksButton", _contentRoot,
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(0f, 0f), new Vector2(210f, 34f),
+                CartoonUITheme.HotOrange, "RESET UNLOCKS", 14.5f, Color.white,
+                () =>
+                {
+                    if (HatPickerLobbyUI.Instance != null) HatPickerLobbyUI.Instance.ResetAllCosmeticProgress();
+                    else CosmeticProgressStore.Shared.ResetProgress();
+                    PlayClickSfx();
+                    RefreshAll();
+                },
+                out _, out _, pill: true, shadowY: -2f);
+            RegisterFocusable(resetBtn.gameObject, CartoonUITheme.InkNavy, true, () =>
+            {
+                if (HatPickerLobbyUI.Instance != null) HatPickerLobbyUI.Instance.ResetAllCosmeticProgress();
+                else CosmeticProgressStore.Shared.ResetProgress();
+                PlayClickSfx();
+                RefreshAll();
+            });
+        }
+
         private void BuildContractRow(Transform parent, int slotIdx, ActiveContractState state, PlayerProgressionStore store)
         {
             ContractTemplate tpl = PlayerProgressionStore.GetContractTemplate(state.templateId);
@@ -906,7 +1127,6 @@ namespace MotorBrawl.Engagement
             titleTxt.fontSizeMin = 11.5f;
             titleTxt.fontSizeMax = 16f;
 
-            // Progress bar
             float ratio = Mathf.Clamp01((float)state.progress / Mathf.Max(1, tpl.Target));
             GameObject track = new GameObject("ProgTrack", typeof(RectTransform));
             track.transform.SetParent(row.transform, false);
@@ -931,13 +1151,11 @@ namespace MotorBrawl.Engagement
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
                 $"{state.progress} / {tpl.Target}", 13f, Color.white, TextAlignmentOptions.Center, true, false);
 
-            // Reward badge
             string coinsShort = LocalizationManager.Get("prog.coins_short", "C");
             CartoonUITheme.CreateComicText("Reward", row.transform,
                 new Vector2(0.52f, 0f), new Vector2(0.77f, 0.46f), new Vector2(4f, 4f), new Vector2(-4f, -2f),
                 $"+{tpl.RewardXp} XP  +{tpl.RewardCoins}{coinsShort}", 13.5f, CartoonUITheme.RoyalPurpleDark, TextAlignmentOptions.Center, true, false);
 
-            // Reroll button (25 C)
             int capturedSlot = slotIdx;
             bool canAfford = store.Coins >= PlayerProgressionStore.ContractRerollCost;
             string rerollFmt = LocalizationManager.Get("prog.reroll_fmt", "REROLL ({0})");
@@ -953,6 +1171,11 @@ namespace MotorBrawl.Engagement
                 },
                 out _, out TextMeshProUGUI rbTxt, pill: true, shadowY: -3f);
             rerollBtn.interactable = canAfford;
+            RegisterFocusable(row, CartoonUITheme.InkNavy, canAfford, () =>
+            {
+                if (store.TryRerollContract(capturedSlot))
+                    PlayClickSfx();
+            });
             if (rbTxt != null)
             {
                 rbTxt.enableWordWrapping = false;
@@ -1162,6 +1385,7 @@ namespace MotorBrawl.Engagement
 
                 Transform border = card.transform.Find("MB_ComicBorder");
                 if (border != null) border.SetAsLastSibling();
+                RegisterFocusable(card, borderCol, false, null);
             }
         }
 
@@ -1217,7 +1441,6 @@ namespace MotorBrawl.Engagement
             Image swImg = swObj.AddComponent<Image>();
             CartoonUITheme.StyleComicCircle(swImg, primaryColor, -2f, true, CartoonUITheme.InkNavy);
 
-            // Inner secondary core highlight
             GameObject coreObj = new GameObject("SwatchCore", typeof(RectTransform));
             coreObj.transform.SetParent(swObj.transform, false);
             RectTransform coRt = coreObj.GetComponent<RectTransform>();
@@ -1289,6 +1512,7 @@ namespace MotorBrawl.Engagement
                 new Vector2(-14f, 0f), new Vector2(130f, compact ? 42f : 48f),
                 btnColor, btnLabel, 15.5f, btnTextColor, onClick, out _, out TextMeshProUGUI abTxt, pill: true, shadowY: -3f);
             actionBtn.interactable = interactable;
+            RegisterFocusable(card, borderCol, interactable, () => onClick?.Invoke());
             if (abTxt != null)
             {
                 abTxt.enableWordWrapping = false;

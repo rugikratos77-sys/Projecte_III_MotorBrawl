@@ -1,16 +1,27 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
+/// <summary>
+/// F-236: Unified single-frame edge-detected menu input hub running at execution order -200
+/// (strictly before MainMenuManageInputs, SettingsMenuScript, InGameMenu, FinishRoundMenu & InitCutscene).
+/// Eliminates the legacy alternating-frame UpdateInputs/UpdateMap toggle that dropped 50% of crisp
+/// gamepad taps, and merges direct Gamepad.all + Keyboard.current (arrows, WASD, Enter/Space, Esc)
+/// fallback so every controller works reliably on frame 1 across all menus.
+/// </summary>
+[DefaultExecutionOrder(-200)]
 public class GlobalMenuInputs : MonoBehaviour
 {
+    private const float StickMenuThreshold = 0.50f;
+
     InputSystem inputSystem;
     InputSystem.ControlData[] controlData = new InputSystem.ControlData[1];
 
     [SerializeField] bool refreshControlData = false;
 
-    bool updateInputs = false;
     Coroutine _refreshCoroutine;
+    int _suppressUntilFrame = -1;
 
     [HideInInspector]
     public InputSystem.KeyData
@@ -38,6 +49,8 @@ public class GlobalMenuInputs : MonoBehaviour
 
     public InputSystem.ControlData[] ControlData { get { return controlData; } }
 
+    private bool IsSuppressed => Time.frameCount <= _suppressUntilFrame;
+
     public bool Up { get { return UpData != null && UpData.pressed; } }
     public bool Down { get { return DownData != null && DownData.pressed; } }
     public bool Right { get { return RightData != null && RightData.pressed; } }
@@ -46,23 +59,41 @@ public class GlobalMenuInputs : MonoBehaviour
     public bool Decline { get { return DeclineData != null && DeclineData.pressed; } }
     public bool StartBttn { get { return StartBttnData != null && StartBttnData.pressed; } }
     public bool EscapeBttn { get { return EscapeBttnData != null && EscapeBttnData.pressed; } }
-    public bool UpPressed { get { return Up && !keysPressed[InputSystem.KeyCodes.MENU_UP]; } }
-    public bool DownPressed { get { return Down && !keysPressed[InputSystem.KeyCodes.MENU_DOWN]; } }
-    public bool RightPressed { get { return Right && !keysPressed[InputSystem.KeyCodes.MENU_RIGHT]; } }
-    public bool LeftPressed { get { return Left && !keysPressed[InputSystem.KeyCodes.MENU_LEFT]; } }
-    public bool AcceptPressed { get { return Accept && !keysPressed[InputSystem.KeyCodes.MENU_ACCEPT]; } }
-    public bool DeclinePressed { get { return Decline && !keysPressed[InputSystem.KeyCodes.MENU_DECLINE]; } }
-    public bool StartBttnPressed { get { return StartBttn && !keysPressed[InputSystem.KeyCodes.START]; } }
-    public bool EscapeBttnPressed { get { return EscapeBttn && !keysPressed[InputSystem.KeyCodes.ESCAPE]; } }
-    public bool UpReleased { get { return !Up && keysPressed[InputSystem.KeyCodes.MENU_UP]; } }
-    public bool DownReleased { get { return !Down && keysPressed[InputSystem.KeyCodes.MENU_DOWN]; } }
-    public bool RightReleased { get { return !Right && keysPressed[InputSystem.KeyCodes.MENU_RIGHT]; } }
-    public bool LeftReleased { get { return !Left && keysPressed[InputSystem.KeyCodes.MENU_LEFT]; } }
-    public bool AcceptReleased { get { return !Accept && keysPressed[InputSystem.KeyCodes.MENU_ACCEPT]; } }
-    public bool DeclineReleased { get { return !Decline && keysPressed[InputSystem.KeyCodes.MENU_DECLINE]; } }
-    public bool StartBttnReleased { get { return !StartBttn && keysPressed[InputSystem.KeyCodes.START]; } }
-    public bool EscapeBttnReleased { get { return !EscapeBttn && keysPressed[InputSystem.KeyCodes.ESCAPE]; } }
 
+    public bool UpPressed { get { return !IsSuppressed && Up && !keysPressed[InputSystem.KeyCodes.MENU_UP]; } }
+    public bool DownPressed { get { return !IsSuppressed && Down && !keysPressed[InputSystem.KeyCodes.MENU_DOWN]; } }
+    public bool RightPressed { get { return !IsSuppressed && Right && !keysPressed[InputSystem.KeyCodes.MENU_RIGHT]; } }
+    public bool LeftPressed { get { return !IsSuppressed && Left && !keysPressed[InputSystem.KeyCodes.MENU_LEFT]; } }
+    public bool AcceptPressed { get { return !IsSuppressed && Accept && !keysPressed[InputSystem.KeyCodes.MENU_ACCEPT]; } }
+    public bool DeclinePressed { get { return !IsSuppressed && Decline && !keysPressed[InputSystem.KeyCodes.MENU_DECLINE]; } }
+    public bool StartBttnPressed { get { return !IsSuppressed && StartBttn && !keysPressed[InputSystem.KeyCodes.START]; } }
+    public bool EscapeBttnPressed { get { return !IsSuppressed && EscapeBttn && !keysPressed[InputSystem.KeyCodes.ESCAPE]; } }
+
+    public bool UpReleased { get { return !IsSuppressed && !Up && keysPressed[InputSystem.KeyCodes.MENU_UP]; } }
+    public bool DownReleased { get { return !IsSuppressed && !Down && keysPressed[InputSystem.KeyCodes.MENU_DOWN]; } }
+    public bool RightReleased { get { return !IsSuppressed && !Right && keysPressed[InputSystem.KeyCodes.MENU_RIGHT]; } }
+    public bool LeftReleased { get { return !IsSuppressed && !Left && keysPressed[InputSystem.KeyCodes.MENU_LEFT]; } }
+    public bool AcceptReleased { get { return !IsSuppressed && !Accept && keysPressed[InputSystem.KeyCodes.MENU_ACCEPT]; } }
+    public bool DeclineReleased { get { return !IsSuppressed && !Decline && keysPressed[InputSystem.KeyCodes.MENU_DECLINE]; } }
+    public bool StartBttnReleased { get { return !IsSuppressed && !StartBttn && keysPressed[InputSystem.KeyCodes.START]; } }
+    public bool EscapeBttnReleased { get { return !IsSuppressed && !EscapeBttn && keysPressed[InputSystem.KeyCodes.ESCAPE]; } }
+
+    /// <summary>
+    /// F-236: Latches current held buttons as already-consumed and suppresses edge triggers through
+    /// the current frame (plus optional extraFrames) so closing a modal never leaks A/B back to Main Menu.
+    /// </summary>
+    public void ConsumePressedEdges(int extraFrames = 0)
+    {
+        keysPressed[InputSystem.KeyCodes.MENU_UP] = Up;
+        keysPressed[InputSystem.KeyCodes.MENU_DOWN] = Down;
+        keysPressed[InputSystem.KeyCodes.MENU_RIGHT] = Right;
+        keysPressed[InputSystem.KeyCodes.MENU_LEFT] = Left;
+        keysPressed[InputSystem.KeyCodes.MENU_ACCEPT] = Accept;
+        keysPressed[InputSystem.KeyCodes.MENU_DECLINE] = Decline;
+        keysPressed[InputSystem.KeyCodes.START] = StartBttn;
+        keysPressed[InputSystem.KeyCodes.ESCAPE] = EscapeBttn;
+        _suppressUntilFrame = Mathf.Max(_suppressUntilFrame, Time.frameCount + Mathf.Max(0, extraFrames));
+    }
 
     // Start is called before the first frame update
     void Start()
@@ -72,6 +103,12 @@ public class GlobalMenuInputs : MonoBehaviour
             inputSystem = inputObj.GetComponent<InputSystem>();
         controlData[0] = null;
         UnityEngine.InputSystem.InputSystem.onDeviceChange += OnInputDeviceChanged;
+        if (inputSystem != null)
+        {
+            controlData = inputSystem.GetAllControllersData();
+            if (Inited() && refreshControlData && _refreshCoroutine == null)
+                _refreshCoroutine = StartCoroutine(RefreshAllControllersData());
+        }
     }
 
     private void OnDestroy()
@@ -96,128 +133,119 @@ public class GlobalMenuInputs : MonoBehaviour
             GameObject inputObj = GameObject.FindGameObjectWithTag("InputSystem");
             if (inputObj != null)
                 inputSystem = inputObj.GetComponent<InputSystem>();
-            if (inputSystem == null)
-                return;
         }
 
-        if (!Inited())
+        if (inputSystem != null && !Inited())
         {
             controlData = inputSystem.GetAllControllersData();
             if (Inited() && refreshControlData && _refreshCoroutine == null)
                 _refreshCoroutine = StartCoroutine(RefreshAllControllersData());
         }
-        else
-        {
-            updateInputs = !updateInputs;
-            if (updateInputs)
-                UpdateInputs();
-            else
-                UpdateMap();
-        }
+
+        // Snapshot previous frame's pressed states BEFORE polling current frame so rising/falling
+        // edges are 100% accurate on EVERY single frame with zero dropped taps!
+        keysPressed[InputSystem.KeyCodes.MENU_UP] = Up;
+        keysPressed[InputSystem.KeyCodes.MENU_DOWN] = Down;
+        keysPressed[InputSystem.KeyCodes.MENU_RIGHT] = Right;
+        keysPressed[InputSystem.KeyCodes.MENU_LEFT] = Left;
+        keysPressed[InputSystem.KeyCodes.MENU_ACCEPT] = Accept;
+        keysPressed[InputSystem.KeyCodes.MENU_DECLINE] = Decline;
+        keysPressed[InputSystem.KeyCodes.START] = StartBttn;
+        keysPressed[InputSystem.KeyCodes.ESCAPE] = EscapeBttn;
+
+        UpdateInputs();
     }
 
     void UpdateInputs()
     {
-        UpData = inputSystem.GetKeyData(InputSystem.KeyCodes.MENU_UP, controlData);
-        DownData = inputSystem.GetKeyData(InputSystem.KeyCodes.MENU_DOWN, controlData);
-        RightData = inputSystem.GetKeyData(InputSystem.KeyCodes.MENU_RIGHT, controlData);
-        LeftData = inputSystem.GetKeyData(InputSystem.KeyCodes.MENU_LEFT, controlData);
-        AcceptData = inputSystem.GetKeyData(InputSystem.KeyCodes.MENU_ACCEPT, controlData);
-        DeclineData = inputSystem.GetKeyData(InputSystem.KeyCodes.MENU_DECLINE, controlData);
-        StartBttnData = inputSystem.GetKeyData(InputSystem.KeyCodes.START, controlData);
-        EscapeBttnData = inputSystem.GetKeyData(InputSystem.KeyCodes.ESCAPE, controlData);
+        UpData = PollMenuKey(InputSystem.KeyCodes.MENU_UP);
+        DownData = PollMenuKey(InputSystem.KeyCodes.MENU_DOWN);
+        RightData = PollMenuKey(InputSystem.KeyCodes.MENU_RIGHT);
+        LeftData = PollMenuKey(InputSystem.KeyCodes.MENU_LEFT);
+        AcceptData = PollMenuKey(InputSystem.KeyCodes.MENU_ACCEPT);
+        DeclineData = PollMenuKey(InputSystem.KeyCodes.MENU_DECLINE);
+        StartBttnData = PollMenuKey(InputSystem.KeyCodes.START);
+        EscapeBttnData = PollMenuKey(InputSystem.KeyCodes.ESCAPE);
     }
 
-    //public int GetDeviceId(InputSystem.KeyCodes _key)
-    //{
-    //    int tmpDeviceId = -1;
-    //    inputSystem.GetKey(_key, controlData, ref tmpDeviceId);
-    //    return tmpDeviceId;
-    //}
-
-    void UpdateMap()
+    private InputSystem.KeyData PollMenuKey(InputSystem.KeyCodes key)
     {
-        if (Up && !keysPressed[InputSystem.KeyCodes.MENU_UP])
+        if (inputSystem != null && Inited())
         {
-            keysPressed[InputSystem.KeyCodes.MENU_UP] = true;
-        }
-        if (Down && !keysPressed[InputSystem.KeyCodes.MENU_DOWN])
-        {
-            keysPressed[InputSystem.KeyCodes.MENU_DOWN] = true;
-        }
-        if (Right && !keysPressed[InputSystem.KeyCodes.MENU_RIGHT])
-        {
-            keysPressed[InputSystem.KeyCodes.MENU_RIGHT] = true;
-        }
-        if (Left && !keysPressed[InputSystem.KeyCodes.MENU_LEFT])
-        {
-            keysPressed[InputSystem.KeyCodes.MENU_LEFT] = true;
-        }
-        if (Accept && !keysPressed[InputSystem.KeyCodes.MENU_ACCEPT])
-        {
-            keysPressed[InputSystem.KeyCodes.MENU_ACCEPT] = true;
-        }
-        if (Decline && !keysPressed[InputSystem.KeyCodes.MENU_DECLINE])
-        {
-            keysPressed[InputSystem.KeyCodes.MENU_DECLINE] = true;
-        }
-        if (StartBttn && !keysPressed[InputSystem.KeyCodes.START])
-        {
-            keysPressed[InputSystem.KeyCodes.START] = true;
-        }
-        if (EscapeBttn && !keysPressed[InputSystem.KeyCodes.ESCAPE])
-        {
-            keysPressed[InputSystem.KeyCodes.ESCAPE] = true;
+            InputSystem.KeyData kd = inputSystem.GetKeyData(key, controlData);
+            if (kd != null && kd.pressed)
+                return kd;
         }
 
-        ResetMap();
+        // Direct Gamepad.all fallback so newly-woken / secondary / macOS HID controllers ALWAYS work in menus
+        var pads = Gamepad.all;
+        for (int i = 0; i < pads.Count; i++)
+        {
+            var gp = pads[i];
+            if (gp == null) continue;
+            if (IsGamepadMenuKeyPressed(gp, key))
+                return new InputSystem.KeyData(gp.deviceId, InputSystem.DeviceTypes.CONTROLLER, true);
+        }
+
+        // Direct Keyboard fallback supporting Arrow keys + WASD + Enter/NumpadEnter/Space + Escape/Backspace
+        var kb = Keyboard.current;
+        if (kb != null && IsKeyboardMenuKeyPressed(kb, key))
+            return new InputSystem.KeyData(kb.deviceId, InputSystem.DeviceTypes.KEYBOARD, true);
+
+        return new InputSystem.KeyData(-1, InputSystem.DeviceTypes.DEFAULT, false);
     }
 
-
-    void ResetMap()
+    private static bool IsGamepadMenuKeyPressed(Gamepad gp, InputSystem.KeyCodes key)
     {
-        if (!Up && keysPressed[InputSystem.KeyCodes.MENU_UP])
+        Vector2 ls = gp.leftStick.ReadValue();
+        switch (key)
         {
-            keysPressed[InputSystem.KeyCodes.MENU_UP] = false;
+            case InputSystem.KeyCodes.MENU_UP:
+                return gp.dpad.up.isPressed || ls.y > StickMenuThreshold;
+            case InputSystem.KeyCodes.MENU_DOWN:
+                return gp.dpad.down.isPressed || ls.y < -StickMenuThreshold;
+            case InputSystem.KeyCodes.MENU_RIGHT:
+                return gp.dpad.right.isPressed || ls.x > StickMenuThreshold;
+            case InputSystem.KeyCodes.MENU_LEFT:
+                return gp.dpad.left.isPressed || ls.x < -StickMenuThreshold;
+            case InputSystem.KeyCodes.MENU_ACCEPT:
+                return gp.buttonSouth.isPressed;
+            case InputSystem.KeyCodes.MENU_DECLINE:
+                return gp.buttonEast.isPressed;
+            case InputSystem.KeyCodes.START:
+                return gp.startButton.isPressed;
+            default:
+                return false;
         }
-        if (!Down && keysPressed[InputSystem.KeyCodes.MENU_DOWN])
-        {
-            keysPressed[InputSystem.KeyCodes.MENU_DOWN] = false;
-        }
-        if (!Right && keysPressed[InputSystem.KeyCodes.MENU_RIGHT])
-        {
-            keysPressed[InputSystem.KeyCodes.MENU_RIGHT] = false;
-        }
-        if (!Left && keysPressed[InputSystem.KeyCodes.MENU_LEFT])
-        {
-            keysPressed[InputSystem.KeyCodes.MENU_LEFT] = false;
-        }
-        if (!Accept && keysPressed[InputSystem.KeyCodes.MENU_ACCEPT])
-        {
-            keysPressed[InputSystem.KeyCodes.MENU_ACCEPT] = false;
-        }
-        if (!Decline && keysPressed[InputSystem.KeyCodes.MENU_DECLINE])
-        {
-            keysPressed[InputSystem.KeyCodes.MENU_DECLINE] = false;
-        }
-        if (!StartBttn && keysPressed[InputSystem.KeyCodes.START])
-        {
-            keysPressed[InputSystem.KeyCodes.START] = false;
-        }
-        if (!EscapeBttn && keysPressed[InputSystem.KeyCodes.ESCAPE])
-        {
-            keysPressed[InputSystem.KeyCodes.ESCAPE] = false;
-        }
-
     }
 
+    private static bool IsKeyboardMenuKeyPressed(Keyboard kb, InputSystem.KeyCodes key)
+    {
+        switch (key)
+        {
+            case InputSystem.KeyCodes.MENU_UP:
+                return kb.upArrowKey.isPressed || kb.wKey.isPressed;
+            case InputSystem.KeyCodes.MENU_DOWN:
+                return kb.downArrowKey.isPressed || kb.sKey.isPressed;
+            case InputSystem.KeyCodes.MENU_RIGHT:
+                return kb.rightArrowKey.isPressed || kb.dKey.isPressed;
+            case InputSystem.KeyCodes.MENU_LEFT:
+                return kb.leftArrowKey.isPressed || kb.aKey.isPressed;
+            case InputSystem.KeyCodes.MENU_ACCEPT:
+                return kb.enterKey.isPressed || kb.numpadEnterKey.isPressed || kb.spaceKey.isPressed;
+            case InputSystem.KeyCodes.MENU_DECLINE:
+                return kb.escapeKey.isPressed || kb.backspaceKey.isPressed;
+            case InputSystem.KeyCodes.ESCAPE:
+                return kb.escapeKey.isPressed;
+            default:
+                return false;
+        }
+    }
 
     public bool Inited()
     {
         return controlData != null && controlData.Length > 0 && controlData[0] != null;
     }
-
-
 
     IEnumerator RefreshAllControllersData()
     {

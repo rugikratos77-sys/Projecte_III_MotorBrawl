@@ -2889,6 +2889,34 @@
     {
       "key": "prog.post.new_unlock",
       "value": "NOU DESBLOQUEIG"
+    },
+    {
+      "key": "prog.menu_btn",
+      "value": "GARATGE"
+    },
+    {
+      "key": "prog.lobby_locker_btn",
+      "value": "GARATGE I CARRERA"
+    },
+    {
+      "key": "prog.tab.hats",
+      "value": "BARRETS"
+    },
+    {
+      "key": "prog.bay.trail_active",
+      "value": "ESTELA  < >"
+    },
+    {
+      "key": "prog.bay.trail_idle",
+      "value": "ESTELA (AM/AV)"
+    },
+    {
+      "key": "prog.bay.glow_active",
+      "value": "NEÓ  < >"
+    },
+    {
+      "key": "prog.bay.glow_idle",
+      "value": "NEÓ (AM/AV)"
     }
   ]
 }

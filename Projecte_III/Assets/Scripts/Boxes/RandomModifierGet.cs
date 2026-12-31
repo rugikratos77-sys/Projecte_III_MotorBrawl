@@ -23,6 +23,17 @@ public class RandomModifierGet : MonoBehaviour
     private bool _scrapDuplicateWaitRelease;
     public int RemainingDuplicateCharges => _scrapDuplicateCharges;
 
+    // F-234: Strict rising-edge & release-arming guard for human item presses so held face buttons
+    // (or buttons pressed to dismiss Tutorial/Pause/Shop/Vote) NEVER auto-fire items on pickup!
+    private bool _prevHumanFireHeld;
+    private bool _waitHumanFireRelease;
+    private bool _wasBlockedOrLocked;
+    private float _humanPickupArmDelay;
+    private int _pendingHumanFireDir; // 0=none, 1=fwd, 2=back, 3=left, 4=right
+    private float _pendingHumanFireTimer;
+    public bool IsWaitingForHumanFireRelease => _waitHumanFireRelease;
+    public float HumanPickupArmDelayRemaining => _humanPickupArmDelay;
+
     PlayersHUD playerHud = null;
 
     internal bool IAItemTrigger = false;
@@ -56,6 +67,76 @@ public class RandomModifierGet : MonoBehaviour
         ResetModifiers();
     }
 
+    private void Update()
+    {
+        if (IsBuildingScene() || inputs == null || player == null) return;
+        if (player.iaEnabled) return;
+
+        bool rawUp = inputs.ShootForward;
+        bool rawDown = inputs.ShootBackwards;
+        bool rawLeft = inputs.ShootLeft;
+        bool rawRight = inputs.ShootRight;
+        bool anyHumanHeld = rawUp || rawDown || rawLeft || rawRight;
+
+        bool blocked = player.ExternalControlLock
+            || MotorBrawl.Visuals.SceneUIBeautifier.IsBlockingArenaModalOpen()
+            || MotorBrawl.Derby.DerbyArenaManager.IsCarBeingFlushed(transform);
+
+        if (blocked)
+        {
+            _wasBlockedOrLocked = true;
+            _pendingHumanFireDir = 0;
+            _pendingHumanFireTimer = 0f;
+            _prevHumanFireHeld = anyHumanHeld;
+            return;
+        }
+
+        if (_wasBlockedOrLocked)
+        {
+            _wasBlockedOrLocked = false;
+            if (anyHumanHeld) _waitHumanFireRelease = true;
+            _pendingHumanFireDir = 0;
+            _pendingHumanFireTimer = 0f;
+            _prevHumanFireHeld = anyHumanHeld;
+            return;
+        }
+
+        if (_pendingHumanFireTimer > 0f)
+        {
+            _pendingHumanFireTimer -= Time.unscaledDeltaTime;
+            if (_pendingHumanFireTimer <= 0f)
+                _pendingHumanFireDir = 0;
+        }
+
+        if (_waitHumanFireRelease)
+        {
+            if (!anyHumanHeld)
+                _waitHumanFireRelease = false;
+            _prevHumanFireHeld = anyHumanHeld;
+            return;
+        }
+
+        if (_humanPickupArmDelay > 0f)
+        {
+            _humanPickupArmDelay = Mathf.Max(0f, _humanPickupArmDelay - Time.unscaledDeltaTime);
+            if (anyHumanHeld)
+                _waitHumanFireRelease = true;
+            _prevHumanFireHeld = anyHumanHeld;
+            return;
+        }
+
+        if (currentModifier != ModifierTypes.NONE && anyHumanHeld && !_prevHumanFireHeld && _scrapDuplicateCooldown <= 0f)
+        {
+            if (rawUp) _pendingHumanFireDir = 1;
+            else if (rawDown) _pendingHumanFireDir = 2;
+            else if (rawLeft) _pendingHumanFireDir = 3;
+            else if (rawRight) _pendingHumanFireDir = 4;
+            _pendingHumanFireTimer = 0.18f;
+        }
+
+        _prevHumanFireHeld = anyHumanHeld;
+    }
+
     private void FixedUpdate()
     {
         if (IsBuildingScene()) return;
@@ -68,12 +149,25 @@ public class RandomModifierGet : MonoBehaviour
         if (_scrapDuplicateCooldown > 0f)
             _scrapDuplicateCooldown = Mathf.Max(0f, _scrapDuplicateCooldown - Time.fixedDeltaTime);
 
-        bool fireHeld = inputs != null && (inputs.ShootForward || inputs.ShootBackwards || inputs.ShootLeft || inputs.ShootRight || IAItemTrigger);
+        bool rawHumanHeld = inputs != null && (inputs.ShootForward || inputs.ShootBackwards || inputs.ShootLeft || inputs.ShootRight);
+        bool fireHeld = inputs != null && (rawHumanHeld || IAItemTrigger);
         if (_scrapDuplicateWaitRelease && !fireHeld)
             _scrapDuplicateWaitRelease = false;
 
-        if (currentModifier != ModifierTypes.NONE && inputs != null && player != null && !player.ExternalControlLock && fireHeld && !_scrapDuplicateWaitRelease && _scrapDuplicateCooldown <= 0f && canUseModifier && player.touchingGround && !MotorBrawl.Derby.DerbyArenaManager.IsCarBeingFlushed(transform)) 
+        bool modalBlocked = player == null || player.ExternalControlLock
+            || MotorBrawl.Visuals.SceneUIBeautifier.IsBlockingArenaModalOpen()
+            || MotorBrawl.Derby.DerbyArenaManager.IsCarBeingFlushed(transform);
+        bool humanCanFireNow = _pendingHumanFireDir != 0 && !_waitHumanFireRelease && _humanPickupArmDelay <= 0f && !modalBlocked;
+        bool aiCanFireNow = IAItemTrigger && !modalBlocked;
+
+        if (currentModifier != ModifierTypes.NONE && inputs != null && player != null && (humanCanFireNow || aiCanFireNow) && !_scrapDuplicateWaitRelease && _scrapDuplicateCooldown <= 0f && canUseModifier && player.touchingGround)
         {
+            int consumedHumanDir = humanCanFireNow ? _pendingHumanFireDir : 0;
+            _pendingHumanFireDir = 0;
+            _pendingHumanFireTimer = 0f;
+            if (consumedHumanDir != 0)
+                _waitHumanFireRelease = true;
+
             EnsurePlayerHud();
             bool hasDuplicateReserve = _scrapDuplicateCharges > 0 && MotorBrawl.Core.GameModeConfig.IsScrapMode;
             // F-225: Do NOT wipe the HUD item icon on Use #1 when Duplication has a 2nd charge ready!
@@ -83,10 +177,10 @@ public class RandomModifierGet : MonoBehaviour
             // F-022: In Derby Mode only, human players throw directional items (Plunger, Paint Gun, Boost) relative to the
             // camera's looking direction. F-159: Oil always spawns strictly behind the spawning car across ALL modes.
             bool useCameraRelative = MotorBrawl.Core.GameModeConfig.IsDerbyArena && !player.iaEnabled;
-            bool shootUp = inputs.ShootForward || IAUp;
-            bool shootDown = inputs.ShootBackwards || IADown;
-            bool shootLeft = inputs.ShootLeft || IALeft;
-            bool shootRight = inputs.ShootRight || IARight;
+            bool shootUp = consumedHumanDir == 1 || (consumedHumanDir == 0 && IAUp);
+            bool shootDown = consumedHumanDir == 2 || (consumedHumanDir == 0 && IADown);
+            bool shootLeft = consumedHumanDir == 3 || (consumedHumanDir == 0 && IALeft);
+            bool shootRight = consumedHumanDir == 4 || (consumedHumanDir == 0 && IARight);
             Vector3 cameraAimDir = Vector3.forward;
             if (useCameraRelative)
             {
@@ -341,6 +435,20 @@ public class RandomModifierGet : MonoBehaviour
         _scrapDuplicateCharges = (_type != ModifierTypes.NONE && MotorBrawl.Scrap.ScrapGameManager.IsDuplicationActiveStatic) ? 1 : 0;
         _scrapDuplicateCooldown = 0f;
         _scrapDuplicateWaitRelease = false;
+        _pendingHumanFireDir = 0;
+        _pendingHumanFireTimer = 0f;
+        if (_type != ModifierTypes.NONE && player != null && !player.iaEnabled)
+        {
+            bool anyHeldNow = inputs != null && (inputs.ShootForward || inputs.ShootBackwards || inputs.ShootLeft || inputs.ShootRight);
+            _waitHumanFireRelease = anyHeldNow;
+            _prevHumanFireHeld = anyHeldNow;
+            _humanPickupArmDelay = 0.14f;
+        }
+        else
+        {
+            _waitHumanFireRelease = false;
+            _humanPickupArmDelay = 0f;
+        }
         ReArmModifierWeapon(_type);
         EnsurePlayerHud();
         if (playerHud != null)
@@ -373,6 +481,12 @@ public class RandomModifierGet : MonoBehaviour
         _scrapDuplicateCharges = 0;
         _scrapDuplicateCooldown = 0f;
         _scrapDuplicateWaitRelease = false;
+        _pendingHumanFireDir = 0;
+        _pendingHumanFireTimer = 0f;
+        _waitHumanFireRelease = false;
+        _humanPickupArmDelay = 0f;
+        IAItemTrigger = false;
+        IAUp = IADown = IALeft = IARight = false;
         if (playerHud != null) playerHud.SetModifierCharges(0);
         PlayerThrowPlunger plunger = GetComponent<PlayerThrowPlunger>();
         if (plunger != null) plunger.hasPlunger = false;

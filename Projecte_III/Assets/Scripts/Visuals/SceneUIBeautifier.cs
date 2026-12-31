@@ -305,7 +305,8 @@ namespace MotorBrawl.Visuals
             if (mainBtns == null) return;
 
             int count = mainBtns.transform.childCount;
-            bool compactFive = count >= 5;
+            bool compactSix = count >= 6;
+            bool compactFive = count == 5;
 
             RectTransform mRt = mainBtns.GetComponent<RectTransform>();
             if (mRt != null)
@@ -314,15 +315,19 @@ namespace MotorBrawl.Visuals
                 mRt.anchorMax = new Vector2(0.5f, 0.5f);
                 mRt.pivot = new Vector2(0.5f, 0.5f);
                 mRt.localScale = Vector3.one;
-                mRt.anchoredPosition = new Vector2(0f, compactFive ? 128f : 104f);
+                mRt.anchoredPosition = new Vector2(0f, compactSix ? 124f : (compactFive ? 128f : 104f));
             }
 
-            float[] rowYs = compactFive
-                ? new[] { -10f, -106f, -202f, -298f, -394f }
-                : new[] { -26f, -134f, -242f, -350f };
-            Vector2 btnSize = compactFive ? new Vector2(368f, 72f) : new Vector2(384f, 84f);
-            float fontMax = compactFive ? 35f : 40f;
-            float rowStep = compactFive ? 96f : 108f;
+            float[] rowYs = compactSix
+                ? new[] { 16f, -64f, -144f, -224f, -304f, -384f }
+                : (compactFive
+                    ? new[] { -10f, -106f, -202f, -298f, -394f }
+                    : new[] { -26f, -134f, -242f, -350f });
+            Vector2 btnSize = compactSix
+                ? new Vector2(368f, 64f)
+                : (compactFive ? new Vector2(368f, 72f) : new Vector2(384f, 84f));
+            float fontMax = compactSix ? 31f : (compactFive ? 35f : 40f);
+            float rowStep = compactSix ? 80f : (compactFive ? 96f : 108f);
 
             for (int i = 0; i < count; i++)
             {
@@ -354,6 +359,12 @@ namespace MotorBrawl.Visuals
                 else if (lowerName.Contains("campaign"))
                 {
                     fillCol = CartoonUITheme.SunGold;
+                    textCol = CartoonUITheme.InkNavy;
+                    darkFill = false;
+                }
+                else if (lowerName.Contains("career") || lowerName.Contains("garage"))
+                {
+                    fillCol = CartoonUITheme.HotOrange;
                     textCol = CartoonUITheme.InkNavy;
                     darkFill = false;
                 }
@@ -412,7 +423,15 @@ namespace MotorBrawl.Visuals
                     bt.localRotation = Quaternion.Euler(0f, 0f, juice.BaseTiltZ);
                 }
 
-                TextMeshProUGUI lbl = bt.GetComponentInChildren<TextMeshProUGUI>(true);
+                TextMeshProUGUI lbl = null;
+                foreach (TextMeshProUGUI candidate in bt.GetComponentsInChildren<TextMeshProUGUI>(true))
+                {
+                    if (candidate != null && candidate.gameObject.name != "CareerLevelBadgeText")
+                    {
+                        lbl = candidate;
+                        break;
+                    }
+                }
                 if (lbl != null)
                 {
                     RectTransform lRt = lbl.rectTransform;

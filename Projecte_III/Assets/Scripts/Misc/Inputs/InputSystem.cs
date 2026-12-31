@@ -437,8 +437,18 @@ public class InputSystem : MonoBehaviour
         for (int i = 0; i < actionControls.Count; i++)
         {
             var ctrl = actionControls[i];
-            if (ctrl.device.deviceId == mainDeviceId && ctrl.EvaluateMagnitude() > INPUT_THRESHOLD)
+            if (ctrl.device.deviceId != mainDeviceId) continue;
+            // F-234: Respect true ButtonControl.isPressed (digital bit / >= 0.5 pressPoint) so
+            // low-level analog noise or resting HID offset (> 0.3) never falsely activates buttons/items!
+            if (ctrl is UnityEngine.InputSystem.Controls.ButtonControl btn)
+            {
+                if (btn.isPressed)
+                    return true;
+            }
+            else if (ctrl.EvaluateMagnitude() > INPUT_THRESHOLD)
+            {
                 return true;
+            }
         }
         return false;
     }

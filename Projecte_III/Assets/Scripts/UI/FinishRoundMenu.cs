@@ -21,6 +21,8 @@ public class FinishRoundMenu : MonoBehaviour
     {
         _enabledUnscaledTime = Time.unscaledTime;
         _transitioning = false;
+        if (UnityEngine.EventSystems.EventSystem.current != null)
+            UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
         UpdateOnlineButtonLabels();
     }
 

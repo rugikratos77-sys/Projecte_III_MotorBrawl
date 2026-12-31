@@ -164,18 +164,52 @@ namespace MotorBrawl.Online
             if (_isMainMenu && _entryButtonObj != null && !IsModalOpen)
             {
                 bool show = (_mainMenuInputs == null || _mainMenuInputs.menuState == MainMenuManageInputs.MenuState.MAIN)
-                    && !MotorBrawl.Campaign.CampaignMenuUI.IsAnyModalOpen;
+                    && !MotorBrawl.Campaign.CampaignMenuUI.IsAnyModalOpen
+                    && !MotorBrawl.Engagement.ProgressionHubUI.IsAnyModalOpen;
                 if (_entryButtonObj.activeSelf != show)
                     _entryButtonObj.SetActive(show);
             }
 
             if (IsModalOpen && !OnlineChatUI.IsTypingChat && !OnlineChatUI.WasClosedThisFrame)
             {
-                bool close = Input.GetKeyDown(KeyCode.Escape)
-                    || (UnityEngine.InputSystem.Gamepad.current != null && UnityEngine.InputSystem.Gamepad.current.buttonEast.wasPressedThisFrame);
+                bool close = Input.GetKeyDown(KeyCode.Escape);
+                var kb = UnityEngine.InputSystem.Keyboard.current;
+                if (kb != null && kb.escapeKey.wasPressedThisFrame) close = true;
+                bool startMatch = false;
+                bool cycleColor = false;
+                bool cycleHat = false;
+                var pads = UnityEngine.InputSystem.Gamepad.all;
+                for (int i = 0; i < pads.Count; i++)
+                {
+                    var g = pads[i];
+                    if (g == null) continue;
+                    if (g.buttonEast.wasPressedThisFrame) close = true;
+                    if (g.startButton.wasPressedThisFrame) startMatch = true;
+                    if (g.leftShoulder.wasPressedThisFrame) cycleColor = true;
+                    if (g.rightShoulder.wasPressedThisFrame) cycleHat = true;
+                }
+
                 if (close)
                 {
                     CloseModal();
+                    return;
+                }
+
+                var net = OnlineMultiplayerManager.Instance;
+                if (_lobbyPanel != null && _lobbyPanel.activeSelf && net != null && net.IsOnlineSessionActive)
+                {
+                    if (startMatch && net.IsHost)
+                        OnStartOnlineMatchClicked();
+                    else if (cycleColor)
+                    {
+                        net.CycleLocalColor(1);
+                        PlayClickSfx();
+                    }
+                    else if (cycleHat)
+                    {
+                        net.CycleLocalHat(1);
+                        PlayClickSfx();
+                    }
                 }
             }
         }
@@ -202,6 +236,12 @@ namespace MotorBrawl.Online
             _modalAnimTimer = 0f;
             if (OnlineMultiplayerManager.Instance != null && OnlineMultiplayerManager.Instance.Discovery != null)
                 OnlineMultiplayerManager.Instance.Discovery.StopListening();
+            if (_isMainMenu && _mainMenuInputs != null)
+            {
+                GlobalMenuInputs gmi = _mainMenuInputs.GetComponent<GlobalMenuInputs>();
+                if (gmi != null) gmi.ConsumePressedEdges(1);
+                _mainMenuInputs.SelectCurrentMainButton();
+            }
             PlayClickSfx();
         }
 

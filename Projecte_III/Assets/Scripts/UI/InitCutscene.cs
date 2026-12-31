@@ -48,6 +48,8 @@ public class InitCutscene : MonoBehaviour
     {
         _introAlreadyShown = true;
         StopAllCoroutines();
+        if (inputSystem != null)
+            inputSystem.ConsumePressedEdges(2);
         if (defaultButton != null) defaultButton.Select();
         gameObject.SetActive(false);
     }

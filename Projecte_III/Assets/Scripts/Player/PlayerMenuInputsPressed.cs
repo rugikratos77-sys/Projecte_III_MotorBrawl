@@ -2,15 +2,16 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
+/// <summary>
+/// F-236: Single-frame rising/falling edge detector for per-player Lobby menu inputs
+/// (replaces legacy 2-frame alternating toggle so crisp D-pad/stick taps on COLOR never drop).
+/// </summary>
+[DefaultExecutionOrder(-150)]
 public class PlayerMenuInputsPressed : MonoBehaviour
 {
     [SerializeField] internal int playerId;
 
     PlayerInputs playerInputs;
-
-    int updateInputs = 0;
-    int updateMap = 2;
-
 
     bool
         up, down, right, left,
@@ -78,40 +79,15 @@ public class PlayerMenuInputsPressed : MonoBehaviour
 
         if (playerInputs.Inited())
         {
-            if(updateInputs == 0)
-            {
-                updateInputs++;
-                UpdateInputs();
-            }
-            else if(updateInputs == 1)
-            {
-                updateInputs = 0;
-                UpdateMaps();
-            }
+            keysPressed[InputSystem.KeyCodes.MENU_UP] = up;
+            keysPressed[InputSystem.KeyCodes.MENU_DOWN] = down;
+            keysPressed[InputSystem.KeyCodes.MENU_RIGHT] = right;
+            keysPressed[InputSystem.KeyCodes.MENU_LEFT] = left;
+            keysPressed[InputSystem.KeyCodes.MENU_ACCEPT] = accept;
+            keysPressed[InputSystem.KeyCodes.MENU_DECLINE] = decline;
 
-
-            //if (updateInputs == 0)
-            //{
-            //    updateInputs++;
-            //    playerInputs.EnableMenuInputs(true);
-            //}
-            //else if (updateInputs == 1)
-            //{
-            //    updateInputs++;
-            //    playerInputs.EnableMenuInputs(false);
-            //}
-            
+            UpdateInputs();
         }
-    }
-
-    // Update is called once per frame
-    void LateUpdate()
-    {
-        //if (updateInputs == updateMap)
-        //{
-        //    updateInputs = 0;
-        //    UpdateMaps();
-        //}
     }
 
     void UpdateInputs()
@@ -123,66 +99,6 @@ public class PlayerMenuInputsPressed : MonoBehaviour
         accept = playerInputs.MenuAccept;
         decline = playerInputs.MenuDecline;
     }
-
-    void UpdateMaps()
-    {
-        if (up && !keysPressed[InputSystem.KeyCodes.MENU_UP])
-        {
-            keysPressed[InputSystem.KeyCodes.MENU_UP] = true;
-        }
-        if (down && !keysPressed[InputSystem.KeyCodes.MENU_DOWN])
-        {
-            keysPressed[InputSystem.KeyCodes.MENU_DOWN] = true;
-        }
-        if (right && !keysPressed[InputSystem.KeyCodes.MENU_RIGHT])
-        {
-            keysPressed[InputSystem.KeyCodes.MENU_RIGHT] = true;
-        }
-        if (left && !keysPressed[InputSystem.KeyCodes.MENU_LEFT])
-        {
-            keysPressed[InputSystem.KeyCodes.MENU_LEFT] = true;
-        }
-        if (accept && !keysPressed[InputSystem.KeyCodes.MENU_ACCEPT])
-        {
-            keysPressed[InputSystem.KeyCodes.MENU_ACCEPT] = true;
-        }
-        if (decline && !keysPressed[InputSystem.KeyCodes.MENU_DECLINE])
-        {
-            keysPressed[InputSystem.KeyCodes.MENU_DECLINE] = true;
-        }
-
-        ResetMaps();
-    }
-
-    void ResetMaps()
-    {
-        if (!up && keysPressed[InputSystem.KeyCodes.MENU_UP])
-        {
-            keysPressed[InputSystem.KeyCodes.MENU_UP] = false;
-        }
-        if (!down && keysPressed[InputSystem.KeyCodes.MENU_DOWN])
-        {
-            keysPressed[InputSystem.KeyCodes.MENU_DOWN] = false;
-        }
-        if (!right && keysPressed[InputSystem.KeyCodes.MENU_RIGHT])
-        {
-            keysPressed[InputSystem.KeyCodes.MENU_RIGHT] = false;
-        }
-        if (!left && keysPressed[InputSystem.KeyCodes.MENU_LEFT])
-        {
-            keysPressed[InputSystem.KeyCodes.MENU_LEFT] = false;
-        }
-        if (!accept && keysPressed[InputSystem.KeyCodes.MENU_ACCEPT])
-        {
-            keysPressed[InputSystem.KeyCodes.MENU_ACCEPT] = false;
-        }
-        if (!decline && keysPressed[InputSystem.KeyCodes.MENU_DECLINE])
-        {
-            keysPressed[InputSystem.KeyCodes.MENU_DECLINE] = false;
-        }
-
-    }
-
 
     public bool Inited()
     {

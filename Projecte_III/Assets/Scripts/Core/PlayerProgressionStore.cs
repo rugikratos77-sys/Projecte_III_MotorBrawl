@@ -349,6 +349,9 @@ namespace MotorBrawl.Core
         public PlayerProgressionData Data { get; private set; } = new PlayerProgressionData();
         public MatchRewardSummary LastMatchSummary { get; private set; }
 
+        private readonly TrailId[] _sessionSlotTrails = new TrailId[4];
+        private readonly UnderglowId[] _sessionSlotUnderglows = new UnderglowId[4];
+
         public event Action OnProgressionChanged;
 
         public PlayerProgressionStore(string saveFilePath)
@@ -635,6 +638,70 @@ namespace MotorBrawl.Core
             Save();
             OnProgressionChanged?.Invoke();
             return true;
+        }
+
+        public TrailId GetEquippedTrail(int playerIndex)
+        {
+            if (playerIndex <= 0) return EquippedTrail;
+            if (playerIndex >= _sessionSlotTrails.Length) return TrailId.None;
+            TrailId id = _sessionSlotTrails[playerIndex];
+            return IsTrailUnlocked(id) ? id : TrailId.None;
+        }
+
+        public UnderglowId GetEquippedUnderglow(int playerIndex)
+        {
+            if (playerIndex <= 0) return EquippedUnderglow;
+            if (playerIndex >= _sessionSlotUnderglows.Length) return UnderglowId.None;
+            UnderglowId id = _sessionSlotUnderglows[playerIndex];
+            return IsUnderglowUnlocked(id) ? id : UnderglowId.None;
+        }
+
+        public TrailId CycleUnlockedTrail(int playerIndex, int direction)
+        {
+            var unlocked = new List<TrailId>(Trails.Length);
+            for (int i = 0; i < Trails.Length; i++)
+                if (IsTrailUnlocked(Trails[i].Id)) unlocked.Add(Trails[i].Id);
+            if (unlocked.Count == 0) return TrailId.None;
+
+            TrailId cur = GetEquippedTrail(playerIndex);
+            int idx = unlocked.IndexOf(cur);
+            if (idx < 0) idx = 0;
+            int step = direction >= 0 ? 1 : -1;
+            TrailId next = unlocked[(idx + step + unlocked.Count) % unlocked.Count];
+            if (playerIndex <= 0)
+            {
+                EquipTrail(next);
+            }
+            else if (playerIndex < _sessionSlotTrails.Length)
+            {
+                _sessionSlotTrails[playerIndex] = next;
+                OnProgressionChanged?.Invoke();
+            }
+            return next;
+        }
+
+        public UnderglowId CycleUnlockedUnderglow(int playerIndex, int direction)
+        {
+            var unlocked = new List<UnderglowId>(Underglows.Length);
+            for (int i = 0; i < Underglows.Length; i++)
+                if (IsUnderglowUnlocked(Underglows[i].Id)) unlocked.Add(Underglows[i].Id);
+            if (unlocked.Count == 0) return UnderglowId.None;
+
+            UnderglowId cur = GetEquippedUnderglow(playerIndex);
+            int idx = unlocked.IndexOf(cur);
+            if (idx < 0) idx = 0;
+            int step = direction >= 0 ? 1 : -1;
+            UnderglowId next = unlocked[(idx + step + unlocked.Count) % unlocked.Count];
+            if (playerIndex <= 0)
+            {
+                EquipUnderglow(next);
+            }
+            else if (playerIndex < _sessionSlotUnderglows.Length)
+            {
+                _sessionSlotUnderglows[playerIndex] = next;
+                OnProgressionChanged?.Invoke();
+            }
+            return next;
         }
 
         public bool TryPrestige()
@@ -927,6 +994,8 @@ namespace MotorBrawl.Core
         {
             Data = new PlayerProgressionData();
             LastMatchSummary = null;
+            for (int i = 0; i < _sessionSlotTrails.Length; i++) _sessionSlotTrails[i] = TrailId.None;
+            for (int i = 0; i < _sessionSlotUnderglows.Length; i++) _sessionSlotUnderglows[i] = UnderglowId.None;
             EnsureIntegrity();
             Save();
             OnProgressionChanged?.Invoke();

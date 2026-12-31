@@ -18,6 +18,7 @@ namespace MotorBrawl.Campaign
     {
         public static CampaignMenuUI Instance { get; private set; }
         public static bool IsAnyModalOpen => Instance != null && Instance.IsModalOpen;
+        public static int LastModalClosedFrame { get; private set; } = -1;
 
         private GameObject _canvasObj;
         private GameObject _integratedButtonObj;
@@ -39,6 +40,8 @@ namespace MotorBrawl.Campaign
         private bool _prevStickRight;
         private bool _prevStickUp;
         private bool _prevStickDown;
+        private bool _prevAcceptHeld;
+        private bool _prevDeclineHeld;
 
         public bool IsModalOpen => _modalBackdrop != null && _modalBackdrop.activeSelf && !_modalFadingOut;
 
@@ -116,10 +119,21 @@ namespace MotorBrawl.Campaign
                     if (_modalWindowRt != null && _modalWindowRt.localScale != Vector3.one) _modalWindowRt.localScale = Vector3.one;
                 }
 
-                bool close = Input.GetKeyDown(KeyCode.Escape)
-                    || (UnityEngine.InputSystem.Gamepad.current != null
-                        && UnityEngine.InputSystem.Gamepad.current.buttonEast.wasPressedThisFrame);
-                if (close)
+                bool declineHeld = Input.GetKey(KeyCode.Escape);
+                var kb = UnityEngine.InputSystem.Keyboard.current;
+                if (kb != null && kb.escapeKey.isPressed) declineHeld = true;
+                var pads = UnityEngine.InputSystem.Gamepad.all;
+                for (int i = 0; i < pads.Count; i++)
+                {
+                    if (pads[i] != null && pads[i].buttonEast.isPressed)
+                    {
+                        declineHeld = true;
+                        break;
+                    }
+                }
+                bool close = declineHeld && !_prevDeclineHeld;
+                _prevDeclineHeld = declineHeld;
+                if (close && Time.frameCount > _openedFrame)
                 {
                     CloseModal();
                     return;
@@ -140,7 +154,16 @@ namespace MotorBrawl.Campaign
             bool navRight = Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D);
             bool navUp = Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W);
             bool navDown = Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S);
-            bool accept = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space);
+            bool acceptHeld = Input.GetKey(KeyCode.Return) || Input.GetKey(KeyCode.KeypadEnter) || Input.GetKey(KeyCode.Space);
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb != null)
+            {
+                if (kb.leftArrowKey.wasPressedThisFrame || kb.aKey.wasPressedThisFrame) navLeft = true;
+                if (kb.rightArrowKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame) navRight = true;
+                if (kb.upArrowKey.wasPressedThisFrame || kb.wKey.wasPressedThisFrame) navUp = true;
+                if (kb.downArrowKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame) navDown = true;
+                if (kb.enterKey.isPressed || kb.numpadEnterKey.isPressed || kb.spaceKey.isPressed) acceptHeld = true;
+            }
 
             bool stickLeftHeld = false, stickRightHeld = false, stickUpHeld = false, stickDownHeld = false;
             var pads = UnityEngine.InputSystem.Gamepad.all;
@@ -152,13 +175,16 @@ namespace MotorBrawl.Campaign
                 if (g.dpad.right.wasPressedThisFrame) navRight = true;
                 if (g.dpad.up.wasPressedThisFrame) navUp = true;
                 if (g.dpad.down.wasPressedThisFrame) navDown = true;
-                if (g.buttonSouth.wasPressedThisFrame) accept = true;
+                if (g.buttonSouth.isPressed) acceptHeld = true;
                 Vector2 ls = g.leftStick.ReadValue();
                 if (ls.x < -0.55f) stickLeftHeld = true;
                 if (ls.x > 0.55f) stickRightHeld = true;
                 if (ls.y > 0.55f) stickUpHeld = true;
                 if (ls.y < -0.55f) stickDownHeld = true;
             }
+
+            bool accept = acceptHeld && !_prevAcceptHeld;
+            _prevAcceptHeld = acceptHeld;
 
             if (stickLeftHeld && !_prevStickLeft) navLeft = true;
             if (stickRightHeld && !_prevStickRight) navRight = true;
@@ -215,6 +241,8 @@ namespace MotorBrawl.Campaign
             _modalFadingOut = false;
             _modalAnimTimer = 0f;
             _openedFrame = Time.frameCount;
+            _prevAcceptHeld = true;
+            _prevDeclineHeld = true;
             int cleared = Mathf.Clamp(CosmeticProgressStore.Shared.Data.highestCampaignLevelCleared, 0, CampaignEngine.TotalLevels);
             _selectedLevelNumber = Mathf.Clamp(cleared + 1, 1, CampaignEngine.TotalLevels);
             if (_modalBackdropCg != null) _modalBackdropCg.alpha = 0f;
@@ -227,11 +255,14 @@ namespace MotorBrawl.Campaign
         public void CloseModal()
         {
             if (_modalBackdrop == null) return;
+            LastModalClosedFrame = Time.frameCount;
             _modalFadingOut = true;
             _modalAnimTimer = 0f;
             PlayClickSfx();
             if (_mainMenuInputs != null)
             {
+                GlobalMenuInputs gmi = _mainMenuInputs.GetComponent<GlobalMenuInputs>();
+                if (gmi != null) gmi.ConsumePressedEdges(1);
                 _mainMenuInputs.menuState = MainMenuManageInputs.MenuState.MAIN;
                 _mainMenuInputs.SelectMainButtonByNameContains("Campaign");
             }

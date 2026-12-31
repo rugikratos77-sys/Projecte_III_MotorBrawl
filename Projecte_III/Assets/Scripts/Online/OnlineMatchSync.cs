@@ -555,22 +555,25 @@ namespace MotorBrawl.Online
             else if (Input.GetKey(KeyCode.RightArrow)) shootDir = 4;
 
             var pad = UnityEngine.InputSystem.Gamepad.current;
+            if (pad == null && UnityEngine.InputSystem.Gamepad.all.Count > 0)
+                pad = UnityEngine.InputSystem.Gamepad.all[0];
             if (pad != null)
             {
                 Vector2 stick = pad.leftStick.ReadValue();
-                if (pad.rightTrigger.ReadValue() > 0.25f || pad.buttonSouth.isPressed || stick.y > 0.35f) fwd = true;
-                if (pad.leftTrigger.ReadValue() > 0.25f || stick.y < -0.35f) back = true;
-                if (stick.x < -0.25f || pad.dpad.left.isPressed) left = true;
-                if (stick.x > 0.25f || pad.dpad.right.isPressed) right = true;
-                if (pad.leftShoulder.isPressed || pad.rightShoulder.isPressed || pad.buttonEast.isPressed) drift = true;
+                // F-234: Match official Tutorial gamepad controls strictly (RT=Gas, LT=Brake, LS=Steer, LB/RB=Drift,
+                // Y/A/X/B fresh press = 4-way item shoot; never fire items from right-stick drift or buttonSouth gas!)
+                if (pad.rightTrigger.ReadValue() > 0.30f) fwd = true;
+                if (pad.leftTrigger.ReadValue() > 0.30f) back = true;
+                if (stick.x < -0.30f) left = true;
+                if (stick.x > 0.30f) right = true;
+                if (pad.leftShoulder.isPressed || pad.rightShoulder.isPressed) drift = true;
 
-                if (shootDir == 0)
+                if (shootDir == 0 && !MotorBrawl.Visuals.SceneUIBeautifier.IsBlockingArenaModalOpen())
                 {
-                    Vector2 rStick = pad.rightStick.ReadValue();
-                    if (rStick.y > 0.45f || pad.buttonNorth.isPressed) shootDir = 1;
-                    else if (rStick.y < -0.45f) shootDir = 2;
-                    else if (rStick.x < -0.45f) shootDir = 3;
-                    else if (rStick.x > 0.45f) shootDir = 4;
+                    if (pad.buttonNorth.wasPressedThisFrame) shootDir = 1;
+                    else if (pad.buttonSouth.wasPressedThisFrame) shootDir = 2;
+                    else if (pad.buttonWest.wasPressedThisFrame) shootDir = 3;
+                    else if (pad.buttonEast.wasPressedThisFrame) shootDir = 4;
                 }
             }
         }

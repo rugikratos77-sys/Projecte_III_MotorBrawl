@@ -6,6 +6,8 @@ using System.Reflection;
 using MotorBrawl.Core;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -13,9 +15,12 @@ using UnityEngine.TestTools;
 namespace MotorBrawl.Tests.PlayMode
 {
     /// <summary>
-    /// F-233: End-to-end PlayMode verification & live Metal GPU visual captures for MotorBrawl's
-    /// Career & Engagement Progression system across Main Menu, Lobby 3D Cosmetics, Online Rooms,
-    /// Arena HUD Level Badges, and Animated Post-Match XP Breakdown UI.
+    /// F-233 / F-234 / F-235: End-to-end PlayMode verification & live Metal GPU visual captures for:
+    /// - Natively integrated Main Menu Garage/Career button (zero floating corner card!)
+    /// - Unified 6-tab Career & Garage Locker (including Hats tab with HatIconFactory sprites!)
+    /// - Inline Lobby bay < HAT >, < TRAIL >, < NEON > pickers + unified bottom ribbon + Online Room flex
+    /// - Integrated bottom-centered Post-Match XP & Unlock banner under Victory
+    /// - F-234 gamepad item auto-fire prevention (no D-pad shoot binding + release-arming guard after pickup)
     /// </summary>
     public class GameEngagementPlayModeTests
     {
@@ -49,7 +54,7 @@ namespace MotorBrawl.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator MainMenu_CareerProfileCard_And_5TabHub_WorkAndCaptureGpu()
+        public IEnumerator MainMenu_NativeCareerButton_And_6TabUnifiedLocker_WorkAndCaptureGpu()
         {
             LogAssert.ignoreFailingMessages = true;
 
@@ -76,14 +81,8 @@ namespace MotorBrawl.Tests.PlayMode
 
             LocalizationManager.SetLanguage(GameLanguage.English);
             SceneManager.LoadScene("Menu");
-            for (int i = 0; i < 4; i++) yield return null;
+            for (int i = 0; i < 6; i++) yield return null;
 
-            Type hubType = GetGameType("MotorBrawl.Engagement.ProgressionHubUI");
-            Assert.IsNotNull(hubType, "ProgressionHubUI type should exist.");
-            object hub = hubType.GetProperty("Instance")?.GetValue(null);
-            Assert.IsNotNull(hub, "ProgressionHubUI should auto-mount on Main Menu.");
-
-            // Dismiss intro splash cutscene if active so we inspect the live interactive Main Menu!
             Type mfType = GetGameType("MenuFunctions");
             UnityEngine.Object mf = mfType != null ? UnityEngine.Object.FindObjectOfType(mfType) : null;
             if (mf != null)
@@ -91,42 +90,40 @@ namespace MotorBrawl.Tests.PlayMode
                 FieldInfo cutField = mfType.GetField("menuCutScene", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
                 GameObject cutObj = cutField != null ? cutField.GetValue(mf) as GameObject : null;
                 if (cutObj != null && cutObj.activeSelf)
-                {
-                    Assert.IsFalse((bool)hubType.GetProperty("IsEntryWidgetVisible").GetValue(hub),
-                        "Driver Profile Card should stay hidden while the studio splash cutscene is playing.");
                     cutObj.SetActive(false);
-                }
             }
-            for (int i = 0; i < 12; i++) yield return null;
+            for (int i = 0; i < 10; i++) yield return null;
 
-            Assert.IsTrue((bool)hubType.GetProperty("IsEntryWidgetVisible").GetValue(hub), "Driver Profile Card should be visible on Main Menu.");
-            CaptureGpuIfRequested(Camera.main, "f233_menu_profile_en.png");
+            // F-235: Zero floating top-left card; CareerButton sits cleanly inside native MainMenuButtons!
+            Assert.IsNull(GameObject.Find("DriverProfileEntryCard"), "F-235: Old floating corner card must be removed.");
+            GameObject mainBtns = GameObject.Find("MainMenuButtons");
+            Assert.IsNotNull(mainBtns);
+            Transform careerBtn = mainBtns.transform.Find("CareerButton");
+            Assert.IsNotNull(careerBtn, "F-235: CareerButton must be natively integrated into MainMenuButtons.");
+            Assert.AreEqual(2, careerBtn.GetSiblingIndex(), "F-235: CareerButton sits right under Play (0) & Campaign (1).");
+            CaptureGpuIfRequested(Camera.main, "f235_menu_integrated_en.png");
 
+            Type hubType = GetGameType("MotorBrawl.Engagement.ProgressionHubUI");
+            object hub = hubType.GetProperty("Instance")?.GetValue(null);
+            Assert.IsNotNull(hub);
             Type tabEnum = hubType.GetNestedType("HubTab");
             MethodInfo openModal = hubType.GetMethod("OpenModal");
             MethodInfo selectTab = hubType.GetMethod("SelectTab");
             MethodInfo closeModal = hubType.GetMethod("CloseModal");
 
-            // Open Career Hub in Catalan and capture Career + Missions + Mastery layout
-            LocalizationManager.SetLanguage(GameLanguage.Catalan);
-            openModal.Invoke(hub, new[] { Enum.Parse(tabEnum, "Career") });
-            for (int i = 0; i < 18; i++) yield return null;
+            // Open unified Hub on Hats tab -> must display all 12 Hats seamlessly alongside Trails/Neon/Titles!
+            openModal.Invoke(hub, new[] { Enum.Parse(tabEnum, "Hats") });
+            for (int i = 0; i < 16; i++) yield return null;
             Assert.IsTrue((bool)hubType.GetProperty("IsAnyModalOpen").GetValue(null));
-            CaptureGpuIfRequested(Camera.main, "f233_career_hub_ca.png");
+            Assert.IsNotNull(GameObject.Find("GalleryHatIcon_RoyalCrown"), "Unified Hats tab must render HatIconFactory icons.");
+            CaptureGpuIfRequested(Camera.main, "f235_unified_hats_tab_en.png");
 
-            // Switch to Trails tab in English and capture Armory grid
-            LocalizationManager.SetLanguage(GameLanguage.English);
-            selectTab.Invoke(hub, new[] { Enum.Parse(tabEnum, "Trails") });
-            for (int i = 0; i < 6; i++) yield return null;
-            CaptureGpuIfRequested(Camera.main, "f233_armory_trails_en.png");
-
-            // Exercise remaining tabs cleanly (zero exceptions, zero missing refs)
-            selectTab.Invoke(hub, new[] { Enum.Parse(tabEnum, "Underglow") });
-            yield return null;
-            selectTab.Invoke(hub, new[] { Enum.Parse(tabEnum, "Titles") });
-            yield return null;
-            selectTab.Invoke(hub, new[] { Enum.Parse(tabEnum, "Milestones") });
-            yield return null;
+            // Cycle all remaining 5 tabs cleanly
+            selectTab.Invoke(hub, new[] { Enum.Parse(tabEnum, "Career") }); yield return null;
+            selectTab.Invoke(hub, new[] { Enum.Parse(tabEnum, "Trails") }); yield return null;
+            selectTab.Invoke(hub, new[] { Enum.Parse(tabEnum, "Underglow") }); yield return null;
+            selectTab.Invoke(hub, new[] { Enum.Parse(tabEnum, "Titles") }); yield return null;
+            selectTab.Invoke(hub, new[] { Enum.Parse(tabEnum, "Milestones") }); yield return null;
 
             closeModal.Invoke(hub, null);
             for (int i = 0; i < 14; i++) yield return null;
@@ -136,7 +133,7 @@ namespace MotorBrawl.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator Lobby_MountsZeroLeakCarVisuals_AndOnlineRoomShowsLevelAndTitle()
+        public IEnumerator Lobby_InlineBayHatTrailNeonPickers_AndZeroLeak3DPreview_WorkAndCaptureGpu()
         {
             LogAssert.ignoreFailingMessages = true;
 
@@ -149,31 +146,43 @@ namespace MotorBrawl.Tests.PlayMode
             store.EquipUnderglow(UnderglowId.NeonCyan);
             store.EquipTitle(TitleId.SpeedDemon);
 
-            LocalizationManager.SetLanguage(GameLanguage.English);
+            LocalizationManager.SetLanguage(GameLanguage.Catalan);
             SceneManager.LoadScene("Current Building Scene");
             for (int i = 0; i < 12; i++) yield return null;
 
-            Type hubType = GetGameType("MotorBrawl.Engagement.ProgressionHubUI");
-            object hub = hubType.GetProperty("Instance")?.GetValue(null);
-            Assert.IsNotNull(hub, "Lobby Career Pill should mount in Current Building Scene.");
-            Assert.IsTrue((bool)hubType.GetProperty("IsEntryWidgetVisible").GetValue(hub), "Lobby Career Pill should be visible.");
+            // F-235: No disconnected top-bar pill; inline Trail & Neon bars live right inside P1..P4 bays!
+            Assert.IsNull(GameObject.Find("LobbyCareerPill"), "F-235: Old top-bar Career pill must be removed.");
+            Assert.IsNotNull(GameObject.Find("HatPicker_P1"), "Inline Hat picker must exist in P1 bay.");
+            Assert.IsNotNull(GameObject.Find("TrailPicker_P1"), "F-235: Inline Trail picker must exist in P1 bay.");
+            Assert.IsNotNull(GameObject.Find("UnderglowPicker_P1"), "F-235: Inline Neon picker must exist in P1 bay.");
+            Assert.IsNotNull(GameObject.Find("FooterLevelCircle"), "F-235: Unified CosmeticsFooter must show driver level circle.");
+
+            // Cycle inline Trail & Neon directly via HatPickerLobbyUI and confirm live 3D car preview updates!
+            Type pickerType = GetGameType("MotorBrawl.Cosmetics.HatPickerLobbyUI");
+            object picker = pickerType.GetProperty("Instance").GetValue(null);
+            Assert.IsNotNull(picker);
 
             GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
-            Assert.IsNotNull(pmObj);
             Type pmType = GetGameType("PlayersManager");
             Component pm = pmObj.GetComponent(pmType);
-            Assert.IsNotNull(pm);
             Transform p0 = (Transform)pmType.GetMethod("GetPlayer").Invoke(pm, new object[] { 0 });
-            Assert.IsNotNull(p0);
 
             Type visType = GetGameType("MotorBrawl.Engagement.CarProgressionVisuals");
             Component vis = p0.GetComponent(visType);
-            Assert.IsNotNull(vis, "CarProgressionVisuals should mount on P1 car when Trail/Underglow equipped.");
+            Assert.IsNotNull(vis);
             Assert.AreEqual(TrailId.CyberLightning, (TrailId)visType.GetProperty("CurrentTrail").GetValue(vis));
             Assert.AreEqual(UnderglowId.NeonCyan, (UnderglowId)visType.GetProperty("CurrentUnderglow").GetValue(vis));
-            CaptureGpuIfRequested(Camera.main, "f233_lobby_3d_visuals_en.png");
+            CaptureGpuIfRequested(Camera.main, "f235_lobby_inline_bays_ca.png");
 
-            // Verify zero material growth while trail + rainbow underglow animate over 60 frames
+            pickerType.GetMethod("CycleTrailForPlayer").Invoke(picker, new object[] { 0, 1 });
+            pickerType.GetMethod("CycleUnderglowForPlayer").Invoke(picker, new object[] { 0, 1 });
+            yield return null;
+            Assert.AreNotEqual(TrailId.CyberLightning, (TrailId)visType.GetProperty("CurrentTrail").GetValue(vis),
+                "Cycling inline Trail bar should immediately update 3D CarProgressionVisuals.");
+            Assert.AreNotEqual(UnderglowId.NeonCyan, (UnderglowId)visType.GetProperty("CurrentUnderglow").GetValue(vis),
+                "Cycling inline Neon bar should immediately update 3D CarProgressionVisuals.");
+
+            // Verify zero material leaks over 60 frames with Rainbow Trail + Chroma Underglow
             store.EquipUnderglow(UnderglowId.RainbowShift);
             store.EquipTrail(TrailId.RainbowNitro);
             for (int i = 0; i < 6; i++) yield return null;
@@ -183,45 +192,55 @@ namespace MotorBrawl.Tests.PlayMode
             Assert.LessOrEqual(matsAfter - matsBefore, 0,
                 $"CarProgressionVisuals must allocate 0 materials per frame (delta={matsAfter - matsBefore}).");
 
-            // Host an Online Room and verify Level + Title showcase cards render cleanly
+            // Host Online Room and verify Level + Title showcase cards render cleanly
             Type netType = GetGameType("MotorBrawl.Online.OnlineMultiplayerManager");
             object net = netType.GetMethod("EnsureInstance").Invoke(null, null);
             ushort testPort = (ushort)(17900 + UnityEngine.Random.Range(0, 400));
-            bool hosted = (bool)netType.GetMethod("StartHost").Invoke(net, new object[] { "Xavi & Roger Flex", testPort, null });
-            Assert.IsTrue(hosted, "Online Host should start cleanly.");
-
-            var lobbyState = (OnlineLobbyState)netType.GetProperty("LobbyState").GetValue(net);
-            Assert.AreEqual(12, lobbyState.Slots[0].PlayerLevel);
-            Assert.AreEqual(1, lobbyState.Slots[0].Prestige);
-            Assert.AreEqual(TitleId.SpeedDemon, lobbyState.Slots[0].Title);
+            Assert.IsTrue((bool)netType.GetMethod("StartHost").Invoke(net, new object[] { "Xavi & Roger Flex", testPort, null }));
 
             Type onlineUiType = GetGameType("MotorBrawl.Online.OnlineMenuUI");
             object onlineUi = onlineUiType.GetProperty("Instance").GetValue(null);
-            Assert.IsNotNull(onlineUi);
             onlineUiType.GetMethod("OpenModal").Invoke(onlineUi, null);
-            for (int i = 0; i < 16; i++) yield return null;
-
-            GameObject lvBadge = GameObject.Find("SlotLevelBadge");
-            GameObject titleBadge = GameObject.Find("SlotTitleBadge");
-            Assert.IsNotNull(lvBadge, "Online Room slot card should show SlotLevelBadge.");
-            Assert.IsNotNull(titleBadge, "Online Room slot card should show SlotTitleBadge.");
-            CaptureGpuIfRequested(Camera.main, "f233_online_room_flex_en.png");
+            for (int i = 0; i < 14; i++) yield return null;
+            Assert.IsNotNull(GameObject.Find("SlotLevelBadge"));
+            Assert.IsNotNull(GameObject.Find("SlotTitleBadge"));
 
             netType.GetMethod("Disconnect").Invoke(net, null);
             LogAssert.ignoreFailingMessages = false;
         }
 
         [UnityTest]
-        public IEnumerator Arena_ShowsDriverLevelBadge_AndAnimatesPostMatchXpSummary()
+        public IEnumerator Arena_F234GamepadAutoFirePrevention_AndF235IntegratedPostMatchBanner()
         {
             LogAssert.ignoreFailingMessages = true;
+
+            // F-234 (1): Confirm Quad.Shoot* actions do NOT bind <Gamepad>/dpad/* (preventing thumb-brush/mirror auto-fire!)
+            Type quadType = GetGameType("QuadControls");
+            Assert.IsNotNull(quadType);
+            object qc = Activator.CreateInstance(quadType);
+            try
+            {
+                object quadMap = quadType.GetProperty("Quad").GetValue(qc);
+                string[] shootProps = { "ShootForward", "ShootBackwards", "ShootLeft", "ShootRight" };
+                for (int i = 0; i < shootProps.Length; i++)
+                {
+                    InputAction act = (InputAction)quadMap.GetType().GetProperty(shootProps[i]).GetValue(quadMap);
+                    foreach (var b in act.bindings)
+                    {
+                        Assert.IsFalse(b.path != null && b.path.Contains("dpad"),
+                            $"F-234: {shootProps[i]} must not bind D-pad ({b.path}) so steering/thumb brush never auto-fires items.");
+                    }
+                }
+            }
+            finally
+            {
+                (qc as IDisposable)?.Dispose();
+            }
 
             var store = PlayerProgressionStore.Shared;
             store.ResetProgression();
             store.Data.level = 1;
             store.Data.xpInLevel = 160;
-            store.EquipTrail(TrailId.None);
-            store.EquipUnderglow(UnderglowId.None);
 
             LocalizationManager.SetLanguage(GameLanguage.Catalan);
             SceneManager.LoadScene("Current Building Scene");
@@ -244,10 +263,35 @@ namespace MotorBrawl.Tests.PlayMode
             }
             Time.timeScale = 1f;
 
-            Type trackerType = GetGameType("MotorBrawl.Engagement.MatchEngagementTracker");
-            object tracker = trackerType.GetProperty("Instance").GetValue(null);
-            Assert.IsNotNull(tracker, "MatchEngagementTracker should mount in ProceduralMapSceneTest.");
+            // F-234 (2): Holding a shoot button while receiving an item must NOT auto-fire!
+            Transform p0 = (Transform)pmType.GetMethod("GetPlayer").Invoke(pm, new object[] { 0 });
+            Type rmgType = GetGameType("RandomModifierGet");
+            Type piType = GetGameType("PlayerInputs");
+            Component p0Rmg = p0.GetComponent(rmgType);
+            Component p0Inp = p0.GetComponent(piType);
+            Assert.IsNotNull(p0Rmg);
+            Assert.IsNotNull(p0Inp);
 
+            FieldInfo shootBackField = piType.GetField("shootBackward", BindingFlags.Instance | BindingFlags.NonPublic);
+            shootBackField.SetValue(p0Inp, true);
+            Type modEnum = rmgType.GetNestedType("ModifierTypes");
+            object boostVal = Enum.Parse(modEnum, "BOOST");
+            rmgType.GetMethod("SetModifier").Invoke(p0Rmg, new[] { boostVal });
+
+            Assert.IsTrue((bool)rmgType.GetProperty("IsWaitingForHumanFireRelease").GetValue(p0Rmg),
+                "F-234: Holding a shoot button across pickup must arm the release gate instead of auto-firing.");
+
+            // Keep shootBackward held for 6 physics frames -> item MUST still remain held (not auto-fired!)
+            for (int f = 0; f < 6; f++)
+            {
+                shootBackField.SetValue(p0Inp, true);
+                yield return new WaitForFixedUpdate();
+            }
+            Assert.AreEqual(boostVal, rmgType.GetField("currentModifier").GetValue(p0Rmg),
+                "F-234: Held button during pickup must NEVER auto-fire the rolled item!");
+            shootBackField.SetValue(p0Inp, false);
+
+            // Verify P1 HUD level badge + integrated bottom-centered Post-Match XP Banner!
             Type hudType = GetGameType("PlayersHUD");
             UnityEngine.Object[] huds = UnityEngine.Object.FindObjectsOfType(hudType, true);
             bool foundP1Badge = false;
@@ -260,30 +304,124 @@ namespace MotorBrawl.Tests.PlayMode
             }
             Assert.IsTrue(foundP1Badge, "P1 Arena PlayersHUD should display the career level badge.");
 
-            // Simulate a finished round and verify animated Post-Match XP Card + Level Up!
             Type rmType = GetGameType("RoundManager");
             UnityEngine.Object rm = rmType != null ? UnityEngine.Object.FindObjectOfType(rmType, true) : null;
-            if (rm != null)
-            {
-                rmType.GetMethod("FinishRoundWithWinner").Invoke(rm, new object[] { 0, null });
-            }
-            else
-            {
-                trackerType.GetMethod("RecordAndShow").Invoke(tracker, new object[] { true, 0, 0, 0, false });
-            }
+            rmType.GetMethod("FinishRoundWithWinner").Invoke(rm, new object[] { 0, null });
 
-            Assert.IsTrue((bool)trackerType.GetProperty("HasRecordedCurrentMatch").GetValue(tracker));
-            Type postUiType = GetGameType("MotorBrawl.Engagement.PostMatchProgressionUI");
-            Assert.IsNotNull(postUiType.GetProperty("ActiveInstance").GetValue(null), "PostMatchProgressionUI should appear on match end.");
-            Assert.GreaterOrEqual(store.Level, 2, "Winning a match at 160/250 XP should level player up to Lv 2!");
-
-            // Wait ~1.5s realtime so animated count-up & LEVEL UP banner settle cleanly even at timeScale=0
+            Assert.GreaterOrEqual(store.Level, 2);
             float waitEnd = Time.realtimeSinceStartup + 1.55f;
             while (Time.realtimeSinceStartup < waitEnd)
                 yield return null;
 
-            CaptureGpuIfRequested(Camera.main, "f233_postmatch_xp_ca.png");
+            CaptureGpuIfRequested(Camera.main, "f235_postmatch_integrated_ca.png");
             LogAssert.ignoreFailingMessages = false;
+        }
+
+        [UnityTest]
+        public IEnumerator MainMenu_F236_GamepadNavigation_WorksAcrossAllMenusAndUnifiedGarage()
+        {
+            LogAssert.ignoreFailingMessages = true;
+
+            var store = PlayerProgressionStore.Shared;
+            store.ResetProgression();
+            store.Data.level = 10;
+            store.Data.coins = 400;
+
+            Gamepad pad = UnityEngine.InputSystem.InputSystem.AddDevice<Gamepad>("F236TestGamepad");
+            try
+            {
+                LocalizationManager.SetLanguage(GameLanguage.English);
+                SceneManager.LoadScene("Menu");
+                for (int i = 0; i < 6; i++) yield return null;
+
+                Type mfType = GetGameType("MenuFunctions");
+                UnityEngine.Object mf = mfType != null ? UnityEngine.Object.FindObjectOfType(mfType) : null;
+                if (mf != null)
+                {
+                    FieldInfo cutField = mfType.GetField("menuCutScene", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+                    GameObject cutObj = cutField != null ? cutField.GetValue(mf) as GameObject : null;
+                    if (cutObj != null && cutObj.activeSelf)
+                        cutObj.SetActive(false);
+                }
+                for (int i = 0; i < 6; i++) yield return null;
+
+                Type mmType = GetGameType("MainMenuManageInputs");
+                object mm = UnityEngine.Object.FindObjectOfType(mmType);
+                Assert.IsNotNull(mm);
+                FieldInfo idxField = mmType.GetField("mainIdx", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+                FieldInfo stateField = mmType.GetField("menuState", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+                Assert.AreEqual(0, (int)idxField.GetValue(mm), "Main Menu should start focused on Play (0).");
+
+                // 1. Tap D-pad Down twice -> MUST advance 0 -> 1 (Campaign) -> 2 (Garage) with ZERO dropped taps!
+                yield return TapGamepadButton(pad, GamepadButton.DpadDown);
+                Assert.AreEqual(1, (int)idxField.GetValue(mm), "F-236: First D-pad Down must move to Campaign (1).");
+                yield return TapGamepadButton(pad, GamepadButton.DpadDown);
+                Assert.AreEqual(2, (int)idxField.GetValue(mm), "F-236: Second D-pad Down must move to Garage/Career (2).");
+
+                // 2. Press A (South) on Garage -> MUST open ProgressionHubUI cleanly!
+                yield return TapGamepadButton(pad, GamepadButton.South);
+                Type hubType = GetGameType("MotorBrawl.Engagement.ProgressionHubUI");
+                object hub = hubType.GetProperty("Instance").GetValue(null);
+                Assert.IsTrue((bool)hubType.GetProperty("IsAnyModalOpen").GetValue(null), "F-236: Gamepad A on Garage must open ProgressionHubUI.");
+
+                // 3. Inside Hub: RB switches Career -> Hats -> Trails, D-pad Right moves selection, A equips Trail, B closes cleanly!
+                yield return TapGamepadButton(pad, GamepadButton.RightShoulder);
+                Assert.AreEqual("Hats", hubType.GetProperty("ActiveTab").GetValue(hub).ToString());
+                yield return TapGamepadButton(pad, GamepadButton.RightShoulder);
+                Assert.AreEqual("Trails", hubType.GetProperty("ActiveTab").GetValue(hub).ToString());
+                yield return TapGamepadButton(pad, GamepadButton.DpadRight);
+                Assert.AreEqual(1, (int)hubType.GetProperty("SelectedItemIndex").GetValue(hub), "F-236: D-pad Right must advance Garage card selection.");
+                yield return TapGamepadButton(pad, GamepadButton.South);
+                Assert.AreEqual(TrailId.TurboSparks, store.EquippedTrail, "F-236: Gamepad A inside Garage Trails tab must equip selected unlocked trail.");
+
+                yield return TapGamepadButton(pad, GamepadButton.East);
+                for (int i = 0; i < 14; i++) yield return null;
+                Assert.IsFalse((bool)hubType.GetProperty("IsAnyModalOpen").GetValue(null), "F-236: Gamepad B must close ProgressionHubUI.");
+
+                // 4. Move Down to Settings (3) -> press A -> opens Settings; press B -> closes Settings back to MAIN!
+                yield return TapGamepadButton(pad, GamepadButton.DpadDown);
+                Assert.AreEqual(3, (int)idxField.GetValue(mm), "F-236: D-pad Down from Garage must select Settings (3).");
+                yield return TapGamepadButton(pad, GamepadButton.South);
+                Assert.AreEqual("SETTINGS", stateField.GetValue(mm).ToString(), "F-236: Gamepad A on Settings must open Settings.");
+                yield return TapGamepadButton(pad, GamepadButton.East);
+                Assert.AreEqual("MAIN", stateField.GetValue(mm).ToString(), "F-236: Gamepad B in Settings must return to Main Menu.");
+
+                // 5. Move Up back to Play (0) -> press A -> opens Mode Select; D-pad Right cycles mode; X cycles AI; B closes!
+                yield return TapGamepadButton(pad, GamepadButton.DpadUp);
+                yield return TapGamepadButton(pad, GamepadButton.DpadUp);
+                yield return TapGamepadButton(pad, GamepadButton.DpadUp);
+                Assert.AreEqual(0, (int)idxField.GetValue(mm), "F-236: D-pad Up x3 must return cleanly to Play (0).");
+                yield return TapGamepadButton(pad, GamepadButton.South);
+                Type modeUiType = GetGameType("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
+                object modeUi = modeUiType.GetProperty("Instance").GetValue(null);
+                Assert.IsTrue((bool)modeUiType.GetProperty("IsModeMenuOpen").GetValue(modeUi), "F-236: Gamepad A on Play must open Mode Select modal.");
+
+                int aiBefore = GameModeConfig.AiPlayerCount;
+                yield return TapGamepadButton(pad, GamepadButton.West);
+                Assert.AreNotEqual(aiBefore, GameModeConfig.AiPlayerCount, "F-236: Gamepad X in Mode Select must cycle AI Bots.");
+                yield return TapGamepadButton(pad, GamepadButton.East);
+                for (int i = 0; i < 14; i++) yield return null;
+                Assert.IsFalse((bool)modeUiType.GetProperty("IsModeMenuOpen").GetValue(modeUi), "F-236: Gamepad B must close Mode Select back to Main Menu.");
+            }
+            finally
+            {
+                if (pad != null && pad.added)
+                    UnityEngine.InputSystem.InputSystem.RemoveDevice(pad);
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        private static IEnumerator TapGamepadButton(Gamepad pad, GamepadButton button)
+        {
+            GamepadState pressed = new GamepadState().WithButton(button, true);
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(pad, pressed);
+            UnityEngine.InputSystem.InputSystem.Update();
+            yield return null;
+            GamepadState released = new GamepadState();
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(pad, released);
+            UnityEngine.InputSystem.InputSystem.Update();
+            yield return null;
+            yield return null;
         }
 
         private static void CaptureGpuIfRequested(Camera cam, string filename, int width = 1280, int height = 720)

@@ -2037,3 +2037,26 @@
   - Full EditMode: **`105/105` passed (`0` failures)**.
   - Full PlayMode: **`102/102` passed (`0` failures)** (`MemoryBudget`: `255 -> 255` materials, **`delta=0`**, `539.1 -> 539.1 MB`).
   - macOS Universal build (`2026-12-31/MotorBrawl.app`): **Succeeded (`0` errors)**.
+
+
+---
+
+## Fixes F-234, F-235 & F-236 (`feature/game-engagement`): Gamepad Item Auto-Fire Guard, Native UI Integration & Complete Gamepad Menu Navigation Overhaul
+- **F-234 (Eliminate Accidental Gamepad Item Auto-Activation — `InputSystem.cs`, `QuadControls.inputactions`, `QuadControls.cs`, `RandomModifierGet.cs`, `OnlineMatchSync.cs`)**:
+  - Updated `InputSystem.IsActionPressed()` to check digital `ButtonControl.isPressed` instead of raw analog magnitude `> 0.3f` bleed.
+  - Removed `<Gamepad>/dpad/*` bindings from `Quad.ShootForward/ShootBackwards/ShootLeft/ShootRight` (matching official Tutorial gamepad controls `Y/A/X/B` while keeping `BuildingMenu` D-pad bindings intact) so steering thumb-brush or stick/D-pad mirror modes never auto-fire items.
+  - Added strict human rising-edge press detection, a held-button release gate (`_waitHumanFireRelease`) across item pickup (`SetModifier`) and closing blocking modals (`ExternalControlLock` / `SceneUIBeautifier.IsBlockingArenaModalOpen()`), a `0.14s` pickup arming delay (`_humanPickupArmDelay`), and full AI trigger cleanup in `ResetModifiers()`.
+  - Updated `OnlineMatchSync.ReadLocalControls()` to match Tutorial gamepad controls (`RT/LT/LS/LB/RB` + `wasPressedThisFrame` on `Y/A/X/B` with `Gamepad.all` fallback) instead of right-stick drift auto-fire.
+- **F-235 (Deep Native UI Integration Matching Hats — `PlayerProgressionStore.cs`, `SceneUIBeautifier.cs`, `EngagementBootstrap.cs`, `HatPickerLobbyUI.cs`, `ProgressionHubUI.cs`, `PostMatchProgressionUI.cs`, `en.json`, `ca.json`)**:
+  - Removed the disconnected floating corner Driver Profile Card on Main Menu and top-bar Career Pill on Lobby.
+  - Integrated a native `CareerButton` (`GARAGE` + inline rank-colored `LV` pill) directly into the 6-button `MainMenuButtons` stack right beneath `CAMPAIGN`, styled by `SceneUIBeautifier.LayoutMainMenuButtons()`.
+  - Expanded Lobby bays (`Current Building Scene`) to 4 inline navigable rows (`COLOR`, `HAT`, `TRAIL`, `NEON`) with per-slot 3D live car preview (`EngagementBootstrap.SyncAllCarVisuals`), unified the bottom `CosmeticsFooter` into a single native progression ribbon (`FooterLevelCircle` + stats + XP bar + `GARAGE & CAREER` button), fixed `UnlockTag` `RectTransform` creation, and merged **Hats** directly as Tab 2 inside the unified 6-tab **GARAGE & CAREER** Locker (`CAREER | HATS | TRAILS | NEON | TITLES | MILESTONES`).
+  - Docked `PostMatchProgressionUI` cleanly as a centered `780px` horizontal progression strip right underneath `FinishRoundMenu` (or top-center above `ScrapResultUI`), matching MotorBrawl's native result screen layout (`726/726` exact EN/CA localization parity).
+- **F-236 (Complete Gamepad Menu Navigation Repair — `GlobalMenuInputs.cs`, `PlayerMenuInputsPressed.cs`, `MainMenuManageInputs.cs`, `InitCutscene.cs`, `SettingsMenuScript.cs`, `SettingsOptionSlider.cs`, `SettingsOptionResolution.cs`, `SettingsOptionScreenMode.cs`, `MainMenuModeSelectorUI.cs`, `CampaignMenuUI.cs`, `OnlineMenuUI.cs`, `DoneButtonScript.cs`, `InGameMenu.cs`, `FinishRoundMenu.cs`, `ProgressionHubUI.cs`)**:
+  - Rebuilt `GlobalMenuInputs` (`[DefaultExecutionOrder(-200)]`) and `PlayerMenuInputsPressed` (`[DefaultExecutionOrder(-150)]`) with true every-frame rising/falling edge detection (eliminating the legacy alternating-frame toggle that dropped ~50% of crisp gamepad taps), direct `Gamepad.all` + `Keyboard.current` (Arrows + WASD + Enter/Space + Esc/Backspace) fallback with accurate `deviceId`, and `ConsumePressedEdges()` modal-close suppression.
+  - Added full gamepad card/item/tab navigation inside `ProgressionHubUI` (`LB/RB` tabs, `D-pad / LeftStick` selection highlight across all 6 tabs, `A` equip/buy/reroll/prestige, `B` close, plus Lobby `Y` shortcut), Main Menu `X` Online shortcut + golden focus border + same-frame modal-close bleed guards, Mode Select SCRAP `Up/Down` & universal `X` AI-bot cycling, Settings slider hold-repeat + golden title focus + `A` confirm on Screen Mode/Resolution, `Gamepad.all` fixes in `CampaignMenuUI` and `OnlineMenuUI` (+ Online Lobby `LB/RB/Start`), and `EventSystem` focus clearing in `InGameMenu` & `FinishRoundMenu`.
+- **Verification Results**:
+  - Visually inspected all 4 live Metal GPU captures (`f235_menu_integrated_en.png`, `f235_unified_hats_tab_en.png`, `f235_lobby_inline_bays_ca.png`, `f235_postmatch_integrated_ca.png`), zero overlap and zero exceptions.
+  - Full EditMode: **`105/105` passed (`0` failures)**.
+  - Full PlayMode: **`103/103` passed (`0` failures)** including `MainMenu_F236_GamepadNavigation_WorksAcrossAllMenusAndUnifiedGarage` and `MemoryBudgetPlayModeTests` (`256 -> 256` materials, **`delta=0`**, `552.5 -> 552.6 MB`).
+  - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.
