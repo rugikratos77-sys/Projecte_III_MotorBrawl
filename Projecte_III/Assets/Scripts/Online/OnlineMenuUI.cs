@@ -864,34 +864,41 @@ namespace MotorBrawl.Online
                 else if (curMode == MatchMode.RaceMode)
                 {
                     RaceMapType curRaceMap = (connected && net != null) ? net.LobbyState.RaceMapType : GameModeConfig.CurrentRaceMapType;
-                    bool isConstruction = curRaceMap == RaceMapType.ConstructionYard;
-                    _lobbyMapButtonText.text = isConstruction ? "MAP: CONSTRUCTION YARD" : "MAP: COASTAL CIRCUIT";
-                    _lobbyMapButtonBg.color = isConstruction ? CartoonUITheme.HotOrange : CartoonUITheme.Emerald;
+                    _lobbyMapButtonText.text = "MAP: " + GameModeConfig.GetRaceMapDisplayName(curRaceMap);
+                    _lobbyMapButtonBg.color = curRaceMap == RaceMapType.ConstructionYard
+                        ? CartoonUITheme.HotOrange
+                        : (curRaceMap == RaceMapType.DesertCanyon
+                            ? new Color(0.86f, 0.42f, 0.14f, 1f)
+                            : (curRaceMap == RaceMapType.SnowCircuit
+                                ? new Color(0.18f, 0.68f, 0.96f, 1f)
+                                : (curRaceMap == RaceMapType.NeonCircuit
+                                    ? new Color(0.76f, 0.18f, 0.88f, 1f)
+                                    : CartoonUITheme.Emerald)));
                     _lobbyMapButtonText.color = Color.white;
                 }
                 else
                 {
                     ArenaMapType curMap = (connected && net != null) ? net.LobbyState.MapType : GameModeConfig.CurrentMapType;
                     _lobbyMapButtonText.color = Color.white;
-                    if (curMap == ArenaMapType.FallingPlatforms)
+                    _lobbyMapButtonText.text = "MAP: " + GameModeConfig.GetMapDisplayName(curMap);
+                    switch (curMap)
                     {
-                        _lobbyMapButtonText.text = "MAP: FALLING PLATFORMS";
-                        _lobbyMapButtonBg.color = new Color(0.16f, 0.76f, 0.44f, 1f);
-                    }
-                    else if (curMap == ArenaMapType.ToiletArena)
-                    {
-                        _lobbyMapButtonText.text = "MAP: TOILET ARENA";
-                        _lobbyMapButtonBg.color = new Color(0.10f, 0.72f, 0.88f, 1f);
-                    }
-                    else if (curMap == ArenaMapType.DerbyArena)
-                    {
-                        _lobbyMapButtonText.text = "MAP: DERBY ARENA";
-                        _lobbyMapButtonBg.color = CartoonUITheme.HotOrange;
-                    }
-                    else
-                    {
-                        _lobbyMapButtonText.text = "MAP: ROAD MODE";
-                        _lobbyMapButtonBg.color = CartoonUITheme.Emerald;
+                        case ArenaMapType.FallingPlatforms:
+                            _lobbyMapButtonBg.color = new Color(0.16f, 0.76f, 0.44f, 1f); break;
+                        case ArenaMapType.ToiletArena:
+                            _lobbyMapButtonBg.color = new Color(0.10f, 0.72f, 0.88f, 1f); break;
+                        case ArenaMapType.DerbyArena:
+                            _lobbyMapButtonBg.color = CartoonUITheme.HotOrange; break;
+                        case ArenaMapType.VolcanoArena:
+                            _lobbyMapButtonBg.color = new Color(0.92f, 0.28f, 0.08f, 1f); break;
+                        case ArenaMapType.IceArena:
+                            _lobbyMapButtonBg.color = new Color(0.18f, 0.72f, 0.96f, 1f); break;
+                        case ArenaMapType.RooftopArena:
+                            _lobbyMapButtonBg.color = new Color(0.78f, 0.18f, 0.86f, 1f); break;
+                        case ArenaMapType.PirateArena:
+                            _lobbyMapButtonBg.color = new Color(0.66f, 0.40f, 0.14f, 1f); break;
+                        default:
+                            _lobbyMapButtonBg.color = CartoonUITheme.Emerald; break;
                     }
                 }
             }

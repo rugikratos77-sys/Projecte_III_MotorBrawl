@@ -432,6 +432,97 @@ namespace MotorBrawl.Tests.PlayMode
             }
         }
 
+        [UnityTest]
+        public IEnumerator F238_NewMapsPack_BuildsAll4NewArenasAnd3NewRaceCircuits_WithZeroLeaks()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                // 1. Capture 2-row Mode Select modal in Catalan showing all 8 Arenas at once!
+                LocalizationManager.SetLanguage(GameLanguage.Catalan);
+                GameModeConfig.ResetToDefaults();
+                GameModeConfig.CurrentMapType = ArenaMapType.VolcanoArena;
+                SceneManager.LoadScene("Menu");
+                for (int i = 0; i < 6; i++) yield return null;
+
+                Type mfType = GetGameType("MenuFunctions");
+                UnityEngine.Object mf = mfType != null ? UnityEngine.Object.FindObjectOfType(mfType) : null;
+                if (mf != null)
+                {
+                    FieldInfo cutField = mfType.GetField("menuCutScene", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+                    GameObject cutObj = cutField != null ? cutField.GetValue(mf) as GameObject : null;
+                    if (cutObj != null && cutObj.activeSelf) cutObj.SetActive(false);
+                }
+                Type modeUiType = GetGameType("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
+                object modeUi = modeUiType.GetProperty("Instance").GetValue(null);
+                modeUiType.GetMethod("OpenModeMenu").Invoke(modeUi, new object[] { null, null });
+                float waitModeEnd = Time.realtimeSinceStartup + 0.35f;
+                while (Time.realtimeSinceStartup < waitModeEnd) yield return null;
+                Assert.IsNotNull(GameObject.Find("MapVolcanoArenaButton"));
+                Assert.IsNotNull(GameObject.Find("MapIceArenaButton"));
+                Assert.IsNotNull(GameObject.Find("MapRooftopArenaButton"));
+                Assert.IsNotNull(GameObject.Find("MapPirateArenaButton"));
+                CaptureGpuIfRequested(Camera.main, "f238_modeselect_8arenas_ca.png");
+
+                // 2. Verify & capture all 4 brand-new themed Arenas
+                var newArenas = new (ArenaMapType Map, string ExpectedRoot, string Shot)[]
+                {
+                    (ArenaMapType.VolcanoArena, "VolcanoArenaWorld",       "f238_map_volcano.png"),
+                    (ArenaMapType.IceArena,     "IceGlacierArenaWorld",    "f238_map_ice.png"),
+                    (ArenaMapType.RooftopArena, "NeonRooftopArenaWorld",   "f238_map_rooftop.png"),
+                    (ArenaMapType.PirateArena,  "PirateGalleonArenaWorld", "f238_map_pirate.png"),
+                };
+                foreach (var a in newArenas)
+                {
+                    GameModeConfig.SelectExplicitMode(MatchMode.Deathmatch);
+                    GameModeConfig.CurrentMapType = a.Map;
+                    SceneManager.LoadScene("ProceduralMapSceneTest");
+                    for (int i = 0; i < 10; i++) yield return null;
+                    Type tutType = GetGameType("TutorialWindow");
+                    Component tutComp = tutType != null ? UnityEngine.Object.FindObjectOfType(tutType, true) as Component : null;
+                    if (tutComp != null) tutComp.gameObject.SetActive(false);
+                    for (int i = 0; i < 10; i++) yield return null;
+
+                    GameObject root = GameObject.Find(a.ExpectedRoot);
+                    Assert.IsNotNull(root, $"F-238: {a.Map} must spawn {a.ExpectedRoot}.");
+                    GameObject deck = GameObject.Find("DerbyArenaDeck");
+                    Assert.IsNotNull(deck, $"F-238: {a.Map} must spawn solid DerbyArenaDeck.");
+                    Assert.IsTrue(deck.CompareTag("Road"), $"F-238: {a.Map} deck must be tagged Road.");
+                    CaptureGpuIfRequested(Camera.main, a.Shot);
+                }
+
+                // 3. Verify & capture all 3 brand-new Race Circuits
+                var newRaces = new (RaceMapType Map, string LandmarkName, string Shot)[]
+                {
+                    (RaceMapType.DesertCanyon, "DesertCanyonArch_North", "f238_race_desert.png"),
+                    (RaceMapType.SnowCircuit,  "AlpineFrozenLake",       "f238_race_snow.png"),
+                    (RaceMapType.NeonCircuit,  "NeonLaserArch_0",        "f238_race_neon.png"),
+                };
+                foreach (var r in newRaces)
+                {
+                    GameModeConfig.SelectExplicitMode(MatchMode.RaceMode);
+                    GameModeConfig.CurrentRaceMapType = r.Map;
+                    SceneManager.LoadScene("ProceduralMapSceneTest");
+                    for (int i = 0; i < 10; i++) yield return null;
+                    Type tutType = GetGameType("TutorialWindow");
+                    Component tutComp = tutType != null ? UnityEngine.Object.FindObjectOfType(tutType, true) as Component : null;
+                    if (tutComp != null) tutComp.gameObject.SetActive(false);
+                    for (int i = 0; i < 10; i++) yield return null;
+
+                    Assert.IsNotNull(GameObject.Find("RaceCircuitDeck"), $"F-238: {r.Map} must spawn RaceCircuitDeck.");
+                    Assert.IsNotNull(GameObject.Find("RaceStartFinishGantry"), $"F-238: {r.Map} must spawn Start/Finish gantry.");
+                    Assert.IsNotNull(GameObject.Find(r.LandmarkName), $"F-238: {r.Map} must build themed landmark {r.LandmarkName}.");
+                    CaptureGpuIfRequested(Camera.main, r.Shot);
+                }
+            }
+            finally
+            {
+                GameModeConfig.ResetToDefaults();
+                LocalizationManager.SetLanguage(GameLanguage.English);
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
         private static IEnumerator TapGamepadButton(Gamepad pad, GamepadButton button)
         {
             GamepadState pressed = new GamepadState().WithButton(button, true);

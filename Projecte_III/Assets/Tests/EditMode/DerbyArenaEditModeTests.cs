@@ -41,6 +41,14 @@ namespace MotorBrawl.Tests.EditMode
                 GameModeConfig.ToggleMapType();
                 Assert.AreEqual(ArenaMapType.FallingPlatforms, GameModeConfig.CurrentMapType);
                 GameModeConfig.ToggleMapType();
+                Assert.AreEqual(ArenaMapType.VolcanoArena, GameModeConfig.CurrentMapType);
+                GameModeConfig.ToggleMapType();
+                Assert.AreEqual(ArenaMapType.IceArena, GameModeConfig.CurrentMapType);
+                GameModeConfig.ToggleMapType();
+                Assert.AreEqual(ArenaMapType.RooftopArena, GameModeConfig.CurrentMapType);
+                GameModeConfig.ToggleMapType();
+                Assert.AreEqual(ArenaMapType.PirateArena, GameModeConfig.CurrentMapType);
+                GameModeConfig.ToggleMapType();
                 Assert.AreEqual(ArenaMapType.Road, GameModeConfig.CurrentMapType);
             }
         }
@@ -276,6 +284,14 @@ namespace MotorBrawl.Tests.EditMode
 
                 GameModeConfig.ToggleMapType();
                 Assert.AreEqual(ArenaMapType.FallingPlatforms, GameModeConfig.CurrentMapType);
+                GameModeConfig.ToggleMapType();
+                Assert.AreEqual(ArenaMapType.VolcanoArena, GameModeConfig.CurrentMapType);
+                GameModeConfig.ToggleMapType();
+                Assert.AreEqual(ArenaMapType.IceArena, GameModeConfig.CurrentMapType);
+                GameModeConfig.ToggleMapType();
+                Assert.AreEqual(ArenaMapType.RooftopArena, GameModeConfig.CurrentMapType);
+                GameModeConfig.ToggleMapType();
+                Assert.AreEqual(ArenaMapType.PirateArena, GameModeConfig.CurrentMapType);
                 GameModeConfig.ToggleMapType();
                 Assert.AreEqual(ArenaMapType.Road, GameModeConfig.CurrentMapType);
 

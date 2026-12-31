@@ -164,6 +164,74 @@ namespace MotorBrawl.Core
             new Vector3(-24f, 0f, -54f), // P26: Bottom straight West
         };
 
+        // F-238: Desert Canyon Speedway (455m, mathematically verified minEdgeDot = +0.648, minClearance = 25.5m!)
+        private static readonly Vector3[] DesertCanyonControlPoints =
+        {
+            new Vector3(  0f, 0f, -50f),
+            new Vector3( 32f, 0f, -50f),
+            new Vector3( 58f, 0f, -44f),
+            new Vector3( 70f, 0f, -26f),
+            new Vector3( 68f, 0f,  -4f),
+            new Vector3( 52f, 0f,  12f),
+            new Vector3( 28f, 0f,  16f),
+            new Vector3( 26f, 0f,  34f),
+            new Vector3( 44f, 0f,  46f),
+            new Vector3( 44f, 0f,  58f),
+            new Vector3( 24f, 0f,  64f),
+            new Vector3( -4f, 0f,  62f),
+            new Vector3(-32f, 0f,  56f),
+            new Vector3(-56f, 0f,  44f),
+            new Vector3(-66f, 0f,  24f),
+            new Vector3(-62f, 0f,   0f),
+            new Vector3(-48f, 0f, -16f),
+            new Vector3(-50f, 0f, -36f),
+            new Vector3(-32f, 0f, -50f),
+        };
+
+        // F-238: Alpine Snow Pass (413m, mathematically verified minEdgeDot = +0.978, minClearance = 32.2m!)
+        private static readonly Vector3[] SnowCircuitControlPoints =
+        {
+            new Vector3(  0f, 0f, -48f),
+            new Vector3( 30f, 0f, -48f),
+            new Vector3( 56f, 0f, -40f),
+            new Vector3( 68f, 0f, -20f),
+            new Vector3( 66f, 0f,   6f),
+            new Vector3( 52f, 0f,  26f),
+            new Vector3( 28f, 0f,  30f),
+            new Vector3( 12f, 0f,  18f),
+            new Vector3( -6f, 0f,  18f),
+            new Vector3(-16f, 0f,  36f),
+            new Vector3(-32f, 0f,  52f),
+            new Vector3(-54f, 0f,  48f),
+            new Vector3(-66f, 0f,  28f),
+            new Vector3(-66f, 0f,   0f),
+            new Vector3(-62f, 0f, -26f),
+            new Vector3(-48f, 0f, -44f),
+            new Vector3(-26f, 0f, -48f),
+        };
+
+        // F-238: Neon Night Speedway (446m, mathematically verified minEdgeDot = +0.975, minClearance = 32.7m!)
+        private static readonly Vector3[] NeonCircuitControlPoints =
+        {
+            new Vector3(  0f, 0f, -50f),
+            new Vector3( 36f, 0f, -50f),
+            new Vector3( 64f, 0f, -38f),
+            new Vector3( 74f, 0f, -14f),
+            new Vector3( 72f, 0f,  16f),
+            new Vector3( 58f, 0f,  42f),
+            new Vector3( 32f, 0f,  54f),
+            new Vector3(  6f, 0f,  48f),
+            new Vector3( -6f, 0f,  34f),
+            new Vector3(-22f, 0f,  34f),
+            new Vector3(-34f, 0f,  48f),
+            new Vector3(-56f, 0f,  48f),
+            new Vector3(-72f, 0f,  28f),
+            new Vector3(-74f, 0f,   0f),
+            new Vector3(-68f, 0f, -28f),
+            new Vector3(-50f, 0f, -46f),
+            new Vector3(-26f, 0f, -50f),
+        };
+
         private sealed class CircuitCache
         {
             public RaceTrackSample[] Samples;
@@ -171,7 +239,7 @@ namespace MotorBrawl.Core
             public float TotalLength;
         }
 
-        private static readonly CircuitCache[] _caches = new CircuitCache[2];
+        private static readonly CircuitCache[] _caches = new CircuitCache[5];
 
         public static bool IsConstructionGravelSample(int sampleIdx)
         {
@@ -216,13 +284,19 @@ namespace MotorBrawl.Core
 
         private static CircuitCache EnsureBuilt(RaceMapType mapType)
         {
-            int idx = mapType == RaceMapType.ConstructionYard ? 1 : 0;
+            int idx = Mathf.Clamp((int)mapType, 0, _caches.Length - 1);
             if (_caches[idx] != null)
                 return _caches[idx];
 
-            Vector3[] ctrlPts = mapType == RaceMapType.ConstructionYard
-                ? ConstructionControlPoints
-                : CoastalControlPoints;
+            Vector3[] ctrlPts;
+            switch (mapType)
+            {
+                case RaceMapType.ConstructionYard: ctrlPts = ConstructionControlPoints; break;
+                case RaceMapType.DesertCanyon:     ctrlPts = DesertCanyonControlPoints; break;
+                case RaceMapType.SnowCircuit:      ctrlPts = SnowCircuitControlPoints; break;
+                case RaceMapType.NeonCircuit:      ctrlPts = NeonCircuitControlPoints; break;
+                default:                           ctrlPts = CoastalControlPoints; break;
+            }
 
             // 1. Oversample raw Catmull-Rom curve for uniform arc-length parameterization
             const int oversample = 640;

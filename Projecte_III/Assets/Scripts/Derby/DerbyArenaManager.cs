@@ -359,8 +359,42 @@ namespace MotorBrawl.Derby
             _arenaRoot = new GameObject(
                 _isToiletArena
                     ? "ToiletDerbyArenaWorld"
-                    : (_isFallingPlatformsArena ? "FallingPlatformsArenaWorld" : "DerbyArenaWorld"));
+                    : (_isFallingPlatformsArena
+                        ? "FallingPlatformsArenaWorld"
+                        : (GameModeConfig.IsVolcanoArena
+                            ? "VolcanoArenaWorld"
+                            : (GameModeConfig.IsIceArena
+                                ? "IceGlacierArenaWorld"
+                                : (GameModeConfig.IsRooftopArena
+                                    ? "NeonRooftopArenaWorld"
+                                    : (GameModeConfig.IsPirateArena ? "PirateGalleonArenaWorld" : "DerbyArenaWorld"))))));
             _arenaRoot.transform.position = _arenaCenter;
+
+            if (GameModeConfig.IsVolcanoArena
+                || GameModeConfig.IsIceArena
+                || GameModeConfig.IsRooftopArena
+                || GameModeConfig.IsPirateArena)
+            {
+                _boostPads.Clear();
+                NewArenasBuilder.BuildThemedArena(
+                    GameModeConfig.CurrentMapType,
+                    _arenaRoot,
+                    _arenaCenter,
+                    _arenaRadius,
+                    _ownedAssets,
+                    _cachedMats,
+                    GetCachedSolidMat,
+                    CreateTransparentUnlitMaterial,
+                    CreateRoadStyleTexturedMaterial,
+                    CreateCylinderMesh,
+                    CreateFlatDiscMesh,
+                    CreateBumperPillar,
+                    CreateThemedBoostPad);
+
+                BuildSweeperHazardRig();
+                BuildCenterOverdriveRing();
+                return;
+            }
 
             if (_isFallingPlatformsArena)
             {
@@ -953,6 +987,44 @@ namespace MotorBrawl.Derby
                 DerbyBoostPadBehaviour beh = pad.AddComponent<DerbyBoostPadBehaviour>();
                 _boostPads.Add(beh);
             }
+        }
+
+        private void CreateThemedBoostPad(Vector3 localPos, Vector3 boostDir, string padName)
+        {
+            Material stripMat = GetCachedSolidMat("ThemedBoostCyan", new Color(0.14f, 0.96f, 1.00f, 1f), 0.95f, true);
+            Material frameMat = GetCachedSolidMat("ThemedBoostMagenta", new Color(1.00f, 0.22f, 0.78f, 1f), 0.90f, true);
+
+            GameObject pad = new GameObject(padName);
+            pad.transform.SetParent(_arenaRoot.transform, false);
+            pad.transform.localPosition = localPos;
+            pad.transform.localRotation = Quaternion.LookRotation(boostDir.sqrMagnitude > 0.01f ? boostDir.normalized : Vector3.forward, Vector3.up);
+
+            GameObject basePlate = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            basePlate.name = "BoostPlate";
+            Destroy(basePlate.GetComponent<Collider>());
+            basePlate.transform.SetParent(pad.transform, false);
+            basePlate.transform.localScale = new Vector3(3.4f, 0.12f, 5.2f);
+            basePlate.GetComponent<MeshRenderer>().sharedMaterial = frameMat;
+
+            for (int c = -1; c <= 1; c++)
+            {
+                GameObject chev = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                chev.name = $"BoostChevron_{c}";
+                Destroy(chev.GetComponent<Collider>());
+                chev.transform.SetParent(pad.transform, false);
+                chev.transform.localPosition = new Vector3(0f, 0.09f, c * 1.4f);
+                chev.transform.localScale = new Vector3(2.5f, 0.06f, 0.55f);
+                chev.GetComponent<MeshRenderer>().sharedMaterial = stripMat;
+            }
+
+            BoxCollider trig = pad.AddComponent<BoxCollider>();
+            trig.isTrigger = true;
+            trig.center = new Vector3(0f, 0.65f, 0f);
+            trig.size = new Vector3(3.4f, 1.4f, 5.2f);
+
+            DerbyBoostPadBehaviour beh = pad.AddComponent<DerbyBoostPadBehaviour>();
+            beh.BaseBoostSpeed = 24f;
+            _boostPads.Add(beh);
         }
 
         private void BuildPermanentCornerBumpers()

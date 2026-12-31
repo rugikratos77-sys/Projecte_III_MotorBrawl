@@ -85,6 +85,17 @@ namespace MotorBrawl.HotPotato
         private TextMeshProUGUI _modalToiletMapText;
         private Image _modalFallingMapBg;
         private TextMeshProUGUI _modalFallingMapText;
+        private GameObject _modalMapRow2Group;
+        private Image _modalVolcanoMapBg;
+        private TextMeshProUGUI _modalVolcanoMapText;
+        private Image _modalIceMapBg;
+        private TextMeshProUGUI _modalIceMapText;
+        private Image _modalRooftopMapBg;
+        private TextMeshProUGUI _modalRooftopMapText;
+        private Image _modalPirateMapBg;
+        private TextMeshProUGUI _modalPirateMapText;
+        private Image _modalMapPackBadgeBg;
+        private TextMeshProUGUI _modalMapPackBadgeText;
         private Image _modalAiCountBg;
         private TextMeshProUGUI _modalAiCountText;
 
@@ -929,50 +940,99 @@ namespace MotorBrawl.HotPotato
             modalTitleTxt.fontSizeMin = 20f;
             modalTitleTxt.fontSizeMax = 30f;
 
-            // Compact top arena/AI bar cleanly fitted inside the 1220px window (5 pills x 216px + 12px gaps = 1128px!)
+            // Compact top arena/AI bar cleanly fitted inside the 1220px window (Row 1 + Row 2 for all 8 Arenas / 5 Circuits!)
             CartoonUITheme.CreateComicButton(
                 "MapRoadModeButton", window.transform,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(-456f, -54f), new Vector2(216f, 42f),
-                CartoonUITheme.ArcadeBlue, "ROAD MODE", 16f, Color.white,
+                new Vector2(-456f, -50f), new Vector2(216f, 38f),
+                CartoonUITheme.ArcadeBlue, "ROAD MODE", 15.5f, Color.white,
                 () => SelectMapType(ArenaMapType.Road), out _modalRoadMapBg, out _modalRoadMapText, pill: true, shadowY: -4f);
 
             CartoonUITheme.CreateComicButton(
                 "MapDerbyArenaButton", window.transform,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(-228f, -54f), new Vector2(216f, 42f),
-                CartoonUITheme.NavyPanelMid, "DERBY ARENA", 16f, CartoonUITheme.SoftSlate,
+                new Vector2(-228f, -50f), new Vector2(216f, 38f),
+                CartoonUITheme.NavyPanelMid, "DERBY ARENA", 15.5f, CartoonUITheme.SoftSlate,
                 () => SelectMapType(ArenaMapType.DerbyArena), out _modalDerbyMapBg, out _modalDerbyMapText, pill: true, shadowY: -4f);
 
             CartoonUITheme.CreateComicButton(
                 "MapToiletArenaButton", window.transform,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -54f), new Vector2(216f, 42f),
-                CartoonUITheme.NavyPanelMid, "TOILET ARENA", 16f, CartoonUITheme.SoftSlate,
+                new Vector2(0f, -50f), new Vector2(216f, 38f),
+                CartoonUITheme.NavyPanelMid, "TOILET ARENA", 15.5f, CartoonUITheme.SoftSlate,
                 () => SelectMapType(ArenaMapType.ToiletArena), out _modalToiletMapBg, out _modalToiletMapText, pill: true, shadowY: -4f);
 
             CartoonUITheme.CreateComicButton(
                 "MapFallingPlatformsButton", window.transform,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(228f, -54f), new Vector2(216f, 42f),
-                CartoonUITheme.NavyPanelMid, "FALLING PLATFORMS", 15f, CartoonUITheme.SoftSlate,
+                new Vector2(228f, -50f), new Vector2(216f, 38f),
+                CartoonUITheme.NavyPanelMid, "FALLING PLATFORMS", 14.5f, CartoonUITheme.SoftSlate,
                 () => SelectMapType(ArenaMapType.FallingPlatforms), out _modalFallingMapBg, out _modalFallingMapText, pill: true, shadowY: -4f);
 
             CartoonUITheme.CreateComicButton(
                 "AiBotCountButton", window.transform,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(456f, -54f), new Vector2(216f, 42f),
-                CartoonUITheme.SunGold, "AI BOTS: 3", 16f, CartoonUITheme.InkNavy,
+                new Vector2(456f, -50f), new Vector2(216f, 38f),
+                CartoonUITheme.SunGold, "AI BOTS: 3", 15.5f, CartoonUITheme.InkNavy,
                 OnCycleAiCountClicked, out _modalAiCountBg, out _modalAiCountText, pill: true, shadowY: -4f);
 
-            foreach (var pillTxt in new[] { _modalRoadMapText, _modalDerbyMapText, _modalToiletMapText, _modalFallingMapText, _modalAiCountText })
+            // F-238: Row 2 of New Maps (Volcano Crater, Ice Glacier, Neon Rooftop, Pirate Galleon / Neon Speedway!)
+            _modalMapRow2Group = new GameObject("MapRow2Group", typeof(RectTransform));
+            _modalMapRow2Group.transform.SetParent(window.transform, false);
+            RectTransform row2Rt = _modalMapRow2Group.GetComponent<RectTransform>();
+            row2Rt.anchorMin = new Vector2(0.5f, 1f);
+            row2Rt.anchorMax = new Vector2(0.5f, 1f);
+            row2Rt.pivot = new Vector2(0.5f, 1f);
+            row2Rt.anchoredPosition = new Vector2(0f, -94f);
+            row2Rt.sizeDelta = new Vector2(1140f, 38f);
+
+            CartoonUITheme.CreateComicButton(
+                "MapVolcanoArenaButton", _modalMapRow2Group.transform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(-456f, 0f), new Vector2(216f, 36f),
+                CartoonUITheme.NavyPanelMid, "VOLCANO CRATER", 14.5f, CartoonUITheme.SoftSlate,
+                () => SelectMapType(ArenaMapType.VolcanoArena), out _modalVolcanoMapBg, out _modalVolcanoMapText, pill: true, shadowY: -3f);
+
+            CartoonUITheme.CreateComicButton(
+                "MapIceArenaButton", _modalMapRow2Group.transform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(-228f, 0f), new Vector2(216f, 36f),
+                CartoonUITheme.NavyPanelMid, "ICE GLACIER", 14.5f, CartoonUITheme.SoftSlate,
+                () => SelectMapType(ArenaMapType.IceArena), out _modalIceMapBg, out _modalIceMapText, pill: true, shadowY: -3f);
+
+            CartoonUITheme.CreateComicButton(
+                "MapRooftopArenaButton", _modalMapRow2Group.transform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, 0f), new Vector2(216f, 36f),
+                CartoonUITheme.NavyPanelMid, "NEON ROOFTOP", 14.5f, CartoonUITheme.SoftSlate,
+                () => SelectMapType(ArenaMapType.RooftopArena), out _modalRooftopMapBg, out _modalRooftopMapText, pill: true, shadowY: -3f);
+
+            CartoonUITheme.CreateComicButton(
+                "MapPirateArenaButton", _modalMapRow2Group.transform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(228f, 0f), new Vector2(216f, 36f),
+                CartoonUITheme.NavyPanelMid, "PIRATE GALLEON", 14.5f, CartoonUITheme.SoftSlate,
+                () => SelectMapType(ArenaMapType.PirateArena), out _modalPirateMapBg, out _modalPirateMapText, pill: true, shadowY: -3f);
+
+            CartoonUITheme.CreateComicButton(
+                "MapPackCycleButton", _modalMapRow2Group.transform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(456f, 0f), new Vector2(216f, 36f),
+                CartoonUITheme.NavyPanel, "8 ARENAS  (LB/RB)", 13.5f, CartoonUITheme.SunGold,
+                OnToggleMapTypeClicked, out _modalMapPackBadgeBg, out _modalMapPackBadgeText, pill: true, shadowY: -3f);
+
+            foreach (var pillTxt in new[]
+            {
+                _modalRoadMapText, _modalDerbyMapText, _modalToiletMapText, _modalFallingMapText, _modalAiCountText,
+                _modalVolcanoMapText, _modalIceMapText, _modalRooftopMapText, _modalPirateMapText, _modalMapPackBadgeText
+            })
             {
                 if (pillTxt != null)
                 {
                     pillTxt.enableWordWrapping = false;
                     pillTxt.enableAutoSizing = true;
-                    pillTxt.fontSizeMin = 10.5f;
-                    pillTxt.fontSizeMax = 16f;
+                    pillTxt.fontSizeMin = 10f;
+                    pillTxt.fontSizeMax = 15.5f;
                 }
             }
 
@@ -1763,6 +1823,12 @@ namespace MotorBrawl.HotPotato
                     GameModeConfig.CurrentRaceMapType = RaceMapType.CoastalCircuit;
                 else if (mapType == ArenaMapType.DerbyArena)
                     GameModeConfig.CurrentRaceMapType = RaceMapType.ConstructionYard;
+                else if (mapType == ArenaMapType.ToiletArena)
+                    GameModeConfig.CurrentRaceMapType = RaceMapType.DesertCanyon;
+                else if (mapType == ArenaMapType.FallingPlatforms)
+                    GameModeConfig.CurrentRaceMapType = RaceMapType.SnowCircuit;
+                else if (mapType == ArenaMapType.VolcanoArena)
+                    GameModeConfig.CurrentRaceMapType = RaceMapType.NeonCircuit;
                 else
                     GameModeConfig.ToggleRaceMapType();
                 PlayClickSfx();
@@ -1903,12 +1969,8 @@ namespace MotorBrawl.HotPotato
                     else
                     {
                         string mapTag = mode == MatchMode.RaceMode
-                            ? (GameModeConfig.IsConstructionRaceMap ? "CONSTRUCTION" : "COASTAL")
-                            : (GameModeConfig.CurrentMapType == ArenaMapType.FallingPlatforms
-                                ? "PLATFORMS"
-                                : (GameModeConfig.CurrentMapType == ArenaMapType.ToiletArena
-                                    ? "TOILET"
-                                    : (GameModeConfig.CurrentMapType == ArenaMapType.DerbyArena ? "DERBY" : "ROAD")));
+                            ? GameModeConfig.GetRaceMapDisplayName(GameModeConfig.CurrentRaceMapType)
+                            : GameModeConfig.GetMapDisplayName(GameModeConfig.CurrentMapType);
                         _startMatchBtnText.text = $"PLAY {GameModeConfig.GetModeDisplayName(mode)} ({mapTag}) >";
                     }
                 }
@@ -2031,7 +2093,7 @@ namespace MotorBrawl.HotPotato
                     else if (isRandom)
                     {
                         _modalToiletMapBg.color = CartoonUITheme.NavyPanelMid;
-                        _modalToiletMapText.text = "ALL 10 COMBOS";
+                        _modalToiletMapText.text = "ALL 21 COMBOS";
                         _modalToiletMapText.color = CartoonUITheme.SunGold;
                         Transform tb = _modalToiletMapBg.transform.Find("MB_ComicBorder");
                         if (tb != null && tb.GetComponent<Image>() != null)
@@ -2039,19 +2101,19 @@ namespace MotorBrawl.HotPotato
                     }
                     else
                     {
-                        bool toiletActive = !isRace && curMap == ArenaMapType.ToiletArena;
-                        _modalToiletMapBg.color = toiletActive
-                            ? new Color(0.10f, 0.72f, 0.88f, 1f)
+                        bool active = isRace
+                            ? (curRaceMap == RaceMapType.DesertCanyon)
+                            : (curMap == ArenaMapType.ToiletArena);
+                        _modalToiletMapBg.color = active
+                            ? (isRace ? new Color(0.86f, 0.42f, 0.14f, 1f) : new Color(0.10f, 0.72f, 0.88f, 1f))
                             : CartoonUITheme.NavyPanelMid;
                         _modalToiletMapText.text = isRace
-                            ? "DERBY PHYSICS (ON)"
-                            : (toiletActive ? "TOILET ARENA  (ACTIVE)" : "TOILET ARENA");
-                        _modalToiletMapText.color = toiletActive
-                            ? Color.white
-                            : (isRace ? CartoonUITheme.SunGold : CartoonUITheme.SoftSlate);
+                            ? (active ? "DESERT CANYON  (ACTIVE)" : "DESERT CANYON")
+                            : (active ? "TOILET ARENA  (ACTIVE)" : "TOILET ARENA");
+                        _modalToiletMapText.color = active ? Color.white : CartoonUITheme.SoftSlate;
                         Transform tb = _modalToiletMapBg.transform.Find("MB_ComicBorder");
                         if (tb != null && tb.GetComponent<Image>() != null)
-                            tb.GetComponent<Image>().color = toiletActive ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                            tb.GetComponent<Image>().color = active ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
                     }
                 }
                 if (_modalFallingMapBg != null && _modalFallingMapText != null)
@@ -2085,27 +2147,91 @@ namespace MotorBrawl.HotPotato
                     }
                     else
                     {
-                        bool fallingActive = !isRace && curMap == ArenaMapType.FallingPlatforms;
-                        _modalFallingMapBg.color = fallingActive
-                            ? CartoonUITheme.Emerald
+                        bool active = isRace
+                            ? (curRaceMap == RaceMapType.SnowCircuit)
+                            : (curMap == ArenaMapType.FallingPlatforms);
+                        _modalFallingMapBg.color = active
+                            ? (isRace ? new Color(0.18f, 0.68f, 0.96f, 1f) : CartoonUITheme.Emerald)
                             : CartoonUITheme.NavyPanelMid;
                         _modalFallingMapText.text = isRace
-                            ? LocalizationManager.TranslateText("3 LAPS  |  TURBO")
-                            : (fallingActive ? "FALLING PLATFORMS  (ACTIVE)" : "FALLING PLATFORMS");
-                        _modalFallingMapText.color = fallingActive
-                            ? Color.white
-                            : (isRace ? CartoonUITheme.SunGold : CartoonUITheme.SoftSlate);
+                            ? (active ? "ALPINE SNOW PASS  (ACTIVE)" : "ALPINE SNOW PASS")
+                            : (active ? "FALLING PLATFORMS  (ACTIVE)" : "FALLING PLATFORMS");
+                        _modalFallingMapText.color = active ? Color.white : CartoonUITheme.SoftSlate;
                         Transform fb = _modalFallingMapBg.transform.Find("MB_ComicBorder");
                         if (fb != null && fb.GetComponent<Image>() != null)
-                            fb.GetComponent<Image>().color = fallingActive ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                            fb.GetComponent<Image>().color = active ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                    }
+                }
+                if (_modalMapRow2Group != null)
+                {
+                    bool showRow2 = !isScrap && !isTournament && !isRandom;
+                    _modalMapRow2Group.SetActive(showRow2);
+                    if (showRow2)
+                    {
+                        if (_modalVolcanoMapBg != null && _modalVolcanoMapText != null)
+                        {
+                            bool act = isRace ? (curRaceMap == RaceMapType.NeonCircuit) : (curMap == ArenaMapType.VolcanoArena);
+                            _modalVolcanoMapBg.color = act
+                                ? (isRace ? new Color(0.76f, 0.18f, 0.88f, 1f) : new Color(0.92f, 0.28f, 0.08f, 1f))
+                                : CartoonUITheme.NavyPanelMid;
+                            _modalVolcanoMapText.text = isRace
+                                ? (act ? "NEON SPEEDWAY  (ACTIVE)" : "NEON SPEEDWAY")
+                                : (act ? "VOLCANO CRATER  (ACTIVE)" : "VOLCANO CRATER");
+                            _modalVolcanoMapText.color = act ? Color.white : CartoonUITheme.SoftSlate;
+                            Transform b = _modalVolcanoMapBg.transform.Find("MB_ComicBorder");
+                            if (b != null && b.GetComponent<Image>() != null)
+                                b.GetComponent<Image>().color = act ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                        }
+                        if (_modalIceMapBg != null && _modalIceMapText != null)
+                        {
+                            _modalIceMapBg.gameObject.SetActive(!isRace);
+                            bool act = !isRace && curMap == ArenaMapType.IceArena;
+                            _modalIceMapBg.color = act ? new Color(0.18f, 0.72f, 0.96f, 1f) : CartoonUITheme.NavyPanelMid;
+                            _modalIceMapText.text = act ? "ICE GLACIER  (ACTIVE)" : "ICE GLACIER";
+                            _modalIceMapText.color = act ? Color.white : CartoonUITheme.SoftSlate;
+                            Transform b = _modalIceMapBg.transform.Find("MB_ComicBorder");
+                            if (b != null && b.GetComponent<Image>() != null)
+                                b.GetComponent<Image>().color = act ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                        }
+                        if (_modalRooftopMapBg != null && _modalRooftopMapText != null)
+                        {
+                            _modalRooftopMapBg.gameObject.SetActive(!isRace);
+                            bool act = !isRace && curMap == ArenaMapType.RooftopArena;
+                            _modalRooftopMapBg.color = act ? new Color(0.78f, 0.18f, 0.86f, 1f) : CartoonUITheme.NavyPanelMid;
+                            _modalRooftopMapText.text = act ? "NEON ROOFTOP  (ACTIVE)" : "NEON ROOFTOP";
+                            _modalRooftopMapText.color = act ? Color.white : CartoonUITheme.SoftSlate;
+                            Transform b = _modalRooftopMapBg.transform.Find("MB_ComicBorder");
+                            if (b != null && b.GetComponent<Image>() != null)
+                                b.GetComponent<Image>().color = act ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                        }
+                        if (_modalPirateMapBg != null && _modalPirateMapText != null)
+                        {
+                            _modalPirateMapBg.gameObject.SetActive(!isRace);
+                            bool act = !isRace && curMap == ArenaMapType.PirateArena;
+                            _modalPirateMapBg.color = act ? new Color(0.66f, 0.40f, 0.14f, 1f) : CartoonUITheme.NavyPanelMid;
+                            _modalPirateMapText.text = act ? "PIRATE GALLEON  (ACTIVE)" : "PIRATE GALLEON";
+                            _modalPirateMapText.color = act ? Color.white : CartoonUITheme.SoftSlate;
+                            Transform b = _modalPirateMapBg.transform.Find("MB_ComicBorder");
+                            if (b != null && b.GetComponent<Image>() != null)
+                                b.GetComponent<Image>().color = act ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                        }
+                        if (_modalMapPackBadgeText != null)
+                            _modalMapPackBadgeText.text = isRace ? "5 CIRCUITS  (LB/RB)" : "8 ARENAS  (LB/RB)";
                     }
                 }
                 if (_raceMapButtonBg != null && _raceMapButtonText != null)
                 {
-                    bool isConstruction = curRaceMap == RaceMapType.ConstructionYard;
-                    _raceMapButtonBg.color = isConstruction ? CartoonUITheme.HotOrange : CartoonUITheme.SunGold;
-                    _raceMapButtonText.color = isConstruction ? Color.white : CartoonUITheme.InkNavy;
-                    _raceMapButtonText.text = isConstruction ? "MAP: CONSTRUCTION YARD" : "MAP: COASTAL CIRCUIT";
+                    _raceMapButtonBg.color = curRaceMap == RaceMapType.ConstructionYard
+                        ? CartoonUITheme.HotOrange
+                        : (curRaceMap == RaceMapType.DesertCanyon
+                            ? new Color(0.86f, 0.42f, 0.14f, 1f)
+                            : (curRaceMap == RaceMapType.SnowCircuit
+                                ? new Color(0.18f, 0.68f, 0.96f, 1f)
+                                : (curRaceMap == RaceMapType.NeonCircuit
+                                    ? new Color(0.76f, 0.18f, 0.88f, 1f)
+                                    : CartoonUITheme.SunGold)));
+                    _raceMapButtonText.color = curRaceMap == RaceMapType.CoastalCircuit ? CartoonUITheme.InkNavy : Color.white;
+                    _raceMapButtonText.text = "MAP: " + GameModeConfig.GetRaceMapDisplayName(curRaceMap);
                 }
                 if (_modalAiCountBg != null && _modalAiCountText != null)
                 {
@@ -2143,34 +2269,57 @@ namespace MotorBrawl.HotPotato
                     }
                     else if (mode == MatchMode.RaceMode)
                     {
-                        bool isConstruction = GameModeConfig.IsConstructionRaceMap;
-                        _lobbyMapButtonBg.color = isConstruction ? CartoonUITheme.HotOrange : CartoonUITheme.Emerald;
-                        _lobbyMapButtonText.text = isConstruction ? "MAP: CONSTRUCTION" : "MAP: COASTAL";
+                        RaceMapType rm = GameModeConfig.CurrentRaceMapType;
                         _lobbyMapButtonText.color = Color.white;
+                        switch (rm)
+                        {
+                            case RaceMapType.ConstructionYard:
+                                _lobbyMapButtonBg.color = CartoonUITheme.HotOrange;
+                                _lobbyMapButtonText.text = "MAP: CONSTRUCTION"; break;
+                            case RaceMapType.DesertCanyon:
+                                _lobbyMapButtonBg.color = new Color(0.86f, 0.42f, 0.14f, 1f);
+                                _lobbyMapButtonText.text = "MAP: DESERT CANYON"; break;
+                            case RaceMapType.SnowCircuit:
+                                _lobbyMapButtonBg.color = new Color(0.18f, 0.68f, 0.96f, 1f);
+                                _lobbyMapButtonText.text = "MAP: ALPINE SNOW"; break;
+                            case RaceMapType.NeonCircuit:
+                                _lobbyMapButtonBg.color = new Color(0.76f, 0.18f, 0.88f, 1f);
+                                _lobbyMapButtonText.text = "MAP: NEON SPEEDWAY"; break;
+                            default:
+                                _lobbyMapButtonBg.color = CartoonUITheme.Emerald;
+                                _lobbyMapButtonText.text = "MAP: COASTAL"; break;
+                        }
                     }
                     else
                     {
                         ArenaMapType curMap = GameModeConfig.CurrentMapType;
                         _lobbyMapButtonText.color = Color.white;
-                        if (curMap == ArenaMapType.FallingPlatforms)
+                        switch (curMap)
                         {
-                            _lobbyMapButtonBg.color = new Color(0.16f, 0.76f, 0.44f, 1f);
-                            _lobbyMapButtonText.text = "MAP: PLATFORMS";
-                        }
-                        else if (curMap == ArenaMapType.ToiletArena)
-                        {
-                            _lobbyMapButtonBg.color = new Color(0.10f, 0.72f, 0.88f, 1f);
-                            _lobbyMapButtonText.text = "MAP: TOILET";
-                        }
-                        else if (curMap == ArenaMapType.DerbyArena)
-                        {
-                            _lobbyMapButtonBg.color = CartoonUITheme.HotOrange;
-                            _lobbyMapButtonText.text = "MAP: DERBY";
-                        }
-                        else
-                        {
-                            _lobbyMapButtonBg.color = CartoonUITheme.Emerald;
-                            _lobbyMapButtonText.text = "MAP: ROAD";
+                            case ArenaMapType.FallingPlatforms:
+                                _lobbyMapButtonBg.color = new Color(0.16f, 0.76f, 0.44f, 1f);
+                                _lobbyMapButtonText.text = "MAP: PLATFORMS"; break;
+                            case ArenaMapType.ToiletArena:
+                                _lobbyMapButtonBg.color = new Color(0.10f, 0.72f, 0.88f, 1f);
+                                _lobbyMapButtonText.text = "MAP: TOILET"; break;
+                            case ArenaMapType.DerbyArena:
+                                _lobbyMapButtonBg.color = CartoonUITheme.HotOrange;
+                                _lobbyMapButtonText.text = "MAP: DERBY"; break;
+                            case ArenaMapType.VolcanoArena:
+                                _lobbyMapButtonBg.color = new Color(0.92f, 0.28f, 0.08f, 1f);
+                                _lobbyMapButtonText.text = "MAP: VOLCANO"; break;
+                            case ArenaMapType.IceArena:
+                                _lobbyMapButtonBg.color = new Color(0.18f, 0.72f, 0.96f, 1f);
+                                _lobbyMapButtonText.text = "MAP: ICE GLACIER"; break;
+                            case ArenaMapType.RooftopArena:
+                                _lobbyMapButtonBg.color = new Color(0.78f, 0.18f, 0.86f, 1f);
+                                _lobbyMapButtonText.text = "MAP: NEON ROOFTOP"; break;
+                            case ArenaMapType.PirateArena:
+                                _lobbyMapButtonBg.color = new Color(0.66f, 0.40f, 0.14f, 1f);
+                                _lobbyMapButtonText.text = "MAP: PIRATE"; break;
+                            default:
+                                _lobbyMapButtonBg.color = CartoonUITheme.Emerald;
+                                _lobbyMapButtonText.text = "MAP: ROAD"; break;
                         }
                     }
                 }

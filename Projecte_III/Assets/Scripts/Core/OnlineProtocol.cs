@@ -617,13 +617,13 @@ namespace MotorBrawl.Core
                     if (ms.Position + 2 <= ms.Length)
                         state.CrownRushTargetScore = (ushort)Mathf.Clamp(r.ReadUInt16(), 25, 1000);
                     if (ms.Position + 1 <= ms.Length)
-                        state.MapType = (ArenaMapType)Mathf.Clamp(r.ReadByte(), 0, 3);
+                        state.MapType = (ArenaMapType)Mathf.Clamp(r.ReadByte(), 0, 7);
                     if (ms.Position + 1 <= ms.Length)
                         state.AiPlayerCount = (byte)Mathf.Clamp(r.ReadByte(), GameModeConfig.MinAiPlayers, GameModeConfig.MaxAiPlayers);
                     if (ms.Position + 1 <= ms.Length)
                         state.ChatTtsEnabled = r.ReadBoolean();
                     if (ms.Position + 1 <= ms.Length)
-                        state.RaceMapType = (RaceMapType)Mathf.Clamp(r.ReadByte(), 0, 1);
+                        state.RaceMapType = (RaceMapType)Mathf.Clamp(r.ReadByte(), 0, 4);
                     if (ms.Position + 1 <= ms.Length)
                         state.RandomMatchEnabled = r.ReadBoolean();
                     if (ms.Position + 1 <= ms.Length)

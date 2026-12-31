@@ -1159,6 +1159,7 @@ public class PlayerVehicleScript : MonoBehaviour
             // so normal cornering never accidentally slides off the edge, while Smash hits still ring-out cleanly (F-017).
             if (MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive
                 && !MotorBrawl.Derby.DerbyArenaManager.IsFallingPlatformsActive
+                && !MotorBrawl.Core.GameModeConfig.IsRooftopArena
                 && !slippingOnOil
                 && _derbyKnockbackStunTimer <= 0f)
             {
@@ -1285,6 +1286,14 @@ public class PlayerVehicleScript : MonoBehaviour
             float gripRate = slippingOnOil
                 ? (isRaceMode ? MotorBrawl.Core.RaceCircuitEngine.RaceOilLateralGripRate : 0.16f)
                 : (isRaceMode ? MotorBrawl.Core.RaceCircuitEngine.RaceLateralGripRate : MotorBrawl.Core.DerbyArenaEngine.DerbyLateralGripRate);
+            // F-238: Controllable thrilling icy drift on Ice Glacier Arena & crisp alpine rally slide on Snow Circuit!
+            if (!slippingOnOil)
+            {
+                if (MotorBrawl.Core.GameModeConfig.IsIceArena)
+                    gripRate *= 0.48f;
+                else if (MotorBrawl.Core.GameModeConfig.IsSnowRaceMap)
+                    gripRate *= 0.78f;
+            }
             bool movingBackward = Vector3.Dot(flatV, forwardHoriz) < -0.35f;
             Vector3 travelDir = movingBackward ? -forwardHoriz : forwardHoriz;
             flatV = Vector3.Lerp(flatV, travelDir * planarSpeed, Mathf.Clamp01(Time.fixedDeltaTime * gripRate));

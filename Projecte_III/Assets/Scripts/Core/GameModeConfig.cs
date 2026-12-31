@@ -17,13 +17,20 @@ namespace MotorBrawl.Core
         Road = 0,
         DerbyArena = 1,
         ToiletArena = 2,
-        FallingPlatforms = 3
+        FallingPlatforms = 3,
+        VolcanoArena = 4,
+        IceArena = 5,
+        RooftopArena = 6,
+        PirateArena = 7
     }
 
     public enum RaceMapType
     {
         CoastalCircuit = 0,
-        ConstructionYard = 1
+        ConstructionYard = 1,
+        DesertCanyon = 2,
+        SnowCircuit = 3,
+        NeonCircuit = 4
     }
 
     public enum HotPotatoExplosionRule
@@ -436,14 +443,23 @@ namespace MotorBrawl.Core
         /// </summary>
         public static bool ShouldHidePlayerLivesHud => IsScrapMode || IsCrownRush;
         public static bool IsConstructionRaceMap => CurrentRaceMapType == RaceMapType.ConstructionYard;
+        public static bool IsSnowRaceMap => IsRaceMode && CurrentRaceMapType == RaceMapType.SnowCircuit;
         public static bool IsAnyDerbyArenaMap =>
             IsScrapMode
             || CurrentMapType == ArenaMapType.DerbyArena
             || CurrentMapType == ArenaMapType.ToiletArena
-            || CurrentMapType == ArenaMapType.FallingPlatforms;
+            || CurrentMapType == ArenaMapType.FallingPlatforms
+            || CurrentMapType == ArenaMapType.VolcanoArena
+            || CurrentMapType == ArenaMapType.IceArena
+            || CurrentMapType == ArenaMapType.RooftopArena
+            || CurrentMapType == ArenaMapType.PirateArena;
         public static bool IsToiletArena => CurrentMapType == ArenaMapType.ToiletArena && !IsRaceMode && !IsScrapMode;
         public static bool IsFallingPlatformsArena => CurrentMapType == ArenaMapType.FallingPlatforms && !IsRaceMode && !IsScrapMode;
-        // F-045 / F-073 / F-186 / F-187: Derby arenas, Race Mode, and Scrap Co-op share Derby handling & Smash physics!
+        public static bool IsVolcanoArena => CurrentMapType == ArenaMapType.VolcanoArena && !IsRaceMode && !IsScrapMode;
+        public static bool IsIceArena => CurrentMapType == ArenaMapType.IceArena && !IsRaceMode && !IsScrapMode;
+        public static bool IsRooftopArena => CurrentMapType == ArenaMapType.RooftopArena && !IsRaceMode && !IsScrapMode;
+        public static bool IsPirateArena => CurrentMapType == ArenaMapType.PirateArena && !IsRaceMode && !IsScrapMode;
+        // F-045 / F-073 / F-186 / F-187 / F-238: Derby arenas, Race Mode, and Scrap Co-op share Derby handling & Smash physics!
         public static bool IsDerbyArena => IsAnyDerbyArenaMap || IsRaceMode;
         public static bool IsDerbyArenaMapOnly => IsAnyDerbyArenaMap && !IsRaceMode;
 
@@ -492,6 +508,10 @@ namespace MotorBrawl.Core
                 case ArenaMapType.DerbyArena: return "DERBY ARENA";
                 case ArenaMapType.ToiletArena: return "TOILET ARENA";
                 case ArenaMapType.FallingPlatforms: return "FALLING PLATFORMS";
+                case ArenaMapType.VolcanoArena: return "VOLCANO CRATER";
+                case ArenaMapType.IceArena: return "ICE GLACIER";
+                case ArenaMapType.RooftopArena: return "NEON ROOFTOP";
+                case ArenaMapType.PirateArena: return "PIRATE GALLEON";
                 default: return "ROAD MODE";
             }
         }
@@ -501,34 +521,23 @@ namespace MotorBrawl.Core
             switch (raceMapType)
             {
                 case RaceMapType.ConstructionYard: return "CONSTRUCTION YARD";
+                case RaceMapType.DesertCanyon: return "DESERT CANYON";
+                case RaceMapType.SnowCircuit: return "ALPINE SNOW PASS";
+                case RaceMapType.NeonCircuit: return "NEON SPEEDWAY";
                 default: return "COASTAL CIRCUIT";
             }
         }
 
         public static void ToggleRaceMapType()
         {
-            CurrentRaceMapType = CurrentRaceMapType == RaceMapType.CoastalCircuit
-                ? RaceMapType.ConstructionYard
-                : RaceMapType.CoastalCircuit;
+            int next = (((int)CurrentRaceMapType + 1) % 5);
+            CurrentRaceMapType = (RaceMapType)next;
         }
 
         public static void ToggleMapType()
         {
-            switch (CurrentMapType)
-            {
-                case ArenaMapType.Road:
-                    CurrentMapType = ArenaMapType.DerbyArena;
-                    break;
-                case ArenaMapType.DerbyArena:
-                    CurrentMapType = ArenaMapType.ToiletArena;
-                    break;
-                case ArenaMapType.ToiletArena:
-                    CurrentMapType = ArenaMapType.FallingPlatforms;
-                    break;
-                default:
-                    CurrentMapType = ArenaMapType.Road;
-                    break;
-            }
+            int next = (((int)CurrentMapType + 1) % 8);
+            CurrentMapType = (ArenaMapType)next;
         }
 
         public static string GetModeDisplayName(MatchMode mode)
@@ -651,19 +660,30 @@ namespace MotorBrawl.Core
             (MatchMode.Deathmatch, ArenaMapType.DerbyArena,       RaceMapType.CoastalCircuit),
             (MatchMode.Deathmatch, ArenaMapType.ToiletArena,      RaceMapType.CoastalCircuit),
             (MatchMode.Deathmatch, ArenaMapType.FallingPlatforms, RaceMapType.CoastalCircuit),
+            (MatchMode.Deathmatch, ArenaMapType.VolcanoArena,     RaceMapType.CoastalCircuit),
+            (MatchMode.Deathmatch, ArenaMapType.IceArena,         RaceMapType.CoastalCircuit),
+            (MatchMode.Deathmatch, ArenaMapType.RooftopArena,     RaceMapType.CoastalCircuit),
+            (MatchMode.Deathmatch, ArenaMapType.PirateArena,      RaceMapType.CoastalCircuit),
             (MatchMode.CrownRush,  ArenaMapType.Road,             RaceMapType.CoastalCircuit),
             (MatchMode.CrownRush,  ArenaMapType.DerbyArena,       RaceMapType.CoastalCircuit),
             (MatchMode.CrownRush,  ArenaMapType.ToiletArena,      RaceMapType.CoastalCircuit),
             (MatchMode.CrownRush,  ArenaMapType.FallingPlatforms, RaceMapType.CoastalCircuit),
+            (MatchMode.CrownRush,  ArenaMapType.VolcanoArena,     RaceMapType.CoastalCircuit),
+            (MatchMode.CrownRush,  ArenaMapType.IceArena,         RaceMapType.CoastalCircuit),
+            (MatchMode.CrownRush,  ArenaMapType.RooftopArena,     RaceMapType.CoastalCircuit),
+            (MatchMode.CrownRush,  ArenaMapType.PirateArena,      RaceMapType.CoastalCircuit),
             (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.CoastalCircuit),
             (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.ConstructionYard),
+            (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.DesertCanyon),
+            (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.SnowCircuit),
+            (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.NeonCircuit),
         };
 
         public static int RandomComboCount => RandomMatchCombos.Length;
 
         /// <summary>
-        /// F-084 / F-186: Rolls a random playable Multiplayer mode & matching map (giving each of the 3 modes
-        /// equal 1/3 probability, then picking uniformly among its maps while avoiding immediate repeats).
+        /// F-084 / F-186 / F-238: Rolls a random playable Multiplayer mode & matching map across all 21 combos
+        /// (giving each of the 3 modes equal 1/3 probability, then picking uniformly among its 8 arenas or 5 circuits).
         /// Keeps IsRandomMatchEnabled true so the next match rolls a fresh surprise combo!
         /// </summary>
         public static string RollRandomMatch(System.Random rng = null)
@@ -674,11 +694,11 @@ namespace MotorBrawl.Core
             {
                 int modeBucket = rng != null ? rng.Next(0, 3) : UnityEngine.Random.Range(0, 3);
                 if (modeBucket == 0)
-                    pickedIdx = rng != null ? rng.Next(0, 4) : UnityEngine.Random.Range(0, 4); // Deathmatch: Road/Derby/Toilet/FallingPlatforms
+                    pickedIdx = rng != null ? rng.Next(0, 8) : UnityEngine.Random.Range(0, 8); // Deathmatch: 8 arenas
                 else if (modeBucket == 1)
-                    pickedIdx = 4 + (rng != null ? rng.Next(0, 4) : UnityEngine.Random.Range(0, 4)); // CrownRush: Road/Derby/Toilet/FallingPlatforms
+                    pickedIdx = 8 + (rng != null ? rng.Next(0, 8) : UnityEngine.Random.Range(0, 8)); // CrownRush: 8 arenas
                 else
-                    pickedIdx = 8 + (rng != null ? rng.Next(0, 2) : UnityEngine.Random.Range(0, 2)); // RaceMode: Coastal/Construction
+                    pickedIdx = 16 + (rng != null ? rng.Next(0, 5) : UnityEngine.Random.Range(0, 5)); // RaceMode: 5 circuits
 
                 if (rng != null || pickedIdx != _lastRandomComboIndex)
                     break;
@@ -797,8 +817,8 @@ namespace MotorBrawl.Core
             // F-024: Upgrade any legacy saved HotPotato mode cleanly to Deathmatch (Hot Potato is now an item pickup).
             if (_currentMode == MatchMode.HotPotato)
                 _currentMode = MatchMode.Deathmatch;
-            _currentMapType = (ArenaMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefMapType, (int)ArenaMapType.Road), 0, 3);
-            _currentRaceMapType = (RaceMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefRaceMapType, (int)RaceMapType.CoastalCircuit), 0, 1);
+            _currentMapType = (ArenaMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefMapType, (int)ArenaMapType.Road), 0, 7);
+            _currentRaceMapType = (RaceMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefRaceMapType, (int)RaceMapType.CoastalCircuit), 0, 4);
             _randomMatchEnabled = PlayerPrefs.GetInt(PrefRandomMatch, 0) != 0;
             _tournamentModeEnabled = !_randomMatchEnabled && (PlayerPrefs.GetInt(PrefTournamentMode, 0) != 0);
             _tournamentRoundCount = Mathf.Clamp(

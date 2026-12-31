@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using MotorBrawl.Core;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace MotorBrawl.Tests.EditMode
 {
@@ -302,6 +303,74 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual(SpoilerStyleId.GtWing, reloaded.EquippedSpoiler);
             Assert.AreEqual(KoExplosionId.ConfettiParty, reloaded.EquippedKoExplosion);
             Assert.AreEqual(8, reloaded.EquippedCarColorIndex);
+        }
+
+        [Test]
+        public void F238_NewMapsPack_All8ArenasAnd5RaceCircuits_SplinesOnlineAndRandomRollWork()
+        {
+            GameModeConfig.ResetToDefaults();
+            try
+            {
+                // 1. All 8 Arenas & 5 Race Circuits round-trip cleanly through OnlineLobbyState
+                foreach (ArenaMapType m in System.Enum.GetValues(typeof(ArenaMapType)))
+                {
+                    var lobby = new OnlineLobbyState { MapType = m, Mode = MatchMode.Deathmatch };
+                    var wire = OnlineLobbyState.Deserialize(lobby.Serialize());
+                    Assert.AreEqual(m, wire.MapType, $"OnlineLobbyState must round-trip ArenaMapType.{m}.");
+                    Assert.IsFalse(string.IsNullOrEmpty(GameModeConfig.GetMapDisplayName(m)));
+                }
+                foreach (RaceMapType r in System.Enum.GetValues(typeof(RaceMapType)))
+                {
+                    var lobby = new OnlineLobbyState { RaceMapType = r, Mode = MatchMode.RaceMode };
+                    var wire = OnlineLobbyState.Deserialize(lobby.Serialize());
+                    Assert.AreEqual(r, wire.RaceMapType, $"OnlineLobbyState must round-trip RaceMapType.{r}.");
+                    Assert.IsFalse(string.IsNullOrEmpty(GameModeConfig.GetRaceMapDisplayName(r)));
+                }
+
+                // 2. All 3 new Race Circuits build smooth non-pinching closed ribbons (>380m, 8 CPs, 12 item boxes)
+                RaceMapType[] newCircuits = { RaceMapType.DesertCanyon, RaceMapType.SnowCircuit, RaceMapType.NeonCircuit };
+                for (int c = 0; c < newCircuits.Length; c++)
+                {
+                    RaceMapType rm = newCircuits[c];
+                    RaceTrackSample[] samples = RaceCircuitEngine.GetCenterlineSamples(rm);
+                    Assert.AreEqual(RaceCircuitEngine.RibbonSampleCount, samples.Length);
+                    Assert.Greater(RaceCircuitEngine.GetTotalTrackLength(rm), 380f, $"{rm} track must be >= 380m.");
+                    Assert.AreEqual(RaceCircuitEngine.CheckpointCount, RaceCircuitEngine.GetCheckpoints(rm).Length);
+                    Assert.AreEqual(RaceCircuitEngine.RaceItemBoxCount, RaceCircuitEngine.ComputeItemBoxPositions(rm).Length);
+
+                    float minEdgeDot = 1f;
+                    for (int i = 0; i < samples.Length; i++)
+                    {
+                        var a = samples[i];
+                        var b = samples[(i + 1) % samples.Length];
+                        Vector3 lSeg = (b.Position - b.Right * RaceCircuitEngine.TrackHalfWidth) - (a.Position - a.Right * RaceCircuitEngine.TrackHalfWidth);
+                        Vector3 rSeg = (b.Position + b.Right * RaceCircuitEngine.TrackHalfWidth) - (a.Position + a.Right * RaceCircuitEngine.TrackHalfWidth);
+                        float dL = Vector3.Dot(lSeg.normalized, a.Forward);
+                        float dR = Vector3.Dot(rSeg.normalized, a.Forward);
+                        minEdgeDot = Mathf.Min(minEdgeDot, Mathf.Min(dL, dR));
+                    }
+                    Assert.Greater(minEdgeDot, 0.35f, $"{rm} ribbon edges must never pinch/self-fold (minDot={minEdgeDot:F3}).");
+                }
+
+                // 3. Random Match rolls across all 21 Mode x Map combos!
+                Assert.AreEqual(21, GameModeConfig.RandomComboCount);
+                GameModeConfig.SelectRandomMatchMode();
+                var rng = new System.Random(20261231);
+                var seenArenas = new System.Collections.Generic.HashSet<ArenaMapType>();
+                var seenRaces = new System.Collections.Generic.HashSet<RaceMapType>();
+                for (int i = 0; i < 400; i++)
+                {
+                    GameModeConfig.RollRandomMatch(rng);
+                    if (GameModeConfig.IsRaceMode) seenRaces.Add(GameModeConfig.CurrentRaceMapType);
+                    else seenArenas.Add(GameModeConfig.CurrentMapType);
+                }
+                Assert.AreEqual(8, seenArenas.Count, "Random Match must roll all 8 Arena maps.");
+                Assert.AreEqual(5, seenRaces.Count, "Random Match must roll all 5 Race circuits.");
+            }
+            finally
+            {
+                GameModeConfig.ResetToDefaults();
+            }
         }
     }
 }

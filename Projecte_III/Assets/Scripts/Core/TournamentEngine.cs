@@ -93,12 +93,23 @@ namespace MotorBrawl.Core
             (MatchMode.Deathmatch, ArenaMapType.DerbyArena,       RaceMapType.CoastalCircuit,   "COLOSSEUM SMASH"),
             (MatchMode.Deathmatch, ArenaMapType.ToiletArena,      RaceMapType.CoastalCircuit,   "FLUSH ROYALE"),
             (MatchMode.Deathmatch, ArenaMapType.FallingPlatforms, RaceMapType.CoastalCircuit,   "DROP ZONE"),
+            (MatchMode.Deathmatch, ArenaMapType.VolcanoArena,     RaceMapType.CoastalCircuit,   "VOLCANO CRATER"),
+            (MatchMode.Deathmatch, ArenaMapType.IceArena,         RaceMapType.CoastalCircuit,   "ICE GLACIER"),
+            (MatchMode.Deathmatch, ArenaMapType.RooftopArena,     RaceMapType.CoastalCircuit,   "NEON ROOFTOP"),
+            (MatchMode.Deathmatch, ArenaMapType.PirateArena,      RaceMapType.CoastalCircuit,   "PIRATE GALLEON"),
             (MatchMode.CrownRush,  ArenaMapType.Road,             RaceMapType.CoastalCircuit,   "ROAD CROWN HEIST"),
             (MatchMode.CrownRush,  ArenaMapType.DerbyArena,       RaceMapType.CoastalCircuit,   "ROYAL COLOSSEUM"),
             (MatchMode.CrownRush,  ArenaMapType.ToiletArena,      RaceMapType.CoastalCircuit,   "FLUSH ROYALE"),
             (MatchMode.CrownRush,  ArenaMapType.FallingPlatforms, RaceMapType.CoastalCircuit,   "DROP ZONE CROWN"),
+            (MatchMode.CrownRush,  ArenaMapType.VolcanoArena,     RaceMapType.CoastalCircuit,   "VOLCANO CRATER"),
+            (MatchMode.CrownRush,  ArenaMapType.IceArena,         RaceMapType.CoastalCircuit,   "ICE GLACIER"),
+            (MatchMode.CrownRush,  ArenaMapType.RooftopArena,     RaceMapType.CoastalCircuit,   "NEON ROOFTOP"),
+            (MatchMode.CrownRush,  ArenaMapType.PirateArena,      RaceMapType.CoastalCircuit,   "PIRATE GALLEON"),
             (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.CoastalCircuit,   "COASTAL CIRCUIT"),
             (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.ConstructionYard, "CONSTRUCTION YARD"),
+            (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.DesertCanyon,     "DESERT CANYON"),
+            (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.SnowCircuit,      "ALPINE SNOW PASS"),
+            (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.NeonCircuit,      "NEON SPEEDWAY"),
         };
 
         private readonly TournamentRoundSpec[] _schedule;
@@ -231,30 +242,30 @@ namespace MotorBrawl.Core
                     curated = new[]
                     {
                         (MatchMode.Deathmatch, ArenaMapType.DerbyArena,       RaceMapType.CoastalCircuit, "COLOSSEUM SMASH"),
-                        (MatchMode.Deathmatch, ArenaMapType.ToiletArena,      RaceMapType.CoastalCircuit, "FLUSH ROYALE"),
-                        (MatchMode.Deathmatch, ArenaMapType.FallingPlatforms, RaceMapType.CoastalCircuit, "DROP ZONE"),
-                        (MatchMode.CrownRush,  ArenaMapType.FallingPlatforms, RaceMapType.CoastalCircuit, "DROP ZONE CROWN"),
-                        (MatchMode.Deathmatch, ArenaMapType.DerbyArena,       RaceMapType.CoastalCircuit, "GRAND PRIX FINALE"),
+                        (MatchMode.Deathmatch, ArenaMapType.VolcanoArena,     RaceMapType.CoastalCircuit, "VOLCANO CRATER"),
+                        (MatchMode.Deathmatch, ArenaMapType.IceArena,         RaceMapType.CoastalCircuit, "ICE GLACIER"),
+                        (MatchMode.Deathmatch, ArenaMapType.RooftopArena,     RaceMapType.CoastalCircuit, "NEON ROOFTOP"),
+                        (MatchMode.Deathmatch, ArenaMapType.PirateArena,      RaceMapType.CoastalCircuit, "PIRATE GALLEON"),
                     };
                     break;
                 case TournamentCupPreset.RaceCup:
                     curated = new[]
                     {
                         (MatchMode.RaceMode, ArenaMapType.Road, RaceMapType.CoastalCircuit,   "COASTAL CIRCUIT"),
+                        (MatchMode.RaceMode, ArenaMapType.Road, RaceMapType.DesertCanyon,     "DESERT CANYON"),
+                        (MatchMode.RaceMode, ArenaMapType.Road, RaceMapType.SnowCircuit,      "ALPINE SNOW PASS"),
                         (MatchMode.RaceMode, ArenaMapType.Road, RaceMapType.ConstructionYard, "CONSTRUCTION YARD"),
-                        (MatchMode.RaceMode, ArenaMapType.Road, RaceMapType.CoastalCircuit,   "COASTAL CIRCUIT"),
-                        (MatchMode.RaceMode, ArenaMapType.Road, RaceMapType.ConstructionYard, "CONSTRUCTION YARD"),
-                        (MatchMode.RaceMode, ArenaMapType.Road, RaceMapType.CoastalCircuit,   "GRAND PRIX FINALE"),
+                        (MatchMode.RaceMode, ArenaMapType.Road, RaceMapType.NeonCircuit,      "NEON SPEEDWAY"),
                     };
                     break;
                 case TournamentCupPreset.CrownCup:
                     curated = new[]
                     {
                         (MatchMode.CrownRush, ArenaMapType.Road,             RaceMapType.CoastalCircuit, "ROAD CROWN HEIST"),
-                        (MatchMode.CrownRush, ArenaMapType.DerbyArena,       RaceMapType.CoastalCircuit, "ROYAL COLOSSEUM"),
-                        (MatchMode.CrownRush, ArenaMapType.ToiletArena,      RaceMapType.CoastalCircuit, "FLUSH ROYALE"),
-                        (MatchMode.CrownRush, ArenaMapType.FallingPlatforms, RaceMapType.CoastalCircuit, "DROP ZONE CROWN"),
-                        (MatchMode.CrownRush, ArenaMapType.Road,             RaceMapType.CoastalCircuit, "GRAND PRIX FINALE"),
+                        (MatchMode.CrownRush, ArenaMapType.VolcanoArena,     RaceMapType.CoastalCircuit, "VOLCANO CRATER"),
+                        (MatchMode.CrownRush, ArenaMapType.IceArena,         RaceMapType.CoastalCircuit, "ICE GLACIER"),
+                        (MatchMode.CrownRush, ArenaMapType.PirateArena,      RaceMapType.CoastalCircuit, "PIRATE GALLEON"),
+                        (MatchMode.CrownRush, ArenaMapType.RooftopArena,     RaceMapType.CoastalCircuit, "NEON ROOFTOP"),
                     };
                     break;
                 default:

@@ -3153,6 +3153,114 @@
     {
       "key": "LB/RB: TAB  |  D-PAD: PREVIEW  |  A: EQUIP/BUY  |  R-STICK: SPIN",
       "value": "LB/RB: PEST.  |  D-PAD: VISTA  |  A: EQUIPAR  |  R-STICK: GIRAR"
+    },
+    {
+      "key": "VOLCANO CRATER",
+      "value": "CRÀTER VOLCÀ"
+    },
+    {
+      "key": "VOLCANO CRATER  (ACTIVE)",
+      "value": "CRÀTER VOLCÀ  (ACTIU)"
+    },
+    {
+      "key": "MAP: VOLCANO CRATER",
+      "value": "MAPA: CRÀTER VOLCÀ"
+    },
+    {
+      "key": "MAP: VOLCANO",
+      "value": "MAPA: VOLCÀ"
+    },
+    {
+      "key": "ICE GLACIER",
+      "value": "GLACERA DE GEL"
+    },
+    {
+      "key": "ICE GLACIER  (ACTIVE)",
+      "value": "GLACERA DE GEL  (ACTIU)"
+    },
+    {
+      "key": "MAP: ICE GLACIER",
+      "value": "MAPA: GLACERA DE GEL"
+    },
+    {
+      "key": "NEON ROOFTOP",
+      "value": "TERRAT NEÓ"
+    },
+    {
+      "key": "NEON ROOFTOP  (ACTIVE)",
+      "value": "TERRAT NEÓ  (ACTIU)"
+    },
+    {
+      "key": "MAP: NEON ROOFTOP",
+      "value": "MAPA: TERRAT NEÓ"
+    },
+    {
+      "key": "PIRATE GALLEON",
+      "value": "VAIXELL PIRATA"
+    },
+    {
+      "key": "PIRATE GALLEON  (ACTIVE)",
+      "value": "VAIXELL PIRATA  (ACTIU)"
+    },
+    {
+      "key": "MAP: PIRATE GALLEON",
+      "value": "MAPA: VAIXELL PIRATA"
+    },
+    {
+      "key": "MAP: PIRATE",
+      "value": "MAPA: PIRATA"
+    },
+    {
+      "key": "DESERT CANYON",
+      "value": "CANYÓ DEL DESERT"
+    },
+    {
+      "key": "DESERT CANYON  (ACTIVE)",
+      "value": "CANYÓ DEL DESERT  (ACTIU)"
+    },
+    {
+      "key": "MAP: DESERT CANYON",
+      "value": "MAPA: CANYÓ DEL DESERT"
+    },
+    {
+      "key": "ALPINE SNOW PASS",
+      "value": "PAS ALPÍ DE NEU"
+    },
+    {
+      "key": "ALPINE SNOW PASS  (ACTIVE)",
+      "value": "PAS ALPÍ DE NEU  (ACTIU)"
+    },
+    {
+      "key": "MAP: ALPINE SNOW PASS",
+      "value": "MAPA: PAS ALPÍ DE NEU"
+    },
+    {
+      "key": "MAP: ALPINE SNOW",
+      "value": "MAPA: NEU ALPINA"
+    },
+    {
+      "key": "NEON SPEEDWAY",
+      "value": "CIRCUIT NEÓ"
+    },
+    {
+      "key": "NEON SPEEDWAY  (ACTIVE)",
+      "value": "CIRCUIT NEÓ  (ACTIU)"
+    },
+    {
+      "key": "MAP: NEON SPEEDWAY",
+      "value": "MAPA: CIRCUIT NEÓ"
+    },
+    {
+      "key": "8 ARENAS  (LB/RB)",
+      "value": "8 ARENES  (LB/RB)"
+    },
+    {
+      "key": "5 CIRCUITS  (LB/RB)",
+      "value": "5 CIRCUITS  (LB/RB)"
+    },
+    {
+      "key": "ALL 21 COMBOS",
+      "value": "TOTS 21 COMBOS"
     }
   ]
 }

@@ -3153,6 +3153,114 @@
     {
       "key": "LB/RB: TAB  |  D-PAD: PREVIEW  |  A: EQUIP/BUY  |  R-STICK: SPIN",
       "value": "LB/RB: TAB  |  D-PAD: PREVIEW  |  A: EQUIP/BUY  |  R-STICK: SPIN"
+    },
+    {
+      "key": "VOLCANO CRATER",
+      "value": "VOLCANO CRATER"
+    },
+    {
+      "key": "VOLCANO CRATER  (ACTIVE)",
+      "value": "VOLCANO CRATER  (ACTIVE)"
+    },
+    {
+      "key": "MAP: VOLCANO CRATER",
+      "value": "MAP: VOLCANO CRATER"
+    },
+    {
+      "key": "MAP: VOLCANO",
+      "value": "MAP: VOLCANO"
+    },
+    {
+      "key": "ICE GLACIER",
+      "value": "ICE GLACIER"
+    },
+    {
+      "key": "ICE GLACIER  (ACTIVE)",
+      "value": "ICE GLACIER  (ACTIVE)"
+    },
+    {
+      "key": "MAP: ICE GLACIER",
+      "value": "MAP: ICE GLACIER"
+    },
+    {
+      "key": "NEON ROOFTOP",
+      "value": "NEON ROOFTOP"
+    },
+    {
+      "key": "NEON ROOFTOP  (ACTIVE)",
+      "value": "NEON ROOFTOP  (ACTIVE)"
+    },
+    {
+      "key": "MAP: NEON ROOFTOP",
+      "value": "MAP: NEON ROOFTOP"
+    },
+    {
+      "key": "PIRATE GALLEON",
+      "value": "PIRATE GALLEON"
+    },
+    {
+      "key": "PIRATE GALLEON  (ACTIVE)",
+      "value": "PIRATE GALLEON  (ACTIVE)"
+    },
+    {
+      "key": "MAP: PIRATE GALLEON",
+      "value": "MAP: PIRATE GALLEON"
+    },
+    {
+      "key": "MAP: PIRATE",
+      "value": "MAP: PIRATE"
+    },
+    {
+      "key": "DESERT CANYON",
+      "value": "DESERT CANYON"
+    },
+    {
+      "key": "DESERT CANYON  (ACTIVE)",
+      "value": "DESERT CANYON  (ACTIVE)"
+    },
+    {
+      "key": "MAP: DESERT CANYON",
+      "value": "MAP: DESERT CANYON"
+    },
+    {
+      "key": "ALPINE SNOW PASS",
+      "value": "ALPINE SNOW PASS"
+    },
+    {
+      "key": "ALPINE SNOW PASS  (ACTIVE)",
+      "value": "ALPINE SNOW PASS  (ACTIVE)"
+    },
+    {
+      "key": "MAP: ALPINE SNOW PASS",
+      "value": "MAP: ALPINE SNOW PASS"
+    },
+    {
+      "key": "MAP: ALPINE SNOW",
+      "value": "MAP: ALPINE SNOW"
+    },
+    {
+      "key": "NEON SPEEDWAY",
+      "value": "NEON SPEEDWAY"
+    },
+    {
+      "key": "NEON SPEEDWAY  (ACTIVE)",
+      "value": "NEON SPEEDWAY  (ACTIVE)"
+    },
+    {
+      "key": "MAP: NEON SPEEDWAY",
+      "value": "MAP: NEON SPEEDWAY"
+    },
+    {
+      "key": "8 ARENAS  (LB/RB)",
+      "value": "8 ARENAS  (LB/RB)"
+    },
+    {
+      "key": "5 CIRCUITS  (LB/RB)",
+      "value": "5 CIRCUITS  (LB/RB)"
+    },
+    {
+      "key": "ALL 21 COMBOS",
+      "value": "ALL 21 COMBOS"
     }
   ]
 }

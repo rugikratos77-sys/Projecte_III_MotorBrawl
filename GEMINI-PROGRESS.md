@@ -2081,3 +2081,25 @@
   - Full EditMode: **`106/106` passed (`0` failures)**.
   - Full PlayMode: **`103/103` passed (`0` failures)** including `MemoryBudgetPlayModeTests` (`266 -> 266` materials, **`delta=0`**, `557.0 -> 557.0 MB`).
   - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.
+
+
+---
+
+## Feature F-238 (Pillar 2 — `feature/game-engagement`): Big New Maps Pack (+4 Playable Arenas & +3 Playable Race Circuits — 13 Total Maps)
+- **4 Brand-New Playable Themed Arenas (`NewArenasBuilder.cs`, `DerbyArenaManager.cs`, `PlayerVehicleScript.cs`)**:
+  - **`VolcanoArena` (`VOLCANO CRATER` / `CRÀTER VOLCÀ`)**: Obsidian crater island with glowing magma floor veins over a caldera lava sea, 4 looming volcanic peak cones with lava falls, 4 lava-rock pinball bumpers, rising ember particles, and **4 live cycling Magma Geyser Vents** (`VolcanoGeyserBehaviour`: Idle -> Orange Warning Pulse -> Erupting Magma Plume launching cars skyward with spark bursts & camera shake!).
+  - **`IceArena` (`ICE GLACIER` / `GLACERA DE GEL`)**: Translucent frost-cracked polar ice rink over an arctic fjord with 8 floating icebergs, snow-capped pine trees, cartoon snowmen, icy crystal bumpers, falling snow flurries, and **controllable icy powerslide drift physics** (`0.48x` lateral grip on `IceArena` in `PlayerVehicleScript.cs`).
+  - **`RooftopArena` (`NEON ROOFTOP` / `TERRAT NEÓ`)**: High-altitude `64m × 64m` retro '98 skyscraper helipad deck (`H` landing pad + yellow/black hazard drop ledges + cyan/magenta neon edge rails) surrounded by 18 glowing skyline skyscraper towers, overhead neon billboard arch, 4 HVAC bumpers, and **4 corner Neon Turbo Launch Strips** (`CreateThemedBoostPad`).
+  - **`PirateArena` (`PIRATE GALLEON` / `VAIXELL PIRATA`)**: Hand-painted wooden plank galleon deck with brass compass rose over turquoise Caribbean waves, 4 tropical sandbar palm islands, 2 towering north pirate masts with striped sails, 4 cannon-barrel bumpers with treasure chests, and **segmented physical ship railings alternating with 4 open "Walk-the-Plank" diagonal ring-out chutes**.
+- **3 Brand-New Playable Race Circuits (`RaceCircuitEngine.cs`, `NewRaceCircuitsBuilder.cs`, `RaceCircuitManager.cs`)**:
+  - **`DesertCanyon` (`DESERT CANYON` / `CANYÓ DEL DESERT`)**: `455m` sweeping red-rock desert Grand Prix (`minEdgeDot = +0.648`, `minClearance = 25.5m`) with terracotta layered mesas, 2 natural sandstone canyon arches spanning overhead, 20 saguaro cacti, and orange/cream curbs.
+  - **`SnowCircuit` (`ALPINE SNOW PASS` / `PAS ALPÍ DE NEU`)**: `413m` winter mountain circuit (`minEdgeDot = +0.978`, `minClearance = 32.2m`) with snow-capped pine forests, 6 cozy wooden ski chalets with warm glowing windows, a shimmering frozen glacial lake, cyan/snow curbs, and crisp alpine rally drift feel (`0.78x` lateral grip).
+  - **`NeonCircuit` (`NEON SPEEDWAY` / `CIRCUIT NEÓ`)**: `446m` synthwave night speedway (`minEdgeDot = +0.975`, `minClearance = 32.7m`) with glowing cyan/magenta curbs, 6 giant Tron laser arches spanning over the highway, laser-grid abyss, and 18 cyber skyline monoliths.
+- **Full Mode, Online, Tournament, Random & UI Wiring (`GameModeConfig.cs`, `OnlineProtocol.cs`, `TournamentEngine.cs`, `MainMenuModeSelectorUI.cs`, `OnlineMenuUI.cs`, `en.json`, `ca.json`)**:
+  - Expanded `ArenaMapType` (`0..7`), `RaceMapType` (`0..4`), `RandomMatchCombos` (`21` total Mode×Map combos across Deathmatch/CrownRush/Race), `TournamentEngine` Cup schedules (`DerbyCup`, `RaceCup`, `CrownCup`, `RandomMixCup`), and `OnlineLobbyState` wire clamps (`0..7` / `0..4`).
+  - Upgraded Main Menu Mode Select (`MainMenuModeSelectorUI.cs`) with a zero-overlap 2-row map selector showing all 8 Arenas or all 5 Race Circuits immediately at a glance, synced Lobby & Online Room map pills, and added 27 EN/CA localization keys (`815/815` exact 1:1 parity).
+- **Verification Results**:
+  - Visually inspected all 8 unobstructed live Metal GPU renders (`f238_modeselect_8arenas_ca.png`, `f238_map_volcano.png`, `f238_map_ice.png`, `f238_map_rooftop.png`, `f238_map_pirate.png`, `f238_race_desert.png`, `f238_race_snow.png`, `f238_race_neon.png`).
+  - Full EditMode: **`107/107` passed (`0` failures)** including mathematical zero-pinch ribbon verification across all 3 new circuits.
+  - Full PlayMode: **`104/104` passed (`0` failures)** including `F238_NewMapsPack_BuildsAll4NewArenasAnd3NewRaceCircuits_WithZeroLeaks` and `MemoryBudgetPlayModeTests` (`272 -> 272` materials, **`delta=0`**, `525.3 -> 525.3 MB`).
+  - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.
