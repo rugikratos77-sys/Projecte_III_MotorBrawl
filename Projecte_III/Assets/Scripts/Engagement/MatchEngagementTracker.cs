@@ -116,7 +116,17 @@ namespace MotorBrawl.Engagement
         {
             if (_recorded) return;
             if (eliminatedPlayerId != _localSlot)
+            {
                 _eliminations++;
+
+                // F-238: Trigger equipped Rocket League-style KO Explosion VFX at eliminated rival's position!
+                KoExplosionId koStyle = PlayerProgressionStore.Shared.EquippedKoExplosion;
+                GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+                PlayersManager pm = pmObj != null ? pmObj.GetComponent<PlayersManager>() : null;
+                Transform rival = pm != null ? pm.GetPlayer(eliminatedPlayerId) : null;
+                if (rival != null)
+                    CarProgressionVisuals.SpawnKoExplosion(rival.position, koStyle, scale: 1.25f);
+            }
         }
 
         private void HandleItemUsedBySlot(int casterSlot)

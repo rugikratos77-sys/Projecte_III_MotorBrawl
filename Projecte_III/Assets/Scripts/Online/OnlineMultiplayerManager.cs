@@ -195,6 +195,10 @@ namespace MotorBrawl.Online
             slot.Title = prog.EquippedTitle;
             slot.Trail = prog.EquippedTrail;
             slot.Underglow = prog.EquippedUnderglow;
+            slot.PaintFinish = prog.EquippedPaintFinish;
+            slot.WheelStyle = prog.EquippedWheelStyle;
+            slot.SpoilerStyle = prog.EquippedSpoiler;
+            slot.KoExplosion = prog.EquippedKoExplosion;
         }
 
         private void HandleLocalProgressionChanged()
@@ -1018,7 +1022,11 @@ namespace MotorBrawl.Online
                 Prestige = (byte)Mathf.Clamp(prog.Prestige, 0, 255),
                 Title = prog.EquippedTitle,
                 Trail = prog.EquippedTrail,
-                Underglow = prog.EquippedUnderglow
+                Underglow = prog.EquippedUnderglow,
+                PaintFinish = prog.EquippedPaintFinish,
+                WheelStyle = prog.EquippedWheelStyle,
+                SpoilerStyle = prog.EquippedSpoiler,
+                KoExplosion = prog.EquippedKoExplosion
             };
             SendNamedMessage(MsgLobbyUpdate, NetworkManager.ServerClientId, pkt.Serialize(), NetworkDelivery.ReliableSequenced);
         }
@@ -1088,6 +1096,10 @@ namespace MotorBrawl.Online
                 LobbyState.Slots[slot].Title = pkt.Title;
                 LobbyState.Slots[slot].Trail = pkt.Trail;
                 LobbyState.Slots[slot].Underglow = pkt.Underglow;
+                LobbyState.Slots[slot].PaintFinish = pkt.PaintFinish;
+                LobbyState.Slots[slot].WheelStyle = pkt.WheelStyle;
+                LobbyState.Slots[slot].SpoilerStyle = pkt.SpoilerStyle;
+                LobbyState.Slots[slot].KoExplosion = pkt.KoExplosion;
             }
             BroadcastLobbySnapshot();
             OnLobbyStateChanged?.Invoke();

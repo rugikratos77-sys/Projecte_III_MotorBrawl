@@ -78,6 +78,10 @@ namespace MotorBrawl.Tests.PlayMode
             store.EquipTitle(TitleId.RingOutKing);
             store.EquipTrail(TrailId.BlazeFlame);
             store.EquipUnderglow(UnderglowId.SunGold);
+            store.EquipPaintFinish(PaintFinishId.RacingStripes);
+            store.EquipWheelStyle(WheelStyleId.NeonCyanRim);
+            store.EquipSpoiler(SpoilerStyleId.GtWing);
+            store.EquipKoExplosion(KoExplosionId.ConfettiParty);
 
             LocalizationManager.SetLanguage(GameLanguage.English);
             SceneManager.LoadScene("Menu");
@@ -111,19 +115,35 @@ namespace MotorBrawl.Tests.PlayMode
             MethodInfo selectTab = hubType.GetMethod("SelectTab");
             MethodInfo closeModal = hubType.GetMethod("CloseModal");
 
-            // Open unified Hub on Hats tab -> must display all 12 Hats seamlessly alongside Trails/Neon/Titles!
-            openModal.Invoke(hub, new[] { Enum.Parse(tabEnum, "Hats") });
+            // Open unified 3D Garage Hub -> verify live 3D Showroom + Paint/Spoiler/Wheels/Hats tabs!
+            openModal.Invoke(hub, new[] { Enum.Parse(tabEnum, "Paint") });
             for (int i = 0; i < 16; i++) yield return null;
             Assert.IsTrue((bool)hubType.GetProperty("IsAnyModalOpen").GetValue(null));
-            Assert.IsNotNull(GameObject.Find("GalleryHatIcon_RoyalCrown"), "Unified Hats tab must render HatIconFactory icons.");
-            CaptureGpuIfRequested(Camera.main, "f235_unified_hats_tab_en.png");
+            object showroom = hubType.GetProperty("Showroom").GetValue(hub);
+            Assert.IsNotNull(showroom, "F-238: 3D Garage Showroom studio must spawn when Garage opens.");
+            Assert.IsTrue((bool)showroom.GetType().GetProperty("IsReady").GetValue(showroom), "F-238: 3D Showroom RenderTexture & car must be ready.");
+            CaptureGpuIfRequested(Camera.main, "f238_garage_3d_paint_en.png");
 
-            // Cycle all remaining 5 tabs cleanly
-            selectTab.Invoke(hub, new[] { Enum.Parse(tabEnum, "Career") }); yield return null;
+            // Switch to Spoilers & Wheels & Hats and capture Catalan Rocket League 3D Garage showcase!
+            LocalizationManager.SetLanguage(GameLanguage.Catalan);
+            selectTab.Invoke(hub, new[] { Enum.Parse(tabEnum, "Spoilers") });
+            for (int i = 0; i < 6; i++) yield return null;
+            CaptureGpuIfRequested(Camera.main, "f238_garage_3d_spoilers_ca.png");
+
+            selectTab.Invoke(hub, new[] { Enum.Parse(tabEnum, "Hats") });
+            for (int i = 0; i < 6; i++) yield return null;
+            Assert.IsNotNull(GameObject.Find("GalleryHatIcon_RoyalCrown"), "Unified Hats tab must render HatIconFactory icons.");
+            CaptureGpuIfRequested(Camera.main, "f238_garage_3d_hats_ca.png");
+
+            // Cycle all remaining tabs cleanly & fire live KO Explosion preview!
+            selectTab.Invoke(hub, new[] { Enum.Parse(tabEnum, "Colors") }); yield return null;
+            selectTab.Invoke(hub, new[] { Enum.Parse(tabEnum, "Wheels") }); yield return null;
             selectTab.Invoke(hub, new[] { Enum.Parse(tabEnum, "Trails") }); yield return null;
             selectTab.Invoke(hub, new[] { Enum.Parse(tabEnum, "Underglow") }); yield return null;
+            selectTab.Invoke(hub, new[] { Enum.Parse(tabEnum, "KoFx") }); yield return null;
+            hubType.GetMethod("TriggerKoFxPreviewNow").Invoke(hub, null); yield return null;
             selectTab.Invoke(hub, new[] { Enum.Parse(tabEnum, "Titles") }); yield return null;
-            selectTab.Invoke(hub, new[] { Enum.Parse(tabEnum, "Milestones") }); yield return null;
+            selectTab.Invoke(hub, new[] { Enum.Parse(tabEnum, "Career") }); yield return null;
 
             closeModal.Invoke(hub, null);
             for (int i = 0; i < 14; i++) yield return null;
@@ -364,15 +384,16 @@ namespace MotorBrawl.Tests.PlayMode
                 object hub = hubType.GetProperty("Instance").GetValue(null);
                 Assert.IsTrue((bool)hubType.GetProperty("IsAnyModalOpen").GetValue(null), "F-236: Gamepad A on Garage must open ProgressionHubUI.");
 
-                // 3. Inside Hub: RB switches Career -> Hats -> Trails, D-pad Right moves selection, A equips Trail, B closes cleanly!
+                // 3. Inside Hub (opens on Paint tab): RB switches Paint -> Hats -> Wheels, D-pad Right moves selection, A equips Wheels, B closes cleanly!
+                Assert.AreEqual("Paint", hubType.GetProperty("ActiveTab").GetValue(hub).ToString());
                 yield return TapGamepadButton(pad, GamepadButton.RightShoulder);
                 Assert.AreEqual("Hats", hubType.GetProperty("ActiveTab").GetValue(hub).ToString());
                 yield return TapGamepadButton(pad, GamepadButton.RightShoulder);
-                Assert.AreEqual("Trails", hubType.GetProperty("ActiveTab").GetValue(hub).ToString());
+                Assert.AreEqual("Wheels", hubType.GetProperty("ActiveTab").GetValue(hub).ToString());
                 yield return TapGamepadButton(pad, GamepadButton.DpadRight);
                 Assert.AreEqual(1, (int)hubType.GetProperty("SelectedItemIndex").GetValue(hub), "F-236: D-pad Right must advance Garage card selection.");
                 yield return TapGamepadButton(pad, GamepadButton.South);
-                Assert.AreEqual(TrailId.TurboSparks, store.EquippedTrail, "F-236: Gamepad A inside Garage Trails tab must equip selected unlocked trail.");
+                Assert.AreEqual(WheelStyleId.GoldAlloys, store.EquippedWheelStyle, "F-236/F-238: Gamepad A inside Garage Wheels tab must equip selected unlocked rims.");
 
                 yield return TapGamepadButton(pad, GamepadButton.East);
                 for (int i = 0; i < 14; i++) yield return null;

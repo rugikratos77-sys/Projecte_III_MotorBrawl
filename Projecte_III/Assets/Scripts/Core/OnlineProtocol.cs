@@ -182,6 +182,10 @@ namespace MotorBrawl.Core
         public TitleId Title = TitleId.RookieDriver;
         public TrailId Trail = TrailId.None;
         public UnderglowId Underglow = UnderglowId.None;
+        public PaintFinishId PaintFinish = PaintFinishId.Standard;
+        public WheelStyleId WheelStyle = WheelStyleId.Standard;
+        public SpoilerStyleId SpoilerStyle = SpoilerStyleId.None;
+        public KoExplosionId KoExplosion = KoExplosionId.Standard;
     }
 
     public sealed class OnlineLobbyState
@@ -273,6 +277,10 @@ namespace MotorBrawl.Core
                     Slots[i].Title = TitleId.RookieDriver;
                     Slots[i].Trail = TrailId.None;
                     Slots[i].Underglow = UnderglowId.None;
+                    Slots[i].PaintFinish = PaintFinishId.Standard;
+                    Slots[i].WheelStyle = WheelStyleId.Standard;
+                    Slots[i].SpoilerStyle = SpoilerStyleId.None;
+                    Slots[i].KoExplosion = KoExplosionId.Standard;
                     return i;
                 }
             }
@@ -346,6 +354,10 @@ namespace MotorBrawl.Core
             Slots[idx].Title = TitleId.RookieDriver;
             Slots[idx].Trail = TrailId.None;
             Slots[idx].Underglow = UnderglowId.None;
+            Slots[idx].PaintFinish = PaintFinishId.Standard;
+            Slots[idx].WheelStyle = WheelStyleId.Standard;
+            Slots[idx].SpoilerStyle = SpoilerStyleId.None;
+            Slots[idx].KoExplosion = KoExplosionId.Standard;
             return true;
         }
 
@@ -374,6 +386,10 @@ namespace MotorBrawl.Core
                     dst.Title = src.Title;
                     dst.Trail = src.Trail;
                     dst.Underglow = src.Underglow;
+                    dst.PaintFinish = src.PaintFinish;
+                    dst.WheelStyle = src.WheelStyle;
+                    dst.SpoilerStyle = src.SpoilerStyle;
+                    dst.KoExplosion = src.KoExplosion;
                     bool wasDefaultName = string.IsNullOrWhiteSpace(src.PlayerName) || src.PlayerName == $"Player {read + 1}";
                     dst.PlayerName = wasDefaultName ? $"Player {write + 1}" : src.PlayerName;
 
@@ -387,6 +403,10 @@ namespace MotorBrawl.Core
                     src.Title = TitleId.RookieDriver;
                     src.Trail = TrailId.None;
                     src.Underglow = UnderglowId.None;
+                    src.PaintFinish = PaintFinishId.Standard;
+                    src.WheelStyle = WheelStyleId.Standard;
+                    src.SpoilerStyle = SpoilerStyleId.None;
+                    src.KoExplosion = KoExplosionId.Standard;
                 }
                 write++;
             }
@@ -433,7 +453,7 @@ namespace MotorBrawl.Core
                 w.Write(TournamentRoundCount);
                 w.Write((byte)TournamentCup);
                 w.Write((byte)ScrapDifficulty);
-                // F-233: Compactly append progression tail only when any slot has non-default progression
+                // F-233 / F-238: Compactly append progression & garage tails only when any slot has non-default cosmetics
                 // (keeps default lobby packets byte-identical to pre-F233 wire layout!)
                 if (HasAnyNonDefaultProgression())
                 {
@@ -445,6 +465,17 @@ namespace MotorBrawl.Core
                         w.Write((byte)s.Title);
                         w.Write((byte)s.Trail);
                         w.Write((byte)s.Underglow);
+                    }
+                    if (HasAnyNonDefaultGarageCosmetics())
+                    {
+                        for (int i = 0; i < MaxSlots; i++)
+                        {
+                            var s = Slots[i];
+                            w.Write((byte)s.PaintFinish);
+                            w.Write((byte)s.WheelStyle);
+                            w.Write((byte)s.SpoilerStyle);
+                            w.Write((byte)s.KoExplosion);
+                        }
                     }
                 }
                 return ms.ToArray();
@@ -458,7 +489,22 @@ namespace MotorBrawl.Core
                 var s = Slots[i];
                 if (s == null) continue;
                 if (s.PlayerLevel > 1 || s.Prestige > 0 || s.Title != TitleId.RookieDriver
-                    || s.Trail != TrailId.None || s.Underglow != UnderglowId.None)
+                    || s.Trail != TrailId.None || s.Underglow != UnderglowId.None
+                    || s.PaintFinish != PaintFinishId.Standard || s.WheelStyle != WheelStyleId.Standard
+                    || s.SpoilerStyle != SpoilerStyleId.None || s.KoExplosion != KoExplosionId.Standard)
+                    return true;
+            }
+            return false;
+        }
+
+        private bool HasAnyNonDefaultGarageCosmetics()
+        {
+            for (int i = 0; i < MaxSlots; i++)
+            {
+                var s = Slots[i];
+                if (s == null) continue;
+                if (s.PaintFinish != PaintFinishId.Standard || s.WheelStyle != WheelStyleId.Standard
+                    || s.SpoilerStyle != SpoilerStyleId.None || s.KoExplosion != KoExplosionId.Standard)
                     return true;
             }
             return false;
@@ -601,6 +647,18 @@ namespace MotorBrawl.Core
                             s.Trail = (TrailId)Mathf.Clamp(r.ReadByte(), 0, PlayerProgressionStore.Trails.Length - 1);
                             s.Underglow = (UnderglowId)Mathf.Clamp(r.ReadByte(), 0, PlayerProgressionStore.Underglows.Length - 1);
                         }
+                        // F-238: Optional 16-byte Rocket League Garage cosmetic tail
+                        if (ms.Position + MaxSlots * 4 <= ms.Length)
+                        {
+                            for (int i = 0; i < MaxSlots; i++)
+                            {
+                                var s = state.Slots[i];
+                                s.PaintFinish = (PaintFinishId)Mathf.Clamp(r.ReadByte(), 0, PlayerProgressionStore.PaintFinishes.Length - 1);
+                                s.WheelStyle = (WheelStyleId)Mathf.Clamp(r.ReadByte(), 0, PlayerProgressionStore.WheelStyles.Length - 1);
+                                s.SpoilerStyle = (SpoilerStyleId)Mathf.Clamp(r.ReadByte(), 0, PlayerProgressionStore.SpoilerStyles.Length - 1);
+                                s.KoExplosion = (KoExplosionId)Mathf.Clamp(r.ReadByte(), 0, PlayerProgressionStore.KoExplosions.Length - 1);
+                            }
+                        }
                     }
                     return true;
                 }
@@ -625,6 +683,10 @@ namespace MotorBrawl.Core
         public TitleId Title;
         public TrailId Trail;
         public UnderglowId Underglow;
+        public PaintFinishId PaintFinish;
+        public WheelStyleId WheelStyle;
+        public SpoilerStyleId SpoilerStyle;
+        public KoExplosionId KoExplosion;
 
         public byte[] Serialize()
         {
@@ -642,7 +704,11 @@ namespace MotorBrawl.Core
                     Prestige,
                     (byte)Title,
                     (byte)Trail,
-                    (byte)Underglow
+                    (byte)Underglow,
+                    (byte)PaintFinish,
+                    (byte)WheelStyle,
+                    (byte)SpoilerStyle,
+                    (byte)KoExplosion
                 };
             }
             if (!HasColor)
@@ -678,6 +744,13 @@ namespace MotorBrawl.Core
                 pkt.Title = (TitleId)Mathf.Clamp(data[7], 0, PlayerProgressionStore.Titles.Length - 1);
                 pkt.Trail = (TrailId)Mathf.Clamp(data[8], 0, PlayerProgressionStore.Trails.Length - 1);
                 pkt.Underglow = (UnderglowId)Mathf.Clamp(data[9], 0, PlayerProgressionStore.Underglows.Length - 1);
+                if (data.Length >= 14)
+                {
+                    pkt.PaintFinish = (PaintFinishId)Mathf.Clamp(data[10], 0, PlayerProgressionStore.PaintFinishes.Length - 1);
+                    pkt.WheelStyle = (WheelStyleId)Mathf.Clamp(data[11], 0, PlayerProgressionStore.WheelStyles.Length - 1);
+                    pkt.SpoilerStyle = (SpoilerStyleId)Mathf.Clamp(data[12], 0, PlayerProgressionStore.SpoilerStyles.Length - 1);
+                    pkt.KoExplosion = (KoExplosionId)Mathf.Clamp(data[13], 0, PlayerProgressionStore.KoExplosions.Length - 1);
+                }
             }
             else if (data.Length >= 3)
             {

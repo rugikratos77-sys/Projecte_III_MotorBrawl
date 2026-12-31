@@ -2917,6 +2917,242 @@
     {
       "key": "prog.bay.glow_idle",
       "value": "NEON (UP/DN)"
+    },
+    {
+      "key": "prog.garage_3d_title",
+      "value": "3D GARAGE & CAREER"
+    },
+    {
+      "key": "prog.live_preview",
+      "value": "LIVE PREVIEW"
+    },
+    {
+      "key": "prog.tab.colors",
+      "value": "COLOR"
+    },
+    {
+      "key": "prog.tab.paint",
+      "value": "PAINT"
+    },
+    {
+      "key": "prog.tab.wheels",
+      "value": "WHEELS"
+    },
+    {
+      "key": "prog.tab.spoilers",
+      "value": "SPOILER"
+    },
+    {
+      "key": "prog.tab.kofx",
+      "value": "KO FX"
+    },
+    {
+      "key": "prog.stat.drops",
+      "value": "GARAGE DROPS"
+    },
+    {
+      "key": "prog.post.garage_drop",
+      "value": "GARAGE DROP"
+    },
+    {
+      "key": "prog.paint.standard",
+      "value": "Classic Gloss"
+    },
+    {
+      "key": "prog.paint.stripes",
+      "value": "Racing Stripes"
+    },
+    {
+      "key": "prog.paint.checkered",
+      "value": "Checkered Flag"
+    },
+    {
+      "key": "prog.paint.carbon",
+      "value": "Carbon Fiber"
+    },
+    {
+      "key": "prog.paint.hazard",
+      "value": "Hazard Stripes"
+    },
+    {
+      "key": "prog.paint.camo",
+      "value": "Brawl Camo"
+    },
+    {
+      "key": "prog.paint.flames",
+      "value": "Hot-Rod Flames"
+    },
+    {
+      "key": "prog.paint.cyber",
+      "value": "Cyber Grid"
+    },
+    {
+      "key": "prog.paint.gold",
+      "value": "24K Gold Plate"
+    },
+    {
+      "key": "prog.paint.galaxy",
+      "value": "Galaxy Nebula"
+    },
+    {
+      "key": "prog.wheel.standard",
+      "value": "Stock Rims"
+    },
+    {
+      "key": "prog.wheel.gold_alloys",
+      "value": "Gold Alloys"
+    },
+    {
+      "key": "prog.wheel.chrome",
+      "value": "Chrome Deep-Dish"
+    },
+    {
+      "key": "prog.wheel.neon_cyan",
+      "value": "Neon Cyan Rings"
+    },
+    {
+      "key": "prog.wheel.crimson_turbo",
+      "value": "Crimson Turbines"
+    },
+    {
+      "key": "prog.wheel.toxic",
+      "value": "Toxic Blades"
+    },
+    {
+      "key": "prog.wheel.royal_spikes",
+      "value": "Royal Spike Hubs"
+    },
+    {
+      "key": "prog.wheel.chroma",
+      "value": "Chroma Hologram"
+    },
+    {
+      "key": "prog.spoiler.none",
+      "value": "No Spoiler"
+    },
+    {
+      "key": "prog.spoiler.street_lip",
+      "value": "Street Lip"
+    },
+    {
+      "key": "prog.spoiler.gt_wing",
+      "value": "Carbon GT Wing"
+    },
+    {
+      "key": "prog.spoiler.twin_turbine",
+      "value": "Twin Jet Boosters"
+    },
+    {
+      "key": "prog.spoiler.shark_fin",
+      "value": "Aero Shark Fin"
+    },
+    {
+      "key": "prog.spoiler.gold_wing",
+      "value": "24K Champion Wing"
+    },
+    {
+      "key": "prog.spoiler.devil_wings",
+      "value": "Demon Tail Wings"
+    },
+    {
+      "key": "prog.spoiler.holo_blade",
+      "value": "Holo Laser Wing"
+    },
+    {
+      "key": "prog.ko.standard",
+      "value": "Classic Boom"
+    },
+    {
+      "key": "prog.ko.confetti",
+      "value": "Confetti Fiesta"
+    },
+    {
+      "key": "prog.ko.plasma",
+      "value": "Plasma Nova"
+    },
+    {
+      "key": "prog.ko.golden",
+      "value": "Gold Fireworks"
+    },
+    {
+      "key": "prog.ko.toxic",
+      "value": "Toxic Blast"
+    },
+    {
+      "key": "prog.ko.lightning",
+      "value": "Thunder Strike"
+    },
+    {
+      "key": "prog.ko.pixel_nuke",
+      "value": "Retro 98 Nuke"
+    },
+    {
+      "key": "prog.ko.supernova",
+      "value": "Chroma Supernova"
+    },
+    {
+      "key": "prog.color.red",
+      "value": "Crimson Red"
+    },
+    {
+      "key": "prog.color.blue",
+      "value": "Arcade Blue"
+    },
+    {
+      "key": "prog.color.yellow",
+      "value": "Sun Yellow"
+    },
+    {
+      "key": "prog.color.green",
+      "value": "Emerald Green"
+    },
+    {
+      "key": "prog.color.orange",
+      "value": "Turbo Orange"
+    },
+    {
+      "key": "prog.color.white",
+      "value": "Pearl White"
+    },
+    {
+      "key": "prog.color.turquoise",
+      "value": "Hyper Cyan"
+    },
+    {
+      "key": "prog.color.pink",
+      "value": "Hot Magenta"
+    },
+    {
+      "key": "prog.color.violet",
+      "value": "Royal Violet"
+    },
+    {
+      "key": "prog.color.bluedark",
+      "value": "Midnight Navy"
+    },
+    {
+      "key": "prog.color.gray",
+      "value": "Titanium Gray"
+    },
+    {
+      "key": "prog.color.brown",
+      "value": "Copper Bronze"
+    },
+    {
+      "key": "TEST KO FX [Y]",
+      "value": "TEST KO FX [Y]"
+    },
+    {
+      "key": "< SPIN",
+      "value": "< SPIN"
+    },
+    {
+      "key": "SPIN >",
+      "value": "SPIN >"
+    },
+    {
+      "key": "LB/RB: TAB  |  D-PAD: PREVIEW  |  A: EQUIP/BUY  |  R-STICK: SPIN",
+      "value": "LB/RB: TAB  |  D-PAD: PREVIEW  |  A: EQUIP/BUY  |  R-STICK: SPIN"
     }
   ]
 }

@@ -195,7 +195,7 @@ namespace MotorBrawl.Cosmetics
                     {
                         ProgressionHubUI hub = ProgressionHubUI.Instance
                             ?? new GameObject("ProgressionHubUI").AddComponent<ProgressionHubUI>();
-                        hub.OpenModal(ProgressionHubUI.HubTab.Career);
+                        hub.OpenModal(ProgressionHubUI.HubTab.Paint);
                         return;
                     }
                 }
@@ -688,7 +688,7 @@ namespace MotorBrawl.Cosmetics
                     ProgressionHubUI hub = ProgressionHubUI.Instance
                         ?? new GameObject("ProgressionHubUI").AddComponent<ProgressionHubUI>();
                     if (hub.IsModalOpen) hub.CloseModal();
-                    else hub.OpenModal(ProgressionHubUI.HubTab.Career);
+                    else hub.OpenModal(ProgressionHubUI.HubTab.Paint);
                 },
                 out _, out _footerGalleryBtnText, pill: true, shadowY: -3f);
             if (_footerGalleryBtnText != null)

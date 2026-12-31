@@ -45,6 +45,56 @@ namespace MotorBrawl.Core
         MythicBrawler = 11
     }
 
+    public enum PaintFinishId : byte
+    {
+        Standard = 0,
+        RacingStripes = 1,
+        CheckeredFlag = 2,
+        CarbonFiber = 3,
+        HazardChevron = 4,
+        CamoTactical = 5,
+        HotFlames = 6,
+        CyberGrid = 7,
+        GoldPlated = 8,
+        GalaxyNebula = 9
+    }
+
+    public enum WheelStyleId : byte
+    {
+        Standard = 0,
+        GoldAlloys = 1,
+        ChromeSpinner = 2,
+        NeonCyanRim = 3,
+        CrimsonTurbo = 4,
+        ToxicHazard = 5,
+        RoyalSpikes = 6,
+        ChromaPulse = 7
+    }
+
+    public enum SpoilerStyleId : byte
+    {
+        None = 0,
+        StreetLip = 1,
+        GtWing = 2,
+        TwinTurbine = 3,
+        SharkFin = 4,
+        GoldCrownWing = 5,
+        DevilHorns = 6,
+        HoloBlade = 7
+    }
+
+    public enum KoExplosionId : byte
+    {
+        Standard = 0,
+        ConfettiParty = 1,
+        PlasmaNova = 2,
+        GoldenTrophy = 3,
+        ToxicSplatter = 4,
+        LightningStrike = 5,
+        PixelNuke = 6,
+        RainbowSupernova = 7
+    }
+
     public enum MasteryModeId : byte
     {
         Deathmatch = 0,
@@ -144,6 +194,118 @@ namespace MotorBrawl.Core
         }
     }
 
+    public sealed class PaintFinishDefinition
+    {
+        public PaintFinishId Id { get; }
+        public string NameKey { get; }
+        public string FallbackName { get; }
+        public int UnlockLevel { get; }
+        public int CoinCost { get; }
+        public Color PrimaryColor { get; }
+        public Color AccentColor { get; }
+
+        public PaintFinishDefinition(PaintFinishId id, string nameKey, string fallbackName, int unlockLevel, int coinCost, Color primary, Color accent)
+        {
+            Id = id;
+            NameKey = nameKey;
+            FallbackName = fallbackName;
+            UnlockLevel = unlockLevel;
+            CoinCost = coinCost;
+            PrimaryColor = primary;
+            AccentColor = accent;
+        }
+    }
+
+    public sealed class WheelStyleDefinition
+    {
+        public WheelStyleId Id { get; }
+        public string NameKey { get; }
+        public string FallbackName { get; }
+        public int UnlockLevel { get; }
+        public int CoinCost { get; }
+        public Color RimColor { get; }
+        public Color AccentColor { get; }
+        public bool IsRainbow { get; }
+
+        public WheelStyleDefinition(WheelStyleId id, string nameKey, string fallbackName, int unlockLevel, int coinCost, Color rim, Color accent, bool isRainbow = false)
+        {
+            Id = id;
+            NameKey = nameKey;
+            FallbackName = fallbackName;
+            UnlockLevel = unlockLevel;
+            CoinCost = coinCost;
+            RimColor = rim;
+            AccentColor = accent;
+            IsRainbow = isRainbow;
+        }
+    }
+
+    public sealed class SpoilerStyleDefinition
+    {
+        public SpoilerStyleId Id { get; }
+        public string NameKey { get; }
+        public string FallbackName { get; }
+        public int UnlockLevel { get; }
+        public int CoinCost { get; }
+        public Color PrimaryColor { get; }
+        public Color AccentColor { get; }
+
+        public SpoilerStyleDefinition(SpoilerStyleId id, string nameKey, string fallbackName, int unlockLevel, int coinCost, Color primary, Color accent)
+        {
+            Id = id;
+            NameKey = nameKey;
+            FallbackName = fallbackName;
+            UnlockLevel = unlockLevel;
+            CoinCost = coinCost;
+            PrimaryColor = primary;
+            AccentColor = accent;
+        }
+    }
+
+    public sealed class KoExplosionDefinition
+    {
+        public KoExplosionId Id { get; }
+        public string NameKey { get; }
+        public string FallbackName { get; }
+        public int UnlockLevel { get; }
+        public int CoinCost { get; }
+        public Color PrimaryColor { get; }
+        public Color SecondaryColor { get; }
+        public bool IsRainbow { get; }
+
+        public KoExplosionDefinition(KoExplosionId id, string nameKey, string fallbackName, int unlockLevel, int coinCost, Color primary, Color secondary, bool isRainbow = false)
+        {
+            Id = id;
+            NameKey = nameKey;
+            FallbackName = fallbackName;
+            UnlockLevel = unlockLevel;
+            CoinCost = coinCost;
+            PrimaryColor = primary;
+            SecondaryColor = secondary;
+            IsRainbow = isRainbow;
+        }
+    }
+
+    public sealed class CarColorDefinition
+    {
+        public int ColorIndex { get; }
+        public string NameKey { get; }
+        public string FallbackName { get; }
+        public int UnlockLevel { get; }
+        public int CoinCost { get; }
+        public Color SwatchColor { get; }
+
+        public CarColorDefinition(int colorIndex, string nameKey, string fallbackName, int unlockLevel, int coinCost, Color swatch)
+        {
+            ColorIndex = colorIndex;
+            NameKey = nameKey;
+            FallbackName = fallbackName;
+            UnlockLevel = unlockLevel;
+            CoinCost = coinCost;
+            SwatchColor = swatch;
+        }
+    }
+
     public sealed class ContractTemplate
     {
         public int TemplateId { get; }
@@ -196,10 +358,22 @@ namespace MotorBrawl.Core
         public int equippedTrail;
         public int equippedUnderglow;
         public int equippedTitle;
+        public int equippedPaintFinish;
+        public int equippedWheelStyle;
+        public int equippedSpoiler;
+        public int equippedKoExplosion;
+        public int equippedCarColorIndex = 7; // Default vivid Crimson Red
+        public int matchesSinceLastDrop;
+        public int totalGarageDrops;
         public int[] modeMasteryXp = new int[5];
         public List<int> purchasedTrails = new List<int>();
         public List<int> purchasedUnderglows = new List<int>();
         public List<int> purchasedTitles = new List<int>();
+        public List<int> purchasedPaintFinishes = new List<int>();
+        public List<int> purchasedWheelStyles = new List<int>();
+        public List<int> purchasedSpoilers = new List<int>();
+        public List<int> purchasedKoExplosions = new List<int>();
+        public List<int> purchasedCarColors = new List<int>();
         public List<ActiveContractState> activeContracts = new List<ActiveContractState>();
     }
 
@@ -243,6 +417,7 @@ namespace MotorBrawl.Core
         public bool MasteryRankedUp => NewMasteryRank > OldMasteryRank;
         public readonly List<string> CompletedContractLabels = new List<string>();
         public readonly List<string> NewlyUnlockedLabels = new List<string>();
+        public string DroppedGarageItemLabel = "";
         public string NextUnlockHint = "";
         public int XpToNextLevel;
     }
@@ -302,6 +477,74 @@ namespace MotorBrawl.Core
             new TitleDefinition(TitleId.MythicBrawler, "prog.title.mythic", "Mythic Brawler", 50, 0, new Color(0.94f, 0.16f, 0.24f, 1f), requiresPrestige: true)
         };
 
+        public static readonly PaintFinishDefinition[] PaintFinishes =
+        {
+            new PaintFinishDefinition(PaintFinishId.Standard, "prog.paint.standard", "Classic Gloss", 1, 0, new Color(0.86f, 0.88f, 0.92f, 1f), Color.white),
+            new PaintFinishDefinition(PaintFinishId.RacingStripes, "prog.paint.stripes", "Racing Stripes", 2, 100, new Color(0.16f, 0.56f, 0.98f, 1f), Color.white),
+            new PaintFinishDefinition(PaintFinishId.CheckeredFlag, "prog.paint.checkered", "Checkered Flag", 3, 150, new Color(0.96f, 0.96f, 0.96f, 1f), new Color(0.18f, 0.20f, 0.26f, 1f)),
+            new PaintFinishDefinition(PaintFinishId.CarbonFiber, "prog.paint.carbon", "Carbon Fiber", 5, 220, new Color(0.24f, 0.27f, 0.34f, 1f), new Color(0.55f, 0.60f, 0.70f, 1f)),
+            new PaintFinishDefinition(PaintFinishId.HazardChevron, "prog.paint.hazard", "Hazard Stripes", 7, 280, new Color(1.00f, 0.82f, 0.12f, 1f), new Color(0.16f, 0.18f, 0.22f, 1f)),
+            new PaintFinishDefinition(PaintFinishId.CamoTactical, "prog.paint.camo", "Brawl Camo", 9, 340, new Color(0.32f, 0.56f, 0.30f, 1f), new Color(0.68f, 0.64f, 0.42f, 1f)),
+            new PaintFinishDefinition(PaintFinishId.HotFlames, "prog.paint.flames", "Hot-Rod Flames", 12, 440, new Color(0.98f, 0.32f, 0.10f, 1f), new Color(1.00f, 0.88f, 0.20f, 1f)),
+            new PaintFinishDefinition(PaintFinishId.CyberGrid, "prog.paint.cyber", "Cyber Grid", 15, 540, new Color(0.14f, 0.16f, 0.36f, 1f), new Color(0.16f, 0.94f, 1.00f, 1f)),
+            new PaintFinishDefinition(PaintFinishId.GoldPlated, "prog.paint.gold", "24K Gold Plate", 20, 720, new Color(1.00f, 0.82f, 0.18f, 1f), new Color(1.00f, 0.97f, 0.72f, 1f)),
+            new PaintFinishDefinition(PaintFinishId.GalaxyNebula, "prog.paint.galaxy", "Galaxy Nebula", 28, 980, new Color(0.42f, 0.16f, 0.78f, 1f), new Color(0.20f, 0.90f, 1.00f, 1f))
+        };
+
+        public static readonly WheelStyleDefinition[] WheelStyles =
+        {
+            new WheelStyleDefinition(WheelStyleId.Standard, "prog.wheel.standard", "Stock Rims", 1, 0, new Color(0.55f, 0.58f, 0.66f, 1f), new Color(0.22f, 0.24f, 0.28f, 1f)),
+            new WheelStyleDefinition(WheelStyleId.GoldAlloys, "prog.wheel.gold_alloys", "Gold Alloys", 2, 110, new Color(1.00f, 0.80f, 0.16f, 1f), new Color(0.96f, 0.56f, 0.10f, 1f)),
+            new WheelStyleDefinition(WheelStyleId.ChromeSpinner, "prog.wheel.chrome", "Chrome Deep-Dish", 4, 190, new Color(0.92f, 0.95f, 1.00f, 1f), new Color(0.62f, 0.70f, 0.82f, 1f)),
+            new WheelStyleDefinition(WheelStyleId.NeonCyanRim, "prog.wheel.neon_cyan", "Neon Cyan Rings", 6, 260, new Color(0.12f, 0.92f, 1.00f, 1f), new Color(0.14f, 0.34f, 0.88f, 1f)),
+            new WheelStyleDefinition(WheelStyleId.CrimsonTurbo, "prog.wheel.crimson_turbo", "Crimson Turbines", 9, 350, new Color(0.98f, 0.20f, 0.26f, 1f), new Color(1.00f, 0.74f, 0.14f, 1f)),
+            new WheelStyleDefinition(WheelStyleId.ToxicHazard, "prog.wheel.toxic", "Toxic Blades", 13, 460, new Color(0.26f, 0.96f, 0.28f, 1f), new Color(0.14f, 0.20f, 0.18f, 1f)),
+            new WheelStyleDefinition(WheelStyleId.RoyalSpikes, "prog.wheel.royal_spikes", "Royal Spike Hubs", 17, 600, new Color(0.72f, 0.28f, 1.00f, 1f), new Color(1.00f, 0.82f, 0.20f, 1f)),
+            new WheelStyleDefinition(WheelStyleId.ChromaPulse, "prog.wheel.chroma", "Chroma Hologram", 24, 880, new Color(1.00f, 0.34f, 0.78f, 1f), new Color(0.18f, 0.92f, 1.00f, 1f), isRainbow: true)
+        };
+
+        public static readonly SpoilerStyleDefinition[] SpoilerStyles =
+        {
+            new SpoilerStyleDefinition(SpoilerStyleId.None, "prog.spoiler.none", "No Spoiler", 1, 0, new Color(0.54f, 0.58f, 0.66f, 1f), Color.white),
+            new SpoilerStyleDefinition(SpoilerStyleId.StreetLip, "prog.spoiler.street_lip", "Street Lip", 2, 100, new Color(0.18f, 0.20f, 0.26f, 1f), new Color(0.98f, 0.78f, 0.14f, 1f)),
+            new SpoilerStyleDefinition(SpoilerStyleId.GtWing, "prog.spoiler.gt_wing", "Carbon GT Wing", 4, 200, new Color(0.22f, 0.24f, 0.30f, 1f), new Color(0.96f, 0.22f, 0.26f, 1f)),
+            new SpoilerStyleDefinition(SpoilerStyleId.TwinTurbine, "prog.spoiler.twin_turbine", "Twin Jet Boosters", 7, 300, new Color(0.32f, 0.38f, 0.48f, 1f), new Color(0.16f, 0.90f, 1.00f, 1f)),
+            new SpoilerStyleDefinition(SpoilerStyleId.SharkFin, "prog.spoiler.shark_fin", "Aero Shark Fin", 10, 400, new Color(0.16f, 0.58f, 0.98f, 1f), new Color(1.00f, 0.84f, 0.18f, 1f)),
+            new SpoilerStyleDefinition(SpoilerStyleId.GoldCrownWing, "prog.spoiler.gold_wing", "24K Champion Wing", 14, 520, new Color(1.00f, 0.82f, 0.16f, 1f), new Color(0.94f, 0.16f, 0.24f, 1f)),
+            new SpoilerStyleDefinition(SpoilerStyleId.DevilHorns, "prog.spoiler.devil_wings", "Demon Tail Wings", 19, 680, new Color(0.92f, 0.14f, 0.20f, 1f), new Color(0.16f, 0.12f, 0.18f, 1f)),
+            new SpoilerStyleDefinition(SpoilerStyleId.HoloBlade, "prog.spoiler.holo_blade", "Holo Laser Wing", 26, 940, new Color(0.14f, 0.94f, 1.00f, 1f), new Color(0.84f, 0.28f, 1.00f, 1f))
+        };
+
+        public static readonly KoExplosionDefinition[] KoExplosions =
+        {
+            new KoExplosionDefinition(KoExplosionId.Standard, "prog.ko.standard", "Classic Boom", 1, 0, new Color(1.00f, 0.54f, 0.12f, 1f), new Color(1.00f, 0.88f, 0.24f, 1f)),
+            new KoExplosionDefinition(KoExplosionId.ConfettiParty, "prog.ko.confetti", "Confetti Fiesta", 3, 140, new Color(1.00f, 0.28f, 0.66f, 1f), new Color(0.18f, 0.90f, 1.00f, 1f)),
+            new KoExplosionDefinition(KoExplosionId.PlasmaNova, "prog.ko.plasma", "Plasma Nova", 6, 260, new Color(0.14f, 0.88f, 1.00f, 1f), new Color(0.46f, 0.36f, 1.00f, 1f)),
+            new KoExplosionDefinition(KoExplosionId.GoldenTrophy, "prog.ko.golden", "Gold Fireworks", 10, 380, new Color(1.00f, 0.84f, 0.16f, 1f), Color.white),
+            new KoExplosionDefinition(KoExplosionId.ToxicSplatter, "prog.ko.toxic", "Toxic Blast", 13, 480, new Color(0.26f, 0.96f, 0.26f, 1f), new Color(0.82f, 1.00f, 0.18f, 1f)),
+            new KoExplosionDefinition(KoExplosionId.LightningStrike, "prog.ko.lightning", "Thunder Strike", 17, 620, new Color(0.72f, 0.34f, 1.00f, 1f), new Color(0.24f, 0.96f, 1.00f, 1f)),
+            new KoExplosionDefinition(KoExplosionId.PixelNuke, "prog.ko.pixel_nuke", "Retro '98 Nuke", 22, 800, new Color(0.98f, 0.20f, 0.18f, 1f), new Color(1.00f, 0.82f, 0.14f, 1f)),
+            new KoExplosionDefinition(KoExplosionId.RainbowSupernova, "prog.ko.supernova", "Chroma Supernova", 30, 1100, new Color(1.00f, 0.32f, 0.62f, 1f), new Color(0.20f, 0.96f, 0.84f, 1f), isRainbow: true)
+        };
+
+        // Canonical 12-color catalog matching OnlineCarColorUtility (0..11 alphabetically by Cars_*.mat).
+        // 6 starter colors unlocked from Lv 1 so 1-4 local players ALWAYS have vivid distinct colors!
+        public static readonly CarColorDefinition[] CarColors =
+        {
+            new CarColorDefinition(7,  "prog.color.red",       "Crimson Red",    1,   0, new Color(0.94f, 0.18f, 0.22f, 1f)),
+            new CarColorDefinition(0,  "prog.color.blue",      "Arcade Blue",    1,   0, new Color(0.14f, 0.56f, 0.98f, 1f)),
+            new CarColorDefinition(11, "prog.color.yellow",    "Sun Yellow",     1,   0, new Color(1.00f, 0.84f, 0.14f, 1f)),
+            new CarColorDefinition(4,  "prog.color.green",     "Emerald Green",  1,   0, new Color(0.18f, 0.84f, 0.38f, 1f)),
+            new CarColorDefinition(5,  "prog.color.orange",    "Turbo Orange",   1,   0, new Color(1.00f, 0.48f, 0.10f, 1f)),
+            new CarColorDefinition(10, "prog.color.white",     "Pearl White",    1,   0, new Color(0.96f, 0.97f, 1.00f, 1f)),
+            new CarColorDefinition(8,  "prog.color.turquoise", "Hyper Cyan",     3,  90, new Color(0.10f, 0.88f, 0.86f, 1f)),
+            new CarColorDefinition(6,  "prog.color.pink",      "Hot Magenta",    5, 120, new Color(0.98f, 0.28f, 0.68f, 1f)),
+            new CarColorDefinition(9,  "prog.color.violet",    "Royal Violet",   8, 160, new Color(0.62f, 0.24f, 0.96f, 1f)),
+            new CarColorDefinition(1,  "prog.color.bluedark",  "Midnight Navy", 11, 200, new Color(0.14f, 0.24f, 0.58f, 1f)),
+            new CarColorDefinition(3,  "prog.color.gray",      "Titanium Gray", 14, 240, new Color(0.56f, 0.60f, 0.68f, 1f)),
+            new CarColorDefinition(2,  "prog.color.brown",     "Copper Bronze", 18, 280, new Color(0.66f, 0.38f, 0.18f, 1f))
+        };
+
         public static readonly ContractTemplate[] ContractCatalog =
         {
             new ContractTemplate(1, "prog.contract.play_2", "Play {0} matches", ContractMetric.MatchesPlayed, 2, 160, 90),
@@ -351,6 +594,9 @@ namespace MotorBrawl.Core
 
         private readonly TrailId[] _sessionSlotTrails = new TrailId[4];
         private readonly UnderglowId[] _sessionSlotUnderglows = new UnderglowId[4];
+        private readonly PaintFinishId[] _sessionSlotPaints = new PaintFinishId[4];
+        private readonly WheelStyleId[] _sessionSlotWheels = new WheelStyleId[4];
+        private readonly SpoilerStyleId[] _sessionSlotSpoilers = new SpoilerStyleId[4];
 
         public event Action OnProgressionChanged;
 
@@ -394,6 +640,51 @@ namespace MotorBrawl.Core
             {
                 TitleId id = (TitleId)Mathf.Clamp(Data.equippedTitle, 0, Titles.Length - 1);
                 return IsTitleUnlocked(id) ? id : TitleId.RookieDriver;
+            }
+        }
+
+        public PaintFinishId EquippedPaintFinish
+        {
+            get
+            {
+                PaintFinishId id = (PaintFinishId)Mathf.Clamp(Data.equippedPaintFinish, 0, PaintFinishes.Length - 1);
+                return IsPaintFinishUnlocked(id) ? id : PaintFinishId.Standard;
+            }
+        }
+
+        public WheelStyleId EquippedWheelStyle
+        {
+            get
+            {
+                WheelStyleId id = (WheelStyleId)Mathf.Clamp(Data.equippedWheelStyle, 0, WheelStyles.Length - 1);
+                return IsWheelStyleUnlocked(id) ? id : WheelStyleId.Standard;
+            }
+        }
+
+        public SpoilerStyleId EquippedSpoiler
+        {
+            get
+            {
+                SpoilerStyleId id = (SpoilerStyleId)Mathf.Clamp(Data.equippedSpoiler, 0, SpoilerStyles.Length - 1);
+                return IsSpoilerUnlocked(id) ? id : SpoilerStyleId.None;
+            }
+        }
+
+        public KoExplosionId EquippedKoExplosion
+        {
+            get
+            {
+                KoExplosionId id = (KoExplosionId)Mathf.Clamp(Data.equippedKoExplosion, 0, KoExplosions.Length - 1);
+                return IsKoExplosionUnlocked(id) ? id : KoExplosionId.Standard;
+            }
+        }
+
+        public int EquippedCarColorIndex
+        {
+            get
+            {
+                int idx = Mathf.Clamp(Data.equippedCarColorIndex, 0, 11);
+                return IsCarColorUnlocked(idx) ? idx : 7;
             }
         }
 
@@ -524,6 +815,48 @@ namespace MotorBrawl.Core
             return LocalizationManager.Get(def.NameKey, def.FallbackName);
         }
 
+        public static PaintFinishDefinition GetPaintFinishDef(PaintFinishId id) => PaintFinishes[Mathf.Clamp((int)id, 0, PaintFinishes.Length - 1)];
+        public static WheelStyleDefinition GetWheelStyleDef(WheelStyleId id) => WheelStyles[Mathf.Clamp((int)id, 0, WheelStyles.Length - 1)];
+        public static SpoilerStyleDefinition GetSpoilerDef(SpoilerStyleId id) => SpoilerStyles[Mathf.Clamp((int)id, 0, SpoilerStyles.Length - 1)];
+        public static KoExplosionDefinition GetKoExplosionDef(KoExplosionId id) => KoExplosions[Mathf.Clamp((int)id, 0, KoExplosions.Length - 1)];
+
+        public static CarColorDefinition GetCarColorDef(int colorIndex)
+        {
+            for (int i = 0; i < CarColors.Length; i++)
+                if (CarColors[i].ColorIndex == colorIndex) return CarColors[i];
+            return CarColors[0];
+        }
+
+        public static string GetLocalizedPaintFinishName(PaintFinishId id)
+        {
+            var d = GetPaintFinishDef(id);
+            return LocalizationManager.Get(d.NameKey, d.FallbackName);
+        }
+
+        public static string GetLocalizedWheelStyleName(WheelStyleId id)
+        {
+            var d = GetWheelStyleDef(id);
+            return LocalizationManager.Get(d.NameKey, d.FallbackName);
+        }
+
+        public static string GetLocalizedSpoilerName(SpoilerStyleId id)
+        {
+            var d = GetSpoilerDef(id);
+            return LocalizationManager.Get(d.NameKey, d.FallbackName);
+        }
+
+        public static string GetLocalizedKoExplosionName(KoExplosionId id)
+        {
+            var d = GetKoExplosionDef(id);
+            return LocalizationManager.Get(d.NameKey, d.FallbackName);
+        }
+
+        public static string GetLocalizedCarColorName(int colorIndex)
+        {
+            var d = GetCarColorDef(colorIndex);
+            return LocalizationManager.Get(d.NameKey, d.FallbackName);
+        }
+
         public static ContractTemplate GetContractTemplate(int templateId)
         {
             for (int i = 0; i < ContractCatalog.Length; i++)
@@ -566,6 +899,190 @@ namespace MotorBrawl.Core
             if (def.RequiresPrestige) return Prestige > 0 || Level >= MaxLevelBeforePrestige;
             if (Prestige > 0 || Level >= def.UnlockLevel) return true;
             return Data.purchasedTitles != null && Data.purchasedTitles.Contains((int)id);
+        }
+
+        public bool IsPaintFinishUnlocked(PaintFinishId id)
+        {
+            if (id == PaintFinishId.Standard) return true;
+            var def = GetPaintFinishDef(id);
+            if (Prestige > 0 || Level >= def.UnlockLevel) return true;
+            return Data.purchasedPaintFinishes != null && Data.purchasedPaintFinishes.Contains((int)id);
+        }
+
+        public bool IsWheelStyleUnlocked(WheelStyleId id)
+        {
+            if (id == WheelStyleId.Standard) return true;
+            var def = GetWheelStyleDef(id);
+            if (Prestige > 0 || Level >= def.UnlockLevel) return true;
+            return Data.purchasedWheelStyles != null && Data.purchasedWheelStyles.Contains((int)id);
+        }
+
+        public bool IsSpoilerUnlocked(SpoilerStyleId id)
+        {
+            if (id == SpoilerStyleId.None) return true;
+            var def = GetSpoilerDef(id);
+            if (Prestige > 0 || Level >= def.UnlockLevel) return true;
+            return Data.purchasedSpoilers != null && Data.purchasedSpoilers.Contains((int)id);
+        }
+
+        public bool IsKoExplosionUnlocked(KoExplosionId id)
+        {
+            if (id == KoExplosionId.Standard) return true;
+            var def = GetKoExplosionDef(id);
+            if (Prestige > 0 || Level >= def.UnlockLevel) return true;
+            return Data.purchasedKoExplosions != null && Data.purchasedKoExplosions.Contains((int)id);
+        }
+
+        public bool IsCarColorUnlocked(int colorIndex)
+        {
+            var def = GetCarColorDef(colorIndex);
+            if (def.UnlockLevel <= 1) return true;
+            if (Prestige > 0 || Level >= def.UnlockLevel) return true;
+            return Data.purchasedCarColors != null && Data.purchasedCarColors.Contains(colorIndex);
+        }
+
+        public bool TryPurchasePaintFinish(PaintFinishId id)
+        {
+            if (IsPaintFinishUnlocked(id)) return false;
+            var def = GetPaintFinishDef(id);
+            if (def.CoinCost <= 0 || Data.coins < def.CoinCost) return false;
+            Data.coins -= def.CoinCost;
+            if (!Data.purchasedPaintFinishes.Contains((int)id)) Data.purchasedPaintFinishes.Add((int)id);
+            Data.equippedPaintFinish = (int)id;
+            Save();
+            OnProgressionChanged?.Invoke();
+            return true;
+        }
+
+        public bool TryPurchaseWheelStyle(WheelStyleId id)
+        {
+            if (IsWheelStyleUnlocked(id)) return false;
+            var def = GetWheelStyleDef(id);
+            if (def.CoinCost <= 0 || Data.coins < def.CoinCost) return false;
+            Data.coins -= def.CoinCost;
+            if (!Data.purchasedWheelStyles.Contains((int)id)) Data.purchasedWheelStyles.Add((int)id);
+            Data.equippedWheelStyle = (int)id;
+            Save();
+            OnProgressionChanged?.Invoke();
+            return true;
+        }
+
+        public bool TryPurchaseSpoiler(SpoilerStyleId id)
+        {
+            if (IsSpoilerUnlocked(id)) return false;
+            var def = GetSpoilerDef(id);
+            if (def.CoinCost <= 0 || Data.coins < def.CoinCost) return false;
+            Data.coins -= def.CoinCost;
+            if (!Data.purchasedSpoilers.Contains((int)id)) Data.purchasedSpoilers.Add((int)id);
+            Data.equippedSpoiler = (int)id;
+            Save();
+            OnProgressionChanged?.Invoke();
+            return true;
+        }
+
+        public bool TryPurchaseKoExplosion(KoExplosionId id)
+        {
+            if (IsKoExplosionUnlocked(id)) return false;
+            var def = GetKoExplosionDef(id);
+            if (def.CoinCost <= 0 || Data.coins < def.CoinCost) return false;
+            Data.coins -= def.CoinCost;
+            if (!Data.purchasedKoExplosions.Contains((int)id)) Data.purchasedKoExplosions.Add((int)id);
+            Data.equippedKoExplosion = (int)id;
+            Save();
+            OnProgressionChanged?.Invoke();
+            return true;
+        }
+
+        public bool TryPurchaseCarColor(int colorIndex)
+        {
+            if (IsCarColorUnlocked(colorIndex)) return false;
+            var def = GetCarColorDef(colorIndex);
+            if (def.CoinCost <= 0 || Data.coins < def.CoinCost) return false;
+            Data.coins -= def.CoinCost;
+            if (!Data.purchasedCarColors.Contains(colorIndex)) Data.purchasedCarColors.Add(colorIndex);
+            Data.equippedCarColorIndex = colorIndex;
+            Save();
+            OnProgressionChanged?.Invoke();
+            return true;
+        }
+
+        public bool EquipPaintFinish(PaintFinishId id)
+        {
+            if (!IsPaintFinishUnlocked(id)) return false;
+            if (Data.equippedPaintFinish == (int)id) return true;
+            Data.equippedPaintFinish = (int)id;
+            Save();
+            OnProgressionChanged?.Invoke();
+            return true;
+        }
+
+        public bool EquipWheelStyle(WheelStyleId id)
+        {
+            if (!IsWheelStyleUnlocked(id)) return false;
+            if (Data.equippedWheelStyle == (int)id) return true;
+            Data.equippedWheelStyle = (int)id;
+            Save();
+            OnProgressionChanged?.Invoke();
+            return true;
+        }
+
+        public bool EquipSpoiler(SpoilerStyleId id)
+        {
+            if (!IsSpoilerUnlocked(id)) return false;
+            if (Data.equippedSpoiler == (int)id) return true;
+            Data.equippedSpoiler = (int)id;
+            Save();
+            OnProgressionChanged?.Invoke();
+            return true;
+        }
+
+        public bool EquipKoExplosion(KoExplosionId id)
+        {
+            if (!IsKoExplosionUnlocked(id)) return false;
+            if (Data.equippedKoExplosion == (int)id) return true;
+            Data.equippedKoExplosion = (int)id;
+            Save();
+            OnProgressionChanged?.Invoke();
+            return true;
+        }
+
+        public bool EquipCarColor(int colorIndex)
+        {
+            if (!IsCarColorUnlocked(colorIndex)) return false;
+            if (Data.equippedCarColorIndex == colorIndex) return true;
+            Data.equippedCarColorIndex = colorIndex;
+            Save();
+            OnProgressionChanged?.Invoke();
+            return true;
+        }
+
+        public PaintFinishId GetEquippedPaintFinish(int playerIndex)
+        {
+            if (playerIndex <= 0) return EquippedPaintFinish;
+            if (playerIndex >= _sessionSlotPaints.Length) return PaintFinishId.Standard;
+            PaintFinishId id = _sessionSlotPaints[playerIndex];
+            return IsPaintFinishUnlocked(id) ? id : PaintFinishId.Standard;
+        }
+
+        public WheelStyleId GetEquippedWheelStyle(int playerIndex)
+        {
+            if (playerIndex <= 0) return EquippedWheelStyle;
+            if (playerIndex >= _sessionSlotWheels.Length) return WheelStyleId.Standard;
+            WheelStyleId id = _sessionSlotWheels[playerIndex];
+            return IsWheelStyleUnlocked(id) ? id : WheelStyleId.Standard;
+        }
+
+        public SpoilerStyleId GetEquippedSpoiler(int playerIndex)
+        {
+            if (playerIndex <= 0) return EquippedSpoiler;
+            if (playerIndex >= _sessionSlotSpoilers.Length) return SpoilerStyleId.None;
+            SpoilerStyleId id = _sessionSlotSpoilers[playerIndex];
+            return IsSpoilerUnlocked(id) ? id : SpoilerStyleId.None;
+        }
+
+        public KoExplosionId GetEquippedKoExplosion(int playerIndex)
+        {
+            return playerIndex <= 0 ? EquippedKoExplosion : KoExplosionId.Standard;
         }
 
         public bool TryPurchaseTrail(TrailId id)
@@ -904,12 +1421,26 @@ namespace MotorBrawl.Core
             summary.TotalCoins = matchCoins + contractCoins + levelCoins + masteryCoins;
             Data.coins += summary.TotalCoins;
 
-            // 7. Collect newly unlocked level rewards
+            // 7. Collect newly unlocked level rewards + Rocket League-style Post-Match Gameplay Item Drop!
             var afterUnlocked = SnapshotUnlockedLabels();
             for (int i = 0; i < afterUnlocked.Count; i++)
             {
                 if (!beforeUnlocked.Contains(afterUnlocked[i]))
                     summary.NewlyUnlockedLabels.Add(afterUnlocked[i]);
+            }
+
+            Data.matchesSinceLastDrop++;
+            if (report.Won || Data.matchesSinceLastDrop >= 2)
+            {
+                string dropped = TryGrantGameplayItemDrop();
+                if (!string.IsNullOrEmpty(dropped))
+                {
+                    Data.matchesSinceLastDrop = 0;
+                    Data.totalGarageDrops++;
+                    summary.DroppedGarageItemLabel = dropped;
+                    if (!summary.NewlyUnlockedLabels.Contains(dropped))
+                        summary.NewlyUnlockedLabels.Add(dropped);
+                }
             }
             summary.NextUnlockHint = GetNextLevelUnlockTeaser();
 
@@ -963,14 +1494,75 @@ namespace MotorBrawl.Core
 
         private List<string> SnapshotUnlockedLabels()
         {
-            var list = new List<string>(24);
+            var list = new List<string>(64);
             for (int i = 1; i < Trails.Length; i++)
                 if (IsTrailUnlocked(Trails[i].Id)) list.Add(GetLocalizedTrailName(Trails[i].Id));
             for (int i = 1; i < Underglows.Length; i++)
                 if (IsUnderglowUnlocked(Underglows[i].Id)) list.Add(GetLocalizedUnderglowName(Underglows[i].Id));
             for (int i = 1; i < Titles.Length; i++)
                 if (IsTitleUnlocked(Titles[i].Id)) list.Add(GetLocalizedTitle(Titles[i].Id));
+            for (int i = 1; i < PaintFinishes.Length; i++)
+                if (IsPaintFinishUnlocked(PaintFinishes[i].Id)) list.Add(GetLocalizedPaintFinishName(PaintFinishes[i].Id));
+            for (int i = 1; i < WheelStyles.Length; i++)
+                if (IsWheelStyleUnlocked(WheelStyles[i].Id)) list.Add(GetLocalizedWheelStyleName(WheelStyles[i].Id));
+            for (int i = 1; i < SpoilerStyles.Length; i++)
+                if (IsSpoilerUnlocked(SpoilerStyles[i].Id)) list.Add(GetLocalizedSpoilerName(SpoilerStyles[i].Id));
+            for (int i = 1; i < KoExplosions.Length; i++)
+                if (IsKoExplosionUnlocked(KoExplosions[i].Id)) list.Add(GetLocalizedKoExplosionName(KoExplosions[i].Id));
+            for (int i = 0; i < CarColors.Length; i++)
+                if (CarColors[i].UnlockLevel > 1 && IsCarColorUnlocked(CarColors[i].ColorIndex)) list.Add(GetLocalizedCarColorName(CarColors[i].ColorIndex));
             return list;
+        }
+
+        /// <summary>
+        /// F-238: Rocket League-style post-match Garage item drop! Deterministically unlocks one locked
+        /// Garage cosmetic (Paint Finish, Wheel, Spoiler, KO Explosion, Inventory Color, Trail, or Underglow)
+        /// prioritizing lower-tier items first so every match feels rewarding and builds your 3D car collection!
+        /// </summary>
+        public string TryGrantGameplayItemDrop()
+        {
+            EnsureIntegrity();
+            var candidates = new List<(int unlockLv, int category, int id, string label)>(48);
+
+            for (int i = 1; i < PaintFinishes.Length; i++)
+                if (!IsPaintFinishUnlocked(PaintFinishes[i].Id))
+                    candidates.Add((PaintFinishes[i].UnlockLevel, 0, (int)PaintFinishes[i].Id, GetLocalizedPaintFinishName(PaintFinishes[i].Id)));
+            for (int i = 1; i < WheelStyles.Length; i++)
+                if (!IsWheelStyleUnlocked(WheelStyles[i].Id))
+                    candidates.Add((WheelStyles[i].UnlockLevel, 1, (int)WheelStyles[i].Id, GetLocalizedWheelStyleName(WheelStyles[i].Id)));
+            for (int i = 1; i < SpoilerStyles.Length; i++)
+                if (!IsSpoilerUnlocked(SpoilerStyles[i].Id))
+                    candidates.Add((SpoilerStyles[i].UnlockLevel, 2, (int)SpoilerStyles[i].Id, GetLocalizedSpoilerName(SpoilerStyles[i].Id)));
+            for (int i = 1; i < KoExplosions.Length; i++)
+                if (!IsKoExplosionUnlocked(KoExplosions[i].Id))
+                    candidates.Add((KoExplosions[i].UnlockLevel, 3, (int)KoExplosions[i].Id, GetLocalizedKoExplosionName(KoExplosions[i].Id)));
+            for (int i = 0; i < CarColors.Length; i++)
+                if (CarColors[i].UnlockLevel > 1 && !IsCarColorUnlocked(CarColors[i].ColorIndex))
+                    candidates.Add((CarColors[i].UnlockLevel, 4, CarColors[i].ColorIndex, GetLocalizedCarColorName(CarColors[i].ColorIndex)));
+            for (int i = 1; i < Trails.Length; i++)
+                if (!IsTrailUnlocked(Trails[i].Id))
+                    candidates.Add((Trails[i].UnlockLevel, 5, (int)Trails[i].Id, GetLocalizedTrailName(Trails[i].Id)));
+            for (int i = 1; i < Underglows.Length; i++)
+                if (!IsUnderglowUnlocked(Underglows[i].Id))
+                    candidates.Add((Underglows[i].UnlockLevel, 6, (int)Underglows[i].Id, GetLocalizedUnderglowName(Underglows[i].Id)));
+
+            if (candidates.Count == 0) return "";
+            candidates.Sort((a, b) => a.unlockLv != b.unlockLv ? a.unlockLv.CompareTo(b.unlockLv) : a.category.CompareTo(b.category));
+            int poolSize = Mathf.Min(candidates.Count, 5);
+            int pickIdx = Mathf.Abs(Data.totalMatches * 7 + Data.totalGarageDrops * 3 + Data.totalEliminations) % poolSize;
+            var picked = candidates[pickIdx];
+
+            switch (picked.category)
+            {
+                case 0: if (!Data.purchasedPaintFinishes.Contains(picked.id)) Data.purchasedPaintFinishes.Add(picked.id); break;
+                case 1: if (!Data.purchasedWheelStyles.Contains(picked.id)) Data.purchasedWheelStyles.Add(picked.id); break;
+                case 2: if (!Data.purchasedSpoilers.Contains(picked.id)) Data.purchasedSpoilers.Add(picked.id); break;
+                case 3: if (!Data.purchasedKoExplosions.Contains(picked.id)) Data.purchasedKoExplosions.Add(picked.id); break;
+                case 4: if (!Data.purchasedCarColors.Contains(picked.id)) Data.purchasedCarColors.Add(picked.id); break;
+                case 5: if (!Data.purchasedTrails.Contains(picked.id)) Data.purchasedTrails.Add(picked.id); break;
+                case 6: if (!Data.purchasedUnderglows.Contains(picked.id)) Data.purchasedUnderglows.Add(picked.id); break;
+            }
+            return picked.label;
         }
 
         private int PickFreshContractTemplateId(int excludeTemplateId = -1)
@@ -996,6 +1588,9 @@ namespace MotorBrawl.Core
             LastMatchSummary = null;
             for (int i = 0; i < _sessionSlotTrails.Length; i++) _sessionSlotTrails[i] = TrailId.None;
             for (int i = 0; i < _sessionSlotUnderglows.Length; i++) _sessionSlotUnderglows[i] = UnderglowId.None;
+            for (int i = 0; i < _sessionSlotPaints.Length; i++) _sessionSlotPaints[i] = PaintFinishId.Standard;
+            for (int i = 0; i < _sessionSlotWheels.Length; i++) _sessionSlotWheels[i] = WheelStyleId.Standard;
+            for (int i = 0; i < _sessionSlotSpoilers.Length; i++) _sessionSlotSpoilers[i] = SpoilerStyleId.None;
             EnsureIntegrity();
             Save();
             OnProgressionChanged?.Invoke();
@@ -1062,6 +1657,11 @@ namespace MotorBrawl.Core
             if (Data.purchasedTrails == null) Data.purchasedTrails = new List<int>();
             if (Data.purchasedUnderglows == null) Data.purchasedUnderglows = new List<int>();
             if (Data.purchasedTitles == null) Data.purchasedTitles = new List<int>();
+            if (Data.purchasedPaintFinishes == null) Data.purchasedPaintFinishes = new List<int>();
+            if (Data.purchasedWheelStyles == null) Data.purchasedWheelStyles = new List<int>();
+            if (Data.purchasedSpoilers == null) Data.purchasedSpoilers = new List<int>();
+            if (Data.purchasedKoExplosions == null) Data.purchasedKoExplosions = new List<int>();
+            if (Data.purchasedCarColors == null) Data.purchasedCarColors = new List<int>();
             if (Data.activeContracts == null) Data.activeContracts = new List<ActiveContractState>();
 
             while (Data.activeContracts.Count < ActiveContractSlots)

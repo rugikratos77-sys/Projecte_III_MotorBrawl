@@ -46,6 +46,7 @@ public class ChangeColor : MonoBehaviour
 
         if (mats != null)
         {
+            System.Array.Sort(mats, (a, b) => string.CompareOrdinal(a.name, b.name));
             for (int i = 0; i < mats.Length; i++)
             {
                 colorList.Add(new KeyValuePair<int, Material>(i, mats[i]));
@@ -94,12 +95,20 @@ public class ChangeColor : MonoBehaviour
 
         if (colorList.Count == 0) return;
 
-        int _rand = Random.Range(0, colorList.Count);
+        // F-238: Connect Lobby car colors to the Garage inventory!
+        // Player 1 initializes on their chosen Garage color (if unclaimed), and local players cycle unlocked inventory colors.
+        var progStore = MotorBrawl.Core.PlayerProgressionStore.Shared;
+        PlayerData slotPd = player != null ? player.GetComponentInParent<PlayerData>() : null;
+        bool isPlayer1 = (playerInputs != null && playerInputs.playerId == 0) || (slotPd != null && slotPd.id == 0);
+        int preferredStart = isPlayer1
+            ? Mathf.Clamp(progStore.EquippedCarColorIndex, 0, colorList.Count - 1)
+            : Random.Range(0, colorList.Count);
+
         int foundIdx = -1;
         for (int step = 0; step < colorList.Count; step++)
         {
-            int idx = (_rand + step) % colorList.Count;
-            if (colorList[idx].Value != null)
+            int idx = (preferredStart + step) % colorList.Count;
+            if (colorList[idx].Value != null && progStore.IsCarColorUnlocked(idx))
             {
                 foundIdx = idx;
                 break;
@@ -107,7 +116,19 @@ public class ChangeColor : MonoBehaviour
         }
         if (foundIdx < 0)
         {
-            foundIdx = _rand;
+            for (int step = 0; step < colorList.Count; step++)
+            {
+                int idx = (preferredStart + step) % colorList.Count;
+                if (colorList[idx].Value != null)
+                {
+                    foundIdx = idx;
+                    break;
+                }
+            }
+        }
+        if (foundIdx < 0)
+        {
+            foundIdx = preferredStart;
             currentColor = defaultColorList[foundIdx].Value;
         }
         else
@@ -157,6 +178,17 @@ public class ChangeColor : MonoBehaviour
             backgroundColor.color = new Color(_curr.r, _curr.g, _curr.b, 0.45f);
         if (textBackgroundColor != null)
             textBackgroundColor.color = _curr;
+
+        // F-238: Keep equipped Rocket League Paint Finish / Texture layered crisply over the selected Lobby color!
+        if (player != null)
+        {
+            var vis = player.GetComponent<MotorBrawl.Engagement.CarProgressionVisuals>();
+            if (vis != null)
+            {
+                Color swatch = MotorBrawl.Core.PlayerProgressionStore.GetCarColorDef(currentValue).SwatchColor;
+                vis.NotifyBaseColorMaterialChanged(currentColor, swatch, currentValue);
+            }
+        }
     }
 
     private void Update()
@@ -198,15 +230,28 @@ public class ChangeColor : MonoBehaviour
         ReleaseClaimedSlot();
         randomSFX = Random.Range(1, 5);
 
+        var progStore = MotorBrawl.Core.PlayerProgressionStore.Shared;
         int candidate = Mathf.Clamp(currentValue, 0, colorList.Count - 1);
         bool found = false;
         for (int tries = 0; tries < colorList.Count; tries++)
         {
             candidate = (candidate + stepDir + colorList.Count) % colorList.Count;
-            if (colorList[candidate].Value != null)
+            if (colorList[candidate].Value != null && progStore.IsCarColorUnlocked(candidate))
             {
                 found = true;
                 break;
+            }
+        }
+        if (!found)
+        {
+            for (int tries = 0; tries < colorList.Count; tries++)
+            {
+                candidate = (candidate + stepDir + colorList.Count) % colorList.Count;
+                if (colorList[candidate].Value != null)
+                {
+                    found = true;
+                    break;
+                }
             }
         }
 

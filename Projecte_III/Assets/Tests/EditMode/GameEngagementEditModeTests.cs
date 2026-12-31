@@ -188,6 +188,10 @@ namespace MotorBrawl.Tests.EditMode
             lobby.Slots[0].Title = TitleId.ArenaLegend;
             lobby.Slots[0].Trail = TrailId.RainbowNitro;
             lobby.Slots[0].Underglow = UnderglowId.SunGold;
+            lobby.Slots[0].PaintFinish = PaintFinishId.CarbonFiber;
+            lobby.Slots[0].WheelStyle = WheelStyleId.NeonCyanRim;
+            lobby.Slots[0].SpoilerStyle = SpoilerStyleId.GtWing;
+            lobby.Slots[0].KoExplosion = KoExplosionId.PlasmaNova;
 
             lobby.Slots[1].PlayerLevel = 12;
             lobby.Slots[1].Prestige = 0;
@@ -202,6 +206,10 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual(TitleId.ArenaLegend, parsed.Slots[0].Title);
             Assert.AreEqual(TrailId.RainbowNitro, parsed.Slots[0].Trail);
             Assert.AreEqual(UnderglowId.SunGold, parsed.Slots[0].Underglow);
+            Assert.AreEqual(PaintFinishId.CarbonFiber, parsed.Slots[0].PaintFinish);
+            Assert.AreEqual(WheelStyleId.NeonCyanRim, parsed.Slots[0].WheelStyle);
+            Assert.AreEqual(SpoilerStyleId.GtWing, parsed.Slots[0].SpoilerStyle);
+            Assert.AreEqual(KoExplosionId.PlasmaNova, parsed.Slots[0].KoExplosion);
             Assert.AreEqual(12, parsed.Slots[1].PlayerLevel);
             Assert.AreEqual(TitleId.CrownThief, parsed.Slots[1].Title);
             Assert.AreEqual(TrailId.CyberLightning, parsed.Slots[1].Trail);
@@ -213,7 +221,7 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual(TitleId.CrownThief, lobby.Slots[0].Title);
             Assert.AreEqual(TrailId.CyberLightning, lobby.Slots[0].Trail);
 
-            // 2. OnlineLobbyUpdatePacket 10-byte progression round-trip + legacy 2-byte/3-byte compat
+            // 2. OnlineLobbyUpdatePacket 14-byte progression + garage cosmetic round-trip + legacy 2-byte/3-byte compat
             var fullPkt = new OnlineLobbyUpdatePacket
             {
                 Hat = HatId.PropellerCap,
@@ -225,10 +233,14 @@ namespace MotorBrawl.Tests.EditMode
                 Prestige = 1,
                 Title = TitleId.ChaosMaster,
                 Trail = TrailId.RoyalPlasma,
-                Underglow = UnderglowId.RoyalViolet
+                Underglow = UnderglowId.RoyalViolet,
+                PaintFinish = PaintFinishId.CyberGrid,
+                WheelStyle = WheelStyleId.GoldAlloys,
+                SpoilerStyle = SpoilerStyleId.TwinTurbine,
+                KoExplosion = KoExplosionId.ConfettiParty
             };
             byte[] fullBytes = fullPkt.Serialize();
-            Assert.AreEqual(10, fullBytes.Length);
+            Assert.AreEqual(14, fullBytes.Length);
             var parsedFull = OnlineLobbyUpdatePacket.Deserialize(fullBytes);
             Assert.IsTrue(parsedFull.HasProgression);
             Assert.IsTrue(parsedFull.HasColor);
@@ -237,6 +249,10 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual(TitleId.ChaosMaster, parsedFull.Title);
             Assert.AreEqual(TrailId.RoyalPlasma, parsedFull.Trail);
             Assert.AreEqual(UnderglowId.RoyalViolet, parsedFull.Underglow);
+            Assert.AreEqual(PaintFinishId.CyberGrid, parsedFull.PaintFinish);
+            Assert.AreEqual(WheelStyleId.GoldAlloys, parsedFull.WheelStyle);
+            Assert.AreEqual(SpoilerStyleId.TwinTurbine, parsedFull.SpoilerStyle);
+            Assert.AreEqual(KoExplosionId.ConfettiParty, parsedFull.KoExplosion);
 
             var legacy2 = OnlineLobbyUpdatePacket.Deserialize(new byte[] { (byte)HatId.TopHat, 1 });
             Assert.AreEqual(HatId.TopHat, legacy2.Hat);
@@ -249,6 +265,43 @@ namespace MotorBrawl.Tests.EditMode
             Assert.IsTrue(legacy3.HasColor);
             Assert.AreEqual(8, legacy3.ColorIndex);
             Assert.IsFalse(legacy3.HasProgression);
+        }
+
+        [Test]
+        public void F238_RocketLeagueGarageCatalog_DropsPaintWheelsSpoilersKoAndColorInventory()
+        {
+            var store = new PlayerProgressionStore(_tempSavePath);
+            // 6 starter colors unlocked from Lv 1 so 1-4 local players always have vivid choices; premium colors locked
+            Assert.IsTrue(store.IsCarColorUnlocked(7));
+            Assert.IsTrue(store.IsCarColorUnlocked(0));
+            Assert.IsFalse(store.IsCarColorUnlocked(8), "Hyper Cyan should start locked until dropped/bought/Lv3.");
+
+            // Purchase Paint Finish, Wheels, Spoiler, KO Explosion, and Premium Color with Coins and verify persistence
+            store.Data.coins = 2000;
+            Assert.IsTrue(store.TryPurchasePaintFinish(PaintFinishId.CarbonFiber));
+            Assert.IsTrue(store.TryPurchaseWheelStyle(WheelStyleId.NeonCyanRim));
+            Assert.IsTrue(store.TryPurchaseSpoiler(SpoilerStyleId.GtWing));
+            Assert.IsTrue(store.TryPurchaseKoExplosion(KoExplosionId.ConfettiParty));
+            Assert.IsTrue(store.TryPurchaseCarColor(8));
+
+            Assert.AreEqual(PaintFinishId.CarbonFiber, store.EquippedPaintFinish);
+            Assert.AreEqual(WheelStyleId.NeonCyanRim, store.EquippedWheelStyle);
+            Assert.AreEqual(SpoilerStyleId.GtWing, store.EquippedSpoiler);
+            Assert.AreEqual(KoExplosionId.ConfettiParty, store.EquippedKoExplosion);
+            Assert.AreEqual(8, store.EquippedCarColorIndex);
+
+            // Winning a match grants a free Rocket League-style post-match Garage item drop!
+            var summary = store.RecordMatchCompleted(new MatchPerformanceReport { Mode = MasteryModeId.Deathmatch, Won = true }, "2026-12-31");
+            Assert.IsFalse(string.IsNullOrEmpty(summary.DroppedGarageItemLabel), "Winning a match must grant a free Garage item drop.");
+            Assert.GreaterOrEqual(store.Data.totalGarageDrops, 1);
+
+            var reloaded = new PlayerProgressionStore(_tempSavePath);
+            reloaded.Load();
+            Assert.AreEqual(PaintFinishId.CarbonFiber, reloaded.EquippedPaintFinish);
+            Assert.AreEqual(WheelStyleId.NeonCyanRim, reloaded.EquippedWheelStyle);
+            Assert.AreEqual(SpoilerStyleId.GtWing, reloaded.EquippedSpoiler);
+            Assert.AreEqual(KoExplosionId.ConfettiParty, reloaded.EquippedKoExplosion);
+            Assert.AreEqual(8, reloaded.EquippedCarColorIndex);
         }
     }
 }

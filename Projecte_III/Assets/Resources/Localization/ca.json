@@ -2917,6 +2917,242 @@
     {
       "key": "prog.bay.glow_idle",
       "value": "NEÓ (AM/AV)"
+    },
+    {
+      "key": "prog.garage_3d_title",
+      "value": "GARATGE 3D I CARRERA"
+    },
+    {
+      "key": "prog.live_preview",
+      "value": "VISTA PRÈVIA"
+    },
+    {
+      "key": "prog.tab.colors",
+      "value": "COLOR"
+    },
+    {
+      "key": "prog.tab.paint",
+      "value": "TEXTURA"
+    },
+    {
+      "key": "prog.tab.wheels",
+      "value": "LLANTES"
+    },
+    {
+      "key": "prog.tab.spoilers",
+      "value": "ALERÓ"
+    },
+    {
+      "key": "prog.tab.kofx",
+      "value": "KO FX"
+    },
+    {
+      "key": "prog.stat.drops",
+      "value": "DROPS GARATGE"
+    },
+    {
+      "key": "prog.post.garage_drop",
+      "value": "DROP DE GARATGE"
+    },
+    {
+      "key": "prog.paint.standard",
+      "value": "Brillantor Clàssica"
+    },
+    {
+      "key": "prog.paint.stripes",
+      "value": "Franges de Cursa"
+    },
+    {
+      "key": "prog.paint.checkered",
+      "value": "Bandera a Quadres"
+    },
+    {
+      "key": "prog.paint.carbon",
+      "value": "Fibra de Carboni"
+    },
+    {
+      "key": "prog.paint.hazard",
+      "value": "Franges de Perill"
+    },
+    {
+      "key": "prog.paint.camo",
+      "value": "Camuflatge Brawl"
+    },
+    {
+      "key": "prog.paint.flames",
+      "value": "Flames Hot-Rod"
+    },
+    {
+      "key": "prog.paint.cyber",
+      "value": "Graella Ciber"
+    },
+    {
+      "key": "prog.paint.gold",
+      "value": "Or 24 Quirats"
+    },
+    {
+      "key": "prog.paint.galaxy",
+      "value": "Nebulosa Galàctica"
+    },
+    {
+      "key": "prog.wheel.standard",
+      "value": "Llantes Base"
+    },
+    {
+      "key": "prog.wheel.gold_alloys",
+      "value": "Llantes Daurades"
+    },
+    {
+      "key": "prog.wheel.chrome",
+      "value": "Cromades Profundes"
+    },
+    {
+      "key": "prog.wheel.neon_cyan",
+      "value": "Anells Neó Cian"
+    },
+    {
+      "key": "prog.wheel.crimson_turbo",
+      "value": "Turbines Carmesí"
+    },
+    {
+      "key": "prog.wheel.toxic",
+      "value": "Fulles Tòxiques"
+    },
+    {
+      "key": "prog.wheel.royal_spikes",
+      "value": "Pues Reials"
+    },
+    {
+      "key": "prog.wheel.chroma",
+      "value": "Holograma Croma"
+    },
+    {
+      "key": "prog.spoiler.none",
+      "value": "Sense Aleró"
+    },
+    {
+      "key": "prog.spoiler.street_lip",
+      "value": "Llavi Urbà"
+    },
+    {
+      "key": "prog.spoiler.gt_wing",
+      "value": "Aleró GT Carboni"
+    },
+    {
+      "key": "prog.spoiler.twin_turbine",
+      "value": "Propulsors Bessons"
+    },
+    {
+      "key": "prog.spoiler.shark_fin",
+      "value": "Aleta de Tauró"
+    },
+    {
+      "key": "prog.spoiler.gold_wing",
+      "value": "Aleró Campió 24K"
+    },
+    {
+      "key": "prog.spoiler.devil_wings",
+      "value": "Ales de Dimoni"
+    },
+    {
+      "key": "prog.spoiler.holo_blade",
+      "value": "Aleró Làser Holo"
+    },
+    {
+      "key": "prog.ko.standard",
+      "value": "Explosió Clàssica"
+    },
+    {
+      "key": "prog.ko.confetti",
+      "value": "Festa de Confeti"
+    },
+    {
+      "key": "prog.ko.plasma",
+      "value": "Nova de Plasma"
+    },
+    {
+      "key": "prog.ko.golden",
+      "value": "Focs Daurats"
+    },
+    {
+      "key": "prog.ko.toxic",
+      "value": "Esclat Tòxic"
+    },
+    {
+      "key": "prog.ko.lightning",
+      "value": "Llamp Elèctric"
+    },
+    {
+      "key": "prog.ko.pixel_nuke",
+      "value": "Nuclear Retro 98"
+    },
+    {
+      "key": "prog.ko.supernova",
+      "value": "Supernova Croma"
+    },
+    {
+      "key": "prog.color.red",
+      "value": "Vermell Carmesí"
+    },
+    {
+      "key": "prog.color.blue",
+      "value": "Blau Arcade"
+    },
+    {
+      "key": "prog.color.yellow",
+      "value": "Groc Sol"
+    },
+    {
+      "key": "prog.color.green",
+      "value": "Verd Maragda"
+    },
+    {
+      "key": "prog.color.orange",
+      "value": "Taronja Turbo"
+    },
+    {
+      "key": "prog.color.white",
+      "value": "Blanc Perla"
+    },
+    {
+      "key": "prog.color.turquoise",
+      "value": "Cian Hiper"
+    },
+    {
+      "key": "prog.color.pink",
+      "value": "Magenta Viu"
+    },
+    {
+      "key": "prog.color.violet",
+      "value": "Violeta Reial"
+    },
+    {
+      "key": "prog.color.bluedark",
+      "value": "Blau Mitjanit"
+    },
+    {
+      "key": "prog.color.gray",
+      "value": "Gris Titani"
+    },
+    {
+      "key": "prog.color.brown",
+      "value": "Bronze Coure"
+    },
+    {
+      "key": "TEST KO FX [Y]",
+      "value": "PROVA KO FX [Y]"
+    },
+    {
+      "key": "< SPIN",
+      "value": "< GIRAR"
+    },
+    {
+      "key": "SPIN >",
+      "value": "GIRAR >"
+    },
+    {
+      "key": "LB/RB: TAB  |  D-PAD: PREVIEW  |  A: EQUIP/BUY  |  R-STICK: SPIN",
+      "value": "LB/RB: PEST.  |  D-PAD: VISTA  |  A: EQUIPAR  |  R-STICK: GIRAR"
     }
   ]
 }

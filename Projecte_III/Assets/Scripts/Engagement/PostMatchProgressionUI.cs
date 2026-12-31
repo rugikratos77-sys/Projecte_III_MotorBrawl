@@ -271,8 +271,14 @@ namespace MotorBrawl.Engagement
             }
             for (int i = 0; i < s.CompletedContractLabels.Count && i < 1; i++)
                 lines.Add($"<color=#0E8A36>[OK] {s.CompletedContractLabels[i]}</color>");
+            if (!string.IsNullOrEmpty(s.DroppedGarageItemLabel))
+            {
+                string dropPrefix = LocalizationManager.Get("prog.post.garage_drop", "GARAGE DROP");
+                lines.Add($"<color=#C9216B>[DROP!] {dropPrefix}: {s.DroppedGarageItemLabel.ToUpperInvariant()}</color>");
+            }
             for (int i = 0; i < s.NewlyUnlockedLabels.Count && i < 2; i++)
             {
+                if (s.NewlyUnlockedLabels[i] == s.DroppedGarageItemLabel) continue;
                 string unlPrefix = LocalizationManager.Get("prog.post.new_unlock", "NEW UNLOCK");
                 lines.Add($"<color=#C9216B>[+] {unlPrefix}: {s.NewlyUnlockedLabels[i].ToUpperInvariant()}</color>");
             }

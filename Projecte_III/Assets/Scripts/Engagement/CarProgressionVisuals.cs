@@ -1,26 +1,44 @@
+using System.Collections.Generic;
 using MotorBrawl.Core;
+using MotorBrawl.Cosmetics;
 using MotorBrawl.Visuals;
 using UnityEngine;
 
 namespace MotorBrawl.Engagement
 {
     /// <summary>
-    /// F-233: Zero-leak 3D Car Progression Visuals (Unlockable Exhaust Trails + Car Underglow Halos).
-    /// Shares statically cached meshes & CartoonParticleMaterials with MaterialPropertyBlock tinting
-    /// so equipping or animating any trail/underglow across 4 cars allocates ZERO extra Material objects!
+    /// F-233 / F-238: Zero-leak 3D Rocket League Car Customization & VFX Engine.
+    /// Renders:
+    /// - Unlockable Exhaust Trails (speed-scaled particles)
+    /// - Unlockable Car Underglow Halos (pulsing dual-layer neon + Chroma RGB)
+    /// - Unlockable Car Paint Finishes / Textures (cached 256x256 procedural wraps via CarPaintTextureFactory)
+    /// - Unlockable 3D Sculpted Wheel Rims mounted directly on Wheel_FL/FR/BL/BR
+    /// - Unlockable 3D Sculpted Rear Spoilers / Jet Boosters mounted flush on vehicleChasis trunk
+    /// - Static SpawnKoExplosion(...) for Rocket League-style elimination VFX in Arena & 3D Garage Showroom!
+    /// All meshes & materials are statically cached (HideFlags.DontUnloadUnusedAsset) -> ZERO material leaks!
     /// </summary>
     public sealed class CarProgressionVisuals : MonoBehaviour
     {
         public TrailId CurrentTrail { get; private set; } = TrailId.None;
         public UnderglowId CurrentUnderglow { get; private set; } = UnderglowId.None;
+        public PaintFinishId CurrentPaintFinish { get; private set; } = PaintFinishId.Standard;
+        public WheelStyleId CurrentWheelStyle { get; private set; } = WheelStyleId.Standard;
+        public SpoilerStyleId CurrentSpoiler { get; private set; } = SpoilerStyleId.None;
         public bool IsLobbyShowcase { get; private set; }
 
         private static Mesh _sharedGlowQuadMesh;
+        private static readonly Dictionary<ulong, Material> SharedPartMaterials = new Dictionary<ulong, Material>();
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
 
         private Transform _mountParent;
         private Rigidbody _rb;
+        private MeshRenderer _bodyRenderer;
+        private Material _originalBodyMaterial;
+        private Color _lastAppliedBodyColor = new Color(0.94f, 0.18f, 0.22f, 1f);
+        private int _lastBodyColorIndex = -1;
+        private bool _hasBodyColorOverride;
+
         private ParticleSystem _trailPs;
         private ParticleSystemRenderer _trailRenderer;
         private GameObject _glowOuterObj;
@@ -29,26 +47,64 @@ namespace MotorBrawl.Engagement
         private MeshRenderer _glowInnerRenderer;
         private MaterialPropertyBlock _outerMpb;
         private MaterialPropertyBlock _innerMpb;
+
+        private GameObject _spoilerRoot;
+        private readonly List<GameObject> _wheelAttachments = new List<GameObject>(4);
+        private readonly List<MeshRenderer> _chromaWheelRenderers = new List<MeshRenderer>(8);
+        private MaterialPropertyBlock _chromaWheelMpb;
+
         private float _animClock;
 
         private void Awake()
         {
             _rb = GetComponent<Rigidbody>();
-            Transform chasis = transform.Find("vehicleChasis");
-            _mountParent = chasis != null ? chasis : transform;
+            ResolveBodyReferences();
             _outerMpb = new MaterialPropertyBlock();
             _innerMpb = new MaterialPropertyBlock();
+            _chromaWheelMpb = new MaterialPropertyBlock();
         }
 
-        public void ApplyLoadout(TrailId trail, UnderglowId underglow, bool isLobbyShowcase = false)
+        private void ResolveBodyReferences()
         {
             if (_mountParent == null)
             {
                 Transform chasis = transform.Find("vehicleChasis");
                 _mountParent = chasis != null ? chasis : transform;
             }
+            if (_bodyRenderer == null && _mountParent != null && _mountParent.childCount > 0)
+            {
+                _bodyRenderer = _mountParent.GetChild(0).GetComponent<MeshRenderer>();
+                if (_bodyRenderer != null && _originalBodyMaterial == null)
+                    _originalBodyMaterial = _bodyRenderer.sharedMaterial;
+            }
+        }
+
+        public void ApplyLoadout(TrailId trail, UnderglowId underglow, bool isLobbyShowcase = false)
+        {
+            ApplyFullLoadout(
+                trail,
+                underglow,
+                CurrentPaintFinish,
+                CurrentWheelStyle,
+                CurrentSpoiler,
+                bodyColorOverride: _hasBodyColorOverride ? (Color?)_lastAppliedBodyColor : null,
+                isLobbyShowcase: isLobbyShowcase);
+        }
+
+        public void ApplyFullLoadout(
+            TrailId trail,
+            UnderglowId underglow,
+            PaintFinishId paintFinish,
+            WheelStyleId wheelStyle,
+            SpoilerStyleId spoilerStyle,
+            Color? bodyColorOverride = null,
+            bool isLobbyShowcase = false,
+            int explicitColorIndex = -1)
+        {
+            ResolveBodyReferences();
             if (_outerMpb == null) _outerMpb = new MaterialPropertyBlock();
             if (_innerMpb == null) _innerMpb = new MaterialPropertyBlock();
+            if (_chromaWheelMpb == null) _chromaWheelMpb = new MaterialPropertyBlock();
 
             CurrentTrail = trail;
             CurrentUnderglow = underglow;
@@ -56,6 +112,304 @@ namespace MotorBrawl.Engagement
 
             ConfigureTrailVisual(trail, isLobbyShowcase);
             ConfigureUnderglowVisual(underglow);
+            ApplyPaintFinish(paintFinish, bodyColorOverride, explicitColorIndex);
+            ApplyWheelStyle(wheelStyle);
+            ApplySpoilerStyle(spoilerStyle);
+        }
+
+        /// <summary>
+        /// Called by ChangeColor after swapping a Lobby car's base material so any active PaintFinish
+        /// (Carbon Fiber, Stripes, Flames, etc.) automatically re-applies cleanly on top of the new color!
+        /// </summary>
+        public void NotifyBaseColorMaterialChanged(Material newBaseMaterial, Color baseColor, int colorIndex = -1)
+        {
+            ResolveBodyReferences();
+            _originalBodyMaterial = newBaseMaterial;
+            _lastAppliedBodyColor = baseColor;
+            _lastBodyColorIndex = colorIndex;
+            _hasBodyColorOverride = false;
+            ApplyPaintFinish(CurrentPaintFinish, baseColor, colorIndex);
+        }
+
+        public void ApplyPaintFinish(PaintFinishId paintFinish, Color? explicitBaseColor = null, int explicitColorIndex = -1)
+        {
+            ResolveBodyReferences();
+            CurrentPaintFinish = paintFinish;
+            if (_bodyRenderer == null) return;
+
+            if (explicitColorIndex >= 0)
+            {
+                _lastBodyColorIndex = explicitColorIndex;
+                Material colorMat = MotorBrawl.Online.OnlineCarColorUtility.GetDisplayMaterial(explicitColorIndex);
+                if (colorMat != null) _originalBodyMaterial = colorMat;
+            }
+
+            if (explicitBaseColor.HasValue)
+            {
+                _lastAppliedBodyColor = explicitBaseColor.Value;
+                _hasBodyColorOverride = true;
+            }
+            else if (_originalBodyMaterial != null)
+            {
+                Color extracted = ExtractMaterialColor(_originalBodyMaterial);
+                if (extracted.a > 0.05f && extracted != Color.white)
+                    _lastAppliedBodyColor = extracted;
+            }
+
+            if (paintFinish == PaintFinishId.Standard && _originalBodyMaterial != null)
+            {
+                _bodyRenderer.sharedMaterial = _originalBodyMaterial;
+                return;
+            }
+
+            Material mat = CarPaintTextureFactory.GetCarBodyMaterial(paintFinish, _lastAppliedBodyColor, _originalBodyMaterial, _lastBodyColorIndex);
+            if (mat != null)
+                _bodyRenderer.sharedMaterial = mat;
+        }
+
+        private static Color ExtractMaterialColor(Material mat)
+        {
+            if (mat == null) return new Color(0.94f, 0.18f, 0.22f, 1f);
+            if (mat.HasProperty("_BaseColor")) return mat.GetColor("_BaseColor");
+            if (mat.HasProperty("_Color")) return mat.GetColor("_Color");
+            return new Color(0.94f, 0.18f, 0.22f, 1f);
+        }
+
+        public void ApplyWheelStyle(WheelStyleId style)
+        {
+            if (CurrentWheelStyle == style && (style == WheelStyleId.Standard || _wheelAttachments.Count > 0))
+                return;
+            CurrentWheelStyle = style;
+
+            for (int i = 0; i < _wheelAttachments.Count; i++)
+                if (_wheelAttachments[i] != null) Destroy(_wheelAttachments[i]);
+            _wheelAttachments.Clear();
+            _chromaWheelRenderers.Clear();
+
+            if (style == WheelStyleId.Standard)
+                return;
+
+            string[] wheelNames = { "Wheel_FL", "Wheel_FR", "Wheel_BL", "Wheel_BR" };
+            var def = PlayerProgressionStore.GetWheelStyleDef(style);
+            bool unlitGlow = style == WheelStyleId.NeonCyanRim || style == WheelStyleId.ToxicHazard || style == WheelStyleId.ChromaPulse;
+
+            Mesh rimRing = CarHatMeshFactory.BuildTorusMesh("WheelRimRing", 0.21f, 0.036f, 22, 10);
+            Mesh innerHub = CarHatMeshFactory.BuildLatheMesh("WheelInnerHub", new[]
+            {
+                new Vector2(0.115f, -0.025f),
+                new Vector2(0.105f, 0.025f),
+                new Vector2(0.048f, 0.048f),
+                new Vector2(0.002f, 0.056f)
+            }, 14);
+            Mesh spikeMesh = CarHatMeshFactory.BuildLatheMesh("WheelSpike", new[]
+            {
+                new Vector2(0.082f, 0.00f),
+                new Vector2(0.038f, 0.12f),
+                new Vector2(0.004f, 0.22f)
+            }, 12);
+            Mesh spokeMesh = CarHatMeshFactory.BuildBeveledSquareBase("WheelSpoke", 0.19f, 0.020f, 0.034f);
+
+            // Wheels Models is a sibling of VehicleLogic1 under Vehicle Set 1 — search parent root too!
+            Transform wheelSearchRoot = transform.parent != null ? transform.parent : transform;
+            for (int w = 0; w < wheelNames.Length; w++)
+            {
+                Transform wt = FindDeepChild(transform, wheelNames[w]) ?? FindDeepChild(wheelSearchRoot, wheelNames[w]);
+                if (wt == null) continue;
+
+                // In Vehicle Set 1.prefab, Wheel_FL/BL have identity Y-rot (outer face = -X) and Wheel_FR/BR have 180° Y-rot (outer face ALSO = -X!).
+                // Offset to -0.222f so the glowing rim ring & hubcap sit 100% crisp & unoccluded inside the outer tire sidewall!
+                GameObject hubRoot = new GameObject($"MB_WheelRim_{style}");
+                hubRoot.transform.SetParent(wt, false);
+                hubRoot.transform.localPosition = new Vector3(-0.222f, 0f, 0f);
+                hubRoot.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                hubRoot.transform.localScale = Vector3.one;
+
+                var ringMr = AddPart(hubRoot.transform, "RimRing", rimRing, Vector3.zero, Quaternion.identity, Vector3.one, def.RimColor, unlitGlow);
+                var hubMr = AddPart(hubRoot.transform, "HubCap", innerHub, Vector3.zero, Quaternion.identity, Vector3.one, def.AccentColor, unlitGlow);
+
+                if (style == WheelStyleId.GoldAlloys || style == WheelStyleId.CrimsonTurbo || style == WheelStyleId.ToxicHazard)
+                {
+                    AddPart(hubRoot.transform, "SpokeA", spokeMesh, new Vector3(0f, 0.005f, 0f), Quaternion.Euler(0f, 0f, 0f), new Vector3(0.95f, 1f, 0.22f), def.RimColor, unlitGlow);
+                    AddPart(hubRoot.transform, "SpokeB", spokeMesh, new Vector3(0f, 0.005f, 0f), Quaternion.Euler(0f, 60f, 0f), new Vector3(0.95f, 1f, 0.22f), def.RimColor, unlitGlow);
+                    AddPart(hubRoot.transform, "SpokeC", spokeMesh, new Vector3(0f, 0.005f, 0f), Quaternion.Euler(0f, 120f, 0f), new Vector3(0.95f, 1f, 0.22f), def.RimColor, unlitGlow);
+                }
+                else if (style == WheelStyleId.RoyalSpikes)
+                {
+                    AddPart(hubRoot.transform, "CenterSpike", spikeMesh, new Vector3(0f, 0.03f, 0f), Quaternion.identity, Vector3.one, def.AccentColor, false);
+                }
+
+                if (def.IsRainbow)
+                {
+                    if (ringMr != null) _chromaWheelRenderers.Add(ringMr);
+                    if (hubMr != null) _chromaWheelRenderers.Add(hubMr);
+                }
+
+                _wheelAttachments.Add(hubRoot);
+            }
+        }
+
+        public void ApplySpoilerStyle(SpoilerStyleId style)
+        {
+            ResolveBodyReferences();
+            if (CurrentSpoiler == style && (style == SpoilerStyleId.None || _spoilerRoot != null))
+                return;
+            CurrentSpoiler = style;
+
+            if (_spoilerRoot != null)
+            {
+                Destroy(_spoilerRoot);
+                _spoilerRoot = null;
+            }
+
+            if (style == SpoilerStyleId.None || _mountParent == null)
+                return;
+
+            var def = PlayerProgressionStore.GetSpoilerDef(style);
+            _spoilerRoot = new GameObject($"MB_Spoiler_{style}");
+            _spoilerRoot.transform.SetParent(_mountParent, false);
+            // Measure actual rear trunk height & rear Z from vehicleChasis body bounds so the spoiler sits DEAD-FLUSH on the trunk!
+            Vector3 trunkPos = ComputeTrunkMountLocalPosition(_mountParent);
+            _spoilerRoot.transform.localPosition = trunkPos;
+            _spoilerRoot.transform.localRotation = Quaternion.identity;
+            _spoilerRoot.transform.localScale = Vector3.one * 0.88f;
+
+            Mesh blade = CarHatMeshFactory.BuildBeveledSquareBase("SpoilerBlade", 0.50f, 0.06f, 0.085f);
+            Mesh strut = CarHatMeshFactory.BuildBeveledSquareBase("SpoilerStrut", 0.10f, 0.02f, 0.44f);
+            Mesh nozzle = CarHatMeshFactory.BuildLatheMesh("SpoilerJetNozzle", new[]
+            {
+                new Vector2(0.18f, 0.00f),
+                new Vector2(0.22f, 0.14f),
+                new Vector2(0.17f, 0.48f),
+                new Vector2(0.12f, 0.54f)
+            }, 18);
+            Mesh ring = CarHatMeshFactory.BuildTorusMesh("SpoilerJetGlow", 0.14f, 0.036f, 18, 10);
+
+            switch (style)
+            {
+                case SpoilerStyleId.StreetLip:
+                    AddPart(_spoilerRoot.transform, "LipBlade", blade, new Vector3(0f, 0.08f, -0.04f), Quaternion.Euler(14f, 0f, 0f), new Vector3(1.85f, 0.9f, 0.34f), def.PrimaryColor, false);
+                    AddPart(_spoilerRoot.transform, "LipAccent", blade, new Vector3(0f, 0.13f, -0.08f), Quaternion.Euler(14f, 0f, 0f), new Vector3(1.78f, 0.35f, 0.14f), def.AccentColor, true);
+                    break;
+
+                case SpoilerStyleId.GtWing:
+                case SpoilerStyleId.GoldCrownWing:
+                    AddPart(_spoilerRoot.transform, "StrutL", strut, new Vector3(-0.54f, 0.00f, 0.04f), Quaternion.Euler(-12f, 0f, 0f), new Vector3(0.40f, 1.05f, 1.05f), def.PrimaryColor, false);
+                    AddPart(_spoilerRoot.transform, "StrutR", strut, new Vector3( 0.54f, 0.00f, 0.04f), Quaternion.Euler(-12f, 0f, 0f), new Vector3(0.40f, 1.05f, 1.05f), def.PrimaryColor, false);
+                    AddPart(_spoilerRoot.transform, "MainWing", blade, new Vector3(0f, 0.46f, -0.06f), Quaternion.Euler(10f, 0f, 0f), new Vector3(2.08f, 0.85f, 0.46f), def.PrimaryColor, false);
+                    AddPart(_spoilerRoot.transform, "EndPlateL", blade, new Vector3(-1.05f, 0.45f, -0.06f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.40f, 0.22f, 0.54f), def.AccentColor, false);
+                    AddPart(_spoilerRoot.transform, "EndPlateR", blade, new Vector3( 1.05f, 0.45f, -0.06f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.40f, 0.22f, 0.54f), def.AccentColor, false);
+                    break;
+
+                case SpoilerStyleId.TwinTurbine:
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        Vector3 p = new Vector3(s * 0.44f, 0.24f, 0.12f);
+                        AddPart(_spoilerRoot.transform, s < 0 ? "JetL" : "JetR", nozzle, p, Quaternion.Euler(-90f, 0f, 0f), Vector3.one, def.PrimaryColor, false);
+                        AddPart(_spoilerRoot.transform, s < 0 ? "JetGlowL" : "JetGlowR", ring, p + new Vector3(0f, 0f, -0.50f), Quaternion.Euler(90f, 0f, 0f), Vector3.one, def.AccentColor, true);
+                    }
+                    AddPart(_spoilerRoot.transform, "CrossBridge", blade, new Vector3(0f, 0.22f, -0.05f), Quaternion.identity, new Vector3(1.15f, 0.7f, 0.34f), def.PrimaryColor, false);
+                    break;
+
+                case SpoilerStyleId.SharkFin:
+                    AddPart(_spoilerRoot.transform, "DorsalFin", blade, new Vector3(0f, 0.42f, 0.22f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.95f, 0.75f, 1.10f), def.PrimaryColor, false);
+                    AddPart(_spoilerRoot.transform, "FinTrim", blade, new Vector3(0f, 0.62f, 0.12f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.45f, 0.90f, 0.65f), def.AccentColor, true);
+                    AddPart(_spoilerRoot.transform, "TailLip", blade, new Vector3(0f, 0.14f, -0.10f), Quaternion.Euler(12f, 0f, 0f), new Vector3(1.88f, 0.8f, 0.40f), def.PrimaryColor, false);
+                    break;
+
+                case SpoilerStyleId.DevilHorns:
+                    Mesh hornL = CarHatMeshFactory.BuildCurvedVikingHorn("SpoilerDemonL", mirrorX: true);
+                    Mesh hornR = CarHatMeshFactory.BuildCurvedVikingHorn("SpoilerDemonR", mirrorX: false);
+                    AddPart(_spoilerRoot.transform, "DemonWingL", hornL, new Vector3(-0.34f, 0.08f, -0.04f), Quaternion.Euler(-28f, -16f, 0f), Vector3.one * 1.45f, def.PrimaryColor, false);
+                    AddPart(_spoilerRoot.transform, "DemonWingR", hornR, new Vector3( 0.34f, 0.08f, -0.04f), Quaternion.Euler(-28f,  16f, 0f), Vector3.one * 1.45f, def.PrimaryColor, false);
+                    AddPart(_spoilerRoot.transform, "DemonCore", blade, new Vector3(0f, 0.14f, -0.04f), Quaternion.identity, new Vector3(1.35f, 0.75f, 0.32f), def.AccentColor, false);
+                    break;
+
+                case SpoilerStyleId.HoloBlade:
+                    AddPart(_spoilerRoot.transform, "HoloPylonL", strut, new Vector3(-0.52f, 0.02f, 0.04f), Quaternion.Euler(-10f, 0f, 0f), new Vector3(0.36f, 0.82f, 0.82f), def.AccentColor, false);
+                    AddPart(_spoilerRoot.transform, "HoloPylonR", strut, new Vector3( 0.52f, 0.02f, 0.04f), Quaternion.Euler(-10f, 0f, 0f), new Vector3(0.36f, 0.82f, 0.82f), def.AccentColor, false);
+                    AddPart(_spoilerRoot.transform, "HoloLaserMain", blade, new Vector3(0f, 0.56f, -0.08f), Quaternion.Euler(8f, 0f, 0f), new Vector3(2.34f, 0.75f, 0.44f), def.PrimaryColor, true);
+                    AddPart(_spoilerRoot.transform, "HoloLaserSub", blade, new Vector3(0f, 0.78f, -0.14f), Quaternion.Euler(14f, 0f, 0f), new Vector3(1.90f, 0.45f, 0.24f), def.AccentColor, true);
+                    break;
+            }
+        }
+
+        private static MeshRenderer AddPart(Transform parent, string name, Mesh mesh, Vector3 pos, Quaternion rot, Vector3 scale, Color col, bool unlit)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            go.transform.localRotation = rot;
+            go.transform.localScale = scale;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            MeshRenderer mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = GetSharedPartMaterial(col, unlit);
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            return mr;
+        }
+
+        private static Material GetSharedPartMaterial(Color color, bool unlit)
+        {
+            Color32 c = (Color32)color;
+            ulong key = ((ulong)c.r) | ((ulong)c.g << 8) | ((ulong)c.b << 16) | ((ulong)c.a << 24) | (unlit ? (1UL << 32) : 0UL);
+            if (SharedPartMaterials.TryGetValue(key, out Material cached) && cached != null)
+                return cached;
+
+            Shader shader = unlit
+                ? (Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"))
+                : (Shader.Find("MotorBrawl/URP/CarToonOutline") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
+            Material mat = new Material(shader);
+            mat.name = $"MB_CarPart_{c.r:X2}{c.g:X2}{c.b:X2}_{(unlit ? "U" : "T")}";
+            mat.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            mat.color = color;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            if (mat.HasProperty("_OutlinePixels")) mat.SetFloat("_OutlinePixels", 2.0f);
+            if (mat.HasProperty("_OutlineWidth")) mat.SetFloat("_OutlineWidth", 0.015f);
+            if (mat.HasProperty("_PsxCrushScale")) mat.SetFloat("_PsxCrushScale", 0.05f);
+            SharedPartMaterials[key] = mat;
+            return mat;
+        }
+
+        private static Vector3 ComputeTrunkMountLocalPosition(Transform chasis)
+        {
+            float trunkY = 0.94f;
+            float trunkZ = -1.62f;
+            if (chasis != null && chasis.childCount > 0)
+            {
+                MeshFilter mf = chasis.GetChild(0).GetComponent<MeshFilter>();
+                if (mf != null && mf.sharedMesh != null)
+                {
+                    Bounds b = mf.sharedMesh.bounds;
+                    Transform bt = mf.transform;
+                    float minZ = float.MaxValue, maxY = float.MinValue, minY = float.MaxValue;
+                    Vector3 c = b.center, e = b.extents;
+                    for (int sx = -1; sx <= 1; sx += 2)
+                    for (int sy = -1; sy <= 1; sy += 2)
+                    for (int sz = -1; sz <= 1; sz += 2)
+                    {
+                        Vector3 lp = chasis.InverseTransformPoint(bt.TransformPoint(c + new Vector3(sx * e.x, sy * e.y, sz * e.z)));
+                        if (lp.z < minZ) minZ = lp.z;
+                        if (lp.y > maxY) maxY = lp.y;
+                        if (lp.y < minY) minY = lp.y;
+                    }
+                    if (minZ < -0.5f && minZ > -4.0f) trunkZ = minZ + 0.34f;
+                    if (maxY > minY + 0.5f) trunkY = Mathf.Lerp(minY, maxY, 0.49f);
+                }
+            }
+            return new Vector3(0f, trunkY, trunkZ);
+        }
+
+        private static Transform FindDeepChild(Transform root, string targetName)
+        {
+            if (root == null) return null;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                Transform c = root.GetChild(i);
+                if (c.name == targetName) return c;
+                Transform nested = FindDeepChild(c, targetName);
+                if (nested != null) return nested;
+            }
+            return null;
         }
 
         private void ConfigureTrailVisual(TrailId trail, bool isLobbyShowcase)
@@ -131,7 +485,7 @@ namespace MotorBrawl.Engagement
 
             var emission = _trailPs.emission;
             emission.enabled = true;
-            emission.rateOverTime = isLobbyShowcase ? 16f : 12f;
+            emission.rateOverTime = isLobbyShowcase ? 18f : 12f;
 
             _trailPs.gameObject.SetActive(true);
             if (!_trailPs.isPlaying)
@@ -159,13 +513,9 @@ namespace MotorBrawl.Engagement
             Material sharedMat = CartoonParticleMaterials.GetSoftOrbMaterial("ProgUnderglowHalo", Color.white, additive: true);
 
             if (_glowOuterObj == null)
-            {
-                _glowOuterObj = CreateGlowQuad("MB_UnderglowOuter", new Vector3(0f, 0.10f, -0.05f), new Vector3(3.6f, 1f, 5.1f), quad, sharedMat, out _glowOuterRenderer);
-            }
+                _glowOuterObj = CreateGlowQuad("MB_UnderglowOuter", new Vector3(0f, -0.44f, -0.05f), new Vector3(3.5f, 1f, 4.8f), quad, sharedMat, out _glowOuterRenderer);
             if (_glowInnerObj == null)
-            {
-                _glowInnerObj = CreateGlowQuad("MB_UnderglowInner", new Vector3(0f, 0.13f, -0.05f), new Vector3(2.2f, 1f, 3.2f), quad, sharedMat, out _glowInnerRenderer);
-            }
+                _glowInnerObj = CreateGlowQuad("MB_UnderglowInner", new Vector3(0f, -0.41f, -0.05f), new Vector3(2.2f, 1f, 3.2f), quad, sharedMat, out _glowInnerRenderer);
         }
 
         private GameObject CreateGlowQuad(string objName, Vector3 localPos, Vector3 localScale, Mesh mesh, Material sharedMat, out MeshRenderer mr)
@@ -193,8 +543,15 @@ namespace MotorBrawl.Engagement
             _animClock += Time.unscaledDeltaTime;
 
             if (CurrentUnderglow != UnderglowId.None && _glowOuterRenderer != null && _glowOuterObj.activeSelf)
-            {
                 ApplyUnderglowColorNow(_animClock);
+
+            if (_chromaWheelRenderers.Count > 0 && _chromaWheelMpb != null)
+            {
+                Color c = Color.HSVToRGB(Mathf.Repeat(_animClock * 0.45f, 1f), 0.90f, 1f);
+                _chromaWheelMpb.SetColor(BaseColorId, c);
+                _chromaWheelMpb.SetColor(ColorId, c);
+                for (int i = 0; i < _chromaWheelRenderers.Count; i++)
+                    if (_chromaWheelRenderers[i] != null) _chromaWheelRenderers[i].SetPropertyBlock(_chromaWheelMpb);
             }
 
             if (CurrentTrail != TrailId.None && _trailPs != null && _trailPs.gameObject.activeSelf)
@@ -202,7 +559,7 @@ namespace MotorBrawl.Engagement
                 var emission = _trailPs.emission;
                 if (IsLobbyShowcase)
                 {
-                    emission.rateOverTime = 16f;
+                    emission.rateOverTime = 18f;
                 }
                 else
                 {
@@ -251,6 +608,79 @@ namespace MotorBrawl.Engagement
             }
         }
 
+        /// <summary>
+        /// F-238: Zero-leak Rocket League-style KO Explosion VFX spawned in Arena on rival knockouts
+        /// and live-previewed inside the 3D Garage Showroom!
+        /// </summary>
+        public static GameObject SpawnKoExplosion(Vector3 worldPos, KoExplosionId style, Transform parent = null, float scale = 1f)
+        {
+            var def = PlayerProgressionStore.GetKoExplosionDef(style);
+            GameObject root = new GameObject($"MB_KoExplosion_{style}");
+            if (parent != null) root.transform.SetParent(parent, false);
+            root.transform.position = worldPos + Vector3.up * (0.8f * scale);
+
+            ParticleSystem ps = root.AddComponent<ParticleSystem>();
+            ParticleSystemRenderer pr = root.GetComponent<ParticleSystemRenderer>();
+            pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            pr.receiveShadows = false;
+            bool sparkMode = style == KoExplosionId.ConfettiParty
+                || style == KoExplosionId.GoldenTrophy
+                || style == KoExplosionId.LightningStrike
+                || style == KoExplosionId.RainbowSupernova;
+            pr.sharedMaterial = sparkMode
+                ? CartoonParticleMaterials.GetSparkBurstMaterial("KoExplSpark", Color.white, additive: true)
+                : CartoonParticleMaterials.GetSoftOrbMaterial("KoExplOrb", Color.white, additive: true);
+
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.useUnscaledTime = true;
+            main.duration = 1.15f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.48f, 1.05f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(4.2f * scale, 11.5f * scale);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.55f * scale, 1.35f * scale);
+            main.gravityModifier = style == KoExplosionId.ConfettiParty ? 0.55f : 0.15f;
+            main.maxParticles = 96;
+
+            if (def.IsRainbow || style == KoExplosionId.ConfettiParty)
+            {
+                Gradient g = new Gradient();
+                g.SetKeys(
+                    new[]
+                    {
+                        new GradientColorKey(new Color(1f, 0.25f, 0.42f), 0.0f),
+                        new GradientColorKey(new Color(1f, 0.85f, 0.16f), 0.33f),
+                        new GradientColorKey(new Color(0.18f, 0.94f, 0.56f), 0.66f),
+                        new GradientColorKey(new Color(0.20f, 0.84f, 1.00f), 1.0f)
+                    },
+                    new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 1f) });
+                main.startColor = new ParticleSystem.MinMaxGradient(g) { mode = ParticleSystemGradientMode.RandomColor };
+            }
+            else
+            {
+                main.startColor = new ParticleSystem.MinMaxGradient(def.PrimaryColor, def.SecondaryColor);
+            }
+
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = style == KoExplosionId.LightningStrike ? ParticleSystemShapeType.Cone : ParticleSystemShapeType.Sphere;
+            shape.radius = 0.55f * scale;
+
+            var emission = ps.emission;
+            emission.enabled = true;
+            emission.rateOverTime = 0f;
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)(style == KoExplosionId.Standard ? 34 : 64)) });
+
+            var sizeLife = ps.sizeOverLifetime;
+            sizeLife.enabled = true;
+            sizeLife.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 1f, 1f, 0.05f));
+
+            ps.Play();
+            Object.Destroy(root, 1.85f);
+            return root;
+        }
+
         private static Mesh GetSharedHorizontalQuadMesh()
         {
             if (_sharedGlowQuadMesh != null) return _sharedGlowQuadMesh;
@@ -271,10 +701,7 @@ namespace MotorBrawl.Engagement
                 new Vector2(1f, 1f),
                 new Vector2(0f, 1f)
             };
-            _sharedGlowQuadMesh.normals = new[]
-            {
-                Vector3.up, Vector3.up, Vector3.up, Vector3.up
-            };
+            _sharedGlowQuadMesh.normals = new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up };
             _sharedGlowQuadMesh.triangles = new[] { 0, 2, 1, 0, 3, 2 };
             _sharedGlowQuadMesh.RecalculateBounds();
             return _sharedGlowQuadMesh;

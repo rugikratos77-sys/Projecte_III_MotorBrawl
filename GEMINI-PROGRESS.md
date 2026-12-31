@@ -2060,3 +2060,24 @@
   - Full EditMode: **`105/105` passed (`0` failures)**.
   - Full PlayMode: **`103/103` passed (`0` failures)** including `MainMenu_F236_GamepadNavigation_WorksAcrossAllMenusAndUnifiedGarage` and `MemoryBudgetPlayModeTests` (`256 -> 256` materials, **`delta=0`**, `552.5 -> 552.6 MB`).
   - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.
+
+
+---
+
+## Feature F-238 (Pillar 1 — `feature/game-engagement`): Rocket League-Style Live Interactive 3D Garage Showroom & Deep Unlockable Car Customization
+- **Deep Pure-Gameplay Unlockable Catalog (`PlayerProgressionStore.cs`, `OnlineProtocol.cs`, `OnlineMultiplayerManager.cs`)**:
+  - Expanded the Garage & Career catalog with 5 brand-new Rocket League-style customization layers unlocked strictly through gameplay Levels, Brawl Coins, and guaranteed post-match Item Drops (every Win or every 2 matches -> `MatchRewardSummary.DroppedGarageItemLabel`):
+    - **12 Inventory-Linked Car Colors** (`Cars_Red`, `Cars_Blue`, `Cars_Yellow`, `Cars_Green`, `Cars_Orange`, `Cars_White` starter + `Cars_Turquoise`, `Cars_Pink`, `Cars_Violet`, `Cars_BlueDark`, `Cars_Gray`, `Cars_Brown` unlockable via Garage/drops; connected directly to local multiplayer Lobby `ChangeColor.cs` so Player 1 starts on their Garage color and players cycle unlocked inventory colors).
+    - **10 Object-Space 3D Paint Finishes & Wraps** (`Standard`, `RacingStripes`, `CheckeredFlag`, `CarbonFiber`, `HazardChevron`, `CamoTactical`, `HotFlames`, `CyberGrid`, `GoldPlated`, `GalaxyNebula`) rendered directly inside `MotorBrawl_CarToonOutline.shader` (`_PaintFinishId` masked cleanly to painted body panels `uv.x > 0.502 && uv.y > 0.502` so headlights, taillights, tinted windows, grilles & license plate stay 100% crisp with `0` Texture2D allocations via `CarPaintTextureFactory.cs`).
+    - **8 Sculpted 3D Wheel Rim Styles** (`Standard`, `NeonCyanRim`, `GoldAlloys`, `CrimsonTurbo`, `ToxicHazard`, `RoyalSpikes`, `IceCrystal`, `ChromaPulse`) mounted cleanly on all 4 spinning wheels (`Wheel_FL/FR/BL/BR`).
+    - **8 Sculpted 3D Rear Spoilers & Accessories** (`None`, `StreetLip`, `GtWing`, `TwinTurbine`, `SharkFin`, `GoldCrownWing`, `DevilHorns`, `HoloBlade`) mounted flush on the rear trunk (`CarProgressionVisuals.cs`).
+    - **8 KO Explosion VFX Styles** (`Standard`, `ConfettiParty`, `FlameNova`, `GoldenTrophy`, `CyberPulse`, `LightningStrike`, `GalacticVortex`, `RainbowSupernova`) triggered live on Arena rival knockouts (`MatchEngagementTracker.cs`) and testable on-demand in the Garage Showroom (`TEST KO FX [Y]`).
+  - Extended `OnlineSlotInfo`, `OnlineLobbyState` (backward-compatible 16-byte tail only when non-default), and `OnlineLobbyUpdatePacket` (`14` bytes with progression) to sync all new customization layers cleanly across Host & Clients.
+- **Live Interactive 3D Garage Showroom (`GarageShowroom3D.cs`, `ProgressionHubUI.cs`, `CartoonParticleMaterials.cs`, `EngagementBootstrap.cs`, `PostMatchProgressionUI.cs`, `HatPickerLobbyUI.cs`, `en.json`, `ca.json`)**:
+  - Built an off-world (`y = -185`) interactive 3D studio (`640x640` `RenderTexture`, 3-point lighting, gold/cyan arcade turntable pedestal, zero-physics cloned `Vehicle Set 1` with live spinning wheels, auto-spin, mouse drag & Right-Stick 360° spin).
+  - Upgraded `ProgressionHubUI` into a Rocket League-style 2-pane `1380x796` Showroom with live hover/D-pad preview on the 3D car across all 10 category tabs (`COLOR | PAINT | HATS | WHEELS | SPOILER` / `TRAILS | NEON | KO FX | TITLES | CAREER`), full gamepad navigation (`LB/RB` tabs, `D-pad` live preview, `A` equip/buy, `Y` test KO FX, `R-Stick` spin, `B` back), fixed URP 14 `_DstBlendAlpha` RenderTexture alpha preservation in `CartoonParticleMaterials.cs`, and added Post-Match `[DROP!]` item notifications (`788/788` exact EN/CA parity).
+- **Verification Results**:
+  - Visually inspected live Metal GPU captures (`f238_garage_3d_paint_en.png`, `f238_garage_3d_spoilers_ca.png`, `f238_garage_3d_hats_ca.png`) confirming crisp Racing Stripes, centered glowing Neon Cyan Rims, glowing Champion Gold Underglow, Carbon GT Wing, and zero UI overlap.
+  - Full EditMode: **`106/106` passed (`0` failures)**.
+  - Full PlayMode: **`103/103` passed (`0` failures)** including `MemoryBudgetPlayModeTests` (`266 -> 266` materials, **`delta=0`**, `557.0 -> 557.0 MB`).
+  - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.

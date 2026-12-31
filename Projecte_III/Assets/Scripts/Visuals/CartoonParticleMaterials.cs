@@ -115,6 +115,9 @@ namespace MotorBrawl.Visuals
             if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", additive ? 2f : 0f);
             if (mat.HasProperty("_SrcBlend")) mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
             if (mat.HasProperty("_DstBlend")) mat.SetInt("_DstBlend", (int)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+            // Preserve destination RenderTexture alpha = 1 so additive/soft-orb overlays never punch transparent holes in UI RenderTextures!
+            if (mat.HasProperty("_SrcBlendAlpha")) mat.SetInt("_SrcBlendAlpha", (int)BlendMode.Zero);
+            if (mat.HasProperty("_DstBlendAlpha")) mat.SetInt("_DstBlendAlpha", (int)BlendMode.One);
             if (mat.HasProperty("_ZWrite")) mat.SetInt("_ZWrite", 0);
             if (mat.HasProperty("_AlphaClip")) mat.SetFloat("_AlphaClip", 0f);
             mat.DisableKeyword("_ALPHATEST_ON");

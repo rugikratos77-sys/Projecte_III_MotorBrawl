@@ -74,6 +74,9 @@ namespace MotorBrawl.Engagement
 
                 TrailId trail = TrailId.None;
                 UnderglowId glow = UnderglowId.None;
+                PaintFinishId paint = PaintFinishId.Standard;
+                WheelStyleId wheels = WheelStyleId.Standard;
+                SpoilerStyleId spoiler = SpoilerStyleId.None;
 
                 if (isOnline && i < net.LobbyState.Slots.Length)
                 {
@@ -82,20 +85,28 @@ namespace MotorBrawl.Engagement
                     {
                         trail = slot.Trail;
                         glow = slot.Underglow;
+                        paint = slot.PaintFinish;
+                        wheels = slot.WheelStyle;
+                        spoiler = slot.SpoilerStyle;
                     }
                 }
                 else
                 {
                     trail = store.GetEquippedTrail(i);
                     glow = store.GetEquippedUnderglow(i);
+                    paint = store.GetEquippedPaintFinish(i);
+                    wheels = store.GetEquippedWheelStyle(i);
+                    spoiler = store.GetEquippedSpoiler(i);
                 }
 
+                bool hasAnyVisual = trail != TrailId.None || glow != UnderglowId.None
+                    || paint != PaintFinishId.Standard || wheels != WheelStyleId.Standard || spoiler != SpoilerStyleId.None;
                 CarProgressionVisuals vis = p.GetComponent<CarProgressionVisuals>();
-                if (vis == null && (trail != TrailId.None || glow != UnderglowId.None))
+                if (vis == null && hasAnyVisual)
                     vis = p.gameObject.AddComponent<CarProgressionVisuals>();
 
                 if (vis != null)
-                    vis.ApplyLoadout(trail, glow, isLobbyShowcase);
+                    vis.ApplyFullLoadout(trail, glow, paint, wheels, spoiler, bodyColorOverride: null, isLobbyShowcase: isLobbyShowcase);
             }
         }
     }

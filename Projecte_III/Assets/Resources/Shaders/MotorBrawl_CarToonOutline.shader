@@ -20,6 +20,7 @@ Shader "MotorBrawl/URP/CarToonOutline"
         _OutlinePixels ("Outline Thickness (Pixels)", Range(0.0, 8.0)) = 2.4
         _PsxCrushScale ("PSX Vertex Crush (Meters)", Range(0.0, 0.35)) = 0.115
         _PsxGrimeStrength ("PSX Crusty Grime", Range(0.0, 0.6)) = 0.24
+        _PaintFinishId ("Rocket Garage Paint Finish ID", Float) = 0
     }
 
     SubShader
@@ -53,6 +54,7 @@ Shader "MotorBrawl/URP/CarToonOutline"
             float _OutlinePixels;
             float _PsxCrushScale;
             float _PsxGrimeStrength;
+            float _PaintFinishId;
         CBUFFER_END
         ENDHLSL
 
@@ -176,7 +178,8 @@ Shader "MotorBrawl/URP/CarToonOutline"
                 float sx = length(float3(UNITY_MATRIX_M[0].x, UNITY_MATRIX_M[1].x, UNITY_MATRIX_M[2].x));
                 float sy = length(float3(UNITY_MATRIX_M[0].y, UNITY_MATRIX_M[1].y, UNITY_MATRIX_M[2].y));
                 float sz = length(float3(UNITY_MATRIX_M[0].z, UNITY_MATRIX_M[1].z, UNITY_MATRIX_M[2].z));
-                OUT.positionObj = deformedOS * max(float3(sx, sy, sz), float3(0.01, 0.01, 0.01));
+                float3 posForObj = (_PaintFinishId > 0.5) ? IN.positionOS.xyz : deformedOS;
+                OUT.positionObj = posForObj * max(float3(sx, sy, sz), float3(0.01, 0.01, 0.01));
                 OUT.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
 
                 // F-104: Authentic PlayStation 1 per-vertex Gouraud diffuse calculation!
@@ -196,6 +199,92 @@ Shader "MotorBrawl/URP/CarToonOutline"
                 half3 baseRgb = BoostSaturation(texCol.rgb, _SaturationBoost * 0.88);
                 half lift = maxC > 0.08h ? 0.02h : 0.008h;
                 baseRgb = saturate(baseRgb * 1.03h + half3(lift, lift, lift));
+
+                // F-238: Rocket League-style Object-Space Paint Finishes & Wraps!
+                // Top-right quadrant of Cars_*.png (uv.x > 0.502 && uv.y > 0.502) isolates 100% of painted car body
+                // panels while preserving dark windows, headlights, taillights, grilles & license plate untouched!
+                if (_PaintFinishId > 0.5 && IN.uv.x > 0.502 && IN.uv.y > 0.502)
+                {
+                    int fid = (int)(_PaintFinishId + 0.5);
+                    float3 p = IN.positionObj;
+                    if (fid == 1) // Racing Stripes (dual crisp white stripes + dark pinstripes down hood, roof & trunk)
+                    {
+                        float ax = abs(p.x);
+                        if (ax > 0.065 && ax < 0.255)
+                            baseRgb = half3(0.97h, 0.97h, 0.99h);
+                        else if ((ax >= 0.038 && ax <= 0.065) || (ax >= 0.255 && ax <= 0.285))
+                            baseRgb = half3(0.11h, 0.12h, 0.16h);
+                    }
+                    else if (fid == 2) // Checkered Flag
+                    {
+                        int3 cell = int3(floor((p + 10.0) * 4.2));
+                        int chk = (cell.x + cell.y + cell.z) & 1;
+                        baseRgb = chk == 0
+                            ? lerp(baseRgb, half3(0.97h, 0.97h, 0.99h), 0.86h)
+                            : lerp(baseRgb, half3(0.10h, 0.11h, 0.14h), 0.82h);
+                    }
+                    else if (fid == 3) // Carbon Fiber Weave
+                    {
+                        float2 cw = float2(p.x + p.y * 0.65, p.z + p.y * 0.65) * 16.0;
+                        int cx = (int)floor(cw.x);
+                        int cy = (int)floor(cw.y);
+                        int weave = (cx + cy) & 3;
+                        half g = (weave == 0 || weave == 1) ? 0.30h : 0.14h;
+                        baseRgb = lerp(half3(g, g * 1.03h, g * 1.12h), baseRgb, 0.22h);
+                    }
+                    else if (fid == 4) // Hazard Chevron Stripes
+                    {
+                        float diag = frac((p.x + p.z + p.y * 0.55) * 2.25);
+                        baseRgb = diag < 0.50
+                            ? half3(1.00h, 0.84h, 0.08h)
+                            : half3(0.12h, 0.13h, 0.17h);
+                    }
+                    else if (fid == 5) // Brawl Tactical Camo
+                    {
+                        float n1 = sin(p.x * 4.2 + cos(p.z * 3.4 + p.y * 2.8) * 1.8);
+                        float n2 = cos(p.z * 3.8 - sin(p.x * 3.1 - p.y * 2.5) * 1.9);
+                        float s = n1 + n2;
+                        if (s > 0.65) baseRgb = half3(0.84h, 0.78h, 0.52h);
+                        else if (s > -0.10) baseRgb = half3(0.36h, 0.54h, 0.26h);
+                        else if (s > -0.85) baseRgb = half3(0.20h, 0.34h, 0.19h);
+                        else baseRgb = half3(0.13h, 0.15h, 0.12h);
+                    }
+                    else if (fid == 6) // Hot-Rod Flames shooting back from the front hood & fenders
+                    {
+                        float wave = sin(p.x * 7.5 + p.y * 4.0) * 0.32 + sin(p.x * 15.0 + 1.1) * 0.14;
+                        float edge = 1.65 - p.z + wave;
+                        if (edge < 0.55) baseRgb = half3(1.00h, 0.96h, 0.24h);
+                        else if (edge < 1.15) baseRgb = half3(1.00h, 0.46h, 0.06h);
+                        else if (edge < 1.62) baseRgb = half3(0.92h, 0.12h, 0.08h);
+                        else baseRgb = lerp(baseRgb, half3(0.14h, 0.08h, 0.22h), 0.35h);
+                    }
+                    else if (fid == 7) // Cyber Grid (Tron Synthwave Laser Lines)
+                    {
+                        float3 g = abs(frac(p * 2.8 + 0.5) - 0.5);
+                        float lineMask = min(g.x, min(g.y, g.z));
+                        if (lineMask < 0.055) baseRgb = half3(0.14h, 1.00h, 1.00h);
+                        else if (lineMask < 0.105) baseRgb = half3(0.56h, 0.24h, 1.00h);
+                        else baseRgb = half3(0.11h, 0.10h, 0.28h);
+                    }
+                    else if (fid == 8) // 24K Gold Plated
+                    {
+                        float brush = 0.88 + 0.12 * sin((p.z * 18.0) + sin(p.x * 6.0) * 1.5);
+                        float sheen = smoothstep(0.65, 0.95, sin((p.x + p.y + p.z) * 3.2));
+                        baseRgb = saturate(half3(1.00h, 0.84h, 0.20h) * (half)brush + half3(0.28h, 0.24h, 0.12h) * (half)sheen);
+                    }
+                    else if (fid == 9) // Galaxy Nebula + Stars
+                    {
+                        float sw1 = sin(p.x * 3.0 + cos(p.z * 2.6 + p.y * 2.2) * 2.0) * 0.5 + 0.5;
+                        float sw2 = cos(p.z * 3.2 - sin(p.x * 2.4 + p.y * 2.8) * 2.0) * 0.5 + 0.5;
+                        half3 neb = lerp(half3(0.08h, 0.06h, 0.26h), half3(0.88h, 0.20h, 0.96h), (half)(sw1 * 0.82));
+                        neb = lerp(neb, half3(0.12h, 0.92h, 1.00h), (half)(sw2 * 0.54));
+                        float3 starCell = floor(p * 14.0);
+                        float starHash = frac(sin(dot(starCell, float3(127.1, 311.7, 74.7))) * 43758.5453);
+                        if (starHash > 0.978) neb = half3(1.0h, 1.0h, 1.0h);
+                        else if (starHash > 0.962) neb = half3(1.0h, 0.94h, 0.58h);
+                        baseRgb = neb;
+                    }
+                }
 
                 // F-104 / F-106 / F-107: Seamlessly integrated object-locked 1996 PSX rust, chipped bumper patina & mud grime!
                 // F-160: Skip high-frequency sub-pixel hash grime in Race Mode to prevent wide-camera ocean/building shimmer.
