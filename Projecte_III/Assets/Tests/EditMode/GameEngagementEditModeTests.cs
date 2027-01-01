@@ -358,8 +358,10 @@ namespace MotorBrawl.Tests.EditMode
                     Assert.Greater(minEdgeDot, 0.35f, $"{rm} ribbon edges must never pinch/self-fold (minDot={minEdgeDot:F3}).");
                 }
 
-                // 3. Random Match rolls across all 32 Mode x Map combos!
-                Assert.AreEqual(32, GameModeConfig.RandomComboCount);
+                // 3. Random Match rolls across all 30 active Mode x Map combos (F-263 excludes disabled Neon & Kitchen)!
+                Assert.AreEqual(30, GameModeConfig.RandomComboCount);
+                Assert.IsFalse(GameModeConfig.IsRaceMapSelectable(RaceMapType.NeonCircuit), "F-263: Neon Speedway must be disabled.");
+                Assert.IsFalse(GameModeConfig.IsRaceMapSelectable(RaceMapType.KitchenCircuit), "F-263: Kitchen Chaos must be disabled.");
                 GameModeConfig.SelectRandomMatchMode();
                 var rng = new System.Random(20261231);
                 var seenArenas = new System.Collections.Generic.HashSet<ArenaMapType>();
@@ -371,7 +373,9 @@ namespace MotorBrawl.Tests.EditMode
                     else seenArenas.Add(GameModeConfig.CurrentMapType);
                 }
                 Assert.AreEqual(12, seenArenas.Count, "Random Match must roll all 12 instant-play Arena maps.");
-                Assert.AreEqual(8, seenRaces.Count, "Random Match must roll all 8 instant-play Race circuits.");
+                Assert.AreEqual(6, seenRaces.Count, "Random Match must roll all 6 active instant-play Race circuits.");
+                Assert.IsFalse(seenRaces.Contains(RaceMapType.NeonCircuit));
+                Assert.IsFalse(seenRaces.Contains(RaceMapType.KitchenCircuit));
             }
             finally
             {
@@ -400,7 +404,7 @@ namespace MotorBrawl.Tests.EditMode
                 }
                 Assert.AreEqual(12, seenDm.Count, "F-241/F-249/F-252/F-253: Deathmatch Random Map must roll all 12 instant-play Arenas.");
 
-                // 2. Race Mode + Random Map stays in Race Mode and rolls all 8 instant Circuits
+                // 2. Race Mode + Random Map stays in Race Mode and rolls all 6 active instant Circuits (excluding Neon & Kitchen!)
                 GameModeConfig.SelectExplicitMode(MatchMode.RaceMode);
                 GameModeConfig.IsRandomMapEnabled = true;
                 var seenRace = new System.Collections.Generic.HashSet<RaceMapType>();
@@ -410,12 +414,23 @@ namespace MotorBrawl.Tests.EditMode
                     Assert.AreEqual(MatchMode.RaceMode, GameModeConfig.CurrentMode);
                     seenRace.Add(GameModeConfig.CurrentRaceMapType);
                 }
-                Assert.AreEqual(8, seenRace.Count, "F-241/F-259: Race Random Map must roll all 8 instant Race Circuits.");
+                Assert.AreEqual(6, seenRace.Count, "F-241/F-263: Race Random Map must roll all 6 active instant Race Circuits.");
+                Assert.IsFalse(seenRace.Contains(RaceMapType.NeonCircuit));
+                Assert.IsFalse(seenRace.Contains(RaceMapType.KitchenCircuit));
 
-                // 3. Selecting an explicit map clears IsRandomMapEnabled cleanly
-                GameModeConfig.SelectExplicitRaceMap(RaceMapType.NeonCircuit);
+                // 3. Selecting an explicit map clears IsRandomMapEnabled cleanly, and cycling skips disabled Neon & Kitchen!
+                GameModeConfig.SelectExplicitRaceMap(RaceMapType.PinballCircuit);
                 Assert.IsFalse(GameModeConfig.IsRandomMapEnabled);
-                Assert.AreEqual(RaceMapType.NeonCircuit, GameModeConfig.CurrentRaceMapType);
+                Assert.AreEqual(RaceMapType.PinballCircuit, GameModeConfig.CurrentRaceMapType);
+                for (int step = 0; step < 12; step++)
+                {
+                    GameModeConfig.CycleMapOrRandom();
+                    if (!GameModeConfig.IsRandomMapEnabled)
+                    {
+                        Assert.AreNotEqual(RaceMapType.NeonCircuit, GameModeConfig.CurrentRaceMapType);
+                        Assert.AreNotEqual(RaceMapType.KitchenCircuit, GameModeConfig.CurrentRaceMapType);
+                    }
+                }
 
                 // 4. OnlineLobbyState round-trips RandomMapEnabled independently of RandomMatchEnabled with 0 extra bytes!
                 var lobby = new OnlineLobbyState { Mode = MatchMode.CrownRush, RandomMatchEnabled = false, RandomMapEnabled = true };

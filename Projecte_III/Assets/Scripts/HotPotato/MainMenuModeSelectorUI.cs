@@ -1914,12 +1914,8 @@ namespace MotorBrawl.HotPotato
                     GameModeConfig.SelectExplicitRaceMap(RaceMapType.DesertCanyon);
                 else if (mapType == ArenaMapType.FallingPlatforms)
                     GameModeConfig.SelectExplicitRaceMap(RaceMapType.SnowCircuit);
-                else if (mapType == ArenaMapType.VolcanoArena)
-                    GameModeConfig.SelectExplicitRaceMap(RaceMapType.NeonCircuit);
                 else if (mapType == ArenaMapType.RooftopArena)
                     GameModeConfig.SelectExplicitRaceMap(RaceMapType.WipeoutCircuit);
-                else if (mapType == ArenaMapType.PirateArena)
-                    GameModeConfig.SelectExplicitRaceMap(RaceMapType.KitchenCircuit);
                 else if (mapType == ArenaMapType.BuilderArena)
                     GameModeConfig.SelectExplicitRaceMap(RaceMapType.PinballCircuit);
                 else if (mapType == ArenaMapType.FryingPanArena || mapType == ArenaMapType.IceArena)
@@ -2273,16 +2269,12 @@ namespace MotorBrawl.HotPotato
                 bool showMapExtras = !isScrap && !isTournament && !isRandom;
                 if (_modalVolcanoMapBg != null && _modalVolcanoMapText != null)
                 {
-                    _modalVolcanoMapBg.gameObject.SetActive(showMapExtras);
-                    if (showMapExtras)
+                    _modalVolcanoMapBg.gameObject.SetActive(showMapExtras && !isRace);
+                    if (showMapExtras && !isRace)
                     {
-                        bool act = !isPerModeRandMap && (isRace ? (curRaceMap == RaceMapType.NeonCircuit) : (curMap == ArenaMapType.VolcanoArena));
-                        _modalVolcanoMapBg.color = act
-                            ? (isRace ? new Color(0.76f, 0.18f, 0.88f, 1f) : new Color(0.92f, 0.28f, 0.08f, 1f))
-                            : CartoonUITheme.NavyPanelMid;
-                        _modalVolcanoMapText.text = isRace
-                            ? (act ? "NEON SPEEDWAY  (ACTIVE)" : "NEON SPEEDWAY")
-                            : (act ? "VOLCANO CRATER  (ACTIVE)" : "VOLCANO CRATER");
+                        bool act = !isPerModeRandMap && curMap == ArenaMapType.VolcanoArena;
+                        _modalVolcanoMapBg.color = act ? new Color(0.92f, 0.28f, 0.08f, 1f) : CartoonUITheme.NavyPanelMid;
+                        _modalVolcanoMapText.text = act ? "VOLCANO CRATER  (ACTIVE)" : "VOLCANO CRATER";
                         _modalVolcanoMapText.color = act ? Color.white : CartoonUITheme.SoftSlate;
                         Transform b = _modalVolcanoMapBg.transform.Find("MB_ComicBorder");
                         if (b != null && b.GetComponent<Image>() != null)
@@ -2339,14 +2331,10 @@ namespace MotorBrawl.HotPotato
                         }
                         if (_modalPirateMapBg != null && _modalPirateMapText != null)
                         {
-                            _modalPirateMapBg.gameObject.SetActive(true);
-                            bool act = !isPerModeRandMap && (isRace ? (curRaceMap == RaceMapType.KitchenCircuit) : (curMap == ArenaMapType.PirateArena));
-                            _modalPirateMapBg.color = act
-                                ? (isRace ? new Color(0.95f, 0.44f, 0.08f, 1f) : new Color(0.66f, 0.40f, 0.14f, 1f))
-                                : CartoonUITheme.NavyPanelMid;
-                            _modalPirateMapText.text = isRace
-                                ? (act ? "KITCHEN CHAOS  (ACTIVE)" : "KITCHEN CHAOS")
-                                : (act ? "PIRATE GALLEON  (ACTIVE)" : "PIRATE GALLEON");
+                            _modalPirateMapBg.gameObject.SetActive(!isRace);
+                            bool act = !isPerModeRandMap && !isRace && curMap == ArenaMapType.PirateArena;
+                            _modalPirateMapBg.color = act ? new Color(0.66f, 0.40f, 0.14f, 1f) : CartoonUITheme.NavyPanelMid;
+                            _modalPirateMapText.text = act ? "PIRATE GALLEON  (ACTIVE)" : "PIRATE GALLEON";
                             _modalPirateMapText.color = act ? Color.white : CartoonUITheme.SoftSlate;
                             Transform b = _modalPirateMapBg.transform.Find("MB_ComicBorder");
                             if (b != null && b.GetComponent<Image>() != null)
@@ -2415,17 +2403,17 @@ namespace MotorBrawl.HotPotato
                         }
                     }
                 }
-                // F-259: Center the 5+5 Race Mode map pills symmetrically while preserving the exact 7+7 Arena pill alignment!
-                AlignModalMapPillX(_modalRoadMapBg,      isRace ? -364f : -492f);
-                AlignModalMapPillX(_modalDerbyMapBg,     isRace ? -182f : -328f);
-                AlignModalMapPillX(_modalToiletMapBg,    isRace ?    0f : -164f);
-                AlignModalMapPillX(_modalFallingMapBg,   isRace ?  182f :    0f);
-                AlignModalMapPillX(_modalVolcanoMapBg,   isRace ?  364f :  164f);
-                AlignModalMapPillX(_modalRooftopMapBg,   isRace ? -364f : -492f);
-                AlignModalMapPillX(_modalPirateMapBg,    isRace ? -182f : -328f);
-                AlignModalMapPillX(_modalBuilderMapBg,   isRace ?    0f : -164f);
-                AlignModalMapPillX(_modalFryingPanMapBg, isRace ?  182f :    0f);
-                AlignModalMapPillX(_modalMapPackBadgeBg, isRace ?  364f :  492f);
+                // F-259 / F-263: Center the clean 4+4 Race Mode map pills symmetrically while preserving the exact 7+7 Arena pill alignment!
+                AlignModalMapPillX(_modalRoadMapBg,      isRace ? -273f : -492f);
+                AlignModalMapPillX(_modalDerbyMapBg,     isRace ?  -91f : -328f);
+                AlignModalMapPillX(_modalToiletMapBg,    isRace ?   91f : -164f);
+                AlignModalMapPillX(_modalFallingMapBg,   isRace ?  273f :    0f);
+                AlignModalMapPillX(_modalVolcanoMapBg,   164f);
+                AlignModalMapPillX(_modalRooftopMapBg,   isRace ? -273f : -492f);
+                AlignModalMapPillX(_modalPirateMapBg,   -328f);
+                AlignModalMapPillX(_modalBuilderMapBg,   isRace ?  -91f : -164f);
+                AlignModalMapPillX(_modalFryingPanMapBg, isRace ?   91f :    0f);
+                AlignModalMapPillX(_modalMapPackBadgeBg, isRace ?  273f :  492f);
                 if (_raceMapButtonBg != null && _raceMapButtonText != null)
                 {
                     if (isPerModeRandMap)

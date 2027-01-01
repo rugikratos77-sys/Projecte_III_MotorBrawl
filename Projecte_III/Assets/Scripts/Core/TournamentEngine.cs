@@ -109,9 +109,7 @@ namespace MotorBrawl.Core
             (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.ConstructionYard, "CONSTRUCTION YARD"),
             (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.DesertCanyon,     "DESERT CANYON"),
             (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.SnowCircuit,      "ALPINE SNOW PASS"),
-            (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.NeonCircuit,      "NEON SPEEDWAY"),
             (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.WipeoutCircuit,   "WIPEOUT CARNIVAL"),
-            (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.KitchenCircuit,   "KITCHEN CHAOS"),
             (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.PinballCircuit,   "PINBALL MADNESS"),
         };
 
@@ -258,7 +256,7 @@ namespace MotorBrawl.Core
                         (MatchMode.RaceMode, ArenaMapType.Road, RaceMapType.DesertCanyon,     "DESERT CANYON"),
                         (MatchMode.RaceMode, ArenaMapType.Road, RaceMapType.SnowCircuit,      "ALPINE SNOW PASS"),
                         (MatchMode.RaceMode, ArenaMapType.Road, RaceMapType.ConstructionYard, "CONSTRUCTION YARD"),
-                        (MatchMode.RaceMode, ArenaMapType.Road, RaceMapType.NeonCircuit,      "NEON SPEEDWAY"),
+                        (MatchMode.RaceMode, ArenaMapType.Road, RaceMapType.WipeoutCircuit,   "WIPEOUT CARNIVAL"),
                     };
                     break;
                 case TournamentCupPreset.CrownCup:

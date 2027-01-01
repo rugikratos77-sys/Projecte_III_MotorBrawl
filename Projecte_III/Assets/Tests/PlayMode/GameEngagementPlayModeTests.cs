@@ -508,7 +508,7 @@ namespace MotorBrawl.Tests.PlayMode
                     Assert.IsTrue(deck.CompareTag("Road"), $"F-238: {a.Map} deck must be tagged Road.");
                     if (a.Map == ArenaMapType.PirateArena)
                     {
-                        Assert.IsNotNull(GameObject.Find("GiantPirateKraken"), "F-256: Pirate Galleon must have GiantPirateKraken.");
+                        Assert.IsNull(GameObject.Find("GiantPirateKraken"), "F-264: Giant purple Kraken must be removed from Pirate Galleon.");
                         Assert.IsNotNull(GameObject.Find("GiantPirateTreasureChest"), "F-256: Pirate Galleon must have GiantPirateTreasureChest.");
                         Assert.IsNotNull(GameObject.Find("GiantPirateParrot"), "F-256: Pirate Galleon must have GiantPirateParrot.");
                         Assert.IsNotNull(GameObject.Find("PirateSpilledRum_0"), "F-256: Pirate Galleon must have spilled rum barrels.");
@@ -579,9 +579,7 @@ namespace MotorBrawl.Tests.PlayMode
                 {
                     (RaceMapType.DesertCanyon,   "DesertCanyonArch_North", "f238_race_desert.png"),
                     (RaceMapType.SnowCircuit,    "AlpineFrozenLake",       "f238_race_snow.png"),
-                    (RaceMapType.NeonCircuit,    "NeonLaserArch_0",        "f238_race_neon.png"),
                     (RaceMapType.WipeoutCircuit, "WipeoutBigRedBall_0",    "f259_race_wipeout.png"),
-                    (RaceMapType.KitchenCircuit, "KitchenRollingPin_0",    "f259_race_kitchen.png"),
                     (RaceMapType.PinballCircuit, "PinballBackglassCabinet","f259_race_pinball.png"),
                 };
                 foreach (var r in obstacleRaces)

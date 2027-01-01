@@ -352,9 +352,30 @@ namespace MotorBrawl.Core
             if (changed) OnConfigChanged?.Invoke();
         }
 
+        /// <summary>
+        /// F-263: Neon Speedway and Kitchen Chaos are disabled from playable Race Mode selection, cycling, Random, and Tournaments.
+        /// </summary>
+        public static bool IsRaceMapSelectable(RaceMapType raceMapType)
+        {
+            return raceMapType != RaceMapType.NeonCircuit && raceMapType != RaceMapType.KitchenCircuit;
+        }
+
+        private static readonly RaceMapType[] SelectableRaceMaps =
+        {
+            RaceMapType.CoastalCircuit,
+            RaceMapType.ConstructionYard,
+            RaceMapType.DesertCanyon,
+            RaceMapType.SnowCircuit,
+            RaceMapType.WipeoutCircuit,
+            RaceMapType.PinballCircuit,
+            RaceMapType.CustomCircuit
+        };
+
         public static void SelectExplicitRaceMap(RaceMapType raceMapType)
         {
             EnsureLoaded();
+            if (!IsRaceMapSelectable(raceMapType))
+                raceMapType = RaceMapType.CoastalCircuit;
             bool changed = _randomMapEnabled || _currentRaceMapType != raceMapType;
             _randomMapEnabled = false;
             _currentRaceMapType = raceMapType;
@@ -365,7 +386,7 @@ namespace MotorBrawl.Core
         }
 
         /// <summary>
-        /// F-241: Cycles across all concrete maps for the active mode PLUS a final "Random Map" slot!
+        /// F-241 / F-263: Cycles across all active selectable maps for the active mode PLUS a final "Random Map" slot!
         /// </summary>
         public static void CycleMapOrRandom()
         {
@@ -374,15 +395,15 @@ namespace MotorBrawl.Core
             {
                 if (_randomMapEnabled)
                 {
-                    SelectExplicitRaceMap(RaceMapType.CoastalCircuit);
-                }
-                else if (_currentRaceMapType == RaceMapType.PinballCircuit)
-                {
-                    IsRandomMapEnabled = true;
+                    SelectExplicitRaceMap(SelectableRaceMaps[0]);
                 }
                 else
                 {
-                    SelectExplicitRaceMap((RaceMapType)((int)_currentRaceMapType + 1));
+                    int curIdx = Array.IndexOf(SelectableRaceMaps, _currentRaceMapType);
+                    if (curIdx < 0 || curIdx >= SelectableRaceMaps.Length - 1)
+                        IsRandomMapEnabled = true;
+                    else
+                        SelectExplicitRaceMap(SelectableRaceMaps[curIdx + 1]);
                 }
             }
             else
@@ -411,12 +432,12 @@ namespace MotorBrawl.Core
             EnsureLoaded();
             if (IsRaceMode)
             {
-                // F-259: Instant-play Race circuit pool (excludes explicit-only CustomCircuit so Random stays instant action!)
+                // F-259 / F-263: Active instant-play Race circuit pool (excludes CustomCircuit & disabled Neon/Kitchen!)
                 RaceMapType[] instantRaces =
                 {
                     RaceMapType.CoastalCircuit, RaceMapType.ConstructionYard,
-                    RaceMapType.DesertCanyon, RaceMapType.SnowCircuit, RaceMapType.NeonCircuit,
-                    RaceMapType.WipeoutCircuit, RaceMapType.KitchenCircuit, RaceMapType.PinballCircuit
+                    RaceMapType.DesertCanyon, RaceMapType.SnowCircuit,
+                    RaceMapType.WipeoutCircuit, RaceMapType.PinballCircuit
                 };
                 int picked = 0;
                 for (int attempt = 0; attempt < 6; attempt++)
@@ -697,8 +718,9 @@ namespace MotorBrawl.Core
 
         public static void ToggleRaceMapType()
         {
-            int next = (((int)CurrentRaceMapType + 1) % 9);
-            CurrentRaceMapType = (RaceMapType)next;
+            int curIdx = Array.IndexOf(SelectableRaceMaps, CurrentRaceMapType);
+            int nextIdx = (curIdx < 0) ? 0 : ((curIdx + 1) % SelectableRaceMaps.Length);
+            CurrentRaceMapType = SelectableRaceMaps[nextIdx];
         }
 
         public static void ToggleMapType()
@@ -852,17 +874,15 @@ namespace MotorBrawl.Core
             (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.ConstructionYard),
             (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.DesertCanyon),
             (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.SnowCircuit),
-            (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.NeonCircuit),
             (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.WipeoutCircuit),
-            (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.KitchenCircuit),
             (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.PinballCircuit),
         };
 
         public static int RandomComboCount => RandomMatchCombos.Length;
 
         /// <summary>
-        /// F-084 / F-186 / F-238 / F-259: Rolls a random playable Multiplayer mode & matching map across all 32 combos
-        /// (giving each of the 3 modes equal 1/3 probability, then picking uniformly among its 12 arenas or 8 circuits).
+        /// F-084 / F-186 / F-238 / F-259 / F-263: Rolls a random playable Multiplayer mode & matching map across all 30 active combos
+        /// (giving each of the 3 modes equal 1/3 probability, then picking uniformly among its 12 arenas or 6 active instant circuits).
         /// Keeps IsRandomMatchEnabled true so the next match rolls a fresh surprise combo!
         /// </summary>
         public static string RollRandomMatch(System.Random rng = null)
@@ -877,7 +897,7 @@ namespace MotorBrawl.Core
                 else if (modeBucket == 1)
                     pickedIdx = 12 + (rng != null ? rng.Next(0, 12) : UnityEngine.Random.Range(0, 12)); // CrownRush: 12 instant arenas
                 else
-                    pickedIdx = 24 + (rng != null ? rng.Next(0, 8) : UnityEngine.Random.Range(0, 8)); // RaceMode: 8 instant circuits
+                    pickedIdx = 24 + (rng != null ? rng.Next(0, 6) : UnityEngine.Random.Range(0, 6)); // RaceMode: 6 active instant circuits
 
                 if (rng != null || pickedIdx != _lastRandomComboIndex)
                     break;
@@ -1001,6 +1021,8 @@ namespace MotorBrawl.Core
                 _currentMode = MatchMode.Deathmatch;
             _currentMapType = (ArenaMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefMapType, (int)ArenaMapType.Road), 0, 12);
             _currentRaceMapType = (RaceMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefRaceMapType, (int)RaceMapType.CoastalCircuit), 0, 8);
+            if (!IsRaceMapSelectable(_currentRaceMapType))
+                _currentRaceMapType = RaceMapType.CoastalCircuit;
             _randomMatchEnabled = PlayerPrefs.GetInt(PrefRandomMatch, 0) != 0;
             _randomMapEnabled = PlayerPrefs.GetInt(PrefRandomMap, 0) != 0;
             _tournamentModeEnabled = !_randomMatchEnabled && (PlayerPrefs.GetInt(PrefTournamentMode, 0) != 0);

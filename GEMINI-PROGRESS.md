@@ -2284,3 +2284,18 @@
   - Full EditMode: **`110/110` passed (`0` failures)**.
   - Full PlayMode: **`106/106` passed (`0` failures)** including F-261 uncluttered hazard count (`8..12`) & Alpine track-clearance checks and `MemoryBudgetPlayModeTests` (`274 -> 274` materials, **`delta=0`**, `574.5 -> 574.5 MB`).
   - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.
+
+
+
+---
+
+## Balance & Visual Refinements F-263, F-264, F-265 (`feature/game-engagement`): Disable Neon Speedway & Kitchen Chaos Race Maps + Clean, Calmer Pirate Galleon Derby Arena
+- **Disable Neon Speedway & Kitchen Chaos Race Maps (F-263 — `GameModeConfig.cs`, `MainMenuModeSelectorUI.cs`, `TournamentEngine.cs`, `GameEngagementEditModeTests.cs`, `GameEngagementPlayModeTests.cs`)**:
+  - Added `GameModeConfig.IsRaceMapSelectable(RaceMapType)` + `SelectableRaceMaps` skipping `RaceMapType.NeonCircuit` and `RaceMapType.KitchenCircuit` across Mode Select (clean centered symmetrical `4 + 4` Race map grid: Coastal, Construction, Desert, Snow on Row 1; Wipeout, Pinball, Creative Circuit, Random Map on Row 2), Lobby/Online map cycling, Race Random Map (`6` active instant circuits), Random Match (`30` combos), Tournament Race Cup (`WipeoutCircuit` replacing `NeonCircuit`), and saved `PlayerPrefs` fallback.
+- **Remove Purple Kraken & Reduce Pirate Galleon Derby Chaos (F-264 & F-265 — `NewArenasBuilder.cs`, `PlayerVehicleScript.cs`)**:
+  - Completely removed the giant purple Kraken head and its 3 slamming purple tentacles from `BuildPirateGalleonArena` (keeping the rubber-ducky cannons, center treasure chest, spilled rum barrels, giant flapping parrot, circling shark fin, and floating sea duckies).
+  - Toned down Pirate Galleon Derby chaos for smooth, enjoyable driving: slower rubber-ducky cannon cadence (`4.4s -> 7.8s`, initial delay `2.2s -> 4.5s`), softer ducky knockback (`20.5 -> 13.0 m/s`, up `9.5 -> 6.0 m/s`, stun `0.28 -> 0.16s`, hit cooldown `0.55 -> 1.10s`), calmer Treasure Chest pops (cooldown `3.4s -> 7.5s`, blast radius `11.5m -> 7.8m`, softer `13.5 m/s` pop), and compact milder spilled-rum puddles (`RumPuddleRadius 5.2 -> 3.6`, slip grip `0.26x -> 0.52x`).
+- **Verification Results**:
+  - Full EditMode: **`110/110` passed (`0` failures)** including F-263 disabled-map & cycling checks.
+  - Full PlayMode: **`106/106` passed (`0` failures)** including F-264 `GiantPirateKraken == null` assertion and `MemoryBudgetPlayModeTests` (`274 -> 274` materials, **`delta=0`**, `551.8 -> 551.8 MB`).
+  - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.

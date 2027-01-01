@@ -1292,7 +1292,7 @@ public class PlayerVehicleScript : MonoBehaviour
                 if (MotorBrawl.Derby.FryingPanArenaBehaviour.IsPointOnMeltingButter(transform.position))
                     gripRate *= 0.28f;
                 else if (MotorBrawl.Derby.PirateComedyArenaBehaviour.IsPointOnSpilledRum(transform.position))
-                    gripRate *= 0.26f;
+                    gripRate *= 0.52f;
                 else if (MotorBrawl.Derby.NukeDeskArenaBehaviour.IsPointOnSpilledCoffee(transform.position))
                     gripRate *= 0.38f;
                 else if (MotorBrawl.Race.RaceObstacleCourseBehaviour.IsPointOnSlipperyHazard(transform.position, out float raceSlipMult))
