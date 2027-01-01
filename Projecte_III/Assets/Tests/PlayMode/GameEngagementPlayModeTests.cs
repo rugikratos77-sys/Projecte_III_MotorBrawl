@@ -601,11 +601,13 @@ namespace MotorBrawl.Tests.PlayMode
                     object activeObs = obsType.GetProperty("ActiveInstance").GetValue(null);
                     Assert.IsNotNull(activeObs, $"F-259: {r.Map} must attach RaceObstacleCourseBehaviour!");
                     int hzCount = (int)obsType.GetProperty("TotalHazardCount").GetValue(activeObs);
-                    Assert.GreaterOrEqual(hzCount, 12, $"F-259: {r.Map} must spawn >= 12 live obstacle hazards (found {hzCount}).");
+                    Assert.GreaterOrEqual(hzCount, 8, $"F-259/F-261: {r.Map} must spawn >= 8 live obstacle hazards (found {hzCount}).");
+                    Assert.LessOrEqual(hzCount, 12, $"F-261: {r.Map} must stay uncluttered with <= 12 obstacles (found {hzCount}).");
                     if (r.Map == RaceMapType.SnowCircuit)
                     {
-                        // F-244: Every AlpineChalet & AlpinePine must sit strictly clear of the track deck!
+                        // F-244 / F-261: Every AlpineChalet & AlpinePine must sit strictly clear of the wide 22.4m track deck!
                         RaceTrackSample[] snowSamps = RaceCircuitEngine.GetCenterlineSamples(RaceMapType.SnowCircuit);
+                        float snowHalfW = RaceCircuitEngine.GetTrackHalfWidth(RaceMapType.SnowCircuit);
                         foreach (var go in UnityEngine.Object.FindObjectsOfType<GameObject>())
                         {
                             if (go == null) continue;
@@ -618,7 +620,7 @@ namespace MotorBrawl.Tests.PlayMode
                                         new Vector2(snowSamps[si].Position.x, snowSamps[si].Position.z));
                                     if (d < minDist) minDist = d;
                                 }
-                                float req = go.name.StartsWith("AlpineChalet_") ? (RaceCircuitEngine.TrackHalfWidth + 14f) : (RaceCircuitEngine.TrackHalfWidth + 8f);
+                                float req = go.name.StartsWith("AlpineChalet_") ? (snowHalfW + 14f) : (snowHalfW + 8f);
                                 Assert.Greater(minDist, req, $"F-244: {go.name} must never overlap Alpine Snow Pass track (dist={minDist:F1}m).");
                             }
                         }

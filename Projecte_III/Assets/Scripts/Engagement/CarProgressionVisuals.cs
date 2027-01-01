@@ -595,7 +595,7 @@ namespace MotorBrawl.Engagement
             }
 
             EnsureUnderglowQuads();
-            // F-254 / F-258: Sleek chassis-hugging underglow + luminous underbody neon tube staying 100% inside the car bay!
+            // F-262: Keep only the smooth soft ground underglow floor halos (removed 3D tube ring under chassis!)
             if (_glowOuterObj != null)
             {
                 _glowOuterObj.transform.localScale = isLobbyShowcase ? new Vector3(2.95f, 1f, 4.25f) : new Vector3(3.4f, 1f, 4.6f);
@@ -607,11 +607,7 @@ namespace MotorBrawl.Engagement
                 _glowInnerObj.SetActive(true);
             }
             if (_glowRingObj != null)
-            {
-                _glowRingObj.transform.localPosition = new Vector3(0f, -0.32f, -0.05f);
-                _glowRingObj.transform.localScale = isLobbyShowcase ? new Vector3(0.84f, 0.50f, 1.30f) : new Vector3(0.82f, 0.45f, 1.26f);
-                _glowRingObj.SetActive(true);
-            }
+                _glowRingObj.SetActive(false);
             ApplyUnderglowColorNow(0f);
         }
 
@@ -624,24 +620,6 @@ namespace MotorBrawl.Engagement
                 _glowOuterObj = CreateGlowQuad("MB_UnderglowOuter", new Vector3(0f, -0.44f, -0.05f), new Vector3(2.95f, 1f, 4.25f), quad, sharedMat, out _glowOuterRenderer);
             if (_glowInnerObj == null)
                 _glowInnerObj = CreateGlowQuad("MB_UnderglowInner", new Vector3(0f, -0.41f, -0.05f), new Vector3(2.15f, 1f, 3.25f), quad, sharedMat, out _glowInnerRenderer);
-            if (_glowRingObj == null)
-            {
-                if (_sharedNeonRingMesh == null)
-                {
-                    _sharedNeonRingMesh = CarHatMeshFactory.BuildTorusMesh("CarUnderglowNeonRing_v2", 1.18f, 0.065f, 36, 12);
-                    _sharedNeonRingMesh.hideFlags = HideFlags.DontUnloadUnusedAsset;
-                }
-                if (_sharedNeonRingMat == null)
-                {
-                    Shader s = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-                    _sharedNeonRingMat = new Material(s);
-                    _sharedNeonRingMat.name = "MB_SharedUnderglowNeonRing";
-                    _sharedNeonRingMat.hideFlags = HideFlags.DontUnloadUnusedAsset;
-                    _sharedNeonRingMat.color = Color.white;
-                    if (_sharedNeonRingMat.HasProperty("_BaseColor")) _sharedNeonRingMat.SetColor("_BaseColor", Color.white);
-                }
-                _glowRingObj = CreateGlowQuad("MB_UnderglowRing", new Vector3(0f, -0.32f, -0.05f), new Vector3(0.84f, 0.50f, 1.30f), _sharedNeonRingMesh, _sharedNeonRingMat, out _glowRingRenderer);
-            }
         }
 
         private GameObject CreateGlowQuad(string objName, Vector3 localPos, Vector3 localScale, Mesh mesh, Material sharedMat, out MeshRenderer mr)

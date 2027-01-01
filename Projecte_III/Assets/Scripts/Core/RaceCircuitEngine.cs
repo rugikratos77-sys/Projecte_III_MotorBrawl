@@ -47,8 +47,30 @@ namespace MotorBrawl.Core
         public const int CheckpointCount = 8;
         public const int RibbonSampleCount = 160;
         public const float TrackHalfWidth = 7.4f;
+        public const float ObstacleTrackHalfWidth = 11.2f; // F-261: 22.4m (+51% wider!) super-highway for obstacle-course Race circuits
         public const float TrackDeckThickness = 2.6f;
         public const float CheckpointTriggerRadius = 11.5f;
+        public const float ObstacleCheckpointTriggerRadius = 15.2f;
+
+        public static bool IsObstacleRaceMap(RaceMapType mapType)
+        {
+            return mapType == RaceMapType.DesertCanyon
+                || mapType == RaceMapType.SnowCircuit
+                || mapType == RaceMapType.NeonCircuit
+                || mapType == RaceMapType.WipeoutCircuit
+                || mapType == RaceMapType.KitchenCircuit
+                || mapType == RaceMapType.PinballCircuit;
+        }
+
+        public static float GetTrackHalfWidth(RaceMapType mapType)
+        {
+            return IsObstacleRaceMap(mapType) ? ObstacleTrackHalfWidth : TrackHalfWidth;
+        }
+
+        public static float GetCheckpointTriggerRadius(RaceMapType mapType)
+        {
+            return IsObstacleRaceMap(mapType) ? ObstacleCheckpointTriggerRadius : CheckpointTriggerRadius;
+        }
         public const int RaceItemBoxCount = 12;
         public const float RaceItemBoxRespawnSeconds = 5.5f;
 
@@ -164,132 +186,126 @@ namespace MotorBrawl.Core
             new Vector3(-24f, 0f, -54f), // P26: Bottom straight West
         };
 
-        // F-238: Desert Canyon Speedway (455m, mathematically verified minEdgeDot = +0.648, minClearance = 25.5m!)
+        // F-238 / F-261: Desert Canyon Speedway (480m, 22.4m wide, verified minEdgeDot = +0.997, minClearance = 49.0m!)
         private static readonly Vector3[] DesertCanyonControlPoints =
         {
-            new Vector3(  0f, 0f, -50f),
-            new Vector3( 32f, 0f, -50f),
-            new Vector3( 58f, 0f, -44f),
-            new Vector3( 70f, 0f, -26f),
-            new Vector3( 68f, 0f,  -4f),
-            new Vector3( 52f, 0f,  12f),
-            new Vector3( 28f, 0f,  16f),
-            new Vector3( 26f, 0f,  34f),
-            new Vector3( 44f, 0f,  46f),
-            new Vector3( 44f, 0f,  58f),
-            new Vector3( 24f, 0f,  64f),
-            new Vector3( -4f, 0f,  62f),
-            new Vector3(-32f, 0f,  56f),
-            new Vector3(-56f, 0f,  44f),
-            new Vector3(-66f, 0f,  24f),
-            new Vector3(-62f, 0f,   0f),
-            new Vector3(-48f, 0f, -16f),
-            new Vector3(-50f, 0f, -36f),
-            new Vector3(-32f, 0f, -50f),
+            new Vector3(  0f, 0f, -58f),
+            new Vector3( 38f, 0f, -58f),
+            new Vector3( 68f, 0f, -50f),
+            new Vector3( 82f, 0f, -28f),
+            new Vector3( 80f, 0f,   2f),
+            new Vector3( 64f, 0f,  30f),
+            new Vector3( 54f, 0f,  54f),
+            new Vector3( 28f, 0f,  70f),
+            new Vector3( -6f, 0f,  70f),
+            new Vector3(-40f, 0f,  64f),
+            new Vector3(-68f, 0f,  46f),
+            new Vector3(-78f, 0f,  20f),
+            new Vector3(-76f, 0f, -12f),
+            new Vector3(-64f, 0f, -40f),
+            new Vector3(-38f, 0f, -58f),
         };
 
-        // F-238: Alpine Snow Pass (413m, mathematically verified minEdgeDot = +0.978, minClearance = 32.2m!)
+        // F-238 / F-261: Alpine Snow Pass (468m, 22.4m wide, verified minEdgeDot = +0.991, minClearance = 44.9m!)
         private static readonly Vector3[] SnowCircuitControlPoints =
         {
-            new Vector3(  0f, 0f, -48f),
-            new Vector3( 30f, 0f, -48f),
-            new Vector3( 56f, 0f, -40f),
-            new Vector3( 68f, 0f, -20f),
-            new Vector3( 66f, 0f,   6f),
-            new Vector3( 52f, 0f,  26f),
-            new Vector3( 28f, 0f,  30f),
-            new Vector3( 12f, 0f,  18f),
-            new Vector3( -6f, 0f,  18f),
-            new Vector3(-16f, 0f,  36f),
-            new Vector3(-32f, 0f,  52f),
-            new Vector3(-54f, 0f,  48f),
-            new Vector3(-66f, 0f,  28f),
-            new Vector3(-66f, 0f,   0f),
-            new Vector3(-62f, 0f, -26f),
-            new Vector3(-48f, 0f, -44f),
-            new Vector3(-26f, 0f, -48f),
+            new Vector3(  0f, 0f, -56f),
+            new Vector3( 36f, 0f, -56f),
+            new Vector3( 66f, 0f, -46f),
+            new Vector3( 80f, 0f, -22f),
+            new Vector3( 78f, 0f,   8f),
+            new Vector3( 62f, 0f,  32f),
+            new Vector3( 34f, 0f,  38f),
+            new Vector3( 12f, 0f,  28f),
+            new Vector3(-10f, 0f,  30f),
+            new Vector3(-28f, 0f,  50f),
+            new Vector3(-54f, 0f,  58f),
+            new Vector3(-74f, 0f,  40f),
+            new Vector3(-78f, 0f,  10f),
+            new Vector3(-74f, 0f, -24f),
+            new Vector3(-56f, 0f, -48f),
+            new Vector3(-32f, 0f, -56f),
         };
 
-        // F-238: Neon Night Speedway (446m, mathematically verified minEdgeDot = +0.975, minClearance = 32.7m!)
+        // F-238 / F-261: Neon Night Speedway (490m, 22.4m wide, verified minEdgeDot = +0.994, minClearance = 50.4m!)
         private static readonly Vector3[] NeonCircuitControlPoints =
         {
-            new Vector3(  0f, 0f, -50f),
-            new Vector3( 36f, 0f, -50f),
-            new Vector3( 64f, 0f, -38f),
-            new Vector3( 74f, 0f, -14f),
-            new Vector3( 72f, 0f,  16f),
-            new Vector3( 58f, 0f,  42f),
-            new Vector3( 32f, 0f,  54f),
-            new Vector3(  6f, 0f,  48f),
-            new Vector3( -6f, 0f,  34f),
-            new Vector3(-22f, 0f,  34f),
-            new Vector3(-34f, 0f,  48f),
-            new Vector3(-56f, 0f,  48f),
-            new Vector3(-72f, 0f,  28f),
-            new Vector3(-74f, 0f,   0f),
-            new Vector3(-68f, 0f, -28f),
-            new Vector3(-50f, 0f, -46f),
-            new Vector3(-26f, 0f, -50f),
+            new Vector3(  0f, 0f, -58f),
+            new Vector3( 40f, 0f, -58f),
+            new Vector3( 72f, 0f, -44f),
+            new Vector3( 84f, 0f, -16f),
+            new Vector3( 82f, 0f,  18f),
+            new Vector3( 66f, 0f,  48f),
+            new Vector3( 36f, 0f,  62f),
+            new Vector3(  6f, 0f,  56f),
+            new Vector3(-16f, 0f,  52f),
+            new Vector3(-40f, 0f,  60f),
+            new Vector3(-68f, 0f,  50f),
+            new Vector3(-82f, 0f,  26f),
+            new Vector3(-82f, 0f,  -4f),
+            new Vector3(-74f, 0f, -34f),
+            new Vector3(-54f, 0f, -52f),
+            new Vector3(-30f, 0f, -58f),
         };
 
-        // F-259: Wipeout Carnival (433m, mathematically verified minEdgeDot = +0.993, minClearance = 33.8m!)
+        // F-259 / F-261: Wipeout Carnival (465m, 22.4m wide, verified minEdgeDot = +0.988, minClearance = 45.5m!)
         private static readonly Vector3[] WipeoutCircuitControlPoints =
         {
-            new Vector3(  0f, 0f, -52f),
-            new Vector3( 34f, 0f, -52f),
-            new Vector3( 62f, 0f, -44f),
-            new Vector3( 74f, 0f, -22f),
-            new Vector3( 72f, 0f,   6f),
-            new Vector3( 56f, 0f,  24f),
-            new Vector3( 48f, 0f,  44f),
-            new Vector3( 28f, 0f,  56f),
-            new Vector3(  0f, 0f,  46f),
-            new Vector3(-28f, 0f,  56f),
-            new Vector3(-54f, 0f,  48f),
-            new Vector3(-70f, 0f,  28f),
-            new Vector3(-72f, 0f,   0f),
-            new Vector3(-64f, 0f, -28f),
-            new Vector3(-48f, 0f, -48f),
-            new Vector3(-24f, 0f, -52f),
+            new Vector3(  0f, 0f, -56f),
+            new Vector3( 38f, 0f, -56f),
+            new Vector3( 68f, 0f, -46f),
+            new Vector3( 80f, 0f, -22f),
+            new Vector3( 78f, 0f,   8f),
+            new Vector3( 62f, 0f,  28f),
+            new Vector3( 50f, 0f,  48f),
+            new Vector3( 28f, 0f,  60f),
+            new Vector3(  0f, 0f,  50f),
+            new Vector3(-28f, 0f,  60f),
+            new Vector3(-58f, 0f,  52f),
+            new Vector3(-76f, 0f,  30f),
+            new Vector3(-78f, 0f,   0f),
+            new Vector3(-70f, 0f, -30f),
+            new Vector3(-52f, 0f, -50f),
+            new Vector3(-26f, 0f, -56f),
         };
 
-        // F-259: Kitchen Chaos (416m, mathematically verified minEdgeDot = +0.989, minClearance = 32.6m!)
+        // F-259 / F-261: Kitchen Chaos (458m, 22.4m wide, verified minEdgeDot = +0.984, minClearance = 45.9m!)
         private static readonly Vector3[] KitchenCircuitControlPoints =
         {
-            new Vector3(  0f, 0f, -50f),
-            new Vector3( 36f, 0f, -50f),
-            new Vector3( 64f, 0f, -40f),
-            new Vector3( 74f, 0f, -14f),
-            new Vector3( 64f, 0f,  10f),
-            new Vector3( 40f, 0f,  16f),
-            new Vector3( 26f, 0f,  34f),
-            new Vector3( 18f, 0f,  52f),
-            new Vector3( -6f, 0f,  58f),
-            new Vector3(-34f, 0f,  54f),
-            new Vector3(-58f, 0f,  42f),
-            new Vector3(-70f, 0f,  18f),
-            new Vector3(-68f, 0f, -12f),
-            new Vector3(-56f, 0f, -38f),
-            new Vector3(-32f, 0f, -50f),
+            new Vector3(  0f, 0f, -56f),
+            new Vector3( 40f, 0f, -56f),
+            new Vector3( 70f, 0f, -44f),
+            new Vector3( 82f, 0f, -16f),
+            new Vector3( 74f, 0f,  14f),
+            new Vector3( 52f, 0f,  24f),
+            new Vector3( 36f, 0f,  42f),
+            new Vector3( 16f, 0f,  60f),
+            new Vector3(-14f, 0f,  64f),
+            new Vector3(-44f, 0f,  58f),
+            new Vector3(-68f, 0f,  42f),
+            new Vector3(-78f, 0f,  16f),
+            new Vector3(-76f, 0f, -16f),
+            new Vector3(-62f, 0f, -42f),
+            new Vector3(-36f, 0f, -56f),
         };
 
-        // F-259: Pinball Madness (444m, mathematically verified minEdgeDot = +0.999, minClearance = 37.0m!)
+        // F-259 / F-261: Pinball Madness (466m, 22.4m wide, verified minEdgeDot = +0.998, minClearance = 48.5m!)
         private static readonly Vector3[] PinballCircuitControlPoints =
         {
-            new Vector3(  0f, 0f, -54f),
-            new Vector3( 36f, 0f, -54f),
-            new Vector3( 64f, 0f, -42f),
-            new Vector3( 76f, 0f, -14f),
-            new Vector3( 74f, 0f,  18f),
-            new Vector3( 60f, 0f,  46f),
-            new Vector3( 34f, 0f,  58f),
-            new Vector3(  0f, 0f,  58f),
-            new Vector3(-34f, 0f,  58f),
-            new Vector3(-62f, 0f,  46f),
-            new Vector3(-76f, 0f,  18f),
-            new Vector3(-72f, 0f, -14f),
-            new Vector3(-54f, 0f, -38f),
-            new Vector3(-30f, 0f, -54f),
+            new Vector3(  0f, 0f, -56f),
+            new Vector3( 38f, 0f, -56f),
+            new Vector3( 68f, 0f, -44f),
+            new Vector3( 80f, 0f, -14f),
+            new Vector3( 78f, 0f,  20f),
+            new Vector3( 64f, 0f,  48f),
+            new Vector3( 36f, 0f,  60f),
+            new Vector3(  0f, 0f,  60f),
+            new Vector3(-36f, 0f,  60f),
+            new Vector3(-64f, 0f,  48f),
+            new Vector3(-80f, 0f,  20f),
+            new Vector3(-76f, 0f, -14f),
+            new Vector3(-58f, 0f, -40f),
+            new Vector3(-32f, 0f, -56f),
         };
 
         private sealed class CircuitCache
@@ -546,7 +562,7 @@ namespace MotorBrawl.Core
                     }
                 }
 
-                float maxAcceptable = TrackHalfWidth * 1.85f;
+                float maxAcceptable = GetTrackHalfWidth(mapType) * 1.85f;
                 if (bestWindowIdx >= 0 && bestWindowSqr <= maxAcceptable * maxAcceptable)
                     return RefineSampleOnAdjacentSegments(cache, bestWindowIdx, flat, out lateralDistance);
             }
@@ -759,8 +775,9 @@ namespace MotorBrawl.Core
             CircuitCache cache = EnsureBuilt(mapType);
             RaceTrackSample nearest = ProjectPosition(carPos, hintProgress01, out float lateralDist, mapType);
 
+            float halfW = GetTrackHalfWidth(mapType);
             // If close to the cliff edge, pull back smoothly onto the safe centerline first!
-            if (lateralDist > TrackHalfWidth * 0.72f)
+            if (lateralDist > halfW * 0.72f)
             {
                 float safeLookAhead = (11f / Mathf.Max(1f, cache.TotalLength));
                 return SampleAtProgress(nearest.Progress01 + safeLookAhead, mapType).Position;
@@ -780,7 +797,7 @@ namespace MotorBrawl.Core
                 if (boxDist > 1.5f && boxDist < 14f && Vector3.Dot(toBox / boxDist, nearest.Forward) > 0.55f)
                 {
                     ProjectPosition(nearbyBoxPos.Value, nearest.Progress01, out float boxLat, mapType);
-                    if (boxLat <= TrackHalfWidth * 0.75f)
+                    if (boxLat <= halfW * 0.75f)
                         return nearbyBoxPos.Value;
                 }
             }
@@ -794,7 +811,7 @@ namespace MotorBrawl.Core
                 if (rivalDist > 1.8f && rivalDist < 7.5f && Vector3.Dot(toRival / rivalDist, nearest.Forward) > 0.45f)
                 {
                     ProjectPosition(nearbyRivalPos.Value, nearest.Progress01, out float rivalLat, mapType);
-                    if (rivalLat <= TrackHalfWidth * 0.65f)
+                    if (rivalLat <= halfW * 0.65f)
                         return Vector3.Lerp(baseGoal, nearbyRivalPos.Value, 0.52f);
                 }
             }
@@ -1166,11 +1183,12 @@ namespace MotorBrawl.Core
                 return list;
             }
 
-            private static bool IsNearCheckpoint(Vector3 worldPos, RaceCheckpoint cp)
+            private bool IsNearCheckpoint(Vector3 worldPos, RaceCheckpoint cp)
             {
                 float dx = worldPos.x - cp.Position.x;
                 float dz = worldPos.z - cp.Position.z;
-                return (dx * dx + dz * dz) <= (CheckpointTriggerRadius * CheckpointTriggerRadius);
+                float rad = GetCheckpointTriggerRadius(_mapType);
+                return (dx * dx + dz * dz) <= (rad * rad);
             }
         }
 

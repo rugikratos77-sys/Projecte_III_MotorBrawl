@@ -56,25 +56,26 @@ namespace MotorBrawl.Race
             Material cactusMat = GetMat(mats, owned, "DesertCactusGreen", new Color(0.24f, 0.62f, 0.26f, 1f), 0.20f);
             Material timberMat = GetMat(mats, owned, "DesertTimber", new Color(0.50f, 0.30f, 0.16f, 1f), 0.18f);
 
+            float halfW = RaceCircuitEngine.GetTrackHalfWidth(RaceMapType.DesertCanyon);
             BuildRibbonDeckAndCurbs(root, samples, RaceMapType.DesertCanyon, roadMat, sideMat, curbA, curbB, owned);
-            BuildStartFinishGantry(root, samples, timberMat, curbA, curbB, owned, mats);
+            BuildStartFinishGantry(root, samples, timberMat, curbA, curbB, owned, mats, halfW);
             BuildViaductPiersAndFloor(root, samples, sideMat, duneMat, -12.0f);
 
             // 14 Sculpted Layered Red-Rock Mesas around the desert canyon
             Vector3[] mesas =
             {
                 new Vector3(  0f, -12f,   8f), new Vector3( 22f, -12f, -16f),
-                new Vector3(-16f, -12f,  24f), new Vector3(-84f, -12f,  40f),
-                new Vector3(-86f, -12f, -16f), new Vector3(-76f, -12f, -66f),
-                new Vector3( 88f, -12f,  38f), new Vector3( 90f, -12f, -24f),
-                new Vector3( 78f, -12f, -68f), new Vector3( 10f, -12f,  78f),
-                new Vector3(-38f, -12f,  76f), new Vector3( 52f, -12f,  74f),
-                new Vector3(  8f, -12f, -78f), new Vector3(-42f, -12f, -76f)
+                new Vector3(-16f, -12f,  24f), new Vector3(-102f, -12f,  46f),
+                new Vector3(-104f, -12f, -18f), new Vector3(-92f, -12f, -74f),
+                new Vector3(106f, -12f,  42f), new Vector3(108f, -12f, -26f),
+                new Vector3( 94f, -12f, -76f), new Vector3( 10f, -12f,  94f),
+                new Vector3(-42f, -12f,  92f), new Vector3( 58f, -12f,  90f),
+                new Vector3(  8f, -12f, -92f), new Vector3(-46f, -12f, -90f)
             };
             for (int i = 0; i < mesas.Length; i++)
             {
                 float w = (i < 3) ? 13f : 22f;
-                if (!IsClearOfTrack(samples, mesas[i], RaceCircuitEngine.TrackHalfWidth + w * 0.65f + 8f))
+                if (!IsClearOfTrack(samples, mesas[i], halfW + w * 0.65f + 8f))
                     continue;
                 // Keep inner infield mesas below road deck level so aerial Race cameras never get blocked!
                 float h = (i < 3) ? 10.5f : (14f + (i % 4) * 5.5f);
@@ -85,23 +86,23 @@ namespace MotorBrawl.Race
                 CreateDeco(PrimitiveType.Cylinder, "Cap", m.transform, new Vector3(0f, h * 0.80f, 0f), Quaternion.identity, new Vector3(w * 0.72f, h * 0.22f, w * 0.72f), mesaCapMat);
             }
 
-            // 2 Iconic Natural Sandstone Canyon Arches spanning cleanly high over the track!
-            BuildTrackSpanArch(root, samples[samples.Length / 2], "DesertCanyonArch_North", 13.5f, mesaRedMat, mesaCapMat);
-            BuildTrackSpanArch(root, samples[samples.Length / 6], "DesertCanyonArch_East", 13.5f, mesaRedMat, mesaCapMat);
+            // 2 Iconic Natural Sandstone Canyon Arches spanning cleanly high over the wide 22.4m track!
+            BuildTrackSpanArch(root, samples[samples.Length / 2], "DesertCanyonArch_North", 14.5f, mesaRedMat, mesaCapMat, halfW);
+            BuildTrackSpanArch(root, samples[samples.Length / 6], "DesertCanyonArch_East", 14.5f, mesaRedMat, mesaCapMat, halfW);
 
-            // 20 Saguaro Cacti strictly clear of the track deck
+            // 20 Saguaro Cacti strictly clear of the wide track deck
             for (int c = 0; c < 20; c++)
             {
                 RaceTrackSample s = samples[(c * 8 + 4) % samples.Length];
                 float side = (c % 2 == 0) ? 1f : -1f;
-                Vector3 pos = s.Position + s.Right * (side * (RaceCircuitEngine.TrackHalfWidth + 12.5f));
+                Vector3 pos = s.Position + s.Right * (side * (halfW + 13.5f));
                 pos.y = -11.8f;
-                if (!IsClearOfTrack(samples, pos, RaceCircuitEngine.TrackHalfWidth + 7.5f))
+                if (!IsClearOfTrack(samples, pos, halfW + 8.0f))
                     continue;
                 BuildSaguaroCactus(root, $"Cactus_{c}", pos, 1.35f + (c % 3) * 0.35f, cactusMat);
             }
 
-            // F-259: Convert Desert Canyon into a Western Indiana-Jones Boulder & ACME TNT Obstacle Gauntlet!
+            // F-259 / F-261: Well-spaced Western Boulder & ACME TNT Obstacle Course (9 iconic hazards on a huge 22.4m highway!)
             var obs = root.gameObject.AddComponent<RaceObstacleCourseBehaviour>();
             obs.Initialize(RaceMapType.DesertCanyon, samples, owned);
 
@@ -110,77 +111,73 @@ namespace MotorBrawl.Race
             Material tarMat = GetMat(mats, owned, "DesertTarSlick", new Color(0.11f, 0.10f, 0.12f, 1f), 0.82f);
             Material geyserGlow = GetMat(mats, owned, "DesertSandGeyser", new Color(1.00f, 0.66f, 0.18f, 1f), 0.92f, unlit: true);
 
-            // 4 Giant Rolling Indiana-Jones Sandstone Boulders charging against traffic!
-            float[] boulderProgs = { 0.18f, 0.42f, 0.66f, 0.86f };
+            // 2 Giant Rolling Sandstone Boulders with huge passing lanes on either side!
+            float[] boulderProgs = { 0.28f, 0.72f };
             for (int i = 0; i < boulderProgs.Length; i++)
             {
                 GameObject bRoot = new GameObject($"DesertRollingBoulder_{i}");
                 bRoot.transform.SetParent(root, false);
                 GameObject rock = CreateDeco(PrimitiveType.Sphere, "BoulderMesh", bRoot.transform,
-                    Vector3.zero, Quaternion.identity, new Vector3(4.8f, 4.5f, 4.8f), mesaRedMat);
+                    Vector3.zero, Quaternion.identity, new Vector3(4.0f, 3.8f, 4.0f), mesaRedMat);
                 CreateDeco(PrimitiveType.Cube, "RockCragA", rock.transform,
                     new Vector3(0.28f, 0.22f, 0.18f), Quaternion.Euler(25f, 40f, 15f), Vector3.one * 0.68f, mesaCapMat);
                 CreateDeco(PrimitiveType.Cube, "RockCragB", rock.transform,
                     new Vector3(-0.26f, -0.20f, -0.22f), Quaternion.Euler(55f, 12f, 40f), Vector3.one * 0.62f, sideMat);
-                obs.AddRoller(bRoot.transform, rock.transform, boulderProgs[i], -0.058f,
-                    (i % 2 == 0) ? -2.2f : 2.2f, 2.8f, 1.05f, i * 1.5f, 2.45f, 2.30f, 24.5f, 10.5f, bounceHop: true,
+                obs.AddRoller(bRoot.transform, rock.transform, boulderProgs[i], -0.044f,
+                    (i % 2 == 0) ? -3.4f : 3.4f, 2.8f, 0.85f, i * 1.8f, 2.05f, 1.95f, 13.5f, 6.5f, bounceHop: true,
                     CartoonUITheme.HotOrange, CartoonUITheme.SunGold);
             }
 
-            // 4 Swinging Giant Western Cactus-Log Sweepers!
-            int[] sweepIdx = { 28, 60, 96, 128 };
+            // 2 Compact Rotating Cactus Sweepers (leaving 6m clear bypass lanes on BOTH left & right!)
+            int[] sweepIdx = { 46, 118 };
             for (int i = 0; i < sweepIdx.Length; i++)
             {
                 RaceTrackSample s = samples[sweepIdx[i] % samples.Length];
                 GameObject hub = new GameObject($"DesertCactusSweeper_{i}");
                 hub.transform.SetParent(root, false);
                 hub.transform.localPosition = s.Position;
-                CreateDeco(PrimitiveType.Cylinder, "Pylon", hub.transform, new Vector3(0f, 1.1f, 0f), Quaternion.identity, new Vector3(2.0f, 1.1f, 2.0f), timberMat);
+                CreateDeco(PrimitiveType.Cylinder, "Pylon", hub.transform, new Vector3(0f, 1.0f, 0f), Quaternion.identity, new Vector3(1.8f, 1.0f, 1.8f), timberMat);
                 GameObject piv = new GameObject("Pivot");
                 piv.transform.SetParent(hub.transform, false);
-                piv.transform.localPosition = new Vector3(0f, 1.4f, 0f);
-                CreateDeco(PrimitiveType.Cylinder, "Beam", piv.transform, Vector3.zero, Quaternion.Euler(90f, 0f, 0f), new Vector3(1.1f, 5.9f, 1.1f), cactusMat);
-                CreateDeco(PrimitiveType.Sphere, "SpikyEndA", piv.transform, new Vector3(0f, 0f, 5.8f), Quaternion.identity, Vector3.one * 1.7f, curbA);
-                CreateDeco(PrimitiveType.Sphere, "SpikyEndB", piv.transform, new Vector3(0f, 0f, -5.8f), Quaternion.identity, Vector3.one * 1.7f, curbA);
-                obs.AddSweeper(piv.transform, s.Position, 6.1f, (i % 2 == 0 ? 1f : -1f) * 102f, i * 70f, 23.0f, 9.5f, CartoonUITheme.HotOrange, CartoonUITheme.SunGold);
+                piv.transform.localPosition = new Vector3(0f, 1.35f, 0f);
+                CreateDeco(PrimitiveType.Cylinder, "Beam", piv.transform, Vector3.zero, Quaternion.Euler(90f, 0f, 0f), new Vector3(1.0f, 5.0f, 1.0f), cactusMat);
+                CreateDeco(PrimitiveType.Sphere, "SpikyEndA", piv.transform, new Vector3(0f, 0f, 4.9f), Quaternion.identity, Vector3.one * 1.5f, curbA);
+                CreateDeco(PrimitiveType.Sphere, "SpikyEndB", piv.transform, new Vector3(0f, 0f, -4.9f), Quaternion.identity, Vector3.one * 1.5f, curbA);
+                obs.AddSweeper(piv.transform, s.Position, 5.2f, (i % 2 == 0 ? 1f : -1f) * 76f, i * 70f, 13.0f, 6.0f, CartoonUITheme.HotOrange, CartoonUITheme.SunGold);
             }
 
-            // 6 Pulsing ACME TNT Explosive Crates in apex lanes!
-            int[] tntIdx = { 20, 44, 72, 86, 114, 140 };
+            // 2 Well-Spaced ACME TNT Explosive Crates!
+            int[] tntIdx = { 24, 92 };
             for (int i = 0; i < tntIdx.Length; i++)
             {
                 RaceTrackSample s = samples[tntIdx[i] % samples.Length];
-                Vector3 wp = s.Position + s.Right * ((i % 2 == 0) ? -2.4f : 2.4f);
+                Vector3 wp = s.Position + s.Right * ((i % 2 == 0) ? -4.8f : 4.8f);
                 GameObject crate = new GameObject($"DesertAcmeTnt_{i}");
                 crate.transform.SetParent(root, false);
                 crate.transform.localPosition = wp;
-                CreateDeco(PrimitiveType.Cube, "Box", crate.transform, new Vector3(0f, 1.15f, 0f), Quaternion.identity, Vector3.one * 2.3f, tntRed);
-                CreateDeco(PrimitiveType.Cube, "Band", crate.transform, new Vector3(0f, 1.15f, 0f), Quaternion.identity, new Vector3(2.42f, 0.55f, 2.42f), tntBand);
-                obs.AddTntCrate(crate, wp, 2.55f);
+                CreateDeco(PrimitiveType.Cube, "Box", crate.transform, new Vector3(0f, 1.10f, 0f), Quaternion.identity, Vector3.one * 2.2f, tntRed);
+                CreateDeco(PrimitiveType.Cube, "Band", crate.transform, new Vector3(0f, 1.10f, 0f), Quaternion.identity, new Vector3(2.32f, 0.52f, 2.32f), tntBand);
+                obs.AddTntCrate(crate, wp, 2.25f);
             }
 
-            // 4 Desert Sand-Geyser Launch Vents + 3 Tar Oil Slicks!
-            int[] geyserIdx = { 36, 78, 108, 136 };
+            // 2 Desert Sand-Geyser Launch Vents + 1 Wide Tar Oil Slick!
+            int[] geyserIdx = { 66, 136 };
             for (int i = 0; i < geyserIdx.Length; i++)
             {
                 RaceTrackSample s = samples[geyserIdx[i] % samples.Length];
-                Vector3 wp = s.Position + s.Right * ((i % 2 == 0) ? 2.1f : -2.1f);
+                Vector3 wp = s.Position + s.Right * ((i % 2 == 0) ? 4.4f : -4.4f);
                 GameObject g = new GameObject($"DesertSandGeyser_{i}");
                 g.transform.SetParent(root, false);
                 g.transform.localPosition = wp;
-                GameObject ring = CreateDeco(PrimitiveType.Cylinder, "Rim", g.transform, new Vector3(0f, 0.10f, 0f), Quaternion.identity, new Vector3(4.6f, 0.10f, 4.6f), geyserGlow);
-                GameObject plume = CreateDeco(PrimitiveType.Cylinder, "SandPlume", g.transform, new Vector3(0f, -0.4f, 0f), Quaternion.identity, new Vector3(3.0f, 2.6f, 3.0f), duneMat);
-                obs.AddPopUpLauncher(plume.transform, ring.transform, wp, 2.6f, -0.4f, 3.2f, 3.5f, i * 0.88f, 19.0f, 9.0f, CartoonUITheme.HotOrange, CartoonUITheme.SunGold);
+                GameObject ring = CreateDeco(PrimitiveType.Cylinder, "Rim", g.transform, new Vector3(0f, 0.10f, 0f), Quaternion.identity, new Vector3(4.4f, 0.10f, 4.4f), geyserGlow);
+                GameObject plume = CreateDeco(PrimitiveType.Cylinder, "SandPlume", g.transform, new Vector3(0f, -0.4f, 0f), Quaternion.identity, new Vector3(2.8f, 2.5f, 2.8f), duneMat);
+                obs.AddPopUpLauncher(plume.transform, ring.transform, wp, 2.35f, -0.4f, 3.0f, 4.4f, i * 1.4f, 13.0f, 6.0f, CartoonUITheme.HotOrange, CartoonUITheme.SunGold);
             }
 
-            int[] tarIdx = { 50, 102, 146 };
-            for (int i = 0; i < tarIdx.Length; i++)
-            {
-                RaceTrackSample s = samples[tarIdx[i] % samples.Length];
-                Vector3 wp = s.Position + s.Right * ((i % 2 == 0) ? -1.8f : 1.8f);
-                CreateDeco(PrimitiveType.Cylinder, $"DesertTarSlick_{i}", root, wp + Vector3.up * 0.06f, Quaternion.identity, new Vector3(7.2f, 0.05f, 7.2f), tarMat);
-                obs.AddSlipZone(wp, 3.8f, 0.24f);
-            }
+            RaceTrackSample tarSample = samples[104 % samples.Length];
+            Vector3 tarPos = tarSample.Position - tarSample.Right * 3.8f;
+            CreateDeco(PrimitiveType.Cylinder, "DesertTarSlick_0", root, tarPos + Vector3.up * 0.06f, Quaternion.identity, new Vector3(7.4f, 0.05f, 7.4f), tarMat);
+            obs.AddSlipZone(tarPos, 3.8f, 0.42f);
         }
 
         private static void BuildSaguaroCactus(Transform parent, string name, Vector3 pos, float scale, Material mat)
@@ -218,26 +215,27 @@ namespace MotorBrawl.Race
             Material warmWinMat = GetMat(mats, owned, "AlpineWarmWin", new Color(1.00f, 0.86f, 0.32f, 1f), 0.95f, unlit: true);
             Material skiRedMat = GetMat(mats, owned, "AlpineSkiRed", new Color(0.94f, 0.22f, 0.24f, 1f), 0.30f);
 
+            float halfW = RaceCircuitEngine.GetTrackHalfWidth(RaceMapType.SnowCircuit);
             BuildRibbonDeckAndCurbs(root, samples, RaceMapType.SnowCircuit, roadMat, sideMat, curbA, curbB, owned);
-            BuildStartFinishGantry(root, samples, woodMat, skiRedMat, curbB, owned, mats);
+            BuildStartFinishGantry(root, samples, woodMat, skiRedMat, curbB, owned, mats, halfW);
             BuildViaductPiersAndFloor(root, samples, sideMat, snowFloorMat, -12.0f);
 
             // Shimmering Frozen Glacial Lake beneath the Eastern loop
             CreateDeco(PrimitiveType.Cylinder, "AlpineFrozenLake", root, new Vector3(44f, -11.6f, -18f), Quaternion.identity, new Vector3(62f, 0.4f, 54f), lakeMat);
 
-            // F-244: Cozy Mountain Ski Chalets strictly placed far outside the road perimeter (with top roofs below track deck!)
+            // F-244 / F-261: Cozy Mountain Ski Chalets strictly placed far outside the wide 22.4m road perimeter!
             Vector3[] chalets =
             {
                 new Vector3(-24f, -12f, -14f),
-                new Vector3(-92f, -12f,  26f),
-                new Vector3(-90f, -12f, -32f),
-                new Vector3( 92f, -12f,  42f),
-                new Vector3( 94f, -12f, -24f),
-                new Vector3(  2f, -12f,  76f)
+                new Vector3(-110f, -12f,  26f),
+                new Vector3(-108f, -12f, -32f),
+                new Vector3(110f, -12f,  42f),
+                new Vector3(112f, -12f, -24f),
+                new Vector3(  2f, -12f,  92f)
             };
             for (int c = 0; c < chalets.Length; c++)
             {
-                if (!IsClearOfTrack(samples, chalets[c], RaceCircuitEngine.TrackHalfWidth + 16.0f))
+                if (!IsClearOfTrack(samples, chalets[c], halfW + 16.0f))
                     continue;
                 GameObject ch = new GameObject($"AlpineChalet_{c}");
                 ch.transform.SetParent(root, false);
@@ -248,17 +246,16 @@ namespace MotorBrawl.Race
                 CreateDeco(PrimitiveType.Cube, "WindowGlow", ch.transform, new Vector3(0f, 3.8f, -4.85f), Quaternion.identity, new Vector3(4.2f, 2.8f, 0.35f), warmWinMat);
             }
 
-            // 32 Snow-Capped Evergreen Pine Trees strictly clear of BOTH the track deck AND the frozen glacial lake!
+            // 32 Snow-Capped Evergreen Pine Trees strictly clear of BOTH the wide track deck AND the frozen glacial lake!
             for (int p = 0; p < 32; p++)
             {
                 RaceTrackSample s = samples[(p * 5 + 2) % samples.Length];
                 float side = (p % 2 == 0) ? 1f : -1f;
-                Vector3 pos = s.Position + s.Right * (side * (RaceCircuitEngine.TrackHalfWidth + 13.5f + (p % 3) * 4.5f));
+                Vector3 pos = s.Position + s.Right * (side * (halfW + 13.5f + (p % 3) * 4.5f));
                 pos.y = -11.8f;
-                // Keep the shimmering frozen glacial lake & the entire track surface 100% clear of pine trees!
                 if (Vector2.Distance(new Vector2(pos.x, pos.z), new Vector2(44f, -18f)) < 32f)
                     continue;
-                if (!IsClearOfTrack(samples, pos, RaceCircuitEngine.TrackHalfWidth + 9.0f))
+                if (!IsClearOfTrack(samples, pos, halfW + 9.0f))
                     continue;
                 GameObject pine = new GameObject($"AlpinePine_{p}");
                 pine.transform.SetParent(root, false);
@@ -269,7 +266,7 @@ namespace MotorBrawl.Race
                 CreateDeco(PrimitiveType.Cylinder, "SnowTip", pine.transform, new Vector3(0f, 9.8f, 0f), Quaternion.identity, new Vector3(2.5f, 1.2f, 2.5f), curbB);
             }
 
-            // F-259: Convert Alpine Snow Pass into a Chaotic Avalanche Snowball, Snowman Bumper & Black-Ice Obstacle Gauntlet!
+            // F-259 / F-261: Playable, Wide Alpine Snow Pass Obstacle Course (9 iconic hazards on a huge 22.4m road!)
             var obs = root.gameObject.AddComponent<RaceObstacleCourseBehaviour>();
             obs.Initialize(RaceMapType.SnowCircuit, samples, owned);
 
@@ -278,79 +275,75 @@ namespace MotorBrawl.Race
             Material hatBlackMat = GetMat(mats, owned, "AlpineSnowmanHat", new Color(0.12f, 0.13f, 0.18f, 1f), 0.30f);
             Material cryoGlow = GetMat(mats, owned, "AlpineCryoGlow", new Color(0.24f, 0.94f, 1.00f, 1f), 0.95f, unlit: true);
 
-            // 4 Giant Avalanche Snowballs tumbling backwards against traffic!
-            float[] snowProgs = { 0.17f, 0.41f, 0.65f, 0.87f };
+            // 2 Giant Avalanche Snowballs with massive passing room!
+            float[] snowProgs = { 0.26f, 0.74f };
             for (int i = 0; i < snowProgs.Length; i++)
             {
                 GameObject sb = new GameObject($"AlpineAvalancheSnowball_{i}");
                 sb.transform.SetParent(root, false);
                 GameObject ball = CreateDeco(PrimitiveType.Sphere, "SnowSphere", sb.transform,
-                    Vector3.zero, Quaternion.identity, Vector3.one * 5.2f, curbB);
+                    Vector3.zero, Quaternion.identity, Vector3.one * 4.4f, curbB);
                 CreateDeco(PrimitiveType.Cylinder, "IceSwirl", ball.transform,
                     Vector3.zero, Quaternion.identity, new Vector3(1.03f, 0.16f, 1.03f), curbA);
-                obs.AddRoller(sb.transform, ball.transform, snowProgs[i], -0.062f,
-                    (i % 2 == 0) ? 2.4f : -2.4f, 2.9f, 1.1f, i * 1.4f, 2.65f, 2.60f, 25.5f, 11.0f, bounceHop: true,
+                obs.AddRoller(sb.transform, ball.transform, snowProgs[i], -0.046f,
+                    (i % 2 == 0) ? 3.5f : -3.5f, 2.8f, 0.88f, i * 1.6f, 2.25f, 2.20f, 13.5f, 6.5f, bounceHop: true,
                     new Color(0.55f, 0.94f, 1.0f, 1f), Color.white);
             }
 
-            // 4 Giant Swinging Frozen-Log Ski Sweepers!
-            int[] logIdx = { 30, 64, 100, 132 };
+            // 2 Compact Rotating Frozen-Log Ski Sweepers (6m open bypass lanes on both sides!)
+            int[] logIdx = { 48, 118 };
             for (int i = 0; i < logIdx.Length; i++)
             {
                 RaceTrackSample s = samples[logIdx[i] % samples.Length];
                 GameObject hub = new GameObject($"AlpineSkiSweeper_{i}");
                 hub.transform.SetParent(root, false);
                 hub.transform.localPosition = s.Position;
-                CreateDeco(PrimitiveType.Cylinder, "Post", hub.transform, new Vector3(0f, 1.1f, 0f), Quaternion.identity, new Vector3(2.1f, 1.1f, 2.1f), skiRedMat);
+                CreateDeco(PrimitiveType.Cylinder, "Post", hub.transform, new Vector3(0f, 1.0f, 0f), Quaternion.identity, new Vector3(1.9f, 1.0f, 1.9f), skiRedMat);
                 GameObject piv = new GameObject("Pivot");
                 piv.transform.SetParent(hub.transform, false);
-                piv.transform.localPosition = new Vector3(0f, 1.4f, 0f);
-                CreateDeco(PrimitiveType.Cylinder, "FrozenLog", piv.transform, Vector3.zero, Quaternion.Euler(90f, 0f, 0f), new Vector3(1.15f, 6.0f, 1.15f), woodMat);
-                CreateDeco(PrimitiveType.Sphere, "SnowCapA", piv.transform, new Vector3(0f, 0f, 5.9f), Quaternion.identity, Vector3.one * 1.75f, curbB);
-                CreateDeco(PrimitiveType.Sphere, "SnowCapB", piv.transform, new Vector3(0f, 0f, -5.9f), Quaternion.identity, Vector3.one * 1.75f, curbB);
-                obs.AddSweeper(piv.transform, s.Position, 6.2f, (i % 2 == 0 ? 1f : -1f) * 108f, i * 80f, 23.5f, 9.5f, new Color(0.24f, 0.92f, 1.0f, 1f), Color.white);
+                piv.transform.localPosition = new Vector3(0f, 1.35f, 0f);
+                CreateDeco(PrimitiveType.Cylinder, "FrozenLog", piv.transform, Vector3.zero, Quaternion.Euler(90f, 0f, 0f), new Vector3(1.05f, 5.0f, 1.05f), woodMat);
+                CreateDeco(PrimitiveType.Sphere, "SnowCapA", piv.transform, new Vector3(0f, 0f, 4.9f), Quaternion.identity, Vector3.one * 1.55f, curbB);
+                CreateDeco(PrimitiveType.Sphere, "SnowCapB", piv.transform, new Vector3(0f, 0f, -4.9f), Quaternion.identity, Vector3.one * 1.55f, curbB);
+                obs.AddSweeper(piv.transform, s.Position, 5.2f, (i % 2 == 0 ? 1f : -1f) * 78f, i * 80f, 13.0f, 6.0f, new Color(0.24f, 0.92f, 1.0f, 1f), Color.white);
             }
 
-            // 6 Bouncy Carrot-Nose Cartoon Snowmen Bumpers lining chicanes!
-            int[] smIdx = { 20, 44, 74, 88, 114, 142 };
+            // 2 Bouncy Carrot-Nose Cartoon Snowmen Bumpers offset wide on the flanks!
+            int[] smIdx = { 26, 94 };
             for (int i = 0; i < smIdx.Length; i++)
             {
                 RaceTrackSample s = samples[smIdx[i] % samples.Length];
-                Vector3 wp = s.Position + s.Right * ((i % 2 == 0) ? -2.7f : 2.7f);
+                Vector3 wp = s.Position + s.Right * ((i % 2 == 0) ? -5.2f : 5.2f);
                 GameObject sm = new GameObject($"AlpineSnowmanBumper_{i}");
                 sm.transform.SetParent(root, false);
                 sm.transform.localPosition = wp;
                 sm.transform.localRotation = Quaternion.LookRotation(-s.Forward, Vector3.up);
-                CreateDeco(PrimitiveType.Sphere, "Bottom", sm.transform, new Vector3(0f, 1.4f, 0f), Quaternion.identity, Vector3.one * 3.1f, curbB);
-                CreateDeco(PrimitiveType.Sphere, "Head", sm.transform, new Vector3(0f, 3.3f, 0f), Quaternion.identity, Vector3.one * 2.1f, curbB);
-                CreateDeco(PrimitiveType.Cylinder, "Scarf", sm.transform, new Vector3(0f, 2.5f, 0f), Quaternion.identity, new Vector3(2.2f, 0.25f, 2.2f), skiRedMat);
-                CreateDeco(PrimitiveType.Cylinder, "CarrotNose", sm.transform, new Vector3(0f, 3.3f, 1.35f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.45f, 0.75f, 0.45f), carrotMat);
-                CreateDeco(PrimitiveType.Cylinder, "TopHat", sm.transform, new Vector3(0f, 4.65f, 0f), Quaternion.identity, new Vector3(1.5f, 0.65f, 1.5f), hatBlackMat);
-                obs.AddBumper(sm.transform, wp, 1.85f, 24.5f, 10.0f, Color.white, new Color(0.24f, 0.92f, 1.0f, 1f));
+                CreateDeco(PrimitiveType.Sphere, "Bottom", sm.transform, new Vector3(0f, 1.4f, 0f), Quaternion.identity, Vector3.one * 3.0f, curbB);
+                CreateDeco(PrimitiveType.Sphere, "Head", sm.transform, new Vector3(0f, 3.2f, 0f), Quaternion.identity, Vector3.one * 2.0f, curbB);
+                CreateDeco(PrimitiveType.Cylinder, "Scarf", sm.transform, new Vector3(0f, 2.45f, 0f), Quaternion.identity, new Vector3(2.1f, 0.24f, 2.1f), skiRedMat);
+                CreateDeco(PrimitiveType.Cylinder, "CarrotNose", sm.transform, new Vector3(0f, 3.2f, 1.30f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.44f, 0.72f, 0.44f), carrotMat);
+                CreateDeco(PrimitiveType.Cylinder, "TopHat", sm.transform, new Vector3(0f, 4.55f, 0f), Quaternion.identity, new Vector3(1.45f, 0.62f, 1.45f), hatBlackMat);
+                obs.AddBumper(sm.transform, wp, 1.75f, 14.0f, 6.0f, Color.white, new Color(0.24f, 0.92f, 1.0f, 1f));
             }
 
-            // 5 Mirror Black-Ice Slip Sheets (0.20x wild hockey-rink drift!) + 4 Erupting Cryo-Geysers!
-            int[] iceIdx = { 16, 48, 82, 110, 146 };
+            // 2 Controllable Black-Ice Rally Sheets + 1 Cryo-Geyser!
+            int[] iceIdx = { 66, 138 };
             for (int i = 0; i < iceIdx.Length; i++)
             {
                 RaceTrackSample s = samples[iceIdx[i] % samples.Length];
-                Vector3 wp = s.Position + s.Right * ((i % 2 == 0) ? 1.8f : -1.8f);
+                Vector3 wp = s.Position + s.Right * ((i % 2 == 0) ? 3.8f : -3.8f);
                 CreateDeco(PrimitiveType.Cylinder, $"AlpineBlackIceSheet_{i}", root, wp + Vector3.up * 0.06f, Quaternion.identity, new Vector3(8.2f, 0.05f, 8.2f), blackIceMat);
-                obs.AddSlipZone(wp, 4.3f, 0.20f);
+                obs.AddSlipZone(wp, 4.2f, 0.42f);
             }
 
-            int[] cryoIdx = { 38, 70, 104, 138 };
-            for (int i = 0; i < cryoIdx.Length; i++)
-            {
-                RaceTrackSample s = samples[cryoIdx[i] % samples.Length];
-                Vector3 wp = s.Position + s.Right * ((i % 2 == 0) ? -2.1f : 2.1f);
-                GameObject g = new GameObject($"AlpineCryoGeyser_{i}");
-                g.transform.SetParent(root, false);
-                g.transform.localPosition = wp;
-                GameObject ring = CreateDeco(PrimitiveType.Cylinder, "Ring", g.transform, new Vector3(0f, 0.10f, 0f), Quaternion.identity, new Vector3(4.6f, 0.10f, 4.6f), cryoGlow);
-                GameObject jet = CreateDeco(PrimitiveType.Cylinder, "FrostJet", g.transform, new Vector3(0f, -0.4f, 0f), Quaternion.identity, new Vector3(2.8f, 2.8f, 2.8f), curbA);
-                obs.AddPopUpLauncher(jet.transform, ring.transform, wp, 2.6f, -0.4f, 3.4f, 3.4f, i * 0.85f, 20.0f, 8.5f, new Color(0.24f, 0.94f, 1.0f, 1f), Color.white);
-            }
+            RaceTrackSample cryoS = samples[106 % samples.Length];
+            Vector3 cryoPos = cryoS.Position - cryoS.Right * 4.2f;
+            GameObject cg = new GameObject("AlpineCryoGeyser_0");
+            cg.transform.SetParent(root, false);
+            cg.transform.localPosition = cryoPos;
+            GameObject cRing = CreateDeco(PrimitiveType.Cylinder, "Ring", cg.transform, new Vector3(0f, 0.10f, 0f), Quaternion.identity, new Vector3(4.4f, 0.10f, 4.4f), cryoGlow);
+            GameObject cJet = CreateDeco(PrimitiveType.Cylinder, "FrostJet", cg.transform, new Vector3(0f, -0.4f, 0f), Quaternion.identity, new Vector3(2.6f, 2.6f, 2.6f), curbA);
+            obs.AddPopUpLauncher(cJet.transform, cRing.transform, cryoPos, 2.35f, -0.4f, 3.2f, 4.4f, 0.8f, 13.5f, 5.5f, new Color(0.24f, 0.94f, 1.0f, 1f), Color.white);
         }
 
         // =========================================================================
@@ -372,34 +365,35 @@ namespace MotorBrawl.Race
             Material abyssMat = GetMat(mats, owned, "NeonAbyssFloor", new Color(0.05f, 0.04f, 0.12f, 1f), 0.15f);
             Material towerMat = GetMat(mats, owned, "NeonTowerDark", new Color(0.10f, 0.09f, 0.22f, 1f), 0.25f);
 
+            float halfW = RaceCircuitEngine.GetTrackHalfWidth(RaceMapType.NeonCircuit);
             BuildRibbonDeckAndCurbs(root, samples, RaceMapType.NeonCircuit, roadMat, sideMat, curbCyan, curbMag, owned);
-            BuildStartFinishGantry(root, samples, sideMat, curbCyan, curbMag, owned, mats);
+            BuildStartFinishGantry(root, samples, sideMat, curbCyan, curbMag, owned, mats, halfW);
             BuildViaductPiersAndFloor(root, samples, sideMat, abyssMat, -13.0f);
 
             // Synthwave laser grid lines across the dark abyss floor below
             for (int g = -4; g <= 4; g++)
             {
-                CreateDeco(PrimitiveType.Cube, $"SynthGridX_{g}", root, new Vector3(0f, -12.6f, g * 34f), Quaternion.identity, new Vector3(320f, 0.2f, 0.9f), curbMag);
-                CreateDeco(PrimitiveType.Cube, $"SynthGridZ_{g}", root, new Vector3(g * 34f, -12.6f, 0f), Quaternion.identity, new Vector3(0.9f, 0.2f, 320f), curbCyan);
+                CreateDeco(PrimitiveType.Cube, $"SynthGridX_{g}", root, new Vector3(0f, -12.6f, g * 34f), Quaternion.identity, new Vector3(340f, 0.2f, 0.9f), curbMag);
+                CreateDeco(PrimitiveType.Cube, $"SynthGridZ_{g}", root, new Vector3(g * 34f, -12.6f, 0f), Quaternion.identity, new Vector3(0.9f, 0.2f, 340f), curbCyan);
             }
 
-            // 6 Giant Glowing Tron Neon Light-Arches arching directly over the highway!
+            // 6 Giant Glowing Tron Neon Light-Arches arching directly over the wide 22.4m highway!
             int[] archIndices = { 18, 42, 66, 92, 118, 142 };
             Material[] archColors = { curbCyan, curbMag, neonGold };
             for (int a = 0; a < archIndices.Length; a++)
             {
                 int idx = archIndices[a] % samples.Length;
-                BuildTrackSpanArch(root, samples[idx], $"NeonLaserArch_{a}", 11.5f, sideMat, archColors[a % archColors.Length]);
+                BuildTrackSpanArch(root, samples[idx], $"NeonLaserArch_{a}", 12.5f, sideMat, archColors[a % archColors.Length], halfW);
             }
 
-            // 18 Glowing Cyber Skyline Monoliths strictly outside the speedway track!
+            // 18 Glowing Cyber Skyline Monoliths strictly outside the wide speedway track!
             for (int t = 0; t < 18; t++)
             {
                 float ang = (t * 20f + 5f) * Mathf.Deg2Rad;
-                float dist = (t % 2 == 0) ? 98f : 116f;
+                float dist = (t % 2 == 0) ? 114f : 132f;
                 float h = 34f + (t % 4) * 10f;
                 Vector3 pos = new Vector3(Mathf.Cos(ang) * dist, -13f + h * 0.5f, Mathf.Sin(ang) * dist);
-                if (!IsClearOfTrack(samples, pos, RaceCircuitEngine.TrackHalfWidth + 16f))
+                if (!IsClearOfTrack(samples, pos, halfW + 16f))
                     continue;
                 GameObject tw = new GameObject($"NeonMonolith_{t}");
                 tw.transform.SetParent(root, false);
@@ -409,45 +403,45 @@ namespace MotorBrawl.Race
                 CreateDeco(PrimitiveType.Cube, "NeonMid", tw.transform, new Vector3(0f, h * 0.14f, 0f), Quaternion.identity, new Vector3(14.5f, 1.4f, 14.5f), archColors[(t + 1) % archColors.Length]);
             }
 
-            // F-259: Convert Neon Night Speedway into a Cyber Laser-Wiper, Pop-Up Piston & Troll-Turbo Obstacle Gauntlet!
+            // F-259 / F-261: Playable, Wide Neon Speedway Obstacle Course (9 iconic hazards on a huge 22.4m road!)
             var obs = root.gameObject.AddComponent<RaceObstacleCourseBehaviour>();
             obs.Initialize(RaceMapType.NeonCircuit, samples, owned);
 
-            // 4 Sweeping Giant Synthwave Laser-Wiper Gates!
-            int[] laserIdx = { 28, 62, 100, 134 };
+            // 2 Compact Rotating Synthwave Laser-Wiper Gates (6m clear bypass lanes on both left & right!)
+            int[] laserIdx = { 44, 114 };
             for (int i = 0; i < laserIdx.Length; i++)
             {
                 RaceTrackSample s = samples[laserIdx[i] % samples.Length];
                 GameObject hub = new GameObject($"NeonLaserWiper_{i}");
                 hub.transform.SetParent(root, false);
                 hub.transform.localPosition = s.Position;
-                CreateDeco(PrimitiveType.Cylinder, "Core", hub.transform, new Vector3(0f, 1.1f, 0f), Quaternion.identity, new Vector3(2.0f, 1.1f, 2.0f), sideMat);
-                CreateDeco(PrimitiveType.Sphere, "Emitter", hub.transform, new Vector3(0f, 2.2f, 0f), Quaternion.identity, Vector3.one * 1.6f, neonGold);
+                CreateDeco(PrimitiveType.Cylinder, "Core", hub.transform, new Vector3(0f, 1.0f, 0f), Quaternion.identity, new Vector3(1.9f, 1.0f, 1.9f), sideMat);
+                CreateDeco(PrimitiveType.Sphere, "Emitter", hub.transform, new Vector3(0f, 2.0f, 0f), Quaternion.identity, Vector3.one * 1.45f, neonGold);
                 GameObject piv = new GameObject("LaserPivot");
                 piv.transform.SetParent(hub.transform, false);
                 piv.transform.localPosition = new Vector3(0f, 1.35f, 0f);
                 Material beamMat = (i % 2 == 0) ? curbMag : curbCyan;
-                CreateDeco(PrimitiveType.Cube, "LaserBeam", piv.transform, Vector3.zero, Quaternion.identity, new Vector3(0.75f, 0.75f, 12.6f), beamMat);
-                obs.AddSweeper(piv.transform, s.Position, 6.4f, (i % 2 == 0 ? 1f : -1f) * 124f, i * 60f, 25.5f, 10.0f, new Color(1.0f, 0.2f, 0.8f, 1f), new Color(0.12f, 0.96f, 1.0f, 1f));
+                CreateDeco(PrimitiveType.Cube, "LaserBeam", piv.transform, Vector3.zero, Quaternion.identity, new Vector3(0.68f, 0.68f, 10.4f), beamMat);
+                obs.AddSweeper(piv.transform, s.Position, 5.2f, (i % 2 == 0 ? 1f : -1f) * 82f, i * 60f, 13.5f, 6.0f, new Color(1.0f, 0.2f, 0.8f, 1f), new Color(0.12f, 0.96f, 1.0f, 1f));
             }
 
-            // 5 Pop-Up Hydraulic Cyber-Pistons slamming out of the cyber-road!
-            int[] pistIdx = { 20, 48, 82, 114, 144 };
+            // 2 Pop-Up Hydraulic Cyber-Pistons with slow clear warning pulse!
+            int[] pistIdx = { 68, 136 };
             for (int i = 0; i < pistIdx.Length; i++)
             {
                 RaceTrackSample s = samples[pistIdx[i] % samples.Length];
-                Vector3 wp = s.Position + s.Right * ((i % 2 == 0) ? -2.3f : 2.3f);
+                Vector3 wp = s.Position + s.Right * ((i % 2 == 0) ? -4.5f : 4.5f);
                 GameObject p = new GameObject($"NeonCyberPiston_{i}");
                 p.transform.SetParent(root, false);
                 p.transform.localPosition = wp;
-                GameObject ring = CreateDeco(PrimitiveType.Cylinder, "WarnPad", p.transform, new Vector3(0f, 0.10f, 0f), Quaternion.identity, new Vector3(4.8f, 0.10f, 4.8f), curbMag);
-                GameObject shaft = CreateDeco(PrimitiveType.Cylinder, "PistonColumn", p.transform, new Vector3(0f, -0.4f, 0f), Quaternion.identity, new Vector3(3.4f, 2.5f, 3.4f), curbCyan);
-                obs.AddPopUpLauncher(shaft.transform, ring.transform, wp, 2.7f, -0.4f, 3.5f, 3.1f, i * 0.65f, 21.0f, 10.0f, new Color(0.12f, 0.96f, 1.0f, 1f), new Color(1.0f, 0.2f, 0.8f, 1f));
+                GameObject ring = CreateDeco(PrimitiveType.Cylinder, "WarnPad", p.transform, new Vector3(0f, 0.10f, 0f), Quaternion.identity, new Vector3(4.5f, 0.10f, 4.5f), curbMag);
+                GameObject shaft = CreateDeco(PrimitiveType.Cylinder, "PistonColumn", p.transform, new Vector3(0f, -0.4f, 0f), Quaternion.identity, new Vector3(3.1f, 2.4f, 3.1f), curbCyan);
+                obs.AddPopUpLauncher(shaft.transform, ring.transform, wp, 2.35f, -0.4f, 3.1f, 4.2f, i * 1.3f, 13.5f, 6.0f, new Color(0.12f, 0.96f, 1.0f, 1f), new Color(1.0f, 0.2f, 0.8f, 1f));
             }
 
-            // 8 Glowing Neon Pinball Bumpers forming a wild high-speed chicane (first pair visible right down opening straight!)
-            int[] nbIdx = { 10, 13, 36, 40, 72, 76, 120, 124 };
-            float[] nbLane = { 2.7f, -2.7f, -2.8f, 2.8f, 2.8f, -2.8f, -2.6f, 2.6f };
+            // 3 Glowing Neon Pinball Bumpers spaced wide apart (1st visible on opening straight!)
+            int[] nbIdx = { 12, 86, 126 };
+            float[] nbLane = { 5.2f, -5.2f, 5.0f };
             for (int i = 0; i < nbIdx.Length; i++)
             {
                 RaceTrackSample s = samples[nbIdx[i] % samples.Length];
@@ -455,21 +449,21 @@ namespace MotorBrawl.Race
                 GameObject bp = new GameObject($"NeonBumper_{i}");
                 bp.transform.SetParent(root, false);
                 bp.transform.localPosition = wp;
-                CreateDeco(PrimitiveType.Cylinder, "Base", bp.transform, new Vector3(0f, 1.1f, 0f), Quaternion.identity, new Vector3(3.4f, 1.1f, 3.4f), sideMat);
-                CreateDeco(PrimitiveType.Cylinder, "RingGlow", bp.transform, new Vector3(0f, 1.85f, 0f), Quaternion.identity, new Vector3(3.7f, 0.45f, 3.7f), (i % 2 == 0) ? curbCyan : curbMag);
-                obs.AddBumper(bp.transform, wp, 1.95f, 26.0f, 9.5f, new Color(0.12f, 0.96f, 1.0f, 1f), CartoonUITheme.SunGold, usePinballBell: true);
+                CreateDeco(PrimitiveType.Cylinder, "Base", bp.transform, new Vector3(0f, 1.0f, 0f), Quaternion.identity, new Vector3(3.2f, 1.0f, 3.2f), sideMat);
+                CreateDeco(PrimitiveType.Cylinder, "RingGlow", bp.transform, new Vector3(0f, 1.75f, 0f), Quaternion.identity, new Vector3(3.5f, 0.42f, 3.5f), (i % 2 == 0) ? curbCyan : curbMag);
+                obs.AddBumper(bp.transform, wp, 1.80f, 14.5f, 6.0f, new Color(0.12f, 0.96f, 1.0f, 1f), CartoonUITheme.SunGold, usePinballBell: true);
             }
 
-            // 5 Troll Turbo-Trap Launch Strips rocketing reckless speedsters toward hairpin edges!
-            int[] tbIdx = { 16, 54, 90, 108, 140 };
+            // 2 Fun Forward-Angled Neon Turbo Boost Strips!
+            int[] tbIdx = { 28, 98 };
             for (int i = 0; i < tbIdx.Length; i++)
             {
                 RaceTrackSample s = samples[tbIdx[i] % samples.Length];
-                Vector3 wp = s.Position + s.Right * ((i % 2 == 0) ? 2.2f : -2.2f);
-                Vector3 angledDir = (s.Forward * 0.90f + s.Right * ((i % 2 == 0) ? 0.42f : -0.42f)).normalized;
+                Vector3 wp = s.Position + s.Right * ((i % 2 == 0) ? -4.4f : 4.4f);
+                Vector3 boostDir = (s.Forward * 0.97f + s.Right * ((i % 2 == 0) ? 0.22f : -0.22f)).normalized;
                 CreateDeco(PrimitiveType.Cube, $"NeonTrollTurbo_{i}", root,
-                    wp + Vector3.up * 0.06f, Quaternion.LookRotation(angledDir, Vector3.up), new Vector3(3.5f, 0.06f, 6.4f), neonGold);
-                obs.AddTrollTurbo(wp, angledDir, 3.2f, 39.0f);
+                    wp + Vector3.up * 0.06f, Quaternion.LookRotation(boostDir, Vector3.up), new Vector3(3.6f, 0.06f, 6.4f), neonGold);
+                obs.AddTrollTurbo(wp, boostDir, 3.0f, 33.0f);
             }
         }
 
@@ -486,7 +480,7 @@ namespace MotorBrawl.Race
             Material curbMatB,
             List<Object> owned)
         {
-            float halfW = RaceCircuitEngine.TrackHalfWidth;
+            float halfW = RaceCircuitEngine.GetTrackHalfWidth(mapType);
             float thick = RaceCircuitEngine.TrackDeckThickness;
             float totalLen = RaceCircuitEngine.GetTotalTrackLength(mapType);
 
@@ -631,7 +625,7 @@ namespace MotorBrawl.Race
             return m;
         }
 
-        internal static void BuildStartFinishGantry(Transform root, RaceTrackSample[] samples, Material pillarMat, Material accentA, Material accentB, List<Object> owned, Dictionary<string, Material> mats)
+        internal static void BuildStartFinishGantry(Transform root, RaceTrackSample[] samples, Material pillarMat, Material accentA, Material accentB, List<Object> owned, Dictionary<string, Material> mats, float halfWidth = RaceCircuitEngine.TrackHalfWidth)
         {
             RaceTrackSample start = samples[0];
             Quaternion rot = Quaternion.LookRotation(start.Forward, Vector3.up);
@@ -640,7 +634,7 @@ namespace MotorBrawl.Race
             gantry.transform.localPosition = start.Position;
             gantry.transform.localRotation = rot;
 
-            float span = RaceCircuitEngine.TrackHalfWidth + 1.4f;
+            float span = halfWidth + 1.4f;
             CreateDeco(PrimitiveType.Cube, "PillarL", gantry.transform, new Vector3(-span, 5.2f, 0f), Quaternion.identity, new Vector3(1.5f, 10.4f, 1.5f), pillarMat);
             CreateDeco(PrimitiveType.Cube, "PillarR", gantry.transform, new Vector3( span, 5.2f, 0f), Quaternion.identity, new Vector3(1.5f, 10.4f, 1.5f), pillarMat);
             CreateDeco(PrimitiveType.Cube, "Beam", gantry.transform, new Vector3(0f, 10.0f, 0f), Quaternion.identity, new Vector3(span * 2f + 2f, 1.8f, 1.6f), accentA);
@@ -649,13 +643,13 @@ namespace MotorBrawl.Race
             // Checkered Start/Finish floor strip sitting cleanly at y = +0.06f
             Material white = GetMat(mats, owned, "CheckeredWhite", Color.white, 0.2f);
             Material black = GetMat(mats, owned, "CheckeredBlack", new Color(0.10f, 0.11f, 0.14f, 1f), 0.2f);
-            int cols = 10;
-            float cellW = (RaceCircuitEngine.TrackHalfWidth * 1.86f) / cols;
+            int cols = 12;
+            float cellW = (halfWidth * 1.86f) / cols;
             for (int r = 0; r < 2; r++)
             {
                 for (int c = 0; c < cols; c++)
                 {
-                    float lx = -RaceCircuitEngine.TrackHalfWidth * 0.93f + (c + 0.5f) * cellW;
+                    float lx = -halfWidth * 0.93f + (c + 0.5f) * cellW;
                     float lz = (r - 0.5f) * cellW;
                     CreateDeco(PrimitiveType.Cube, $"Check_{r}_{c}", gantry.transform,
                         new Vector3(lx, 0.055f, lz), Quaternion.identity,
@@ -664,14 +658,14 @@ namespace MotorBrawl.Race
             }
         }
 
-        internal static void BuildTrackSpanArch(Transform root, RaceTrackSample sample, string name, float height, Material pillarMat, Material glowMat)
+        internal static void BuildTrackSpanArch(Transform root, RaceTrackSample sample, string name, float height, Material pillarMat, Material glowMat, float halfWidth = RaceCircuitEngine.TrackHalfWidth)
         {
             GameObject arch = new GameObject(name);
             arch.transform.SetParent(root, false);
             arch.transform.localPosition = sample.Position;
             arch.transform.localRotation = Quaternion.LookRotation(sample.Forward, Vector3.up);
 
-            float span = RaceCircuitEngine.TrackHalfWidth + 2.2f;
+            float span = halfWidth + 2.2f;
             CreateDeco(PrimitiveType.Cube, "LegL", arch.transform, new Vector3(-span, height * 0.5f - 2f, 0f), Quaternion.identity, new Vector3(2.2f, height + 4f, 2.6f), pillarMat);
             CreateDeco(PrimitiveType.Cube, "LegR", arch.transform, new Vector3( span, height * 0.5f - 2f, 0f), Quaternion.identity, new Vector3(2.2f, height + 4f, 2.6f), pillarMat);
             CreateDeco(PrimitiveType.Cube, "Span", arch.transform, new Vector3(0f, height, 0f), Quaternion.identity, new Vector3(span * 2f + 2.6f, 2.0f, 2.6f), glowMat);

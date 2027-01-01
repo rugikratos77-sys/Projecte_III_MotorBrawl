@@ -342,13 +342,15 @@ namespace MotorBrawl.Tests.EditMode
                     Assert.AreEqual(RaceCircuitEngine.CheckpointCount, RaceCircuitEngine.GetCheckpoints(rm).Length);
                     Assert.AreEqual(RaceCircuitEngine.RaceItemBoxCount, RaceCircuitEngine.ComputeItemBoxPositions(rm).Length);
 
+                    float halfW = RaceCircuitEngine.GetTrackHalfWidth(rm);
+                    Assert.GreaterOrEqual(halfW, 11.0f, $"F-261: Obstacle circuit {rm} must be wide (>= 22m total).");
                     float minEdgeDot = 1f;
                     for (int i = 0; i < samples.Length; i++)
                     {
                         var a = samples[i];
                         var b = samples[(i + 1) % samples.Length];
-                        Vector3 lSeg = (b.Position - b.Right * RaceCircuitEngine.TrackHalfWidth) - (a.Position - a.Right * RaceCircuitEngine.TrackHalfWidth);
-                        Vector3 rSeg = (b.Position + b.Right * RaceCircuitEngine.TrackHalfWidth) - (a.Position + a.Right * RaceCircuitEngine.TrackHalfWidth);
+                        Vector3 lSeg = (b.Position - b.Right * halfW) - (a.Position - a.Right * halfW);
+                        Vector3 rSeg = (b.Position + b.Right * halfW) - (a.Position + a.Right * halfW);
                         float dL = Vector3.Dot(lSeg.normalized, a.Forward);
                         float dR = Vector3.Dot(rSeg.normalized, a.Forward);
                         minEdgeDot = Mathf.Min(minEdgeDot, Mathf.Min(dL, dR));

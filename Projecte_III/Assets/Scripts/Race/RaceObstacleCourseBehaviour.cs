@@ -383,13 +383,13 @@ namespace MotorBrawl.Race
             });
         }
 
-        public void AddSlipZone(Vector3 worldPos, float radius, float gripMultiplier = 0.22f)
+        public void AddSlipZone(Vector3 worldPos, float radius, float gripMultiplier = 0.40f)
         {
             _slipZones.Add(new SlipZoneHazard
             {
                 WorldPos = worldPos,
                 Radius = radius,
-                GripMultiplier = Mathf.Clamp(gripMultiplier, 0.14f, 0.65f)
+                GripMultiplier = Mathf.Clamp(gripMultiplier, 0.34f, 0.72f)
             });
         }
 
@@ -452,8 +452,9 @@ namespace MotorBrawl.Race
                     r.Progress01 = 0.50f;
 
                 RaceTrackSample s = RaceCircuitEngine.SampleAtProgress(r.Progress01, _mapType);
+                float maxLane = RaceCircuitEngine.GetTrackHalfWidth(_mapType) - 3.0f;
                 float lane = r.BaseLaneOffset + Mathf.Sin(t * r.LaneSwayFreq + r.Phase) * r.LaneSwayAmp;
-                lane = Mathf.Clamp(lane, -(RaceCircuitEngine.TrackHalfWidth - 1.4f), RaceCircuitEngine.TrackHalfWidth - 1.4f);
+                lane = Mathf.Clamp(lane, -maxLane, maxLane);
                 float hop = r.BounceHop ? Mathf.Abs(Mathf.Sin(t * 4.4f + r.Phase)) * 1.45f : 0f;
                 Vector3 pos = s.Position + s.Right * lane + Vector3.up * (r.HeightOffset + hop);
 
@@ -462,7 +463,7 @@ namespace MotorBrawl.Race
                 if (r.SpinMesh != null)
                 {
                     float spinDir = r.SpeedProgressPerSec >= 0f ? 1f : -1f;
-                    r.SpinMesh.Rotate(Vector3.right, spinDir * 290f * dt, Space.Self);
+                    r.SpinMesh.Rotate(Vector3.right, spinDir * 240f * dt, Space.Self);
                 }
 
                 if (!applyPhysics) continue;
@@ -473,16 +474,16 @@ namespace MotorBrawl.Race
                         continue;
                     Vector3 delta = car.position - pos;
                     delta.y = 0f;
-                    float hitDist = r.Radius + 1.55f;
-                    if (delta.sqrMagnitude <= hitDist * hitDist && Mathf.Abs(car.position.y - pos.y) < 3.6f)
+                    float hitDist = r.Radius + 1.15f;
+                    if (delta.sqrMagnitude <= hitDist * hitDist && Mathf.Abs(car.position.y - pos.y) < 3.4f)
                     {
-                        r.CarCooldowns[p] = 0.72f;
+                        r.CarCooldowns[p] = 1.15f;
                         Vector3 push = delta.sqrMagnitude > 0.01f ? delta.normalized : (s.Right * (lane >= 0f ? -1f : 1f));
-                        // Push slightly sideways + along roller velocity for hilarious bowling-pin deflection!
-                        Vector3 launch = (push * 0.75f + s.Forward * (r.SpeedProgressPerSec < 0f ? -0.35f : 0.35f)).normalized;
-                        ApplyComedyKnock(pv, rb, launch * r.Impulse, r.UpPop, 0.38f, 8.5f);
-                        DerbyArenaManager.SpawnDerbySparkBurst(pos + Vector3.up * 1.0f, r.SparkA, r.SparkB, 24, 15f);
-                        RaceCircuitManager.TriggerCameraShake(0.85f, 0.22f);
+                        // F-261: Playful comedic nudge instead of brutal cliff-yeet!
+                        Vector3 launch = (push * 0.80f + s.Forward * (r.SpeedProgressPerSec < 0f ? -0.20f : 0.20f)).normalized;
+                        ApplyComedyKnock(pv, rb, launch * r.Impulse, r.UpPop, 0.22f, 5.0f);
+                        DerbyArenaManager.SpawnDerbySparkBurst(pos + Vector3.up * 1.0f, r.SparkA, r.SparkB, 20, 13f);
+                        RaceCircuitManager.TriggerCameraShake(0.65f, 0.18f);
                         PlaySfx(_whackClip, 0.92f + (i % 3) * 0.09f);
                     }
                 }
@@ -527,14 +528,14 @@ namespace MotorBrawl.Race
                     float along = Vector3.Dot(rel, armDir);
                     if (Mathf.Abs(along) > sw.ArmHalfLength + 0.9f) continue;
                     float perp = Mathf.Abs(Vector3.Dot(rel, sweepNormal));
-                    if (perp <= 1.75f)
+                    if (perp <= 1.50f)
                     {
-                        sw.CarCooldowns[p] = 0.65f;
+                        sw.CarCooldowns[p] = 1.05f;
                         float sign = along >= 0f ? 1f : -1f;
                         Vector3 kick = (sweepNormal * sign + rel.normalized * 0.35f).normalized;
-                        ApplyComedyKnock(pv, rb, kick * sw.Impulse, sw.UpPop, 0.40f, 10.0f);
-                        DerbyArenaManager.SpawnDerbySparkBurst(car.position + Vector3.up * 1.1f, sw.SparkA, sw.SparkB, 22, 14f);
-                        RaceCircuitManager.TriggerCameraShake(0.75f, 0.20f);
+                        ApplyComedyKnock(pv, rb, kick * sw.Impulse, sw.UpPop, 0.22f, 5.5f);
+                        DerbyArenaManager.SpawnDerbySparkBurst(car.position + Vector3.up * 1.1f, sw.SparkA, sw.SparkB, 18, 13f);
+                        RaceCircuitManager.TriggerCameraShake(0.55f, 0.16f);
                         PlaySfx(_whackClip, 1.05f);
                     }
                 }
@@ -614,12 +615,12 @@ namespace MotorBrawl.Race
                     Vector3 closest = pw.AnchorPos + pw.PunchDir * Mathf.Clamp(along, 0f, ext + 1.2f);
                     float dx = car.position.x - closest.x;
                     float dz = car.position.z - closest.z;
-                    if (dx * dx + dz * dz <= 2.45f * 2.45f)
+                    if (dx * dx + dz * dz <= 2.10f * 2.10f)
                     {
-                        pw.CarCooldowns[p] = 0.85f;
-                        ApplyComedyKnock(pv, rb, pw.PunchDir * pw.Impulse, pw.UpPop, 0.48f, 11.5f);
-                        DerbyArenaManager.SpawnDerbySparkBurst(gloveTip, CartoonUITheme.HotCrimson, CartoonUITheme.SunGold, 28, 17f);
-                        RaceCircuitManager.TriggerCameraShake(1.1f, 0.28f);
+                        pw.CarCooldowns[p] = 1.20f;
+                        ApplyComedyKnock(pv, rb, pw.PunchDir * pw.Impulse, pw.UpPop, 0.24f, 6.0f);
+                        DerbyArenaManager.SpawnDerbySparkBurst(gloveTip, CartoonUITheme.HotCrimson, CartoonUITheme.SunGold, 22, 14f);
+                        RaceCircuitManager.TriggerCameraShake(0.75f, 0.20f);
                         PlaySfx(_whackClip, 0.78f);
                     }
                 }
@@ -681,14 +682,14 @@ namespace MotorBrawl.Race
                         continue;
                     float dx = car.position.x - pu.WorldPos.x;
                     float dz = car.position.z - pu.WorldPos.z;
-                    if (dx * dx + dz * dz <= (pu.Radius + 1.1f) * (pu.Radius + 1.1f) && car.position.y < 5.5f)
+                    if (dx * dx + dz * dz <= (pu.Radius + 0.85f) * (pu.Radius + 0.85f) && car.position.y < 5.0f)
                     {
-                        pu.CarCooldowns[p] = 0.90f;
+                        pu.CarCooldowns[p] = 1.25f;
                         Vector3 outDir = new Vector3(dx, 0f, dz);
                         outDir = outDir.sqrMagnitude > 0.05f ? outDir.normalized : Vector3.right;
-                        ApplyComedyKnock(pv, rb, outDir * pu.OutwardImpulse, pu.UpImpulse, 0.44f, 8.0f);
-                        DerbyArenaManager.SpawnDerbySparkBurst(car.position + Vector3.up * 0.8f, pu.SparkA, pu.SparkB, 28, 16f);
-                        RaceCircuitManager.TriggerCameraShake(0.95f, 0.26f);
+                        ApplyComedyKnock(pv, rb, outDir * pu.OutwardImpulse, pu.UpImpulse, 0.24f, 4.5f);
+                        DerbyArenaManager.SpawnDerbySparkBurst(car.position + Vector3.up * 0.8f, pu.SparkA, pu.SparkB, 22, 14f);
+                        RaceCircuitManager.TriggerCameraShake(0.65f, 0.20f);
                         PlaySfx(pu.UseToastAudio ? _toastDingClip : _boingClip, 1.12f);
                     }
                 }
@@ -729,15 +730,15 @@ namespace MotorBrawl.Race
                         continue;
                     Vector3 delta = car.position - b.WorldPos;
                     delta.y = 0f;
-                    float hitR = b.Radius + 1.45f;
-                    if (delta.sqrMagnitude <= hitR * hitR && Mathf.Abs(car.position.y - b.WorldPos.y) < 3.8f)
+                    float hitR = b.Radius + 1.15f;
+                    if (delta.sqrMagnitude <= hitR * hitR && Mathf.Abs(car.position.y - b.WorldPos.y) < 3.6f)
                     {
-                        b.CarCooldowns[p] = 0.45f;
+                        b.CarCooldowns[p] = 0.85f;
                         b.PulseTimer = 0.28f;
                         Vector3 pushDir = delta.sqrMagnitude > 0.01f ? delta.normalized : Vector3.forward;
-                        ApplyComedyKnock(pv, rb, pushDir * b.Impulse, b.UpPop, 0.28f, 6.5f);
-                        DerbyArenaManager.SpawnDerbySparkBurst(b.WorldPos + Vector3.up * 1.4f, b.SparkA, b.SparkB, 22, 15f);
-                        RaceCircuitManager.TriggerCameraShake(0.65f, 0.18f);
+                        ApplyComedyKnock(pv, rb, pushDir * b.Impulse, b.UpPop, 0.18f, 4.0f);
+                        DerbyArenaManager.SpawnDerbySparkBurst(b.WorldPos + Vector3.up * 1.4f, b.SparkA, b.SparkB, 18, 13f);
+                        RaceCircuitManager.TriggerCameraShake(0.50f, 0.15f);
                         PlaySfx(b.UsePinballBell ? _toastDingClip : _boingClip, 0.96f + (i % 4) * 0.09f);
                     }
                 }
@@ -773,15 +774,15 @@ namespace MotorBrawl.Race
                             if (along >= 0.4f && along <= fl.Length + 1.2f)
                             {
                                 Vector3 perpVec = Vector3.Cross(Vector3.up, fDir).normalized;
-                                if (Mathf.Abs(Vector3.Dot(rel, perpVec)) <= 2.35f)
+                                if (Mathf.Abs(Vector3.Dot(rel, perpVec)) <= 2.00f)
                                 {
-                                    fl.CarCooldowns[p] = 0.65f;
+                                    fl.CarCooldowns[p] = 1.10f;
                                     fl.SnapTimer = 0.26f;
-                                    // Launch across the track & slightly forward like an arcade pinball shot!
-                                    Vector3 launchDir = (perpVec * (fl.SnapDeltaYaw >= 0f ? 1f : -1f) + fDir * 0.45f).normalized;
-                                    ApplyComedyKnock(pv, rb, launchDir * fl.Impulse, fl.UpPop, 0.40f, 11.0f);
-                                    DerbyArenaManager.SpawnDerbySparkBurst(car.position + Vector3.up * 1.0f, CartoonUITheme.SunGold, new Color(0.14f, 0.96f, 1.0f, 1f), 26, 17f);
-                                    RaceCircuitManager.TriggerCameraShake(0.85f, 0.22f);
+                                    // Launch playfully across the wide track without throwing off cliffs!
+                                    Vector3 launchDir = (perpVec * (fl.SnapDeltaYaw >= 0f ? 1f : -1f) + fDir * 0.55f).normalized;
+                                    ApplyComedyKnock(pv, rb, launchDir * fl.Impulse, fl.UpPop, 0.22f, 5.5f);
+                                    DerbyArenaManager.SpawnDerbySparkBurst(car.position + Vector3.up * 1.0f, CartoonUITheme.SunGold, new Color(0.14f, 0.96f, 1.0f, 1f), 20, 14f);
+                                    RaceCircuitManager.TriggerCameraShake(0.65f, 0.18f);
                                     PlaySfx(_toastDingClip, 1.22f);
                                 }
                             }
@@ -827,12 +828,12 @@ namespace MotorBrawl.Race
                     if (dx * dx + dz * dz <= c.Radius * c.Radius && Mathf.Abs(car.position.y - c.WorldPos.y) < 3.2f)
                     {
                         c.CrateObj.SetActive(false);
-                        c.RespawnTimer = 3.5f;
+                        c.RespawnTimer = 4.5f;
                         Vector3 push = new Vector3(dx, 0f, dz);
                         push = push.sqrMagnitude > 0.01f ? push.normalized : Vector3.right;
-                        ApplyComedyKnock(pv, rb, push * 23.5f, 13.5f, 0.48f, 10.5f);
-                        DerbyArenaManager.SpawnDerbySparkBurst(c.WorldPos + Vector3.up * 1.2f, CartoonUITheme.HotCrimson, CartoonUITheme.SunGold, 40, 19f);
-                        RaceCircuitManager.TriggerCameraShake(1.15f, 0.30f);
+                        ApplyComedyKnock(pv, rb, push * 13.5f, 8.5f, 0.24f, 5.5f);
+                        DerbyArenaManager.SpawnDerbySparkBurst(c.WorldPos + Vector3.up * 1.2f, CartoonUITheme.HotCrimson, CartoonUITheme.SunGold, 28, 15f);
+                        RaceCircuitManager.TriggerCameraShake(0.80f, 0.22f);
                         PlaySfx(_boomClip, 0.95f + (i % 3) * 0.08f);
                         break;
                     }

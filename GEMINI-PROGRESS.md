@@ -2268,3 +2268,19 @@
   - Full EditMode: **`110/110` passed (`0` failures)** verifying smooth non-pinching splines (`minEdgeDot > 0.98`) across all new circuits, `32` Random Match combos, `8` instant Race Random Map rolls, and EN/CA parity.
   - Full PlayMode: **`106/106` passed (`0` failures)** verifying `CoastalCircuit` stays hazard-free, all 6 obstacle/absurd Race circuits spawn `>= 12` live hazards, and `MemoryBudgetPlayModeTests` (`276 -> 276` materials, **`delta=0`**, `540.3 -> 540.3 MB`).
   - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.
+
+
+
+---
+
+## Balance F-261 & Visual Fix F-262 (`feature/game-engagement`): Wide 22.4m Playable Obstacle-Course Race Circuits + Removed 3D Underbody Neon Ring
+- **Wide Super-Highway Obstacle Circuits & Fun Playable Hazard Balance (F-261 — `RaceCircuitEngine.cs`, `RaceObstacleCourseBehaviour.cs`, `NewRaceCircuitsBuilder.cs`, `AbsurdRaceCircuitsBuilder.cs`, `GameEngagementEditModeTests.cs`, `GameEngagementPlayModeTests.cs`)**:
+  - Widened all 6 obstacle-course Race circuits (`Desert Canyon`, `Alpine Snow Pass`, `Neon Speedway`, `Wipeout Carnival`, `Kitchen Chaos`, `Pinball Madness`) by **+51%** (`14.8m -> 22.4m`, `ObstacleTrackHalfWidth = 11.2f`, `ObstacleCheckpointTriggerRadius = 15.2f`) with re-smoothed sweeping splines (`minEdgeDot >= +0.984`, `minClearance >= 44.9m`), while keeping `Coastal Circuit`, `Construction Yard`, and `Custom Circuit` untouched at `14.8m`.
+  - Cut obstacle count by ~60% down to **9–10 iconic, well-spaced hazards per lap** (always leaving `12–17m` of open racing lane around every obstacle) and softened knockback (`13–15 m/s` playful bonks, `0.18–0.24s` stun, `0.85–1.25s` per-car invulnerability cooldown, controllable `0.40–0.42x` slip zones) so obstacle races feel hilarious and genuinely fun to dodge and overtake.
+- **Removed 3D Underbody Neon Ring (F-262 — `CarProgressionVisuals.cs`)**:
+  - Removed creation and display of the 3D tube mesh `MB_UnderglowRing` beneath the car chassis, leaving only the clean smooth ground underglow floor halos (`MB_UnderglowOuter` / `MB_UnderglowInner`).
+- **Verification Results**:
+  - Visually verified live Metal GPU renders of the widened `22.4m` Wipeout, Kitchen, and Pinball circuits confirming huge open passing lanes and zero Z-fighting.
+  - Full EditMode: **`110/110` passed (`0` failures)**.
+  - Full PlayMode: **`106/106` passed (`0` failures)** including F-261 uncluttered hazard count (`8..12`) & Alpine track-clearance checks and `MemoryBudgetPlayModeTests` (`274 -> 274` materials, **`delta=0`**, `574.5 -> 574.5 MB`).
+  - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.
