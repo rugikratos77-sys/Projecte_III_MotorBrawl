@@ -293,15 +293,84 @@ namespace MotorBrawl.Core
         {
             return new DerbyCameraRigTarget
             {
-                FocusPoint = arenaCenter + new Vector3(0f, 0f, -3.9f),
-                CameraOffset = new Vector3(0f, 66.5f, -25.0f),
+                FocusPoint = arenaCenter + new Vector3(0f, 0f, -5.0f),
+                CameraOffset = new Vector3(0f, 68.5f, -24.5f),
                 TargetFov = 56.0f
             };
         }
 
+        /// <summary>
+        /// F-251: True AABB-centered dynamic camera with southward perspective-foreshortening bias
+        /// so bottom-row players (P1 SW & P4 SE) ALWAYS keep generous bottom screen margin
+        /// even in asymmetric 3-player matches (e.g. P1 bottom + P2/P3 top)!
+        /// </summary>
         public static DerbyCameraRigTarget ComputeCombatCameraRig(IReadOnlyList<Vector3> activeCarPositions, Vector3 arenaCenter)
         {
-            return DerbyArenaEngine.ComputeDynamicCameraRig(activeCarPositions, arenaCenter, EffectiveArenaRadius);
+            float voidCutoffY = arenaCenter.y + DerbyArenaEngine.FallDeathHeightY * 0.65f;
+            float maxBound = EffectiveArenaRadius + 10f;
+
+            float minX = float.MaxValue, maxX = float.MinValue;
+            float minZ = float.MaxValue, maxZ = float.MinValue;
+            int validCount = 0;
+
+            if (activeCarPositions != null)
+            {
+                for (int i = 0; i < activeCarPositions.Count; i++)
+                {
+                    Vector3 p = activeCarPositions[i];
+                    if (p.y < voidCutoffY) continue;
+                    if (Mathf.Abs(p.x - arenaCenter.x) > maxBound || Mathf.Abs(p.z - arenaCenter.z) > maxBound) continue;
+                    if (p.x < minX) minX = p.x;
+                    if (p.x > maxX) maxX = p.x;
+                    if (p.z < minZ) minZ = p.z;
+                    if (p.z > maxZ) maxZ = p.z;
+                    validCount++;
+                }
+            }
+
+            if (validCount == 0)
+            {
+                return new DerbyCameraRigTarget
+                {
+                    FocusPoint = arenaCenter + new Vector3(0f, 1.0f, -4.2f),
+                    CameraOffset = new Vector3(0f, 64.0f, -31.0f),
+                    TargetFov = 58.0f,
+                    PlayerSpread = 0f
+                };
+            }
+
+            float spanX = maxX - minX;
+            float spanZ = maxZ - minZ;
+            float maxSpan = Mathf.Max(spanX, spanZ);
+            float spreadT = Mathf.Clamp01(maxSpan / 48.0f);
+
+            // True AABB midpoint (never pulled upward when 2 players sit north and 1 sits south!)
+            float midX = (minX + maxX) * 0.5f;
+            float midZ = (minZ + maxZ) * 0.5f;
+
+            // Clamp focus gently inside the grid, then apply southward perspective foreshortening offset
+            // because the tilted camera compresses the near/bottom row closer to the bottom edge.
+            float focusClamp = ArenaHalfExtent * 0.52f;
+            float focusX = Mathf.Clamp(midX - arenaCenter.x, -focusClamp, focusClamp);
+            float southBias = Mathf.Lerp(2.0f, 5.4f, spreadT);
+            float focusZ = Mathf.Clamp(midZ - arenaCenter.z, -focusClamp, focusClamp) - southBias;
+
+            float fov = Mathf.Lerp(56.0f, 60.0f, spreadT);
+            float tanHalfV = Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad);
+            // Generous top/bottom/side margin (+14m Z, +15m X) with clean steep 0.48 back-ratio!
+            float reqHeightZ = (spanZ * 0.5f + 15.5f) / Mathf.Max(0.25f, tanHalfV);
+            float reqHeightX = (spanX * 0.5f + 16.5f) / Mathf.Max(0.25f, tanHalfV * 1.62f);
+
+            float height = Mathf.Clamp(Mathf.Max(reqHeightZ, reqHeightX), 34.0f, 72.0f);
+            float backZ = -height * 0.48f;
+
+            return new DerbyCameraRigTarget
+            {
+                FocusPoint = new Vector3(arenaCenter.x + focusX, arenaCenter.y + 1.0f, arenaCenter.z + focusZ),
+                CameraOffset = new Vector3(0f, height, backZ),
+                TargetFov = fov,
+                PlayerSpread = maxSpan * 0.5f
+            };
         }
 
         /// <summary>

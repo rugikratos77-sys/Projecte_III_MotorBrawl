@@ -3421,6 +3421,22 @@
     {
       "key": "MAP: POOL TABLE",
       "value": "MAP: POOL TABLE"
+    },
+    {
+      "key": "CREATIVE CIRCUIT",
+      "value": "CREATIVE CIRCUIT"
+    },
+    {
+      "key": "CREATIVE CIRCUIT  (ACTIVE)",
+      "value": "CREATIVE CIRCUIT  (ACTIVE)"
+    },
+    {
+      "key": "MAP: CREATIVE CIRCUIT",
+      "value": "MAP: CREATIVE CIRCUIT"
+    },
+    {
+      "key": "BUILD YOUR CIRCUIT!",
+      "value": "BUILD YOUR CIRCUIT!"
     }
   ]
 }

@@ -239,7 +239,7 @@ namespace MotorBrawl.Core
             public float TotalLength;
         }
 
-        private static readonly CircuitCache[] _caches = new CircuitCache[5];
+        private static readonly CircuitCache[] _caches = new CircuitCache[6];
 
         public static bool IsConstructionGravelSample(int sampleIdx)
         {

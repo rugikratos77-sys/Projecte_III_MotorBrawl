@@ -3421,6 +3421,22 @@
     {
       "key": "MAP: POOL TABLE",
       "value": "MAPA: BILLAR"
+    },
+    {
+      "key": "CREATIVE CIRCUIT",
+      "value": "CIRCUIT CREATIU"
+    },
+    {
+      "key": "CREATIVE CIRCUIT  (ACTIVE)",
+      "value": "CIRCUIT CREATIU  (ACTIU)"
+    },
+    {
+      "key": "MAP: CREATIVE CIRCUIT",
+      "value": "MAPA: CIRCUIT CREATIU"
+    },
+    {
+      "key": "BUILD YOUR CIRCUIT!",
+      "value": "CONSTRUEIX EL CIRCUIT!"
     }
   ]
 }

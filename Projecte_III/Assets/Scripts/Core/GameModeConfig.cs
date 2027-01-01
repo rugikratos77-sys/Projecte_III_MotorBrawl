@@ -33,7 +33,8 @@ namespace MotorBrawl.Core
         ConstructionYard = 1,
         DesertCanyon = 2,
         SnowCircuit = 3,
-        NeonCircuit = 4
+        NeonCircuit = 4,
+        CustomCircuit = 5
     }
 
     public enum HotPotatoExplosionRule
@@ -370,7 +371,7 @@ namespace MotorBrawl.Core
                 {
                     SelectExplicitRaceMap(RaceMapType.CoastalCircuit);
                 }
-                else if (_currentRaceMapType == RaceMapType.NeonCircuit)
+                else if (_currentRaceMapType == RaceMapType.CustomCircuit)
                 {
                     IsRandomMapEnabled = true;
                 }
@@ -577,6 +578,7 @@ namespace MotorBrawl.Core
         public static bool ShouldHidePlayerLivesHud => IsScrapMode || IsCrownRush;
         public static bool IsConstructionRaceMap => CurrentRaceMapType == RaceMapType.ConstructionYard;
         public static bool IsSnowRaceMap => IsRaceMode && CurrentRaceMapType == RaceMapType.SnowCircuit;
+        public static bool IsCustomRaceMap => IsRaceMode && CurrentRaceMapType == RaceMapType.CustomCircuit;
         public static bool IsAnyDerbyArenaMap =>
             IsScrapMode
             || CurrentMapType == ArenaMapType.DerbyArena
@@ -666,13 +668,14 @@ namespace MotorBrawl.Core
                 case RaceMapType.DesertCanyon: return "DESERT CANYON";
                 case RaceMapType.SnowCircuit: return "ALPINE SNOW PASS";
                 case RaceMapType.NeonCircuit: return "NEON SPEEDWAY";
+                case RaceMapType.CustomCircuit: return "CREATIVE CIRCUIT";
                 default: return "COASTAL CIRCUIT";
             }
         }
 
         public static void ToggleRaceMapType()
         {
-            int next = (((int)CurrentRaceMapType + 1) % 5);
+            int next = (((int)CurrentRaceMapType + 1) % 6);
             CurrentRaceMapType = (RaceMapType)next;
         }
 
@@ -968,7 +971,7 @@ namespace MotorBrawl.Core
             if (_currentMode == MatchMode.HotPotato)
                 _currentMode = MatchMode.Deathmatch;
             _currentMapType = (ArenaMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefMapType, (int)ArenaMapType.Road), 0, 10);
-            _currentRaceMapType = (RaceMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefRaceMapType, (int)RaceMapType.CoastalCircuit), 0, 4);
+            _currentRaceMapType = (RaceMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefRaceMapType, (int)RaceMapType.CoastalCircuit), 0, 5);
             _randomMatchEnabled = PlayerPrefs.GetInt(PrefRandomMatch, 0) != 0;
             _randomMapEnabled = PlayerPrefs.GetInt(PrefRandomMap, 0) != 0;
             _tournamentModeEnabled = !_randomMatchEnabled && (PlayerPrefs.GetInt(PrefTournamentMode, 0) != 0);

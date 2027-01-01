@@ -725,6 +725,117 @@ namespace MotorBrawl.Tests.PlayMode
             }
         }
 
+        [UnityTest]
+        public IEnumerator F250_CreativeRaceCircuit_GamepadBuildsTrapsAndToilet_TransitionsToRace()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            Gamepad virtualPad = null;
+            try
+            {
+                virtualPad = UnityEngine.InputSystem.InputSystem.AddDevice<Gamepad>();
+                LocalizationManager.SetLanguage(GameLanguage.Catalan, savePreference: false);
+                GameModeConfig.ResetToDefaults();
+                GameModeConfig.SelectExplicitMode(MatchMode.RaceMode);
+                GameModeConfig.SelectExplicitRaceMap(RaceMapType.CustomCircuit);
+
+                // Enter cleanly via Lobby so PlayersManager & 4 live cars spawn on the F1 starting grid!
+                SceneManager.LoadScene("Current Building Scene");
+                for (int i = 0; i < 6; i++) yield return null;
+                GameObject lobbyPmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+                if (lobbyPmObj != null)
+                {
+                    Type pmType = GetGameType("PlayersManager");
+                    var pm = lobbyPmObj.GetComponent(pmType);
+                    pmType.GetField("numOfPlayers").SetValue(pm, 4);
+                    for (int s = 0; s < 4; s++)
+                    {
+                        Transform c = pmType.GetMethod("GetPlayer").Invoke(pm, new object[] { s }) as Transform;
+                        if (c != null)
+                        {
+                            var pv = c.GetComponent(GetGameType("PlayerVehicleScript"));
+                            if (pv != null) GetGameType("PlayerVehicleScript").GetField("iaEnabled").SetValue(pv, s > 0);
+                        }
+                    }
+                }
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                for (int i = 0; i < 12; i++) yield return null;
+
+                Assert.IsNotNull(GameObject.Find("RaceCircuitWorld"), "F-250: CustomCircuit must create RaceCircuitWorld.");
+                Assert.IsNotNull(GameObject.Find("CreativeRaceHudCanvas"), "F-250: Creative Race Build HUD must be active on entry.");
+                Assert.IsNotNull(GameObject.Find("CreativeRaceCursors"), "F-250: 3D Race builder cursors must be active on entry.");
+
+                Type ctrlType = GetGameType("MotorBrawl.Race.CreativeRaceController");
+                Assert.IsNotNull(ctrlType);
+                object ctrl = ctrlType.GetProperty("Instance").GetValue(null);
+                Assert.IsNotNull(ctrl, "F-250: CreativeRaceController.Instance must be initialized.");
+                Assert.IsTrue((bool)ctrlType.GetProperty("IsBuildPhaseActive").GetValue(ctrl), "F-250: Must start in Build Phase.");
+
+                // 1. Real Gamepad Arcade Flow: tap Y to swap piece, move Right + Up along track, drop with A -> places & auto-deals!
+                MethodInfo getPieceMi = ctrlType.GetMethod("GetBuilderSelectedPiece");
+                CreativeRacePieceId startPiece = (CreativeRacePieceId)getPieceMi.Invoke(ctrl, new object[] { 0 });
+                yield return TapGamepadButton(virtualPad, GamepadButton.North);
+                CreativeRacePieceId swappedPiece = (CreativeRacePieceId)getPieceMi.Invoke(ctrl, new object[] { 0 });
+                Assert.AreNotEqual(startPiece, swappedPiece, "F-250: Tapping Y must cycle to the next track piece.");
+
+                yield return TapGamepadButton(virtualPad, GamepadButton.DpadRight);
+                yield return TapGamepadButton(virtualPad, GamepadButton.DpadUp);
+                yield return TapGamepadButton(virtualPad, GamepadButton.South);
+                CreativeRacePieceId afterDropPiece = (CreativeRacePieceId)getPieceMi.Invoke(ctrl, new object[] { 0 });
+                Assert.AreNotEqual(swappedPiece, afterDropPiece, "F-250: Dropping with A must auto-deal a fresh piece!");
+
+                var bp = ctrlType.GetProperty("Blueprint").GetValue(ctrl) as CreativeRaceEngine.CreativeRaceBlueprint;
+                Assert.IsNotNull(bp);
+                Assert.GreaterOrEqual(bp.PlacedCount, 1, "F-250: Real Gamepad Dpad + A must place a live track piece!");
+
+                // 2. Populate a rich showcase layout across the circuit (Flush Toilet, Turbo, Jump, Volcano, Ice, Bumper, Chicane, TNT, Oil, Box!)
+                MethodInfo placeMi = ctrlType.GetMethod("PlacePieceAt");
+                placeMi.Invoke(ctrl, new object[] { 1, 1, CreativeRacePieceId.TurboStrip, false });
+                placeMi.Invoke(ctrl, new object[] { 4, 1, CreativeRacePieceId.FlushToilet, false });
+                placeMi.Invoke(ctrl, new object[] { 7, 1, CreativeRacePieceId.JumpRamp, false });
+                placeMi.Invoke(ctrl, new object[] { 10, 0, CreativeRacePieceId.IcePatch, false });
+                placeMi.Invoke(ctrl, new object[] { 12, 1, CreativeRacePieceId.VolcanoVent, false });
+                placeMi.Invoke(ctrl, new object[] { 15, 2, CreativeRacePieceId.BumperPillar, false });
+                placeMi.Invoke(ctrl, new object[] { 17, 1, CreativeRacePieceId.ChicaneWall, false });
+                placeMi.Invoke(ctrl, new object[] { 19, 1, CreativeRacePieceId.FlushToilet, false });
+                placeMi.Invoke(ctrl, new object[] { 21, 0, CreativeRacePieceId.TntBarrel, false });
+                placeMi.Invoke(ctrl, new object[] { 22, 2, CreativeRacePieceId.ExtraItemBox, false });
+                placeMi.Invoke(ctrl, new object[] { 6, 2, CreativeRacePieceId.OilSlick, false });
+
+                for (int i = 0; i < 8; i++) yield return null;
+
+                Assert.IsNotNull(GameObject.Find("CreativeRaceFlushToilet"), "F-250: Sculpted 3D Flushing Toilet must spawn on the track.");
+                Assert.IsNotNull(GameObject.Find("CreativeRaceTurboStrip"), "F-250: Neon Turbo Strip must spawn on the track.");
+                Assert.IsNotNull(GameObject.Find("CreativeRaceVolcanoGeyser"), "F-250: Volcano Geyser must spawn on the track.");
+                Assert.IsNotNull(GameObject.Find("CreativeRaceChicaneWall"), "F-250: Chicane Wall must spawn on the track.");
+
+                MethodInfo iceCheck = ctrlType.GetMethod("IsPointOnPlacedIce");
+                CreativeRaceEngine.ComputeSpotPose(10, 0, out Vector3 icePos, out _);
+                Assert.IsTrue((bool)iceCheck.Invoke(ctrl, new object[] { icePos }));
+
+                // Capture live Metal GPU screenshot of the Creative Race Build Phase in Catalan!
+                CaptureGpuIfRequested(Camera.main, "f250_creative_race_build_ca.png");
+
+                // 3. Press Start on Gamepad to finish Build Phase & launch straight into the 3-lap Race!
+                yield return TapGamepadButton(virtualPad, GamepadButton.Start);
+                for (int i = 0; i < 14; i++) yield return null;
+
+                Assert.IsFalse((bool)ctrlType.GetProperty("IsBuildPhaseActive").GetValue(ctrl), "F-250: Gamepad Start must finish Build Phase cleanly.");
+                Assert.IsNull(GameObject.Find("CreativeRaceHudCanvas"), "F-250: Build Phase HUD must hide once the race begins.");
+
+                // Capture live Metal GPU screenshot of the custom circuit transitioning into live Race Mode!
+                CaptureGpuIfRequested(Camera.main, "f250_creative_race_live.png");
+            }
+            finally
+            {
+                if (virtualPad != null && virtualPad.added)
+                    UnityEngine.InputSystem.InputSystem.RemoveDevice(virtualPad);
+                GameModeConfig.ResetToDefaults();
+                LocalizationManager.SetLanguage(GameLanguage.English);
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
         private static IEnumerator TapGamepadButton(Gamepad pad, GamepadButton button)
         {
             GamepadState pressed = new GamepadState().WithButton(button, true);

@@ -876,7 +876,9 @@ namespace MotorBrawl.Online
                                 ? new Color(0.18f, 0.68f, 0.96f, 1f)
                                 : (curRaceMap == RaceMapType.NeonCircuit
                                     ? new Color(0.76f, 0.18f, 0.88f, 1f)
-                                    : CartoonUITheme.Emerald)));
+                                    : (curRaceMap == RaceMapType.CustomCircuit
+                                        ? new Color(0.08f, 0.72f, 0.86f, 1f)
+                                        : CartoonUITheme.Emerald))));
                     _lobbyMapButtonText.color = Color.white;
                 }
                 else

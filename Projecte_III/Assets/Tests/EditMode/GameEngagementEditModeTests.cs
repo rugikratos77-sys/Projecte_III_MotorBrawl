@@ -504,5 +504,110 @@ namespace MotorBrawl.Tests.EditMode
                 GameModeConfig.ResetToDefaults();
             }
         }
+
+        [Test]
+        public void F250_CreativeRaceEngine_BlueprintSpotPosesPackOnlineAndLocalization_WorkCleanly()
+        {
+            GameModeConfig.ResetToDefaults();
+            try
+            {
+                // 1. RaceMapType.CustomCircuit config, display name, cycling & OnlineLobbyState round-trip
+                GameModeConfig.SelectExplicitMode(MatchMode.RaceMode);
+                GameModeConfig.SelectExplicitRaceMap(RaceMapType.CustomCircuit);
+                Assert.IsTrue(GameModeConfig.IsCustomRaceMap);
+                Assert.AreEqual("CREATIVE CIRCUIT", GameModeConfig.GetRaceMapDisplayName(RaceMapType.CustomCircuit));
+
+                var lobby = new OnlineLobbyState { Mode = MatchMode.RaceMode, RaceMapType = RaceMapType.CustomCircuit };
+                var wire = OnlineLobbyState.Deserialize(lobby.Serialize());
+                Assert.AreEqual(MatchMode.RaceMode, wire.Mode);
+                Assert.AreEqual(RaceMapType.CustomCircuit, wire.RaceMapType);
+
+                // 2. All 72 buildable spots lie cleanly on the track deck and stay safely clear of the Start/Finish F1 grid!
+                Assert.AreEqual(22f, CreativeRaceEngine.DefaultBuildDuration, 0.01f);
+                RaceCircuitEngine.ComputeStartingGridPose(0, RaceMapType.CustomCircuit, out Vector3 grid0, out _);
+                for (int s = 0; s < CreativeRaceEngine.StationCount; s++)
+                {
+                    float p01 = CreativeRaceEngine.GetStationProgress01(s);
+                    Assert.GreaterOrEqual(p01, 0.06f);
+                    Assert.LessOrEqual(p01, 0.94f);
+                    for (int l = 0; l < CreativeRaceEngine.LaneCount; l++)
+                    {
+                        CreativeRaceEngine.ComputeSpotPose(s, l, out Vector3 wp, out Quaternion wr);
+                        RaceCircuitEngine.ProjectPosition(wp, p01, out float lat, RaceMapType.CustomCircuit);
+                        Assert.LessOrEqual(lat, RaceCircuitEngine.TrackHalfWidth - 1.5f,
+                            $"Spot ({s},{l}) must sit cleanly inside the drivable circuit width.");
+                        Assert.Greater(Vector3.Distance(new Vector3(wp.x, 0f, wp.z), new Vector3(grid0.x, 0f, grid0.z)), 8.0f,
+                            $"Spot ({s},{l}) must not block the Start/Finish grid!");
+                        Assert.AreEqual(1f, (wr * Vector3.forward).magnitude, 0.01f);
+                    }
+                }
+
+                // 3. Blueprint place, erase, Ice detection, Random Chaos preset & compact 32-bit wire packing
+                var bp = new CreativeRaceEngine.CreativeRaceBlueprint();
+                Assert.AreEqual(0, bp.PlacedCount);
+                Assert.IsTrue(bp.TryPlace(4, 1, CreativeRacePieceId.FlushToilet));
+                Assert.AreEqual(CreativeRacePieceId.FlushToilet, bp.GetSpot(4, 1));
+                Assert.IsTrue(bp.TryPlace(8, 2, CreativeRacePieceId.IcePatch));
+                CreativeRaceEngine.ComputeSpotPose(8, 2, out Vector3 icePos, out _);
+                Assert.IsTrue(bp.IsPointOnPlacedIce(icePos));
+                Assert.IsTrue(bp.TryErase(4, 1));
+                Assert.AreEqual(CreativeRacePieceId.None, bp.GetSpot(4, 1));
+
+                int spotIdx = CreativeRaceEngine.ToSpotIndex(15, 2);
+                int packed = CreativeRaceEngine.PackSpotUpdate(spotIdx, CreativeRacePieceId.FlushToilet);
+                CreativeRaceEngine.UnpackSpotUpdate(packed, out int outSpot, out CreativeRacePieceId outPiece);
+                Assert.AreEqual(spotIdx, outSpot);
+                Assert.AreEqual(CreativeRacePieceId.FlushToilet, outPiece);
+
+                // 4. Arcade auto-dealer rotates pieces cleanly & Random preset populates rich variety
+                var rng = new System.Random(20270101);
+                CreativeRacePieceId cur = CreativeRacePieceId.TurboStrip;
+                for (int i = 0; i < 16; i++)
+                {
+                    CreativeRacePieceId next = CreativeRaceEngine.PickNextArcadePiece(cur, rng);
+                    Assert.AreNotEqual(cur, next);
+                    cur = next;
+                }
+                bp.ApplyRandomChaosPreset(rng);
+                Assert.GreaterOrEqual(bp.PlacedCount, 10);
+
+                // 5. Catalan localization keys translate cleanly
+                LocalizationManager.SetLanguage(GameLanguage.Catalan, savePreference: false);
+                Assert.AreEqual("CIRCUIT CREATIU", LocalizationManager.TranslateText("CREATIVE CIRCUIT"));
+                Assert.AreEqual("CONSTRUEIX EL CIRCUIT!", LocalizationManager.TranslateText("BUILD YOUR CIRCUIT!"));
+                Assert.AreEqual("MAPA: CIRCUIT CREATIU", LocalizationManager.TranslateText("MAP: CREATIVE CIRCUIT"));
+
+                // 6. F-251: Creative Arena combat camera frames ALL bottom-row players with generous bottom margin
+                // even in asymmetric 3-player corner spawns (P1 bottom-left, P2 top-right, P3 top-left)!
+                Vector3[] spawns3 = CreativeArenaEngine.ComputeSpawnPositions(3, Vector3.zero, 1.35f);
+                Vector3[] spawns4 = CreativeArenaEngine.ComputeSpawnPositions(4, Vector3.zero, 1.35f);
+                Vector3[][] cases = { spawns3, spawns4 };
+                for (int c = 0; c < cases.Length; c++)
+                {
+                    DerbyCameraRigTarget rig = CreativeArenaEngine.ComputeCombatCameraRig(cases[c], Vector3.zero);
+                    Vector3 camPos = rig.FocusPoint + rig.CameraOffset;
+                    Vector3 fwd = (rig.FocusPoint - camPos).normalized;
+                    Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+                    Vector3 up = Vector3.Cross(fwd, right).normalized;
+                    float tanHalfV = Mathf.Tan(rig.TargetFov * 0.5f * Mathf.Deg2Rad);
+                    for (int p = 0; p < cases[c].Length; p++)
+                    {
+                        Vector3 rel = cases[c][p] - camPos;
+                        float zCam = Vector3.Dot(rel, fwd);
+                        float yCam = Vector3.Dot(rel, up);
+                        float ndcY = yCam / (zCam * tanHalfV);
+                        Assert.GreaterOrEqual(ndcY, -0.68f,
+                            $"F-251: Case {c} Player {p + 1} clipped near bottom edge (ndcY={ndcY:F3})!");
+                        Assert.LessOrEqual(ndcY, 0.72f,
+                            $"F-251: Case {c} Player {p + 1} clipped near top edge (ndcY={ndcY:F3})!");
+                    }
+                }
+            }
+            finally
+            {
+                LocalizationManager.SetLanguage(GameLanguage.English, savePreference: false);
+                GameModeConfig.ResetToDefaults();
+            }
+        }
     }
 }

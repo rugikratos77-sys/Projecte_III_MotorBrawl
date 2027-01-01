@@ -1429,6 +1429,8 @@ namespace MotorBrawl.Online
             int packedReq = BitConverter.ToInt32(data, 0);
             if (MotorBrawl.Derby.CreativeArenaController.Instance != null)
                 MotorBrawl.Derby.CreativeArenaController.Instance.HandleHostClientEditRequest(packedReq);
+            else if (MotorBrawl.Race.CreativeRaceController.Instance != null)
+                MotorBrawl.Race.CreativeRaceController.Instance.HandleHostClientEditRequest(packedReq);
         }
 
         private void OnReceiveScrapState(ulong senderClientId, FastBufferReader reader)

@@ -24,9 +24,17 @@ namespace MotorBrawl.Race
     {
         public static RaceCircuitManager Instance { get; private set; }
         public static bool IsRaceActive => Instance != null && Instance.enabled && GameModeConfig.IsRaceMode;
+        public static bool IsCustomRaceActive => IsRaceActive && Instance._activeRaceMapType == RaceMapType.CustomCircuit;
+        public static bool IsCustomRaceBuildPhaseActive => IsCustomRaceActive && Instance._creativeRaceController != null && Instance._creativeRaceController.IsBuildPhaseActive;
+
+        public static bool IsPointOnCreativeRaceIce(Vector3 worldPos)
+        {
+            return IsCustomRaceActive && Instance._creativeRaceController != null && Instance._creativeRaceController.IsPointOnPlacedIce(worldPos);
+        }
 
         public GameObject CircuitRoot => _circuitRoot;
         public RaceMapType ActiveRaceMapType => _activeRaceMapType;
+        public CreativeRaceController CreativeController => _creativeRaceController;
         public RaceCircuitEngine.RaceProgressTracker ProgressTracker => _tracker;
         public RaceCircuitEngine.RaceStandingsHudSmoother StandingsSmoother => _standingsSmoother;
         public int ActiveBoxCount => CountActiveBoxes();
@@ -50,6 +58,7 @@ namespace MotorBrawl.Race
         private GameObject _boxPrefab;
 
         private RaceMapType _activeRaceMapType = RaceMapType.CoastalCircuit;
+        private CreativeRaceController _creativeRaceController;
         private RaceCircuitEngine.RaceProgressTracker _tracker;
         private readonly float[] _slotCatchUpMultipliers = { 1f, 1f, 1f, 1f };
         private bool _carsPositioned;
@@ -179,6 +188,18 @@ namespace MotorBrawl.Race
             HideLegacyRoadAndCameraLimits();
             BuildRaceCircuitWorld();
             BuildRaceHud();
+
+            if (_activeRaceMapType == RaceMapType.CustomCircuit)
+            {
+                _creativeRaceController = gameObject.AddComponent<CreativeRaceController>();
+                _creativeRaceController.Initialize(
+                    this,
+                    _circuitRoot,
+                    _playersManager,
+                    _ownedAssets,
+                    (k, col, sm, unlit) => GetCachedSolidMat(k, col, sm, unlit));
+            }
+
             ConfigureRaceCamera();
             PositionCarsOnStartingGrid();
 
@@ -780,7 +801,19 @@ namespace MotorBrawl.Race
             }
 
             _mainCam = Camera.main;
-            _currentCameraOffset = new Vector3(0f, 30f, -23f);
+            if (IsCustomRaceBuildPhaseActive && _creativeRaceController != null)
+            {
+                DerbyCameraRigTarget buildRig = _creativeRaceController.GetBuildCameraRig();
+                _currentCameraFocus = buildRig.FocusPoint;
+                _currentCameraOffset = buildRig.CameraOffset;
+                _currentFov = buildRig.TargetFov;
+                if (_cameraTarget != null) _cameraTarget.position = _currentCameraFocus;
+            }
+            else
+            {
+                _currentCameraOffset = new Vector3(0f, 30f, -23f);
+                _currentFov = 58f;
+            }
             if (_mainCam != null)
             {
                 _cameraFollow = _mainCam.GetComponent<CameraFollow>();
@@ -791,7 +824,6 @@ namespace MotorBrawl.Race
                     _cameraFollow.SetMaxLerpSpeed(6.8f);
                 }
 
-                _currentFov = 58f;
                 _mainCam.fieldOfView = _currentFov;
                 if (_mainCam.farClipPlane < 650f) _mainCam.farClipPlane = 650f;
                 _mainCam.transform.position = _currentCameraFocus + _currentCameraOffset;
@@ -873,6 +905,54 @@ namespace MotorBrawl.Race
             _carsPositioned = true;
         }
 
+        public void RepositionCarsAfterCreativeBuild()
+        {
+            _carsPositioned = false;
+            PositionCarsOnStartingGrid();
+        }
+
+        public bool HasRaceMatchStarted()
+        {
+            if (IsCustomRaceBuildPhaseActive)
+                return false;
+            if (MotorBrawl.Visuals.SceneUIBeautifier.IsBlockingArenaModalOpen())
+                return false;
+            if (_playersManager == null || _playersManager.players == null)
+                return false;
+
+            bool foundAny = false;
+            int limit = Mathf.Min(4, _playersManager.players.Length);
+            for (int i = 0; i < limit; i++)
+            {
+                Transform car = _playersManager.GetPlayer(i);
+                if (car == null || !car.gameObject.activeInHierarchy) continue;
+                PlayerVehicleScript pv = GetCachedVehicle(i, car);
+                if (pv == null) continue;
+                foundAny = true;
+                if (pv.raceStarted && pv.timerStartRace <= 0f)
+                    return true;
+            }
+            return !foundAny;
+        }
+
+        public GameObject SpawnCreativeRaceBoxAt(Vector3 worldPos)
+        {
+            int netId = ++_nextNetBoxId;
+            GameObject box = CreateRaceBoxAt(worldPos, netId, out _);
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            if (onlineNet != null && onlineNet.IsHost)
+            {
+                onlineNet.RecordAndBroadcastWorldObject(new OnlineWorldObjectPacket
+                {
+                    Action = OnlineWorldObjectAction.SpawnDerbyBox,
+                    NetId = netId,
+                    Position = worldPos,
+                    Rotation = Quaternion.identity
+                });
+            }
+            return box;
+        }
+
         private void InitItemBoxStations()
         {
             _boxStationPositions = RaceCircuitEngine.ComputeItemBoxPositions(_activeRaceMapType);
@@ -952,7 +1032,17 @@ namespace MotorBrawl.Race
         /// </summary>
         public void ApplyNetworkWorldObject(OnlineWorldObjectPacket pkt)
         {
-            if (pkt.Action == OnlineWorldObjectAction.SpawnDerbyBox)
+            if (pkt.Action == OnlineWorldObjectAction.CreativeCellUpdate)
+            {
+                if (_creativeRaceController != null)
+                    _creativeRaceController.ApplyNetworkSpotUpdate(pkt.NetId);
+            }
+            else if (pkt.Action == OnlineWorldObjectAction.CreativePhaseState)
+            {
+                if (_creativeRaceController != null)
+                    _creativeRaceController.ApplyNetworkPhaseState(pkt.SubType, pkt.ExtraFloat);
+            }
+            else if (pkt.Action == OnlineWorldObjectAction.SpawnDerbyBox)
             {
                 if (_clientNetBoxes.ContainsKey(pkt.NetId) && _clientNetBoxes[pkt.NetId] != null) return;
                 GameObject box = CreateRaceBoxAt(pkt.Position, pkt.NetId);
@@ -1055,7 +1145,8 @@ namespace MotorBrawl.Race
 
             UpdateDynamicRaceCamera(dt, isOnlineClient);
 
-            if (!isOnlineClient)
+            bool inCreativeBuild = IsCustomRaceBuildPhaseActive;
+            if (!isOnlineClient && !inCreativeBuild)
             {
                 UpdateItemBoxStations(dt);
                 UpdateRaceProgressAndWinCondition();
@@ -1221,7 +1312,9 @@ namespace MotorBrawl.Race
                 }
             }
 
-            DerbyCameraRigTarget rig = RaceCircuitEngine.ComputeRaceCameraRig(_allCarPosBuffer, _humanCarPosBuffer);
+            DerbyCameraRigTarget rig = (IsCustomRaceBuildPhaseActive && _creativeRaceController != null)
+                ? _creativeRaceController.GetBuildCameraRig()
+                : RaceCircuitEngine.ComputeRaceCameraRig(_allCarPosBuffer, _humanCarPosBuffer);
 
             float focusSmooth = 1f - Mathf.Exp(-5.2f * dt);
             float zoomSmooth = 1f - Mathf.Exp(-3.8f * dt);
@@ -1480,7 +1573,7 @@ namespace MotorBrawl.Race
             bool hideForVictory = _finishMenu != null && _finishMenu.gameObject.activeInHierarchy;
             bool hideForTutorial = _tutorialWindow != null && _tutorialImage != null && _tutorialImage.enabled && _tutorialWindow.gameObject.activeInHierarchy;
             bool hideForPause = _pauseMenuSet != null && _pauseMenuSet.activeInHierarchy;
-            bool shouldHide = hideForVictory || hideForTutorial || hideForPause;
+            bool shouldHide = hideForVictory || hideForTutorial || hideForPause || IsCustomRaceBuildPhaseActive;
             if (_hudTopPanel.activeSelf == shouldHide)
                 _hudTopPanel.SetActive(!shouldHide);
 

@@ -1291,7 +1291,9 @@ public class PlayerVehicleScript : MonoBehaviour
             {
                 if (MotorBrawl.Derby.FryingPanArenaBehaviour.IsPointOnMeltingButter(transform.position))
                     gripRate *= 0.28f;
-                else if (MotorBrawl.Core.GameModeConfig.IsIceArena || MotorBrawl.Derby.DerbyArenaManager.IsPointOnCreativeIceTile(transform.position))
+                else if (MotorBrawl.Core.GameModeConfig.IsIceArena
+                    || MotorBrawl.Derby.DerbyArenaManager.IsPointOnCreativeIceTile(transform.position)
+                    || MotorBrawl.Race.RaceCircuitManager.IsPointOnCreativeRaceIce(transform.position))
                     gripRate *= 0.48f;
                 else if (MotorBrawl.Core.GameModeConfig.IsSnowRaceMap)
                     gripRate *= 0.78f;

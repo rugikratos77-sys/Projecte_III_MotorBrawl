@@ -2179,3 +2179,20 @@
   - Full EditMode: **`109/109` passed (`0` failures)**.
   - Full PlayMode: **`105/105` passed (`0` failures)** including `MemoryBudgetPlayModeTests` (`275 -> 275` materials, **`delta=0`**, `541.4 -> 541.4 MB`).
   - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.
+
+
+
+---
+
+## Feature F-250 & Fix F-251 (`feature/game-engagement`): Creative Custom Race Circuit (`CREATIVE CIRCUIT`) + Creative Arena Bottom-Player Camera Framing Fix
+- **Creative Custom Race Circuit (`RaceMapType.CustomCircuit = 5` — `CREATIVE CIRCUIT` / `CIRCUIT CREATIU`, `CreativeRaceEngine.cs`, `CreativeRaceController.cs`, `RaceCircuitEngine.cs`, `RaceCircuitManager.cs`)**:
+  - Added `RaceMapType.CustomCircuit = 5` selectable across Main Menu Mode Select (completing Row 1's 6-pill Race Circuit bar alongside `RANDOM MAP` in Row 2), Lobby header, Online Room, and `OnlineLobbyState` wire protocol (`GameModeConfig.cs`, `OnlineProtocol.cs`, `MainMenuModeSelectorUI.cs`, `OnlineMenuUI.cs`, `en.json`/`ca.json` at `859/859` exact parity).
+  - Built a deterministic 24-station × 3-lane (`72` track spots, safely clearing the Start/Finish F1 grid zone) spline-slot blueprint engine (`CreativeRaceEngine.cs`) and a pre-race **22-second** collaborative multi-gamepad arcade Build Phase controller (`CreativeRaceController.cs`): simultaneous P1–P4 Gamepad cursors + Keyboard/Mouse on P1 + Online sync (`OnlineMultiplayerManager.cs`), `[STICK/DPAD]` zip around track stations & lanes, `[A]` Drop (+auto-deals fresh piece!), `[Y/RB]` Swap piece, `[X]` Erase, `[START/B]` Ready, `[SELECT/F]` Randomize, with 5 chunky color-coded Gamepad Button Pills and Arcade Player Hand Cards.
+  - Implemented all **10 live Race Mode track pieces & hazards** gated strictly on `RaceCircuitManager.HasRaceMatchStarted()`: `TurboStrip` (neon chevron launch), `JumpRamp` (skyward ramp), `IcePatch` (`0.48x` icy drift in `PlayerVehicleScript.cs`), `OilSlick`, `BumperPillar` (bouncy pinball pillar), `TntBarrel` (respawning TNT), `VolcanoVent` (cycling magma geyser), **`FlushToilet`** (sculpted 3D porcelain toilet with swirling water, animated gold lever, water fountain & splash/flush SFX), `ChicaneWall` (single-lane pirate barrier), and `ExtraItemBox` (respawning modifier boxes), seamlessly launching straight into the 3-lap Grand Prix race!
+- **Creative Arena Bottom-Player Camera Framing Fix (F-251 — `CreativeArenaEngine.cs`)**:
+  - Replaced Creative Arena's centroid-biased shallow Derby camera with a dedicated AABB-centered `CreativeArenaEngine.ComputeCombatCameraRig()` using true bounding-box midpoint + southward perspective-foreshortening compensation (`southBias = 2.0..5.4m`) and a clean steep `0.48` back-ratio (`height = 34..72m`), eliminating bottom-edge clipping of `P1` (SW) and `P4` (SE) in 2, 3, and 4-player matches.
+- **Verification Results**:
+  - Visually verified live Metal GPU renders of both Creative Race Circuit (`01_creative_race_build_ca.png`, `02_creative_race_live.png`) and Creative Arena post-F-251 (`02_creative_build_phase.png`, `03_creative_combat_phase.png`) confirming crisp framing and zero bottom clipping.
+  - Full EditMode: **`110/110` passed (`0` failures)** including `F250_CreativeRaceEngine_BlueprintSpotPosesPackOnlineAndLocalization_WorkCleanly` and F-251 3D camera frustum projection checks for 3-player and 4-player corner spawns.
+  - Full PlayMode: **`106/106` passed (`0` failures)** including `F250_CreativeRaceCircuit_GamepadBuildsTrapsAndToilet_TransitionsToRace` and `MemoryBudgetPlayModeTests` (`275 -> 275` materials, **`delta=0`**, `551.9 -> 551.9 MB`).
+  - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.
