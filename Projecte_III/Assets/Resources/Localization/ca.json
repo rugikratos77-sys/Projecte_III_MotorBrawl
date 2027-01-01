@@ -3461,6 +3461,42 @@
     {
       "key": "MAP: NUKE DESK",
       "value": "MAPA: NUCLEAR"
+    },
+    {
+      "key": "WIPEOUT CARNIVAL",
+      "value": "CIRCUIT WIPEOUT"
+    },
+    {
+      "key": "WIPEOUT CARNIVAL  (ACTIVE)",
+      "value": "CIRCUIT WIPEOUT  (ACTIU)"
+    },
+    {
+      "key": "MAP: WIPEOUT CARNIVAL",
+      "value": "MAPA: WIPEOUT"
+    },
+    {
+      "key": "KITCHEN CHAOS",
+      "value": "CURSA DE CUINA"
+    },
+    {
+      "key": "KITCHEN CHAOS  (ACTIVE)",
+      "value": "CURSA DE CUINA  (ACTIU)"
+    },
+    {
+      "key": "MAP: KITCHEN CHAOS",
+      "value": "MAPA: CUINA"
+    },
+    {
+      "key": "PINBALL MADNESS",
+      "value": "CIRCUIT PINBALL"
+    },
+    {
+      "key": "PINBALL MADNESS  (ACTIVE)",
+      "value": "CIRCUIT PINBALL  (ACTIU)"
+    },
+    {
+      "key": "MAP: PINBALL MADNESS",
+      "value": "MAPA: PINBALL"
     }
   ]
 }

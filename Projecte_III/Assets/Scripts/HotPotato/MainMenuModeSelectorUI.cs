@@ -1916,7 +1916,13 @@ namespace MotorBrawl.HotPotato
                     GameModeConfig.SelectExplicitRaceMap(RaceMapType.SnowCircuit);
                 else if (mapType == ArenaMapType.VolcanoArena)
                     GameModeConfig.SelectExplicitRaceMap(RaceMapType.NeonCircuit);
-                else if (mapType == ArenaMapType.IceArena)
+                else if (mapType == ArenaMapType.RooftopArena)
+                    GameModeConfig.SelectExplicitRaceMap(RaceMapType.WipeoutCircuit);
+                else if (mapType == ArenaMapType.PirateArena)
+                    GameModeConfig.SelectExplicitRaceMap(RaceMapType.KitchenCircuit);
+                else if (mapType == ArenaMapType.BuilderArena)
+                    GameModeConfig.SelectExplicitRaceMap(RaceMapType.PinballCircuit);
+                else if (mapType == ArenaMapType.FryingPanArena || mapType == ArenaMapType.IceArena)
                     GameModeConfig.SelectExplicitRaceMap(RaceMapType.CustomCircuit);
                 else
                     GameModeConfig.CycleMapOrRandom();
@@ -1949,6 +1955,16 @@ namespace MotorBrawl.HotPotato
         {
             GameModeConfig.CycleCrownRushTargetScore();
             PlayClickSfx();
+        }
+
+        private static void AlignModalMapPillX(Image bg, float x)
+        {
+            if (bg == null) return;
+            RectTransform rt = bg.rectTransform;
+            if (rt == null) return;
+            Vector2 p = rt.anchoredPosition;
+            if (Mathf.Abs(p.x - x) > 0.1f)
+                rt.anchoredPosition = new Vector2(x, p.y);
         }
 
         private static void PlayClickSfx(float pitch = -1f)
@@ -2275,16 +2291,12 @@ namespace MotorBrawl.HotPotato
                 }
                 if (_modalIceMapBg != null && _modalIceMapText != null)
                 {
-                    _modalIceMapBg.gameObject.SetActive(showMapExtras);
-                    if (showMapExtras)
+                    _modalIceMapBg.gameObject.SetActive(showMapExtras && !isRace);
+                    if (showMapExtras && !isRace)
                     {
-                        bool act = !isPerModeRandMap && (isRace ? (curRaceMap == RaceMapType.CustomCircuit) : (curMap == ArenaMapType.IceArena));
-                        _modalIceMapBg.color = act
-                            ? (isRace ? new Color(0.08f, 0.72f, 0.86f, 1f) : new Color(0.18f, 0.72f, 0.96f, 1f))
-                            : CartoonUITheme.NavyPanelMid;
-                        _modalIceMapText.text = isRace
-                            ? (act ? "CREATIVE CIRCUIT  (ACTIVE)" : "CREATIVE CIRCUIT")
-                            : (act ? "ICE GLACIER  (ACTIVE)" : "ICE GLACIER");
+                        bool act = !isPerModeRandMap && curMap == ArenaMapType.IceArena;
+                        _modalIceMapBg.color = act ? new Color(0.18f, 0.72f, 0.96f, 1f) : CartoonUITheme.NavyPanelMid;
+                        _modalIceMapText.text = act ? "ICE GLACIER  (ACTIVE)" : "ICE GLACIER";
                         _modalIceMapText.color = act ? Color.white : CartoonUITheme.SoftSlate;
                         Transform b = _modalIceMapBg.transform.Find("MB_ComicBorder");
                         if (b != null && b.GetComponent<Image>() != null)
@@ -2312,10 +2324,14 @@ namespace MotorBrawl.HotPotato
                     {
                         if (_modalRooftopMapBg != null && _modalRooftopMapText != null)
                         {
-                            _modalRooftopMapBg.gameObject.SetActive(!isRace);
-                            bool act = !isPerModeRandMap && !isRace && curMap == ArenaMapType.RooftopArena;
-                            _modalRooftopMapBg.color = act ? new Color(0.78f, 0.18f, 0.86f, 1f) : CartoonUITheme.NavyPanelMid;
-                            _modalRooftopMapText.text = act ? "NEON ROOFTOP  (ACTIVE)" : "NEON ROOFTOP";
+                            _modalRooftopMapBg.gameObject.SetActive(true);
+                            bool act = !isPerModeRandMap && (isRace ? (curRaceMap == RaceMapType.WipeoutCircuit) : (curMap == ArenaMapType.RooftopArena));
+                            _modalRooftopMapBg.color = act
+                                ? (isRace ? CartoonUITheme.HotCrimson : new Color(0.78f, 0.18f, 0.86f, 1f))
+                                : CartoonUITheme.NavyPanelMid;
+                            _modalRooftopMapText.text = isRace
+                                ? (act ? "WIPEOUT CARNIVAL  (ACTIVE)" : "WIPEOUT CARNIVAL")
+                                : (act ? "NEON ROOFTOP  (ACTIVE)" : "NEON ROOFTOP");
                             _modalRooftopMapText.color = act ? Color.white : CartoonUITheme.SoftSlate;
                             Transform b = _modalRooftopMapBg.transform.Find("MB_ComicBorder");
                             if (b != null && b.GetComponent<Image>() != null)
@@ -2323,10 +2339,14 @@ namespace MotorBrawl.HotPotato
                         }
                         if (_modalPirateMapBg != null && _modalPirateMapText != null)
                         {
-                            _modalPirateMapBg.gameObject.SetActive(!isRace);
-                            bool act = !isPerModeRandMap && !isRace && curMap == ArenaMapType.PirateArena;
-                            _modalPirateMapBg.color = act ? new Color(0.66f, 0.40f, 0.14f, 1f) : CartoonUITheme.NavyPanelMid;
-                            _modalPirateMapText.text = act ? "PIRATE GALLEON  (ACTIVE)" : "PIRATE GALLEON";
+                            _modalPirateMapBg.gameObject.SetActive(true);
+                            bool act = !isPerModeRandMap && (isRace ? (curRaceMap == RaceMapType.KitchenCircuit) : (curMap == ArenaMapType.PirateArena));
+                            _modalPirateMapBg.color = act
+                                ? (isRace ? new Color(0.95f, 0.44f, 0.08f, 1f) : new Color(0.66f, 0.40f, 0.14f, 1f))
+                                : CartoonUITheme.NavyPanelMid;
+                            _modalPirateMapText.text = isRace
+                                ? (act ? "KITCHEN CHAOS  (ACTIVE)" : "KITCHEN CHAOS")
+                                : (act ? "PIRATE GALLEON  (ACTIVE)" : "PIRATE GALLEON");
                             _modalPirateMapText.color = act ? Color.white : CartoonUITheme.SoftSlate;
                             Transform b = _modalPirateMapBg.transform.Find("MB_ComicBorder");
                             if (b != null && b.GetComponent<Image>() != null)
@@ -2334,10 +2354,14 @@ namespace MotorBrawl.HotPotato
                         }
                         if (_modalBuilderMapBg != null && _modalBuilderMapText != null)
                         {
-                            _modalBuilderMapBg.gameObject.SetActive(!isRace);
-                            bool act = !isPerModeRandMap && !isRace && curMap == ArenaMapType.BuilderArena;
-                            _modalBuilderMapBg.color = act ? new Color(0.08f, 0.72f, 0.86f, 1f) : CartoonUITheme.NavyPanelMid;
-                            _modalBuilderMapText.text = act ? "CREATIVE ARENA  (ACTIVE)" : "CREATIVE ARENA";
+                            _modalBuilderMapBg.gameObject.SetActive(true);
+                            bool act = !isPerModeRandMap && (isRace ? (curRaceMap == RaceMapType.PinballCircuit) : (curMap == ArenaMapType.BuilderArena));
+                            _modalBuilderMapBg.color = act
+                                ? (isRace ? new Color(0.42f, 0.22f, 0.96f, 1f) : new Color(0.08f, 0.72f, 0.86f, 1f))
+                                : CartoonUITheme.NavyPanelMid;
+                            _modalBuilderMapText.text = isRace
+                                ? (act ? "PINBALL MADNESS  (ACTIVE)" : "PINBALL MADNESS")
+                                : (act ? "CREATIVE ARENA  (ACTIVE)" : "CREATIVE ARENA");
                             _modalBuilderMapText.color = act ? Color.white : CartoonUITheme.SoftSlate;
                             Transform b = _modalBuilderMapBg.transform.Find("MB_ComicBorder");
                             if (b != null && b.GetComponent<Image>() != null)
@@ -2345,10 +2369,14 @@ namespace MotorBrawl.HotPotato
                         }
                         if (_modalFryingPanMapBg != null && _modalFryingPanMapText != null)
                         {
-                            _modalFryingPanMapBg.gameObject.SetActive(!isRace);
-                            bool act = !isPerModeRandMap && !isRace && curMap == ArenaMapType.FryingPanArena;
-                            _modalFryingPanMapBg.color = act ? new Color(0.95f, 0.44f, 0.08f, 1f) : CartoonUITheme.NavyPanelMid;
-                            _modalFryingPanMapText.text = act ? "FRYING PAN  (ACTIVE)" : "FRYING PAN";
+                            _modalFryingPanMapBg.gameObject.SetActive(true);
+                            bool act = !isPerModeRandMap && (isRace ? (curRaceMap == RaceMapType.CustomCircuit) : (curMap == ArenaMapType.FryingPanArena));
+                            _modalFryingPanMapBg.color = act
+                                ? (isRace ? new Color(0.08f, 0.72f, 0.86f, 1f) : new Color(0.95f, 0.44f, 0.08f, 1f))
+                                : CartoonUITheme.NavyPanelMid;
+                            _modalFryingPanMapText.text = isRace
+                                ? (act ? "CREATIVE CIRCUIT  (ACTIVE)" : "CREATIVE CIRCUIT")
+                                : (act ? "FRYING PAN  (ACTIVE)" : "FRYING PAN");
                             _modalFryingPanMapText.color = act ? Color.white : CartoonUITheme.SoftSlate;
                             Transform b = _modalFryingPanMapBg.transform.Find("MB_ComicBorder");
                             if (b != null && b.GetComponent<Image>() != null)
@@ -2387,6 +2415,17 @@ namespace MotorBrawl.HotPotato
                         }
                     }
                 }
+                // F-259: Center the 5+5 Race Mode map pills symmetrically while preserving the exact 7+7 Arena pill alignment!
+                AlignModalMapPillX(_modalRoadMapBg,      isRace ? -364f : -492f);
+                AlignModalMapPillX(_modalDerbyMapBg,     isRace ? -182f : -328f);
+                AlignModalMapPillX(_modalToiletMapBg,    isRace ?    0f : -164f);
+                AlignModalMapPillX(_modalFallingMapBg,   isRace ?  182f :    0f);
+                AlignModalMapPillX(_modalVolcanoMapBg,   isRace ?  364f :  164f);
+                AlignModalMapPillX(_modalRooftopMapBg,   isRace ? -364f : -492f);
+                AlignModalMapPillX(_modalPirateMapBg,    isRace ? -182f : -328f);
+                AlignModalMapPillX(_modalBuilderMapBg,   isRace ?    0f : -164f);
+                AlignModalMapPillX(_modalFryingPanMapBg, isRace ?  182f :    0f);
+                AlignModalMapPillX(_modalMapPackBadgeBg, isRace ?  364f :  492f);
                 if (_raceMapButtonBg != null && _raceMapButtonText != null)
                 {
                     if (isPerModeRandMap)
@@ -2397,17 +2436,18 @@ namespace MotorBrawl.HotPotato
                     }
                     else
                     {
-                        _raceMapButtonBg.color = curRaceMap == RaceMapType.ConstructionYard
-                            ? CartoonUITheme.HotOrange
-                            : (curRaceMap == RaceMapType.DesertCanyon
-                                ? new Color(0.86f, 0.42f, 0.14f, 1f)
-                                : (curRaceMap == RaceMapType.SnowCircuit
-                                    ? new Color(0.18f, 0.68f, 0.96f, 1f)
-                                    : (curRaceMap == RaceMapType.NeonCircuit
-                                        ? new Color(0.76f, 0.18f, 0.88f, 1f)
-                                        : (curRaceMap == RaceMapType.CustomCircuit
-                                            ? new Color(0.08f, 0.72f, 0.86f, 1f)
-                                            : CartoonUITheme.SunGold))));
+                        switch (curRaceMap)
+                        {
+                            case RaceMapType.ConstructionYard: _raceMapButtonBg.color = CartoonUITheme.HotOrange; break;
+                            case RaceMapType.DesertCanyon:     _raceMapButtonBg.color = new Color(0.86f, 0.42f, 0.14f, 1f); break;
+                            case RaceMapType.SnowCircuit:      _raceMapButtonBg.color = new Color(0.18f, 0.68f, 0.96f, 1f); break;
+                            case RaceMapType.NeonCircuit:      _raceMapButtonBg.color = new Color(0.76f, 0.18f, 0.88f, 1f); break;
+                            case RaceMapType.CustomCircuit:    _raceMapButtonBg.color = new Color(0.08f, 0.72f, 0.86f, 1f); break;
+                            case RaceMapType.WipeoutCircuit:   _raceMapButtonBg.color = CartoonUITheme.HotCrimson; break;
+                            case RaceMapType.KitchenCircuit:   _raceMapButtonBg.color = new Color(0.95f, 0.44f, 0.08f, 1f); break;
+                            case RaceMapType.PinballCircuit:   _raceMapButtonBg.color = new Color(0.42f, 0.22f, 0.96f, 1f); break;
+                            default:                           _raceMapButtonBg.color = CartoonUITheme.SunGold; break;
+                        }
                         _raceMapButtonText.color = curRaceMap == RaceMapType.CoastalCircuit ? CartoonUITheme.InkNavy : Color.white;
                         _raceMapButtonText.text = "MAP: " + GameModeConfig.GetRaceMapDisplayName(curRaceMap);
                     }
@@ -2473,6 +2513,15 @@ namespace MotorBrawl.HotPotato
                             case RaceMapType.CustomCircuit:
                                 _lobbyMapButtonBg.color = new Color(0.08f, 0.72f, 0.86f, 1f);
                                 _lobbyMapButtonText.text = "MAP: CREATIVE CIRCUIT"; break;
+                            case RaceMapType.WipeoutCircuit:
+                                _lobbyMapButtonBg.color = CartoonUITheme.HotCrimson;
+                                _lobbyMapButtonText.text = "MAP: WIPEOUT CARNIVAL"; break;
+                            case RaceMapType.KitchenCircuit:
+                                _lobbyMapButtonBg.color = new Color(0.95f, 0.44f, 0.08f, 1f);
+                                _lobbyMapButtonText.text = "MAP: KITCHEN CHAOS"; break;
+                            case RaceMapType.PinballCircuit:
+                                _lobbyMapButtonBg.color = new Color(0.42f, 0.22f, 0.96f, 1f);
+                                _lobbyMapButtonText.text = "MAP: PINBALL MADNESS"; break;
                             default:
                                 _lobbyMapButtonBg.color = CartoonUITheme.Emerald;
                                 _lobbyMapButtonText.text = "MAP: COASTAL"; break;

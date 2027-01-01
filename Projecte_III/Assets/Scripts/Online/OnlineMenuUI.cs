@@ -868,17 +868,27 @@ namespace MotorBrawl.Online
                 {
                     RaceMapType curRaceMap = (connected && net != null) ? net.LobbyState.RaceMapType : GameModeConfig.CurrentRaceMapType;
                     _lobbyMapButtonText.text = "MAP: " + GameModeConfig.GetRaceMapDisplayName(curRaceMap);
-                    _lobbyMapButtonBg.color = curRaceMap == RaceMapType.ConstructionYard
-                        ? CartoonUITheme.HotOrange
-                        : (curRaceMap == RaceMapType.DesertCanyon
-                            ? new Color(0.86f, 0.42f, 0.14f, 1f)
-                            : (curRaceMap == RaceMapType.SnowCircuit
-                                ? new Color(0.18f, 0.68f, 0.96f, 1f)
-                                : (curRaceMap == RaceMapType.NeonCircuit
-                                    ? new Color(0.76f, 0.18f, 0.88f, 1f)
-                                    : (curRaceMap == RaceMapType.CustomCircuit
-                                        ? new Color(0.08f, 0.72f, 0.86f, 1f)
-                                        : CartoonUITheme.Emerald))));
+                    switch (curRaceMap)
+                    {
+                        case RaceMapType.ConstructionYard:
+                            _lobbyMapButtonBg.color = CartoonUITheme.HotOrange; break;
+                        case RaceMapType.DesertCanyon:
+                            _lobbyMapButtonBg.color = new Color(0.86f, 0.42f, 0.14f, 1f); break;
+                        case RaceMapType.SnowCircuit:
+                            _lobbyMapButtonBg.color = new Color(0.18f, 0.68f, 0.96f, 1f); break;
+                        case RaceMapType.NeonCircuit:
+                            _lobbyMapButtonBg.color = new Color(0.76f, 0.18f, 0.88f, 1f); break;
+                        case RaceMapType.CustomCircuit:
+                            _lobbyMapButtonBg.color = new Color(0.08f, 0.72f, 0.86f, 1f); break;
+                        case RaceMapType.WipeoutCircuit:
+                            _lobbyMapButtonBg.color = CartoonUITheme.HotCrimson; break;
+                        case RaceMapType.KitchenCircuit:
+                            _lobbyMapButtonBg.color = new Color(0.95f, 0.44f, 0.08f, 1f); break;
+                        case RaceMapType.PinballCircuit:
+                            _lobbyMapButtonBg.color = new Color(0.42f, 0.22f, 0.96f, 1f); break;
+                        default:
+                            _lobbyMapButtonBg.color = CartoonUITheme.Emerald; break;
+                    }
                     _lobbyMapButtonText.color = Color.white;
                 }
                 else

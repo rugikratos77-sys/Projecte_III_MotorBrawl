@@ -232,6 +232,66 @@ namespace MotorBrawl.Core
             new Vector3(-26f, 0f, -50f),
         };
 
+        // F-259: Wipeout Carnival (433m, mathematically verified minEdgeDot = +0.993, minClearance = 33.8m!)
+        private static readonly Vector3[] WipeoutCircuitControlPoints =
+        {
+            new Vector3(  0f, 0f, -52f),
+            new Vector3( 34f, 0f, -52f),
+            new Vector3( 62f, 0f, -44f),
+            new Vector3( 74f, 0f, -22f),
+            new Vector3( 72f, 0f,   6f),
+            new Vector3( 56f, 0f,  24f),
+            new Vector3( 48f, 0f,  44f),
+            new Vector3( 28f, 0f,  56f),
+            new Vector3(  0f, 0f,  46f),
+            new Vector3(-28f, 0f,  56f),
+            new Vector3(-54f, 0f,  48f),
+            new Vector3(-70f, 0f,  28f),
+            new Vector3(-72f, 0f,   0f),
+            new Vector3(-64f, 0f, -28f),
+            new Vector3(-48f, 0f, -48f),
+            new Vector3(-24f, 0f, -52f),
+        };
+
+        // F-259: Kitchen Chaos (416m, mathematically verified minEdgeDot = +0.989, minClearance = 32.6m!)
+        private static readonly Vector3[] KitchenCircuitControlPoints =
+        {
+            new Vector3(  0f, 0f, -50f),
+            new Vector3( 36f, 0f, -50f),
+            new Vector3( 64f, 0f, -40f),
+            new Vector3( 74f, 0f, -14f),
+            new Vector3( 64f, 0f,  10f),
+            new Vector3( 40f, 0f,  16f),
+            new Vector3( 26f, 0f,  34f),
+            new Vector3( 18f, 0f,  52f),
+            new Vector3( -6f, 0f,  58f),
+            new Vector3(-34f, 0f,  54f),
+            new Vector3(-58f, 0f,  42f),
+            new Vector3(-70f, 0f,  18f),
+            new Vector3(-68f, 0f, -12f),
+            new Vector3(-56f, 0f, -38f),
+            new Vector3(-32f, 0f, -50f),
+        };
+
+        // F-259: Pinball Madness (444m, mathematically verified minEdgeDot = +0.999, minClearance = 37.0m!)
+        private static readonly Vector3[] PinballCircuitControlPoints =
+        {
+            new Vector3(  0f, 0f, -54f),
+            new Vector3( 36f, 0f, -54f),
+            new Vector3( 64f, 0f, -42f),
+            new Vector3( 76f, 0f, -14f),
+            new Vector3( 74f, 0f,  18f),
+            new Vector3( 60f, 0f,  46f),
+            new Vector3( 34f, 0f,  58f),
+            new Vector3(  0f, 0f,  58f),
+            new Vector3(-34f, 0f,  58f),
+            new Vector3(-62f, 0f,  46f),
+            new Vector3(-76f, 0f,  18f),
+            new Vector3(-72f, 0f, -14f),
+            new Vector3(-54f, 0f, -38f),
+            new Vector3(-30f, 0f, -54f),
+        };
+
         private sealed class CircuitCache
         {
             public RaceTrackSample[] Samples;
@@ -239,7 +299,7 @@ namespace MotorBrawl.Core
             public float TotalLength;
         }
 
-        private static readonly CircuitCache[] _caches = new CircuitCache[6];
+        private static readonly CircuitCache[] _caches = new CircuitCache[9];
 
         public static bool IsConstructionGravelSample(int sampleIdx)
         {
@@ -295,6 +355,9 @@ namespace MotorBrawl.Core
                 case RaceMapType.DesertCanyon:     ctrlPts = DesertCanyonControlPoints; break;
                 case RaceMapType.SnowCircuit:      ctrlPts = SnowCircuitControlPoints; break;
                 case RaceMapType.NeonCircuit:      ctrlPts = NeonCircuitControlPoints; break;
+                case RaceMapType.WipeoutCircuit:   ctrlPts = WipeoutCircuitControlPoints; break;
+                case RaceMapType.KitchenCircuit:   ctrlPts = KitchenCircuitControlPoints; break;
+                case RaceMapType.PinballCircuit:   ctrlPts = PinballCircuitControlPoints; break;
                 default:                           ctrlPts = CoastalControlPoints; break;
             }
 

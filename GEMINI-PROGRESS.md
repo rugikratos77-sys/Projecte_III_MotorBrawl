@@ -2243,3 +2243,28 @@
   - Full EditMode: **`110/110` passed (`0` failures)**.
   - Full PlayMode: **`106/106` passed (`0` failures)** including F-256 Kraken/Chest/Parrot/Rum/Rubber-Ducky assertions, `4/4` `TournamentPlayModeTests`, and `MemoryBudgetPlayModeTests` (`278 -> 278` materials, **`delta=0`**, `543.7 -> 543.7 MB`).
   - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.
+
+
+
+---
+
+## Feature F-259 (`feature/game-engagement`): Absurd Obstacle-Course Race Circuits Overhaul + 3 Brand-New Absurd Comedy Circuits (`WIPEOUT CARNIVAL`, `KITCHEN CHAOS`, `PINBALL MADNESS` — 9 Circuits Total)
+- **Preserved First 2 Classic Circuits + Unified Zero-Leak Obstacle Course Engine (`RaceObstacleCourseBehaviour.cs`, `PlayerVehicleScript.cs`)**:
+  - Kept the first 2 Race circuits (**`Coastal Circuit`** and **`Construction Yard`**) 100% pure normal races (`RaceObstacleCourseBehaviour.ActiveInstance == null`).
+  - Built modular zero-leak `RaceObstacleCourseBehaviour` supporting 9 trolling live physics hazard archetypes strictly gated on `RaceCircuitManager.HasRaceMatchStarted()` (so 3-2-1 starting grids stay undisturbed) with 4 synthesized comedy `AudioClip`s tracked in `ownedAssets`: against-traffic rolling hazards, rotating sweepers, spring-loaded boxing-glove puncher walls, cycling pop-up launchers, bouncy squash-and-stretch bumpers, slapping mechanical pinball flippers, respawning ACME TNT crates, angled troll turbo-trap strips, and low-grip slippery zones (`IsPointOnSlipperyHazard` wired into `PlayerVehicleScript.cs`).
+- **Converted Existing Circuits 3–5 into Comedic Obstacle Gauntlets (`NewRaceCircuitsBuilder.cs`)**:
+  - **`Desert Canyon`**: 4 giant rolling Indiana-Jones sandstone boulders, 4 rotating western cactus sweepers, 6 pulsing ACME TNT explosive crates, 4 desert sand-geyser launchers, and 3 canyon tar oil slicks (`0.24x` grip).
+  - **`Alpine Snow Pass`**: 4 giant rolling avalanche snowballs, 4 frozen-log ski sweepers, 6 bouncy carrot-nose cartoon snowmen bumpers, 5 mirror black-ice sheets (`0.20x` drift), and 4 erupting cryo-geysers.
+  - **`Neon Speedway`**: 4 sweeping synthwave laser-wiper gates, 5 hydraulic pop-up cyber-pistons, 8 neon pinball bumper chicanes, and 5 angled troll turbo-trap launch strips.
+- **3 Brand-New Completely Absurd Comedy Race Circuits (`AbsurdRaceCircuitsBuilder.cs`, `RaceCircuitEngine.cs`, `RaceCircuitManager.cs`)**:
+  - **`Wipeout Carnival` (`RaceMapType.WipeoutCircuit = 6`, `433.1m`, `minEdgeDot = +0.993`)**: Yellow inflatable pool-arena track with 8 bobbing Big Red Bouncy Balls, 6 rotating red foam Wipeout Sweeper arms, 7 spring-loaded red Boxing-Glove Puncher Walls, 4 trampoline launch pads, floating carnival tents & pool rings.
+  - **`Kitchen Chaos` (`RaceMapType.KitchenCircuit = 7`, `415.7m`, `minEdgeDot = +0.989`)**: Giant red-and-white checkered tablecloth kitchen counter with 4 giant rolling wooden rolling pins, 4 bouncing Swiss cheese wheels, 6 chrome pop-up toaster traps blasting toast & cars skyward (`DING!`), 7 sizzling melting butter slip pads (`0.22x` drift), and towering ketchup/mustard bottles.
+  - **`Pinball Madness` (`RaceMapType.PinballCircuit = 8`, `443.8m`, `minEdgeDot = +0.999`)**: Glowing neon arcade pinball playfield & towering North backglass marquee with 14 flashing mushroom pop bumpers, 6 giant slapping mechanical pinball flippers, 4 roaming chrome steel pinballs, and 5 super-kicker launch strips.
+- **Symmetrical 5 + 5 Race Mode Select Grid, Protocol, Random & EN/CA Parity (`GameModeConfig.cs`, `OnlineProtocol.cs`, `TournamentEngine.cs`, `MainMenuModeSelectorUI.cs`, `OnlineMenuUI.cs`, `en.json`/`ca.json`)**:
+  - Centered a symmetrical `5 + 5` Race Mode map bar in Mode Select (5 original circuits on Row 1 + 3 new absurd circuits, `CREATIVE CIRCUIT`, and `RANDOM MAP` on Row 2) while preserving the exact `7 + 7` Arena Mode grid.
+  - Expanded Random Match to `32` combos (`12` DM + `12` CR + `8` instant Race circuits), updated Online Lobby wire clamping (`0..8`), and added EN/CA localization (`871/871` exact parity).
+- **Verification Results**:
+  - Visually verified all 7 live Metal GPU renders (`01_modeselect_race_5x5_ca.png` through `07_neon_obstacles.png`) confirming clean 5+5 Catalan Mode Select UI, opening-straight comedy hazards, and zero Z-fighting.
+  - Full EditMode: **`110/110` passed (`0` failures)** verifying smooth non-pinching splines (`minEdgeDot > 0.98`) across all new circuits, `32` Random Match combos, `8` instant Race Random Map rolls, and EN/CA parity.
+  - Full PlayMode: **`106/106` passed (`0` failures)** verifying `CoastalCircuit` stays hazard-free, all 6 obstacle/absurd Race circuits spawn `>= 12` live hazards, and `MemoryBudgetPlayModeTests` (`276 -> 276` materials, **`delta=0`**, `540.3 -> 540.3 MB`).
+  - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.

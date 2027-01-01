@@ -626,7 +626,7 @@ namespace MotorBrawl.Core
                     if (ms.Position + 1 <= ms.Length)
                         state.ChatTtsEnabled = r.ReadBoolean();
                     if (ms.Position + 1 <= ms.Length)
-                        state.RaceMapType = (RaceMapType)Mathf.Clamp(r.ReadByte(), 0, 5);
+                        state.RaceMapType = (RaceMapType)Mathf.Clamp(r.ReadByte(), 0, 8);
                     if (ms.Position + 1 <= ms.Length)
                     {
                         byte randomFlags = r.ReadByte();

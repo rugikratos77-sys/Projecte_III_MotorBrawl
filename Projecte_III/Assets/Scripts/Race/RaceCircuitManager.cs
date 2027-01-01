@@ -305,6 +305,14 @@ namespace MotorBrawl.Race
                 return;
             }
 
+            if (_activeRaceMapType == RaceMapType.WipeoutCircuit
+                || _activeRaceMapType == RaceMapType.KitchenCircuit
+                || _activeRaceMapType == RaceMapType.PinballCircuit)
+            {
+                AbsurdRaceCircuitsBuilder.Build(_activeRaceMapType, _circuitRoot.transform, samples, _ownedAssets, _cachedMats);
+                return;
+            }
+
             // 1. Extruded solid drivable Circuit Tarmac Deck (tagged "Road" for WheelCollider grip!)
             GameObject deck = new GameObject("RaceCircuitDeck");
             deck.transform.SetParent(_circuitRoot.transform, false);

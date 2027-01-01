@@ -1295,6 +1295,8 @@ public class PlayerVehicleScript : MonoBehaviour
                     gripRate *= 0.26f;
                 else if (MotorBrawl.Derby.NukeDeskArenaBehaviour.IsPointOnSpilledCoffee(transform.position))
                     gripRate *= 0.38f;
+                else if (MotorBrawl.Race.RaceObstacleCourseBehaviour.IsPointOnSlipperyHazard(transform.position, out float raceSlipMult))
+                    gripRate *= raceSlipMult;
                 else if (MotorBrawl.Core.GameModeConfig.IsIceArena
                     || MotorBrawl.Derby.DerbyArenaManager.IsPointOnCreativeIceTile(transform.position)
                     || MotorBrawl.Race.RaceCircuitManager.IsPointOnCreativeRaceIce(transform.position))

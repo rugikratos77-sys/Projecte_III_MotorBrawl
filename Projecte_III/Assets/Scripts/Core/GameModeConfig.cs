@@ -36,7 +36,10 @@ namespace MotorBrawl.Core
         DesertCanyon = 2,
         SnowCircuit = 3,
         NeonCircuit = 4,
-        CustomCircuit = 5
+        CustomCircuit = 5,
+        WipeoutCircuit = 6,
+        KitchenCircuit = 7,
+        PinballCircuit = 8
     }
 
     public enum HotPotatoExplosionRule
@@ -373,7 +376,7 @@ namespace MotorBrawl.Core
                 {
                     SelectExplicitRaceMap(RaceMapType.CoastalCircuit);
                 }
-                else if (_currentRaceMapType == RaceMapType.CustomCircuit)
+                else if (_currentRaceMapType == RaceMapType.PinballCircuit)
                 {
                     IsRandomMapEnabled = true;
                 }
@@ -408,14 +411,21 @@ namespace MotorBrawl.Core
             EnsureLoaded();
             if (IsRaceMode)
             {
+                // F-259: Instant-play Race circuit pool (excludes explicit-only CustomCircuit so Random stays instant action!)
+                RaceMapType[] instantRaces =
+                {
+                    RaceMapType.CoastalCircuit, RaceMapType.ConstructionYard,
+                    RaceMapType.DesertCanyon, RaceMapType.SnowCircuit, RaceMapType.NeonCircuit,
+                    RaceMapType.WipeoutCircuit, RaceMapType.KitchenCircuit, RaceMapType.PinballCircuit
+                };
                 int picked = 0;
                 for (int attempt = 0; attempt < 6; attempt++)
                 {
-                    picked = rng != null ? rng.Next(0, 5) : UnityEngine.Random.Range(0, 5);
+                    picked = rng != null ? rng.Next(0, instantRaces.Length) : UnityEngine.Random.Range(0, instantRaces.Length);
                     if (rng != null || picked != _lastRandomMapIndex) break;
                 }
                 _lastRandomMapIndex = picked;
-                _currentRaceMapType = (RaceMapType)picked;
+                _currentRaceMapType = instantRaces[picked];
                 PlayerPrefs.SetInt(PrefRaceMapType, (int)_currentRaceMapType);
                 PlayerPrefs.Save();
                 OnConfigChanged?.Invoke();
@@ -678,13 +688,16 @@ namespace MotorBrawl.Core
                 case RaceMapType.SnowCircuit: return "ALPINE SNOW PASS";
                 case RaceMapType.NeonCircuit: return "NEON SPEEDWAY";
                 case RaceMapType.CustomCircuit: return "CREATIVE CIRCUIT";
+                case RaceMapType.WipeoutCircuit: return "WIPEOUT CARNIVAL";
+                case RaceMapType.KitchenCircuit: return "KITCHEN CHAOS";
+                case RaceMapType.PinballCircuit: return "PINBALL MADNESS";
                 default: return "COASTAL CIRCUIT";
             }
         }
 
         public static void ToggleRaceMapType()
         {
-            int next = (((int)CurrentRaceMapType + 1) % 6);
+            int next = (((int)CurrentRaceMapType + 1) % 9);
             CurrentRaceMapType = (RaceMapType)next;
         }
 
@@ -840,13 +853,16 @@ namespace MotorBrawl.Core
             (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.DesertCanyon),
             (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.SnowCircuit),
             (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.NeonCircuit),
+            (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.WipeoutCircuit),
+            (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.KitchenCircuit),
+            (MatchMode.RaceMode,   ArenaMapType.Road,             RaceMapType.PinballCircuit),
         };
 
         public static int RandomComboCount => RandomMatchCombos.Length;
 
         /// <summary>
-        /// F-084 / F-186 / F-238: Rolls a random playable Multiplayer mode & matching map across all 21 combos
-        /// (giving each of the 3 modes equal 1/3 probability, then picking uniformly among its 8 arenas or 5 circuits).
+        /// F-084 / F-186 / F-238 / F-259: Rolls a random playable Multiplayer mode & matching map across all 32 combos
+        /// (giving each of the 3 modes equal 1/3 probability, then picking uniformly among its 12 arenas or 8 circuits).
         /// Keeps IsRandomMatchEnabled true so the next match rolls a fresh surprise combo!
         /// </summary>
         public static string RollRandomMatch(System.Random rng = null)
@@ -861,7 +877,7 @@ namespace MotorBrawl.Core
                 else if (modeBucket == 1)
                     pickedIdx = 12 + (rng != null ? rng.Next(0, 12) : UnityEngine.Random.Range(0, 12)); // CrownRush: 12 instant arenas
                 else
-                    pickedIdx = 24 + (rng != null ? rng.Next(0, 5) : UnityEngine.Random.Range(0, 5)); // RaceMode: 5 circuits
+                    pickedIdx = 24 + (rng != null ? rng.Next(0, 8) : UnityEngine.Random.Range(0, 8)); // RaceMode: 8 instant circuits
 
                 if (rng != null || pickedIdx != _lastRandomComboIndex)
                     break;
@@ -984,7 +1000,7 @@ namespace MotorBrawl.Core
             if (_currentMode == MatchMode.HotPotato)
                 _currentMode = MatchMode.Deathmatch;
             _currentMapType = (ArenaMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefMapType, (int)ArenaMapType.Road), 0, 12);
-            _currentRaceMapType = (RaceMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefRaceMapType, (int)RaceMapType.CoastalCircuit), 0, 5);
+            _currentRaceMapType = (RaceMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefRaceMapType, (int)RaceMapType.CoastalCircuit), 0, 8);
             _randomMatchEnabled = PlayerPrefs.GetInt(PrefRandomMatch, 0) != 0;
             _randomMapEnabled = PlayerPrefs.GetInt(PrefRandomMap, 0) != 0;
             _tournamentModeEnabled = !_randomMatchEnabled && (PlayerPrefs.GetInt(PrefTournamentMode, 0) != 0);

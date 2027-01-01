@@ -471,6 +471,13 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsNotNull(GameObject.Find("MapNukeDeskArenaButton"));
                 CaptureGpuIfRequested(Camera.main, "f253_modeselect_13arenas_ca.png");
 
+                // F-259: Switch Mode Select to Race Mode to verify symmetrical 5+5 Race Map Grid (2 normal + 3 obstacle + 3 absurd + Creative + Random)!
+                modeUiType.GetMethod("SelectMode").Invoke(modeUi, new object[] { MatchMode.RaceMode });
+                GameModeConfig.SelectExplicitRaceMap(RaceMapType.WipeoutCircuit);
+                modeUiType.GetMethod("RefreshLabels").Invoke(modeUi, null);
+                for (int i = 0; i < 4; i++) yield return null;
+                CaptureGpuIfRequested(Camera.main, "f259_modeselect_race_ca.png");
+
                 // 2. Verify & capture all themed & absurd comedy Arenas (incl. Soccer Stadium & Nuke Desk!)
                 var newArenas = new (ArenaMapType Map, string ExpectedRoot, string Shot)[]
                 {
@@ -558,14 +565,26 @@ namespace MotorBrawl.Tests.PlayMode
                     CaptureGpuIfRequested(Camera.main, a.Shot);
                 }
 
-                // 3. Verify & capture all 3 brand-new Race Circuits
-                var newRaces = new (RaceMapType Map, string LandmarkName, string Shot)[]
+                // 3. Verify & capture F-259 Obstacle-Course & Absurd Comedy Race Circuits (while Coastal stays pure normal!)
+                GameModeConfig.SelectExplicitMode(MatchMode.RaceMode);
+                GameModeConfig.CurrentRaceMapType = RaceMapType.CoastalCircuit;
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                for (int i = 0; i < 8; i++) yield return null;
+                Type obsType = GetGameType("MotorBrawl.Race.RaceObstacleCourseBehaviour");
+                Assert.IsNotNull(obsType, "F-259: RaceObstacleCourseBehaviour type must exist.");
+                Assert.IsNull(obsType.GetProperty("ActiveInstance").GetValue(null),
+                    "F-259: Coastal Circuit (#1) must remain a pure normal race with zero obstacle course hazards!");
+
+                var obstacleRaces = new (RaceMapType Map, string LandmarkName, string Shot)[]
                 {
-                    (RaceMapType.DesertCanyon, "DesertCanyonArch_North", "f238_race_desert.png"),
-                    (RaceMapType.SnowCircuit,  "AlpineFrozenLake",       "f238_race_snow.png"),
-                    (RaceMapType.NeonCircuit,  "NeonLaserArch_0",        "f238_race_neon.png"),
+                    (RaceMapType.DesertCanyon,   "DesertCanyonArch_North", "f238_race_desert.png"),
+                    (RaceMapType.SnowCircuit,    "AlpineFrozenLake",       "f238_race_snow.png"),
+                    (RaceMapType.NeonCircuit,    "NeonLaserArch_0",        "f238_race_neon.png"),
+                    (RaceMapType.WipeoutCircuit, "WipeoutBigRedBall_0",    "f259_race_wipeout.png"),
+                    (RaceMapType.KitchenCircuit, "KitchenRollingPin_0",    "f259_race_kitchen.png"),
+                    (RaceMapType.PinballCircuit, "PinballBackglassCabinet","f259_race_pinball.png"),
                 };
-                foreach (var r in newRaces)
+                foreach (var r in obstacleRaces)
                 {
                     GameModeConfig.SelectExplicitMode(MatchMode.RaceMode);
                     GameModeConfig.CurrentRaceMapType = r.Map;
@@ -576,9 +595,13 @@ namespace MotorBrawl.Tests.PlayMode
                     if (tutComp != null) tutComp.gameObject.SetActive(false);
                     for (int i = 0; i < 10; i++) yield return null;
 
-                    Assert.IsNotNull(GameObject.Find("RaceCircuitDeck"), $"F-238: {r.Map} must spawn RaceCircuitDeck.");
-                    Assert.IsNotNull(GameObject.Find("RaceStartFinishGantry"), $"F-238: {r.Map} must spawn Start/Finish gantry.");
-                    Assert.IsNotNull(GameObject.Find(r.LandmarkName), $"F-238: {r.Map} must build themed landmark {r.LandmarkName}.");
+                    Assert.IsNotNull(GameObject.Find("RaceCircuitDeck"), $"F-238/F-259: {r.Map} must spawn RaceCircuitDeck.");
+                    Assert.IsNotNull(GameObject.Find("RaceStartFinishGantry"), $"F-238/F-259: {r.Map} must spawn Start/Finish gantry.");
+                    Assert.IsNotNull(GameObject.Find(r.LandmarkName), $"F-238/F-259: {r.Map} must build themed landmark {r.LandmarkName}.");
+                    object activeObs = obsType.GetProperty("ActiveInstance").GetValue(null);
+                    Assert.IsNotNull(activeObs, $"F-259: {r.Map} must attach RaceObstacleCourseBehaviour!");
+                    int hzCount = (int)obsType.GetProperty("TotalHazardCount").GetValue(activeObs);
+                    Assert.GreaterOrEqual(hzCount, 12, $"F-259: {r.Map} must spawn >= 12 live obstacle hazards (found {hzCount}).");
                     if (r.Map == RaceMapType.SnowCircuit)
                     {
                         // F-244: Every AlpineChalet & AlpinePine must sit strictly clear of the track deck!

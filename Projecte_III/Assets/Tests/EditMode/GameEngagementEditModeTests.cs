@@ -327,8 +327,12 @@ namespace MotorBrawl.Tests.EditMode
                     Assert.IsFalse(string.IsNullOrEmpty(GameModeConfig.GetRaceMapDisplayName(r)));
                 }
 
-                // 2. All 3 new Race Circuits build smooth non-pinching closed ribbons (>380m, 8 CPs, 12 item boxes)
-                RaceMapType[] newCircuits = { RaceMapType.DesertCanyon, RaceMapType.SnowCircuit, RaceMapType.NeonCircuit };
+                // 2. All 6 non-Coastal Race Circuits build smooth non-pinching closed ribbons (>380m, 8 CPs, 12 item boxes)
+                RaceMapType[] newCircuits =
+                {
+                    RaceMapType.DesertCanyon, RaceMapType.SnowCircuit, RaceMapType.NeonCircuit,
+                    RaceMapType.WipeoutCircuit, RaceMapType.KitchenCircuit, RaceMapType.PinballCircuit
+                };
                 for (int c = 0; c < newCircuits.Length; c++)
                 {
                     RaceMapType rm = newCircuits[c];
@@ -352,20 +356,20 @@ namespace MotorBrawl.Tests.EditMode
                     Assert.Greater(minEdgeDot, 0.35f, $"{rm} ribbon edges must never pinch/self-fold (minDot={minEdgeDot:F3}).");
                 }
 
-                // 3. Random Match rolls across all 29 Mode x Map combos!
-                Assert.AreEqual(29, GameModeConfig.RandomComboCount);
+                // 3. Random Match rolls across all 32 Mode x Map combos!
+                Assert.AreEqual(32, GameModeConfig.RandomComboCount);
                 GameModeConfig.SelectRandomMatchMode();
                 var rng = new System.Random(20261231);
                 var seenArenas = new System.Collections.Generic.HashSet<ArenaMapType>();
                 var seenRaces = new System.Collections.Generic.HashSet<RaceMapType>();
-                for (int i = 0; i < 700; i++)
+                for (int i = 0; i < 900; i++)
                 {
                     GameModeConfig.RollRandomMatch(rng);
                     if (GameModeConfig.IsRaceMode) seenRaces.Add(GameModeConfig.CurrentRaceMapType);
                     else seenArenas.Add(GameModeConfig.CurrentMapType);
                 }
                 Assert.AreEqual(12, seenArenas.Count, "Random Match must roll all 12 instant-play Arena maps.");
-                Assert.AreEqual(5, seenRaces.Count, "Random Match must roll all 5 Race circuits.");
+                Assert.AreEqual(8, seenRaces.Count, "Random Match must roll all 8 instant-play Race circuits.");
             }
             finally
             {
@@ -394,17 +398,17 @@ namespace MotorBrawl.Tests.EditMode
                 }
                 Assert.AreEqual(12, seenDm.Count, "F-241/F-249/F-252/F-253: Deathmatch Random Map must roll all 12 instant-play Arenas.");
 
-                // 2. Race Mode + Random Map stays in Race Mode and rolls all 5 Circuits
+                // 2. Race Mode + Random Map stays in Race Mode and rolls all 8 instant Circuits
                 GameModeConfig.SelectExplicitMode(MatchMode.RaceMode);
                 GameModeConfig.IsRandomMapEnabled = true;
                 var seenRace = new System.Collections.Generic.HashSet<RaceMapType>();
-                for (int i = 0; i < 80; i++)
+                for (int i = 0; i < 160; i++)
                 {
                     GameModeConfig.RollRandomMapForCurrentMode(rng);
                     Assert.AreEqual(MatchMode.RaceMode, GameModeConfig.CurrentMode);
                     seenRace.Add(GameModeConfig.CurrentRaceMapType);
                 }
-                Assert.AreEqual(5, seenRace.Count, "F-241: Race Random Map must roll all 5 Race Circuits.");
+                Assert.AreEqual(8, seenRace.Count, "F-241/F-259: Race Random Map must roll all 8 instant Race Circuits.");
 
                 // 3. Selecting an explicit map clears IsRandomMapEnabled cleanly
                 GameModeConfig.SelectExplicitRaceMap(RaceMapType.NeonCircuit);
@@ -582,6 +586,9 @@ namespace MotorBrawl.Tests.EditMode
                 Assert.AreEqual("CIRCUIT CREATIU", LocalizationManager.TranslateText("CREATIVE CIRCUIT"));
                 Assert.AreEqual("CONSTRUEIX EL CIRCUIT!", LocalizationManager.TranslateText("BUILD YOUR CIRCUIT!"));
                 Assert.AreEqual("MAPA: CIRCUIT CREATIU", LocalizationManager.TranslateText("MAP: CREATIVE CIRCUIT"));
+                Assert.AreEqual("CIRCUIT WIPEOUT", LocalizationManager.TranslateText("WIPEOUT CARNIVAL"));
+                Assert.AreEqual("CURSA DE CUINA", LocalizationManager.TranslateText("KITCHEN CHAOS"));
+                Assert.AreEqual("CIRCUIT PINBALL", LocalizationManager.TranslateText("PINBALL MADNESS"));
 
                 // 6. F-251: Creative Arena combat camera frames ALL bottom-row players with generous bottom margin
                 // even in asymmetric 3-player corner spawns (P1 bottom-left, P2 top-right, P3 top-left)!
