@@ -390,32 +390,11 @@ namespace MotorBrawl.Visuals
             Material spoilerMat = GetPsxDetailMat("MacarraSpoiler", Color.white, GetPsxSpoilerTexture(), 0.06f);
             Material tipMat = GetPsxDetailMat("MacarraTip", new Color(0.96f, 0.84f, 0.12f, 1f), null, 0.03f);
 
-            // F-107: Keep the car's real modeled nose, headlights, grille, plate & hood 100% clean and unobstructed!
-            // Rust, mud & grime are integrated seamlessly onto the real car mesh in MotorBrawl_CarToonOutline.shader.
-            // Bolt ONLY flush-anchored street-punk ("macarrilla") rear mods cleanly embedded into the trunk & undercarriage:
+            // F-107 / F-255: Keep the car's real modeled nose, headlights, grille, plate, hood & rear trunk deck
+            // 100% clean so equipped Garage Spoilers (and "No Spoiler") display with zero hardcoded rusty wing overlap!
+            // Keep ONLY the iconic bent 90s CB whip antenna & upturned twin exhausts inside MB_PsxJunkerDetails.
 
-            // 1. Crooked DIY rusty hazard-striped rear GT spoiler (struts anchored deep inside trunk deck -> zero floating gap!)
-            float spoilerZ = minP.z + span.z * 0.085f;
-            float strutBaseY = minP.y + span.y * 0.40f;
-            float wingY = minP.y + span.y * 0.82f;
-            float strutH = wingY - strutBaseY;
-            AddPart(root.transform, "PsxSpoilerStrutL", PrimitiveType.Cube, rustMetal,
-                new Vector3(mid.x - span.x * 0.27f, strutBaseY + strutH * 0.5f, spoilerZ), new Vector3(-10f, 0f, 2.5f),
-                new Vector3(span.x * 0.052f, strutH, span.z * 0.068f));
-            AddPart(root.transform, "PsxSpoilerStrutR", PrimitiveType.Cube, rustMetal,
-                new Vector3(mid.x + span.x * 0.27f, strutBaseY + strutH * 0.5f, spoilerZ), new Vector3(-10f, 0f, -2.0f),
-                new Vector3(span.x * 0.052f, strutH, span.z * 0.068f));
-            AddPart(root.transform, "PsxSpoilerWing", PrimitiveType.Cube, spoilerMat,
-                new Vector3(mid.x, wingY, spoilerZ - span.z * 0.015f), new Vector3(10f, 0f, -2.4f),
-                new Vector3(span.x * 1.04f, span.y * 0.062f, span.z * 0.14f));
-            AddPart(root.transform, "PsxSpoilerEndL", PrimitiveType.Cube, rustMetal,
-                new Vector3(mid.x - span.x * 0.51f, wingY - span.y * 0.01f, spoilerZ - span.z * 0.015f), new Vector3(10f, 0f, -2.4f),
-                new Vector3(span.x * 0.042f, span.y * 0.17f, span.z * 0.165f));
-            AddPart(root.transform, "PsxSpoilerEndR", PrimitiveType.Cube, rustMetal,
-                new Vector3(mid.x + span.x * 0.51f, wingY + span.y * 0.01f, spoilerZ - span.z * 0.015f), new Vector3(10f, 0f, -2.4f),
-                new Vector3(span.x * 0.042f, span.y * 0.17f, span.z * 0.165f));
-
-            // 2. Bent 90s street-punk CB whip antenna anchored into the rear left quarter panel with a bright yellow ball topper
+            // 1. Bent 90s street-punk CB whip antenna anchored into the rear left quarter panel with a bright yellow ball topper
             float antBaseY = minP.y + span.y * 0.45f;
             float antH = span.y * 0.72f;
             AddPart(root.transform, "PsxWhipAntenna", PrimitiveType.Cylinder, darkPrimer,

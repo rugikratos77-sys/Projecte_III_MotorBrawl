@@ -3437,6 +3437,30 @@
     {
       "key": "BUILD YOUR CIRCUIT!",
       "value": "BUILD YOUR CIRCUIT!"
+    },
+    {
+      "key": "SOCCER STADIUM",
+      "value": "SOCCER STADIUM"
+    },
+    {
+      "key": "SOCCER STADIUM  (ACTIVE)",
+      "value": "SOCCER STADIUM  (ACTIVE)"
+    },
+    {
+      "key": "MAP: SOCCER STADIUM",
+      "value": "MAP: SOCCER STADIUM"
+    },
+    {
+      "key": "NUKE DESK",
+      "value": "NUKE DESK"
+    },
+    {
+      "key": "NUKE DESK  (ACTIVE)",
+      "value": "NUKE DESK  (ACTIVE)"
+    },
+    {
+      "key": "MAP: NUKE DESK",
+      "value": "MAP: NUKE DESK"
     }
   ]
 }

@@ -377,18 +377,36 @@ namespace MotorBrawl.Derby
                         ? "FryingPanArenaWorld"
                         : (GameModeConfig.IsPoolTableArena
                             ? "PoolTableArenaWorld"
-                            : (_isToiletArena
-                                ? "ToiletDerbyArenaWorld"
-                                : (_isFallingPlatformsArena
-                                    ? "FallingPlatformsArenaWorld"
-                                    : (GameModeConfig.IsVolcanoArena
-                                        ? "VolcanoArenaWorld"
-                                        : (GameModeConfig.IsIceArena
-                                            ? "IceGlacierArenaWorld"
-                                            : (GameModeConfig.IsRooftopArena
-                                                ? "NeonRooftopArenaWorld"
-                                                : (GameModeConfig.IsPirateArena ? "PirateGalleonArenaWorld" : "DerbyArenaWorld")))))))));
+                            : (GameModeConfig.IsSoccerArena
+                                ? "SoccerArenaWorld"
+                                : (GameModeConfig.IsNukeDeskArena
+                                    ? "NukeDeskArenaWorld"
+                                    : (_isToiletArena
+                                        ? "ToiletDerbyArenaWorld"
+                                        : (_isFallingPlatformsArena
+                                            ? "FallingPlatformsArenaWorld"
+                                            : (GameModeConfig.IsVolcanoArena
+                                                ? "VolcanoArenaWorld"
+                                                : (GameModeConfig.IsIceArena
+                                                    ? "IceGlacierArenaWorld"
+                                                    : (GameModeConfig.IsRooftopArena
+                                                        ? "NeonRooftopArenaWorld"
+                                                        : (GameModeConfig.IsPirateArena ? "PirateGalleonArenaWorld" : "DerbyArenaWorld")))))))))));
             _arenaRoot.transform.position = _arenaCenter;
+
+            if (GameModeConfig.IsSoccerArena || GameModeConfig.IsNukeDeskArena)
+            {
+                _boostPads.Clear();
+                SoccerAndNukeArenasBuilder.BuildArena(
+                    GameModeConfig.CurrentMapType,
+                    _arenaRoot,
+                    _ownedAssets,
+                    GetCachedSolidMat,
+                    CreateTransparentUnlitMaterial,
+                    CreateRoadStyleTexturedMaterial);
+                BuildCenterOverdriveRing();
+                return;
+            }
 
             if (GameModeConfig.IsFryingPanArena || GameModeConfig.IsPoolTableArena)
             {
@@ -1290,11 +1308,15 @@ namespace MotorBrawl.Derby
                 ? CreativeArenaEngine.ComputeSpawnPositions(count, _arenaCenter, 1.35f)
                 : (GameModeConfig.IsPoolTableArena
                     ? PoolTableArenaBehaviour.ComputePoolSpawnPositions(count, _arenaCenter, 1.35f)
-                    : (_isFallingPlatformsArena
-                        ? FallingPlatformsEngine.ComputeSpawnPositions(count, _arenaCenter, 1.35f)
-                        : (_isToiletArena
-                            ? ToiletArenaEngine.ComputeToiletCarSpawnPositions(count, _arenaCenter, 1.35f)
-                            : DerbyArenaEngine.ComputeCarSpawnPositions(count, _arenaCenter, DerbyArenaEngine.CarSpawnRingRadius, 1.35f))));
+                    : (GameModeConfig.IsSoccerArena
+                        ? SoccerArenaBehaviour.ComputeSoccerSpawnPositions(count, _arenaCenter, 1.35f)
+                        : (GameModeConfig.IsNukeDeskArena
+                            ? NukeDeskArenaBehaviour.ComputeNukeDeskSpawnPositions(count, _arenaCenter, 1.35f)
+                            : (_isFallingPlatformsArena
+                                ? FallingPlatformsEngine.ComputeSpawnPositions(count, _arenaCenter, 1.35f)
+                                : (_isToiletArena
+                                    ? ToiletArenaEngine.ComputeToiletCarSpawnPositions(count, _arenaCenter, 1.35f)
+                                    : DerbyArenaEngine.ComputeCarSpawnPositions(count, _arenaCenter, DerbyArenaEngine.CarSpawnRingRadius, 1.35f))))));
             Vector3 lookTarget = _isToiletArena
                 ? ToiletArenaEngine.GetToiletArenaFocalPoint(_arenaCenter)
                 : _arenaCenter;
@@ -2804,6 +2826,10 @@ namespace MotorBrawl.Derby
                 return _creativeController.PickSafeRespawnOrBoxSpot(ignoreCar != null ? (Vector3?)ignoreCar.position : null, y);
             if (GameModeConfig.IsPoolTableArena)
                 return PoolTableArenaBehaviour.SampleSafePoolPoint(_arenaCenter, y, _rng);
+            if (GameModeConfig.IsSoccerArena)
+                return SoccerArenaBehaviour.SampleSafeSoccerPoint(_arenaCenter, y, _rng);
+            if (GameModeConfig.IsNukeDeskArena)
+                return NukeDeskArenaBehaviour.SampleSafeDeskPoint(_arenaCenter, y, _rng);
 
             bool isScrap = GameModeConfig.IsScrapMode;
             float effectiveMinR = isScrap ? Mathf.Max(minR, ScrapCatalog.ReactorExclusionRadius + 1.0f) : minR;

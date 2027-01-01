@@ -49,6 +49,8 @@ public class InitPlayerManager : MonoBehaviour
         bool isFallingPlatforms = MotorBrawl.Core.GameModeConfig.IsFallingPlatformsArena;
         bool isBuilder = MotorBrawl.Core.GameModeConfig.IsBuilderArena;
         bool isPoolTable = MotorBrawl.Core.GameModeConfig.IsPoolTableArena;
+        bool isSoccer = MotorBrawl.Core.GameModeConfig.IsSoccerArena;
+        bool isNukeDesk = MotorBrawl.Core.GameModeConfig.IsNukeDeskArena;
         var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
         bool isOnline = onlineNet != null && onlineNet.IsOnlineSessionActive;
 
@@ -71,17 +73,21 @@ public class InitPlayerManager : MonoBehaviour
             ? MotorBrawl.Core.CreativeArenaEngine.ComputeSpawnPositions(playerCount, Vector3.zero, 1.35f)
             : (isPoolTable
                 ? MotorBrawl.Derby.PoolTableArenaBehaviour.ComputePoolSpawnPositions(playerCount, Vector3.zero, 1.35f)
-                : (isFallingPlatforms
-                    ? MotorBrawl.Core.FallingPlatformsEngine.ComputeSpawnPositions(playerCount, Vector3.zero, 1.35f)
-                    : (isToilet
-                        ? MotorBrawl.Core.ToiletArenaEngine.ComputeToiletCarSpawnPositions(playerCount, Vector3.zero, 1.35f)
-                        : (isDerby
-                            ? MotorBrawl.Core.DerbyArenaEngine.ComputeCarSpawnPositions(
-                                playerCount,
-                                Vector3.zero,
-                                MotorBrawl.Core.DerbyArenaEngine.CarSpawnRingRadius,
-                                1.35f)
-                            : null))));
+                : (isSoccer
+                    ? MotorBrawl.Derby.SoccerArenaBehaviour.ComputeSoccerSpawnPositions(playerCount, Vector3.zero, 1.35f)
+                    : (isNukeDesk
+                        ? MotorBrawl.Derby.NukeDeskArenaBehaviour.ComputeNukeDeskSpawnPositions(playerCount, Vector3.zero, 1.35f)
+                        : (isFallingPlatforms
+                            ? MotorBrawl.Core.FallingPlatformsEngine.ComputeSpawnPositions(playerCount, Vector3.zero, 1.35f)
+                            : (isToilet
+                                ? MotorBrawl.Core.ToiletArenaEngine.ComputeToiletCarSpawnPositions(playerCount, Vector3.zero, 1.35f)
+                                : (isDerby
+                                    ? MotorBrawl.Core.DerbyArenaEngine.ComputeCarSpawnPositions(
+                                        playerCount,
+                                        Vector3.zero,
+                                        MotorBrawl.Core.DerbyArenaEngine.CarSpawnRingRadius,
+                                        1.35f)
+                                    : null))))));
         Vector3 derbyLookTarget = isToilet
             ? MotorBrawl.Core.ToiletArenaEngine.GetToiletArenaFocalPoint(Vector3.zero)
             : Vector3.zero;

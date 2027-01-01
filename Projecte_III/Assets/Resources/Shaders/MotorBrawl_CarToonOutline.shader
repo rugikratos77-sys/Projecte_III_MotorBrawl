@@ -215,22 +215,22 @@ Shader "MotorBrawl/URP/CarToonOutline"
                         else if ((ax >= 0.038 && ax <= 0.065) || (ax >= 0.255 && ax <= 0.285))
                             baseRgb = half3(0.11h, 0.12h, 0.16h);
                     }
-                    else if (fid == 2) // Checkered Flag
+                    else if (fid == 2) // Checkered Flag (F-254: vivid car color x crisp alternating check so Lobby Color always pops!)
                     {
                         int3 cell = int3(floor((p + 10.0) * 4.2));
                         int chk = (cell.x + cell.y + cell.z) & 1;
-                        baseRgb = chk == 0
-                            ? lerp(baseRgb, half3(0.97h, 0.97h, 0.99h), 0.86h)
-                            : lerp(baseRgb, half3(0.10h, 0.11h, 0.14h), 0.82h);
+                        half lumaBase = dot(baseRgb, half3(0.299h, 0.587h, 0.114h));
+                        half3 altCheck = lumaBase > 0.72h ? half3(0.11h, 0.12h, 0.16h) : half3(0.97h, 0.97h, 0.99h);
+                        baseRgb = chk == 0 ? baseRgb : lerp(baseRgb, altCheck, 0.88h);
                     }
-                    else if (fid == 3) // Carbon Fiber Weave
+                    else if (fid == 3) // Carbon Fiber Weave (F-254: tinted metallic weave preserving chosen car color)
                     {
                         float2 cw = float2(p.x + p.y * 0.65, p.z + p.y * 0.65) * 16.0;
                         int cx = (int)floor(cw.x);
                         int cy = (int)floor(cw.y);
                         int weave = (cx + cy) & 3;
-                        half g = (weave == 0 || weave == 1) ? 0.30h : 0.14h;
-                        baseRgb = lerp(half3(g, g * 1.03h, g * 1.12h), baseRgb, 0.22h);
+                        half g = (weave == 0 || weave == 1) ? 0.34h : 0.15h;
+                        baseRgb = lerp(half3(g, g * 1.03h, g * 1.12h), baseRgb, 0.48h);
                     }
                     else if (fid == 4) // Hazard Chevron Stripes
                     {

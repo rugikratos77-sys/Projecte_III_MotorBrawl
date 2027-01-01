@@ -467,9 +467,11 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsNotNull(GameObject.Find("MapBuilderArenaButton"));
                 Assert.IsNotNull(GameObject.Find("MapFryingPanArenaButton"));
                 Assert.IsNotNull(GameObject.Find("MapPoolTableArenaButton"));
-                CaptureGpuIfRequested(Camera.main, "f238_modeselect_8arenas_ca.png");
+                Assert.IsNotNull(GameObject.Find("MapSoccerArenaButton"));
+                Assert.IsNotNull(GameObject.Find("MapNukeDeskArenaButton"));
+                CaptureGpuIfRequested(Camera.main, "f253_modeselect_13arenas_ca.png");
 
-                // 2. Verify & capture all themed & absurd comedy Arenas (Volcano, Ice, Rooftop, Pirate, Frying Pan, Pool Table!)
+                // 2. Verify & capture all themed & absurd comedy Arenas (incl. Soccer Stadium & Nuke Desk!)
                 var newArenas = new (ArenaMapType Map, string ExpectedRoot, string Shot)[]
                 {
                     (ArenaMapType.VolcanoArena,   "VolcanoArenaWorld",       "f238_map_volcano.png"),
@@ -478,6 +480,8 @@ namespace MotorBrawl.Tests.PlayMode
                     (ArenaMapType.PirateArena,    "PirateGalleonArenaWorld", "f238_map_pirate.png"),
                     (ArenaMapType.FryingPanArena, "FryingPanArenaWorld",     "f249_map_fryingpan.png"),
                     (ArenaMapType.PoolTableArena, "PoolTableArenaWorld",     "f249_map_pooltable.png"),
+                    (ArenaMapType.SoccerArena,    "SoccerArenaWorld",        "f252_map_soccer.png"),
+                    (ArenaMapType.NukeDeskArena,  "NukeDeskArenaWorld",      "f253_map_nukedesk.png"),
                 };
                 foreach (var a in newArenas)
                 {
@@ -506,6 +510,24 @@ namespace MotorBrawl.Tests.PlayMode
                         Assert.IsNotNull(GameObject.Find("Giant8Ball"), "F-249: Pool Table must spawn Giant8Ball.");
                         Assert.IsNotNull(GameObject.Find("GiantCueBall"), "F-249: Pool Table must spawn GiantCueBall.");
                         Assert.IsNotNull(GameObject.Find("PoolPocketHole_0"), "F-249: Pool Table must have 6 open pockets.");
+                    }
+                    if (a.Map == ArenaMapType.SoccerArena)
+                    {
+                        Assert.IsNotNull(GameObject.Find("GiantSoccerBall"), "F-252: Soccer Stadium must spawn GiantSoccerBall.");
+                        Assert.IsNotNull(GameObject.Find("SoccerGoalWest"), "F-252: Soccer Stadium must have West Goal.");
+                        Assert.IsNotNull(GameObject.Find("SoccerGoalEast"), "F-252: Soccer Stadium must have East Goal.");
+                    }
+                    if (a.Map == ArenaMapType.NukeDeskArena)
+                    {
+                        Assert.IsNotNull(GameObject.Find("GiantRedNukePhone"), "F-253: Nuke Desk must spawn GiantRedNukePhone.");
+                        Assert.IsNotNull(GameObject.Find("BigRedButton"), "F-253: Nuke Desk must have BigRedButton.");
+                        Assert.IsNotNull(GameObject.Find("GiantSpilledCoffee"), "F-253: Nuke Desk must have GiantSpilledCoffee.");
+                        Type nukeBehavType = GetGameType("MotorBrawl.Derby.NukeDeskArenaBehaviour");
+                        object nukeInst = nukeBehavType.GetProperty("Instance").GetValue(null);
+                        Assert.IsNotNull(nukeInst);
+                        nukeBehavType.GetMethod("TriggerNuclearStrike").Invoke(nukeInst, new object[] { (Vector3?)new Vector3(0f, 0f, -6f), -1 });
+                        Assert.AreEqual(1, (int)nukeBehavType.GetProperty("NukesLaunched").GetValue(nukeInst), "F-253: TriggerNuclearStrike must launch DEFCON 1 nuclear strike!");
+                        for (int f = 0; f < 4; f++) yield return null;
                     }
                     if (a.Map == ArenaMapType.RooftopArena)
                     {

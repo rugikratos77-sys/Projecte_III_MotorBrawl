@@ -1040,8 +1040,14 @@ namespace MotorBrawl.Engagement
                 case HubTab.Paint: BuildPaintFinishesTab(); break;
                 case HubTab.Hats: BuildHatsTab(); break;
                 case HubTab.Wheels: BuildWheelsTab(); break;
-                case HubTab.Spoilers: BuildSpoilersTab(); break;
-                case HubTab.Trails: BuildTrailsTab(); break;
+                case HubTab.Spoilers:
+                    BuildSpoilersTab();
+                    if (_showroom != null) _showroom.FocusRearQuarterAngle();
+                    break;
+                case HubTab.Trails:
+                    BuildTrailsTab();
+                    if (_showroom != null) _showroom.FocusRearQuarterAngle();
+                    break;
                 case HubTab.Underglow: BuildUnderglowTab(); break;
                 case HubTab.KoFx: BuildKoFxTab(); break;
                 case HubTab.Titles: BuildTitlesTab(); break;

@@ -225,6 +225,12 @@ namespace MotorBrawl.Engagement
             _manualSpinHold = 2.2f;
         }
 
+        public void FocusRearQuarterAngle()
+        {
+            _yawDeg = 35f; // Crisp rear-3/4 angle showing spoilers & exhaust trail plumes clearly!
+            _manualSpinHold = 2.6f;
+        }
+
         public void SetCameraActive(bool active)
         {
             if (_cam != null)

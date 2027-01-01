@@ -2196,3 +2196,27 @@
   - Full EditMode: **`110/110` passed (`0` failures)** including `F250_CreativeRaceEngine_BlueprintSpotPosesPackOnlineAndLocalization_WorkCleanly` and F-251 3D camera frustum projection checks for 3-player and 4-player corner spawns.
   - Full PlayMode: **`106/106` passed (`0` failures)** including `F250_CreativeRaceCircuit_GamepadBuildsTrapsAndToilet_TransitionsToRace` and `MemoryBudgetPlayModeTests` (`275 -> 275` materials, **`delta=0`**, `551.9 -> 551.9 MB`).
   - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.
+
+
+
+---
+
+## Feature F-252, F-253 & Fixes F-254, F-255 (`feature/game-engagement`): Soccer Stadium & Nuclear Red-Phone Desk Derby Arenas (13 Arenas Total) + Vivid Lobby Trail/Neon/Color & Unobstructed 3D Spoilers
+- **Soccer Stadium Derby Arena (`ArenaMapType.SoccerArena = 11` — `SOCCER STADIUM` / `CAMP DE FUTBOL`, `SoccerAndNukeArenasBuilder.cs`, `DerbyArenaManager.cs`, `InitPlayerManager.cs`)**:
+  - 66m × 46m two-tone mowed emerald grass stadium pitch with crisp white chalk touchlines, center circle, penalty & 6-yard boxes, twin 3D tubular white football goals (West Blue / East Red glow strips + translucent nets), bouncy flank ad-boards with wide open midfield & corner cliff drop-offs, 4 animated corner flags, 4 flank sprint boost pads, 4 towering stadium floodlight masts, tiered colorful spectator grandstands, and a world-space animated Jumbotron.
+  - Live comedy physics (`SoccerArenaBehaviour`): **Giant 6m Classic Black-and-White Pentagon Soccer Ball** with full 3D bounce arcs, spin, car kicks & rival impacts; blasting the ball into either goal triggers a massive Rocket-League-style **`GOOOOL!!`** confetti/spark explosion, flashing Jumbotron & **34m radial shockwave** sending nearby cars flying!
+- **Nuclear Red-Phone War-Room Desk Arena (`ArenaMapType.NukeDeskArena = 12` — `NUKE DESK` / `DESPATX NUCLEAR`, `SoccerAndNukeArenasBuilder.cs`, `PlayerVehicleScript.cs`)**:
+  - 68m × 48m polished mahogany presidential executive desk with brass trim, emerald stitched leather desk blotter, giant executive swivel chair, DEFCON radar wall, spinning World Globe, green Banker's Desk Lamp, Top-Secret dossier folder, brass nameplate, and a spilling Giant Ceramic Coffee Mug (`0.38x` slippery coffee slick in `PlayerVehicleScript.cs`), with 4 wide-open cliff drop-offs around the desk.
+  - Live comedy physics (`NukeDeskArenaBehaviour`): **Giant Red Cold-War Hotline Phone & Glass-Domed Big Red Button** — ramming the phone leaps/shakes the ringing handset, spins twin corner DEFCON red alert sirens, plays synthesized klaxon audio, locks a glowing radioactive target reticle onto rivals, drops a **Giant Cartoon ACME Nuclear Missile** from the sky, and detonates a **Massive 3D Cartoon Mushroom Cloud** + `21.5m` nuclear shockwave sending cars flying off the desk!
+- **Symmetrical 7 + 7 Mode Select Grid & Full Wiring (`GameModeConfig.cs`, `OnlineProtocol.cs`, `MainMenuModeSelectorUI.cs`, `OnlineMenuUI.cs`, `en.json`/`ca.json` at `865/865` exact parity)**:
+  - Reflowed Mode Select into a symmetrical `7 + 7` pill bar (`156px` pills fitting all **13 Arenas + Random Map** cleanly with zero overlap), expanded Random Match to `29` combos (`12` instant arenas × 2 + `5` circuits), and wired Lobby & Online Room pills.
+- **Vivid Lobby Customization Showcase & Unobstructed 3D Garage Spoilers (F-254 & F-255 — `CarProgressionVisuals.cs`, `MotorBrawl_CarToonOutline.shader`, `PsxUglyAssetStyler.cs`, `GarageShowroom3D.cs`, `ProgressionHubUI.cs`)**:
+  - Updated `CheckeredFlag` & `CarbonFiber` shaders so chosen Lobby car `COLOR` always pops vividly through patterned wraps.
+  - Upgraded Lobby `TRAIL` showcase emitter (`localRotation` angled cleanly past rear flank + vivid non-additive alpha particles + instant 24-particle showcase burst on swap) so every Trail change is unmistakably visible in the Lobby bay.
+  - Added a crisp shared zero-leak **3D Glowing Neon Tube Ring (`MB_UnderglowRing`)** around all 4 tires alongside widened floor halos so every `NEON` color & Chroma Rainbow shines unmistakably against any Lobby backdrop.
+  - Removed the hardcoded rusty `PsxSpoiler*` wing from `PsxUglyAssetStyler.BuildJunkerDetailsUnder` (preserving `MB_PsxJunkerDetails` CB whip antenna & upturned exhausts), lifted & scaled all 7 sculpted Garage Spoilers cleanly onto the rear trunk deck (`ComputeTrunkMountLocalPosition`), and auto-swung the 3D Garage Showroom to rear-3/4 view when opening the `Spoilers` or `Trails` tabs.
+- **Verification Results**:
+  - Visually verified 4 live Metal GPU captures (`01_soccer_stadium.png`, `02_nuke_desk.png`, `03_mode_select_13arenas.png`, `04_garage_spoiler_neon_trail.png`) plus Lobby bay showcase confirming zero Z-fighting, unobstructed GT Wing spoiler, blazing flame/lightning trails, and crisp 3D glowing neon ring.
+  - Full EditMode: **`110/110` passed (`0` failures)**.
+  - Full PlayMode: **`106/106` passed (`0` failures)** including `MemoryBudgetPlayModeTests` (`278 -> 278` materials, **`delta=0`**, `551.0 -> 551.0 MB`).
+  - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.

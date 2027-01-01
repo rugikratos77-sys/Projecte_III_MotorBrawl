@@ -84,6 +84,10 @@ namespace MotorBrawl.Tests.PlayMode
                 uiType.GetMethod("OnToggleMapTypeClicked", AllFlags).Invoke(lobbyUi, null);
                 Assert.IsTrue(GameModeConfig.IsPoolTableArena, "F-249: Lobby toggle button should cycle to Pool Table.");
                 uiType.GetMethod("OnToggleMapTypeClicked", AllFlags).Invoke(lobbyUi, null);
+                Assert.IsTrue(GameModeConfig.IsSoccerArena, "F-252: Lobby toggle button should cycle to Soccer Stadium.");
+                uiType.GetMethod("OnToggleMapTypeClicked", AllFlags).Invoke(lobbyUi, null);
+                Assert.IsTrue(GameModeConfig.IsNukeDeskArena, "F-253: Lobby toggle button should cycle to Nuke Desk.");
+                uiType.GetMethod("OnToggleMapTypeClicked", AllFlags).Invoke(lobbyUi, null);
                 Assert.IsTrue(GameModeConfig.IsRandomMapEnabled, "F-241: Lobby toggle button should cycle to Random Map.");
                 uiType.GetMethod("OnToggleMapTypeClicked", AllFlags).Invoke(lobbyUi, null);
                 Assert.IsFalse(GameModeConfig.IsRandomMapEnabled, "Lobby toggle button should exit Random Map back to Road Mode.");

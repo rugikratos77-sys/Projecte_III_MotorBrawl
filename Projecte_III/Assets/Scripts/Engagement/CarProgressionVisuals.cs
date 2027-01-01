@@ -27,6 +27,8 @@ namespace MotorBrawl.Engagement
         public bool IsLobbyShowcase { get; private set; }
 
         private static Mesh _sharedGlowQuadMesh;
+        private static Mesh _sharedNeonRingMesh;
+        private static Material _sharedNeonRingMat;
         private static readonly Dictionary<ulong, Material> SharedPartMaterials = new Dictionary<ulong, Material>();
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
@@ -47,8 +49,11 @@ namespace MotorBrawl.Engagement
         private MeshRenderer _glowOuterRenderer;
         private GameObject _glowInnerObj;
         private MeshRenderer _glowInnerRenderer;
+        private GameObject _glowRingObj;
+        private MeshRenderer _glowRingRenderer;
         private MaterialPropertyBlock _outerMpb;
         private MaterialPropertyBlock _innerMpb;
+        private MaterialPropertyBlock _ringMpb;
 
         private GameObject _spoilerRoot;
         private readonly List<GameObject> _wheelAttachments = new List<GameObject>(4);
@@ -64,6 +69,7 @@ namespace MotorBrawl.Engagement
             ResolveBodyReferences();
             _outerMpb = new MaterialPropertyBlock();
             _innerMpb = new MaterialPropertyBlock();
+            _ringMpb = new MaterialPropertyBlock();
             _chromaWheelMpb = new MaterialPropertyBlock();
         }
 
@@ -121,14 +127,16 @@ namespace MotorBrawl.Engagement
             ResolveBodyReferences();
             if (_outerMpb == null) _outerMpb = new MaterialPropertyBlock();
             if (_innerMpb == null) _innerMpb = new MaterialPropertyBlock();
+            if (_ringMpb == null) _ringMpb = new MaterialPropertyBlock();
             if (_chromaWheelMpb == null) _chromaWheelMpb = new MaterialPropertyBlock();
 
+            bool trailChanged = CurrentTrail != trail;
             CurrentTrail = trail;
             CurrentUnderglow = underglow;
             IsLobbyShowcase = isLobbyShowcase;
 
-            ConfigureTrailVisual(trail, isLobbyShowcase);
-            ConfigureUnderglowVisual(underglow);
+            ConfigureTrailVisual(trail, isLobbyShowcase, trailChanged);
+            ConfigureUnderglowVisual(underglow, isLobbyShowcase);
             ApplyPaintFinish(paintFinish, bodyColorOverride, explicitColorIndex);
             ApplyWheelStyle(wheelStyle);
             ApplySpoilerStyle(spoilerStyle);
@@ -311,11 +319,13 @@ namespace MotorBrawl.Engagement
             var def = PlayerProgressionStore.GetSpoilerDef(style);
             _spoilerRoot = new GameObject($"MB_Spoiler_{style}");
             _spoilerRoot.transform.SetParent(_mountParent, false);
-            // Measure actual rear trunk height & rear Z from vehicleChasis body bounds so the spoiler sits DEAD-FLUSH on the trunk!
-            Vector3 trunkPos = ComputeTrunkMountLocalPosition(_mountParent);
+            // F-255: Seat spoiler proudly on the actual rear trunk deck scaled proportionally to car width
+            // so every one of the 7 sculpted Garage Spoilers is bold, crisp, and unmistakable!
+            Vector3 trunkPos = ComputeTrunkMountLocalPosition(_mountParent, out float carSpanX);
             _spoilerRoot.transform.localPosition = trunkPos;
             _spoilerRoot.transform.localRotation = Quaternion.identity;
-            _spoilerRoot.transform.localScale = Vector3.one * 0.88f;
+            float spoilerScale = Mathf.Clamp(carSpanX * 0.54f, 0.92f, 1.35f);
+            _spoilerRoot.transform.localScale = Vector3.one * spoilerScale;
 
             Mesh blade = CarHatMeshFactory.BuildBeveledSquareBase("SpoilerBlade", 0.50f, 0.06f, 0.085f);
             Mesh strut = CarHatMeshFactory.BuildBeveledSquareBase("SpoilerStrut", 0.10f, 0.02f, 0.44f);
@@ -414,10 +424,11 @@ namespace MotorBrawl.Engagement
             return mat;
         }
 
-        private static Vector3 ComputeTrunkMountLocalPosition(Transform chasis)
+        private static Vector3 ComputeTrunkMountLocalPosition(Transform chasis, out float spanX)
         {
-            float trunkY = 0.94f;
-            float trunkZ = -1.62f;
+            float trunkY = 1.08f;
+            float trunkZ = -1.68f;
+            spanX = 1.95f;
             if (chasis != null && chasis.childCount > 0)
             {
                 MeshFilter mf = chasis.GetChild(0).GetComponent<MeshFilter>();
@@ -425,19 +436,25 @@ namespace MotorBrawl.Engagement
                 {
                     Bounds b = mf.sharedMesh.bounds;
                     Transform bt = mf.transform;
-                    float minZ = float.MaxValue, maxY = float.MinValue, minY = float.MaxValue;
+                    float minX = float.MaxValue, maxX = float.MinValue;
+                    float minZ = float.MaxValue, maxZ = float.MinValue;
+                    float maxY = float.MinValue, minY = float.MaxValue;
                     Vector3 c = b.center, e = b.extents;
                     for (int sx = -1; sx <= 1; sx += 2)
                     for (int sy = -1; sy <= 1; sy += 2)
                     for (int sz = -1; sz <= 1; sz += 2)
                     {
                         Vector3 lp = chasis.InverseTransformPoint(bt.TransformPoint(c + new Vector3(sx * e.x, sy * e.y, sz * e.z)));
+                        if (lp.x < minX) minX = lp.x;
+                        if (lp.x > maxX) maxX = lp.x;
                         if (lp.z < minZ) minZ = lp.z;
+                        if (lp.z > maxZ) maxZ = lp.z;
                         if (lp.y > maxY) maxY = lp.y;
                         if (lp.y < minY) minY = lp.y;
                     }
-                    if (minZ < -0.5f && minZ > -4.0f) trunkZ = minZ + 0.34f;
-                    if (maxY > minY + 0.5f) trunkY = Mathf.Lerp(minY, maxY, 0.49f);
+                    if (maxX > minX + 0.5f) spanX = maxX - minX;
+                    if (maxZ > minZ + 0.5f) trunkZ = minZ + (maxZ - minZ) * 0.09f;
+                    if (maxY > minY + 0.5f) trunkY = Mathf.Lerp(minY, maxY, 0.59f);
                 }
             }
             return new Vector3(0f, trunkY, trunkZ);
@@ -456,7 +473,7 @@ namespace MotorBrawl.Engagement
             return null;
         }
 
-        private void ConfigureTrailVisual(TrailId trail, bool isLobbyShowcase)
+        private void ConfigureTrailVisual(TrailId trail, bool isLobbyShowcase, bool emitShowcaseBurst = false)
         {
             if (trail == TrailId.None)
             {
@@ -483,7 +500,7 @@ namespace MotorBrawl.Engagement
                 var main = _trailPs.main;
                 main.playOnAwake = false;
                 main.loop = true;
-                main.maxParticles = 96;
+                main.maxParticles = 120;
                 main.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, 0.52f);
                 main.startSpeed = new ParticleSystem.MinMaxCurve(1.8f, 4.2f);
                 main.startSize = new ParticleSystem.MinMaxCurve(0.32f, 0.68f);
@@ -502,7 +519,7 @@ namespace MotorBrawl.Engagement
                 Gradient fadeGrad = new Gradient();
                 fadeGrad.SetKeys(
                     new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                    new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0.65f, 0.55f), new GradientAlphaKey(0f, 1f) });
+                    new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0.70f, 0.55f), new GradientAlphaKey(0f, 1f) });
                 colorOverLife.color = new ParticleSystem.MinMaxGradient(fadeGrad);
             }
 
@@ -511,43 +528,89 @@ namespace MotorBrawl.Engagement
                 || trail == TrailId.CyberLightning
                 || trail == TrailId.StarlightConfetti;
 
+            // F-254: In Lobby Showcase, angle the exhaust plume vividly past the rear flank & upward using crisp
+            // alpha-blended particles (never washed out by the bright salmon bay!) so Trail changes pop immediately!
+            if (_trailPs != null)
+            {
+                _trailPs.transform.localPosition = isLobbyShowcase
+                    ? new Vector3(0.18f, 0.62f, -1.48f)
+                    : new Vector3(0f, 0.46f, -1.95f);
+                _trailPs.transform.localRotation = isLobbyShowcase
+                    ? Quaternion.Euler(-24f, 146f, 0f)
+                    : Quaternion.Euler(0f, 180f, 0f);
+                var shapeMod = _trailPs.shape;
+                shapeMod.scale = isLobbyShowcase
+                    ? new Vector3(2.05f, 0.36f, 0.30f)
+                    : new Vector3(1.15f, 0.22f, 0.12f);
+            }
+
             if (_trailRenderer != null)
             {
+                bool useAdditive = !isLobbyShowcase;
+                string suffix = isLobbyShowcase ? "Lobby" : "Arena";
                 _trailRenderer.sharedMaterial = sparkStyle
-                    ? CartoonParticleMaterials.GetSparkBurstMaterial("ProgTrailSpark", Color.white, additive: true)
-                    : CartoonParticleMaterials.GetSoftOrbMaterial("ProgTrailOrb", Color.white, additive: true);
+                    ? CartoonParticleMaterials.GetSparkBurstMaterial($"ProgTrailSpark_{suffix}", Color.white, additive: useAdditive)
+                    : CartoonParticleMaterials.GetSoftOrbMaterial($"ProgTrailOrb_{suffix}", Color.white, additive: useAdditive);
             }
 
             var mainMod = _trailPs.main;
             mainMod.simulationSpace = isLobbyShowcase
                 ? ParticleSystemSimulationSpace.Local
                 : ParticleSystemSimulationSpace.World;
+            mainMod.useUnscaledTime = isLobbyShowcase;
             mainMod.startColor = new ParticleSystem.MinMaxGradient(def.PrimaryColor, def.SecondaryColor);
-            mainMod.startSize = sparkStyle
-                ? new ParticleSystem.MinMaxCurve(0.34f, 0.72f)
-                : new ParticleSystem.MinMaxCurve(0.42f, 0.82f);
+            mainMod.startLifetime = isLobbyShowcase
+                ? new ParticleSystem.MinMaxCurve(0.42f, 0.68f)
+                : new ParticleSystem.MinMaxCurve(0.28f, 0.52f);
+            mainMod.startSpeed = isLobbyShowcase
+                ? new ParticleSystem.MinMaxCurve(4.6f, 7.6f)
+                : new ParticleSystem.MinMaxCurve(1.8f, 4.2f);
+            mainMod.startSize = isLobbyShowcase
+                ? new ParticleSystem.MinMaxCurve(0.68f, 1.28f)
+                : (sparkStyle
+                    ? new ParticleSystem.MinMaxCurve(0.34f, 0.72f)
+                    : new ParticleSystem.MinMaxCurve(0.42f, 0.82f));
 
             var emission = _trailPs.emission;
             emission.enabled = true;
-            emission.rateOverTime = isLobbyShowcase ? 18f : 12f;
+            emission.rateOverTime = isLobbyShowcase ? 38f : 12f;
 
             _trailPs.gameObject.SetActive(true);
+            if (emitShowcaseBurst && isLobbyShowcase)
+                _trailPs.Clear(true);
             if (!_trailPs.isPlaying)
                 _trailPs.Play();
+            if (emitShowcaseBurst && isLobbyShowcase)
+                _trailPs.Emit(24);
         }
 
-        private void ConfigureUnderglowVisual(UnderglowId underglow)
+        private void ConfigureUnderglowVisual(UnderglowId underglow, bool isLobbyShowcase)
         {
             if (underglow == UnderglowId.None)
             {
                 if (_glowOuterObj != null) _glowOuterObj.SetActive(false);
                 if (_glowInnerObj != null) _glowInnerObj.SetActive(false);
+                if (_glowRingObj != null) _glowRingObj.SetActive(false);
                 return;
             }
 
             EnsureUnderglowQuads();
-            _glowOuterObj.SetActive(true);
-            _glowInnerObj.SetActive(true);
+            // F-254: Scale underglow generously in Lobby Showcase & light up the crisp 3D glowing neon tube ring around all 4 tires!
+            if (_glowOuterObj != null)
+            {
+                _glowOuterObj.transform.localScale = isLobbyShowcase ? new Vector3(5.1f, 1f, 6.4f) : new Vector3(3.8f, 1f, 5.1f);
+                _glowOuterObj.SetActive(true);
+            }
+            if (_glowInnerObj != null)
+            {
+                _glowInnerObj.transform.localScale = isLobbyShowcase ? new Vector3(3.4f, 1f, 4.6f) : new Vector3(2.4f, 1f, 3.5f);
+                _glowInnerObj.SetActive(true);
+            }
+            if (_glowRingObj != null)
+            {
+                _glowRingObj.transform.localScale = isLobbyShowcase ? new Vector3(1.06f, 0.90f, 1.44f) : new Vector3(0.92f, 0.65f, 1.32f);
+                _glowRingObj.SetActive(true);
+            }
             ApplyUnderglowColorNow(0f);
         }
 
@@ -557,9 +620,27 @@ namespace MotorBrawl.Engagement
             Material sharedMat = CartoonParticleMaterials.GetSoftOrbMaterial("ProgUnderglowHalo", Color.white, additive: true);
 
             if (_glowOuterObj == null)
-                _glowOuterObj = CreateGlowQuad("MB_UnderglowOuter", new Vector3(0f, -0.44f, -0.05f), new Vector3(3.5f, 1f, 4.8f), quad, sharedMat, out _glowOuterRenderer);
+                _glowOuterObj = CreateGlowQuad("MB_UnderglowOuter", new Vector3(0f, -0.44f, -0.05f), new Vector3(3.8f, 1f, 5.1f), quad, sharedMat, out _glowOuterRenderer);
             if (_glowInnerObj == null)
-                _glowInnerObj = CreateGlowQuad("MB_UnderglowInner", new Vector3(0f, -0.41f, -0.05f), new Vector3(2.2f, 1f, 3.2f), quad, sharedMat, out _glowInnerRenderer);
+                _glowInnerObj = CreateGlowQuad("MB_UnderglowInner", new Vector3(0f, -0.41f, -0.05f), new Vector3(2.4f, 1f, 3.5f), quad, sharedMat, out _glowInnerRenderer);
+            if (_glowRingObj == null)
+            {
+                if (_sharedNeonRingMesh == null)
+                {
+                    _sharedNeonRingMesh = CarHatMeshFactory.BuildTorusMesh("CarUnderglowNeonRing", 1.82f, 0.13f, 36, 12);
+                    _sharedNeonRingMesh.hideFlags = HideFlags.DontUnloadUnusedAsset;
+                }
+                if (_sharedNeonRingMat == null)
+                {
+                    Shader s = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                    _sharedNeonRingMat = new Material(s);
+                    _sharedNeonRingMat.name = "MB_SharedUnderglowNeonRing";
+                    _sharedNeonRingMat.hideFlags = HideFlags.DontUnloadUnusedAsset;
+                    _sharedNeonRingMat.color = Color.white;
+                    if (_sharedNeonRingMat.HasProperty("_BaseColor")) _sharedNeonRingMat.SetColor("_BaseColor", Color.white);
+                }
+                _glowRingObj = CreateGlowQuad("MB_UnderglowRing", new Vector3(0f, -0.34f, -0.05f), new Vector3(0.96f, 0.72f, 1.38f), _sharedNeonRingMesh, _sharedNeonRingMat, out _glowRingRenderer);
+            }
         }
 
         private GameObject CreateGlowQuad(string objName, Vector3 localPos, Vector3 localScale, Mesh mesh, Material sharedMat, out MeshRenderer mr)
@@ -603,7 +684,7 @@ namespace MotorBrawl.Engagement
                 var emission = _trailPs.emission;
                 if (IsLobbyShowcase)
                 {
-                    emission.rateOverTime = 18f;
+                    emission.rateOverTime = 38f;
                 }
                 else
                 {
@@ -649,6 +730,18 @@ namespace MotorBrawl.Engagement
                 _innerMpb.SetColor(BaseColorId, innerCol);
                 _innerMpb.SetColor(ColorId, innerCol);
                 _glowInnerRenderer.SetPropertyBlock(_innerMpb);
+            }
+            if (_glowRingRenderer != null)
+            {
+                if (_ringMpb == null) _ringMpb = new MaterialPropertyBlock();
+                Color ringCol = new Color(
+                    Mathf.Lerp(baseCol.r, 1f, 0.22f * pulse),
+                    Mathf.Lerp(baseCol.g, 1f, 0.22f * pulse),
+                    Mathf.Lerp(baseCol.b, 1f, 0.22f * pulse),
+                    1f);
+                _ringMpb.SetColor(BaseColorId, ringCol);
+                _ringMpb.SetColor(ColorId, ringCol);
+                _glowRingRenderer.SetPropertyBlock(_ringMpb);
             }
         }
 

@@ -55,6 +55,10 @@ namespace MotorBrawl.Tests.EditMode
                 GameModeConfig.ToggleMapType();
                 Assert.AreEqual(ArenaMapType.PoolTableArena, GameModeConfig.CurrentMapType);
                 GameModeConfig.ToggleMapType();
+                Assert.AreEqual(ArenaMapType.SoccerArena, GameModeConfig.CurrentMapType);
+                GameModeConfig.ToggleMapType();
+                Assert.AreEqual(ArenaMapType.NukeDeskArena, GameModeConfig.CurrentMapType);
+                GameModeConfig.ToggleMapType();
                 Assert.AreEqual(ArenaMapType.Road, GameModeConfig.CurrentMapType);
             }
         }
@@ -304,6 +308,10 @@ namespace MotorBrawl.Tests.EditMode
                 Assert.AreEqual(ArenaMapType.FryingPanArena, GameModeConfig.CurrentMapType);
                 GameModeConfig.ToggleMapType();
                 Assert.AreEqual(ArenaMapType.PoolTableArena, GameModeConfig.CurrentMapType);
+                GameModeConfig.ToggleMapType();
+                Assert.AreEqual(ArenaMapType.SoccerArena, GameModeConfig.CurrentMapType);
+                GameModeConfig.ToggleMapType();
+                Assert.AreEqual(ArenaMapType.NukeDeskArena, GameModeConfig.CurrentMapType);
                 GameModeConfig.ToggleMapType();
                 Assert.AreEqual(ArenaMapType.Road, GameModeConfig.CurrentMapType);
 
