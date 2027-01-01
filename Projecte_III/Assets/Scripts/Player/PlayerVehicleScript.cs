@@ -1289,7 +1289,7 @@ public class PlayerVehicleScript : MonoBehaviour
             // F-238: Controllable thrilling icy drift on Ice Glacier Arena & crisp alpine rally slide on Snow Circuit!
             if (!slippingOnOil)
             {
-                if (MotorBrawl.Core.GameModeConfig.IsIceArena)
+                if (MotorBrawl.Core.GameModeConfig.IsIceArena || MotorBrawl.Derby.DerbyArenaManager.IsPointOnCreativeIceTile(transform.position))
                     gripRate *= 0.48f;
                 else if (MotorBrawl.Core.GameModeConfig.IsSnowRaceMap)
                     gripRate *= 0.78f;

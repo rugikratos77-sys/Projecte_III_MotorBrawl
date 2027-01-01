@@ -421,7 +421,15 @@ public class IA : MonoBehaviour
             UpdateCachedPickupTarget(transform.forward, derby360Scan: true, wideScan: orbitBreaking);
             Vector3? boxPos = cachedPickupTarget != null ? (Vector3?)cachedPickupTarget.position : null;
 
-            if (derby.IsFallingPlatformsArena)
+            if (derby.IsBuilderArena && derby.CreativeController != null)
+            {
+                desiredWorldGoal = derby.CreativeController.ComputeAiGoal(
+                    transform.position,
+                    threatOrRival,
+                    boxPos,
+                    evadeThreat);
+            }
+            else if (derby.IsFallingPlatformsArena)
             {
                 desiredWorldGoal = FallingPlatformsEngine.ComputeFallingPlatformsAiGoal(
                     transform.position,

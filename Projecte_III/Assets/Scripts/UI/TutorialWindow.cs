@@ -11,6 +11,26 @@ public class TutorialWindow : MonoBehaviour
     private float timer = 3;
     private bool closed;
     private bool _dismissed;
+    private bool _deferredForCreative;
+
+    public void DeferForCreativeBuildPhase()
+    {
+        if (_dismissed) return;
+        _deferredForCreative = true;
+        Image img = GetComponent<Image>();
+        if (img != null) img.enabled = false;
+        if (transform.childCount > 0)
+            transform.GetChild(0).gameObject.SetActive(false);
+        if (uiSet != null)
+            uiSet.SetActive(false);
+        Time.timeScale = 1f;
+    }
+
+    public void ResumeCountdownAfterCreativeBuild()
+    {
+        _deferredForCreative = false;
+        DismissNow();
+    }
 
     void Start()
     {
@@ -29,7 +49,7 @@ public class TutorialWindow : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
-        if (_dismissed) return;
+        if (_dismissed || _deferredForCreative) return;
 
         if (Input.anyKey || IsAnyNewInputDevicePressed())
             closed = true;

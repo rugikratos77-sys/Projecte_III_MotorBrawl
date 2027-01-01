@@ -21,7 +21,8 @@ namespace MotorBrawl.Core
         VolcanoArena = 4,
         IceArena = 5,
         RooftopArena = 6,
-        PirateArena = 7
+        PirateArena = 7,
+        BuilderArena = 8
     }
 
     public enum RaceMapType
@@ -382,7 +383,7 @@ namespace MotorBrawl.Core
                 {
                     SelectExplicitArenaMap(ArenaMapType.Road);
                 }
-                else if (_currentMapType == ArenaMapType.PirateArena)
+                else if (_currentMapType == ArenaMapType.BuilderArena)
                 {
                     IsRandomMapEnabled = true;
                 }
@@ -574,13 +575,15 @@ namespace MotorBrawl.Core
             || CurrentMapType == ArenaMapType.VolcanoArena
             || CurrentMapType == ArenaMapType.IceArena
             || CurrentMapType == ArenaMapType.RooftopArena
-            || CurrentMapType == ArenaMapType.PirateArena;
+            || CurrentMapType == ArenaMapType.PirateArena
+            || CurrentMapType == ArenaMapType.BuilderArena;
         public static bool IsToiletArena => CurrentMapType == ArenaMapType.ToiletArena && !IsRaceMode && !IsScrapMode;
         public static bool IsFallingPlatformsArena => CurrentMapType == ArenaMapType.FallingPlatforms && !IsRaceMode && !IsScrapMode;
         public static bool IsVolcanoArena => CurrentMapType == ArenaMapType.VolcanoArena && !IsRaceMode && !IsScrapMode;
         public static bool IsIceArena => CurrentMapType == ArenaMapType.IceArena && !IsRaceMode && !IsScrapMode;
         public static bool IsRooftopArena => CurrentMapType == ArenaMapType.RooftopArena && !IsRaceMode && !IsScrapMode;
         public static bool IsPirateArena => CurrentMapType == ArenaMapType.PirateArena && !IsRaceMode && !IsScrapMode;
+        public static bool IsBuilderArena => CurrentMapType == ArenaMapType.BuilderArena && !IsRaceMode && !IsScrapMode;
         // F-045 / F-073 / F-186 / F-187 / F-238: Derby arenas, Race Mode, and Scrap Co-op share Derby handling & Smash physics!
         public static bool IsDerbyArena => IsAnyDerbyArenaMap || IsRaceMode;
         public static bool IsDerbyArenaMapOnly => IsAnyDerbyArenaMap && !IsRaceMode;
@@ -634,6 +637,7 @@ namespace MotorBrawl.Core
                 case ArenaMapType.IceArena: return "ICE GLACIER";
                 case ArenaMapType.RooftopArena: return "NEON ROOFTOP";
                 case ArenaMapType.PirateArena: return "PIRATE GALLEON";
+                case ArenaMapType.BuilderArena: return "CREATIVE ARENA";
                 default: return "ROAD MODE";
             }
         }
@@ -658,7 +662,7 @@ namespace MotorBrawl.Core
 
         public static void ToggleMapType()
         {
-            int next = (((int)CurrentMapType + 1) % 8);
+            int next = (((int)CurrentMapType + 1) % 9);
             CurrentMapType = (ArenaMapType)next;
         }
 
@@ -943,7 +947,7 @@ namespace MotorBrawl.Core
             // F-024: Upgrade any legacy saved HotPotato mode cleanly to Deathmatch (Hot Potato is now an item pickup).
             if (_currentMode == MatchMode.HotPotato)
                 _currentMode = MatchMode.Deathmatch;
-            _currentMapType = (ArenaMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefMapType, (int)ArenaMapType.Road), 0, 7);
+            _currentMapType = (ArenaMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefMapType, (int)ArenaMapType.Road), 0, 8);
             _currentRaceMapType = (RaceMapType)Mathf.Clamp(PlayerPrefs.GetInt(PrefRaceMapType, (int)RaceMapType.CoastalCircuit), 0, 4);
             _randomMatchEnabled = PlayerPrefs.GetInt(PrefRandomMatch, 0) != 0;
             _randomMapEnabled = PlayerPrefs.GetInt(PrefRandomMap, 0) != 0;

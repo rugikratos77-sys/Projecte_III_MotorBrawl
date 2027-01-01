@@ -294,7 +294,8 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             }
             //_________________________________________________________________________________________________________________________________________________________________
         }
-        else if (player.vehicleRB != null && (player.vehicleRB.velocity.y <= -30f || exitCamera
+        else if (!MotorBrawl.Derby.DerbyArenaManager.IsBuilderBuildPhaseActive
+            && player.vehicleRB != null && (player.vehicleRB.velocity.y <= -30f || exitCamera
             || ((MotorBrawl.Derby.DerbyArenaManager.IsDerbyActive || MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
                 && transform.position.y <= MotorBrawl.Core.DerbyArenaEngine.FallDeathHeightY)))
         {

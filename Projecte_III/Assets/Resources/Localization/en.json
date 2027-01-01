@@ -3289,6 +3289,90 @@
     {
       "key": "Barretina",
       "value": "Barretina"
+    },
+    {
+      "key": "CREATIVE ARENA",
+      "value": "CREATIVE ARENA"
+    },
+    {
+      "key": "CREATIVE ARENA  (ACTIVE)",
+      "value": "CREATIVE ARENA  (ACTIVE)"
+    },
+    {
+      "key": "MAP: CREATIVE",
+      "value": "MAP: CREATIVE"
+    },
+    {
+      "key": "MAP: CREATIVE ARENA",
+      "value": "MAP: CREATIVE ARENA"
+    },
+    {
+      "key": "BUILD YOUR ARENA!",
+      "value": "BUILD YOUR ARENA!"
+    },
+    {
+      "key": "RANDOMIZE",
+      "value": "RANDOMIZE"
+    },
+    {
+      "key": "START NOW!",
+      "value": "START NOW!"
+    },
+    {
+      "key": "BUILDING",
+      "value": "BUILDING"
+    },
+    {
+      "key": "CREATIVE_CONTROLS_HINT",
+      "value": "[STICK/D-PAD] Move  |  [LB/RB] Piece  |  [A/SPACE] Place  |  [X/DEL] Erase  |  [Y/R] Rotate  |  [START/ENTER] Ready"
+    },
+    {
+      "key": "FLOOR TILE",
+      "value": "FLOOR TILE"
+    },
+    {
+      "key": "FALLING TILE",
+      "value": "FALLING TILE"
+    },
+    {
+      "key": "ICE FLOOR",
+      "value": "ICE FLOOR"
+    },
+    {
+      "key": "VOLCANO GEYSER",
+      "value": "VOLCANO GEYSER"
+    },
+    {
+      "key": "NEON TURBO",
+      "value": "NEON TURBO"
+    },
+    {
+      "key": "JUMP PAD",
+      "value": "JUMP PAD"
+    },
+    {
+      "key": "PINBALL BUMPER",
+      "value": "PINBALL BUMPER"
+    },
+    {
+      "key": "TNT BARREL",
+      "value": "TNT BARREL"
+    },
+    {
+      "key": "OIL SLICK",
+      "value": "OIL SLICK"
+    },
+    {
+      "key": "PIRATE WALL",
+      "value": "PIRATE WALL"
+    },
+    {
+      "key": "FLUSH TOILET",
+      "value": "FLUSH TOILET"
+    },
+    {
+      "key": "ITEM BOX",
+      "value": "ITEM BOX"
     }
   ]
 }

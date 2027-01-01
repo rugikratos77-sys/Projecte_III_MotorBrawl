@@ -422,5 +422,65 @@ namespace MotorBrawl.Tests.EditMode
                 GameModeConfig.ResetToDefaults();
             }
         }
+
+        [Test]
+        public void F246_CreativeArenaEngine_BlueprintPlacementEraseToiletOnlinePackAndAi_WorkCleanly()
+        {
+            GameModeConfig.ResetToDefaults();
+            try
+            {
+                // 1. Starter blueprint has 17 solid tiles & 4 protected corner spawns
+                var bp = new CreativeArenaEngine.CreativeArenaBlueprint();
+                Assert.AreEqual(17, bp.SolidTileCount);
+                Assert.IsFalse(bp.TryEraseCell(0, 0), "Spawn corner (0,0) must stay protected.");
+                Assert.IsFalse(bp.TryPlacePiece(6, 6, CreativePieceId.WoodenWall, 0), "Spawn corner (6,6) must reject blocking walls.");
+
+                // 2. Placing a Flush Toilet on an empty Void cell auto-places a Solid floor underneath!
+                Assert.IsFalse(bp.GetCell(0, 3).IsSolidFloor);
+                Assert.IsTrue(bp.TryPlacePiece(0, 3, CreativePieceId.FlushToilet, 2));
+                var toiletCell = bp.GetCell(0, 3);
+                Assert.AreEqual(CreativeFloorKind.Solid, toiletCell.Floor);
+                Assert.AreEqual(CreativePropKind.FlushToilet, toiletCell.Prop);
+                Assert.AreEqual(2, toiletCell.RotationQuarter);
+
+                // 3. Two-step erase: removes Toilet first (keeping floor), then carves Void hole!
+                Assert.IsTrue(bp.TryEraseCell(0, 3));
+                Assert.AreEqual(CreativePropKind.None, bp.GetCell(0, 3).Prop);
+                Assert.AreEqual(CreativeFloorKind.Solid, bp.GetCell(0, 3).Floor);
+                Assert.IsTrue(bp.TryEraseCell(0, 3));
+                Assert.AreEqual(CreativeFloorKind.Void, bp.GetCell(0, 3).Floor);
+
+                // 4. Compact 32-bit wire packing round-trips cleanly across all fields
+                int packed = toiletCell.PackWithCellIndex(CreativeArenaEngine.ToCellIndex(4, 5));
+                CreativeCellData.UnpackWithCellIndex(packed, out int outIdx, out CreativeCellData outCell);
+                Assert.AreEqual(CreativeArenaEngine.ToCellIndex(4, 5), outIdx);
+                Assert.AreEqual(toiletCell, outCell);
+
+                // 5. Ice tile, Falling tile, Volcano Geyser & Random Chaos Preset + safe respawn sampling
+                Assert.IsTrue(bp.TryPlacePiece(3, 2, CreativePieceId.IceTile, 0));
+                Vector3 iceWorld = CreativeArenaEngine.CellToWorld(3, 2, Vector3.zero);
+                Assert.IsTrue(bp.IsPointOnIce(iceWorld, Vector3.zero));
+                bp.ApplyRandomChaosPreset(new System.Random(20270101));
+                Assert.Greater(bp.SolidTileCount, 17);
+                Assert.GreaterOrEqual(bp.PropCount, 5);
+                Vector3 safePos = bp.PickSafeSolidPosition(Vector3.zero, new System.Random(42));
+                Assert.IsTrue(bp.IsPointOverSolidFloor(safePos, Vector3.zero));
+
+                // 6. OnlineLobbyState round-trips ArenaMapType.BuilderArena & Catalan localization translates cleanly
+                var lobby = new OnlineLobbyState { Mode = MatchMode.Deathmatch, MapType = ArenaMapType.BuilderArena };
+                var wire = OnlineLobbyState.Deserialize(lobby.Serialize());
+                Assert.AreEqual(ArenaMapType.BuilderArena, wire.MapType);
+
+                LocalizationManager.SetLanguage(GameLanguage.Catalan, savePreference: false);
+                Assert.AreEqual("ARENA CREATIVA", LocalizationManager.TranslateText("CREATIVE ARENA"));
+                Assert.AreEqual("VÀTER TRAMPA", LocalizationManager.TranslateText("FLUSH TOILET"));
+                Assert.AreEqual("CONSTRUEIX L'ARENA!", LocalizationManager.TranslateText("BUILD YOUR ARENA!"));
+            }
+            finally
+            {
+                LocalizationManager.SetLanguage(GameLanguage.English, savePreference: false);
+                GameModeConfig.ResetToDefaults();
+            }
+        }
     }
 }

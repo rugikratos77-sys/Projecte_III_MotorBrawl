@@ -72,6 +72,9 @@ namespace MotorBrawl.Visuals
             if (_cachedInGameMenu != null && _cachedInGameMenu.IsAnyPauseMenuOpen)
                 return true;
 
+            if (MotorBrawl.Derby.DerbyArenaManager.IsBuilderBuildPhaseActive)
+                return true;
+
             if (MotorBrawl.Campaign.CampaignRuntimeManager.Instance != null
                 && (MotorBrawl.Campaign.CampaignRuntimeManager.Instance.LastOutcomeWasVictory
                     || MotorBrawl.Campaign.CampaignRuntimeManager.Instance.LastOutcomeWasFailure))

@@ -2127,3 +2127,20 @@
   - Full EditMode: **`108/108` passed (`0` failures)**.
   - Full PlayMode: **`104/104` passed (`0` failures)** including F-240 35-frame zero-flicker check, F-242 Rooftop spawn clearance, F-244 Alpine Snow Pass track clearance, F-245 Barretina Showroom/icon checks, and `MemoryBudgetPlayModeTests` (`275 -> 275` materials, **`delta=0`**, `528.7 -> 528.7 MB`).
   - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.
+
+
+---
+
+## Feature F-246 (`feature/game-engagement`): Collaborative Creative Sandbox Arena ("ARENA CREATIVA") with Multi-Gamepad Pre-Match Construction & 3D Flushing Toilet Trap
+- **Pure Deterministic 7×7 Grid Blueprint Engine (`CreativeArenaEngine.cs`)**:
+  - Added `ArenaMapType.BuilderArena = 8` (`CREATIVE ARENA` / `ARENA CREATIVA`) selectable across Main Menu Mode Select (Row 2 6-pill bar), Lobby header, and Online Room for Deathmatch & Crown Rush (`GameModeConfig.cs`, `MainMenuModeSelectorUI.cs`, `OnlineMenuUI.cs`, `OnlineProtocol.cs`).
+  - Built a 7×7 (`58.8m × 58.8m`) tileable sky-workshop grid with 4 protected color-coded corner spawn pads (`(0,0)`, `(6,6)`, `(0,6)`, `(6,0)`), a playable starter cross + 3×3 central plaza (`17` solid tiles + `32` open sky slots), 2-step erase (removes prop first, then carves Void holes), auto-floor underlay when placing traps on empty sky, compact 32-bit cell wire packing, safe solid respawn sampling, and void-aware AI navigation (`IA.cs`).
+- **Simultaneous Multi-Player Gamepad + Keyboard/Mouse Build Phase & 12 Build Pieces (`CreativeArenaController.cs`, `DerbyArenaManager.cs`, `TutorialWindow.cs`, `InitPlayerManager.cs`, `VehicleTriggerAndCollisionEvents.cs`, `PlayerVehicleScript.cs`, `SceneUIBeautifier.cs`, `OnlineMultiplayerManager.cs`)**:
+  - Jumps straight into a **45-second** (or instant all-Ready) collaborative Build Phase where every active local human player (plus drop-in Gamepads up to P1–P4 simultaneously, Keyboard+Mouse on P1, and connected Online Clients via `MsgCreativeEdit` + `CreativeCellUpdate`/`CreativePhaseState`) drives their own color-coded 3D frame cursor + translucent rotatable 3D hologram ghost over the 7×7 grid (`[L-Stick/D-Pad]` Move with crisp hold-repeat, `[LB/RB]` Cycle 12 Pieces, `[A/Space]` Place, `[X/Del]` Erase, `[Y/R]` Rotate 90°, `[Start/Enter]` Ready, `[Select/F]` Random Chaos Preset).
+  - Implemented all **12 live playable tiles & traps**: `SolidFloor`, `FallingTile` (staggered Warning -> Drop -> Rise cycle), `IceTile` (dynamic `0.48x` icy powerslide drift), `VolcanoGeyser` (erupting magma vent), `TurboPad` (rotatable directional Neon launch strip), `JumpPad`, `Bumper`, `ExplosiveBarrel` (respawning TNT station), `OilPuddle`, `WoodenWall` (rotatable Pirate railing barrier), **`FlushToilet`** (sculpted 3D porcelain cartoon Toilet with swirling turquoise water, animated golden flush lever, water splash fountain, synthesized flush/splash SFX & skyward launch!), and `ItemBoxSpawner` (respawning modifier boxes).
+  - Seamlessly hides the Build HUD/grid, unfreezes all 4 cars cleanly on their corner pads, triggers the 3-2-1-GO countdown, and launches straight into Deathmatch/Crown Rush on the exact arena players built (`843/843` exact EN/CA parity).
+- **Verification Results**:
+  - Visually verified 3 unobstructed live Metal GPU captures (`01_mode_select_creative.png`, `02_creative_build_phase.png`, `03_creative_combat_phase.png`) confirming zero UI overlap, sculpted 3D Toilet & all traps, 4 live cars parked on corner spawns, and full 3-life transition into Combat.
+  - Full EditMode: **`109/109` passed (`0` failures)** including `F246_CreativeArenaEngine_BlueprintPlacementEraseToiletOnlinePackAndAi_WorkCleanly`.
+  - Full PlayMode: **`105/105` passed (`0` failures)** including `F246_CreativeArena_GamepadBuildsCustomTilesTrapsAndToilet_TransitionsToCombat` and `MemoryBudgetPlayModeTests` (`274 -> 274` materials, **`delta=0`**, `566.1 -> 566.1 MB`).
+  - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.

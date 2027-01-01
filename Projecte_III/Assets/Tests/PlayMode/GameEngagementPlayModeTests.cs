@@ -464,6 +464,7 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsNotNull(GameObject.Find("MapIceArenaButton"));
                 Assert.IsNotNull(GameObject.Find("MapRooftopArenaButton"));
                 Assert.IsNotNull(GameObject.Find("MapPirateArenaButton"));
+                Assert.IsNotNull(GameObject.Find("MapBuilderArenaButton"));
                 CaptureGpuIfRequested(Camera.main, "f238_modeselect_8arenas_ca.png");
 
                 // 2. Verify & capture all 4 brand-new themed Arenas
@@ -590,6 +591,113 @@ namespace MotorBrawl.Tests.PlayMode
             }
             finally
             {
+                GameModeConfig.ResetToDefaults();
+                LocalizationManager.SetLanguage(GameLanguage.English);
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator F246_CreativeArena_GamepadBuildsCustomTilesTrapsAndToilet_TransitionsToCombat()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            Gamepad virtualPad = null;
+            try
+            {
+                virtualPad = UnityEngine.InputSystem.InputSystem.AddDevice<Gamepad>();
+                LocalizationManager.SetLanguage(GameLanguage.Catalan, savePreference: false);
+                GameModeConfig.ResetToDefaults();
+                GameModeConfig.SelectExplicitMode(MatchMode.Deathmatch);
+                GameModeConfig.SelectExplicitArenaMap(ArenaMapType.BuilderArena);
+
+                // Enter cleanly via Lobby (just like real play) so PlayersManager & 4 painted cars spawn live!
+                SceneManager.LoadScene("Current Building Scene");
+                for (int i = 0; i < 6; i++) yield return null;
+                GameObject lobbyPmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+                if (lobbyPmObj != null)
+                {
+                    Type pmType = GetGameType("PlayersManager");
+                    var pm = lobbyPmObj.GetComponent(pmType);
+                    pmType.GetField("numOfPlayers").SetValue(pm, 4);
+                    for (int s = 0; s < 4; s++)
+                    {
+                        Transform c = pmType.GetMethod("GetPlayer").Invoke(pm, new object[] { s }) as Transform;
+                        if (c != null)
+                        {
+                            var pv = c.GetComponent(GetGameType("PlayerVehicleScript"));
+                            if (pv != null) GetGameType("PlayerVehicleScript").GetField("iaEnabled").SetValue(pv, s > 0);
+                        }
+                    }
+                }
+
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                for (int i = 0; i < 12; i++) yield return null;
+
+                GameObject root = GameObject.Find("CreativeSandboxArenaWorld");
+                Assert.IsNotNull(root, "F-246: BuilderArena must create CreativeSandboxArenaWorld.");
+                Assert.IsNotNull(GameObject.Find("CreativeBuildHudCanvas"), "F-246: Build Phase HUD must be active on entry.");
+                Assert.IsNotNull(GameObject.Find("CreativeBuilderCursors"), "F-246: 3D Builder cursors must be active on entry.");
+
+                Type ctrlType = GetGameType("MotorBrawl.Derby.CreativeArenaController");
+                Assert.IsNotNull(ctrlType);
+                object ctrl = ctrlType.GetProperty("Instance").GetValue(null);
+                Assert.IsNotNull(ctrl, "F-246: CreativeArenaController.Instance must be initialized.");
+                Assert.IsTrue((bool)ctrlType.GetProperty("IsBuildPhaseActive").GetValue(ctrl), "F-246: Must start in Build Phase.");
+
+                // 1. Test real Gamepad input: move cursor Right (2,2 -> 3,2), cycle piece RB (Floor -> Falling), rotate Y, place A!
+                yield return TapGamepadButton(virtualPad, GamepadButton.DpadRight);
+                yield return TapGamepadButton(virtualPad, GamepadButton.RightShoulder);
+                yield return TapGamepadButton(virtualPad, GamepadButton.North);
+                yield return TapGamepadButton(virtualPad, GamepadButton.South);
+
+                // Verify Gamepad placement actually created a FallingTile in the live blueprint!
+                var bpProp = ctrlType.GetProperty("Blueprint");
+                var bp = bpProp.GetValue(ctrl) as CreativeArenaEngine.CreativeArenaBlueprint;
+                Assert.IsNotNull(bp);
+                Assert.AreEqual(CreativeFloorKind.Falling, bp.GetCell(3, 2).Floor, "F-246: Real Gamepad DpadRight + RB + A must place a FallingTile at (3,2)!");
+
+                // 2. Build a rich showcase arena (Sculpted 3D Flushing Toilet, Volcano Geyser, Falling Tile, Ice, Turbo, Jump, Wall, Bumper, TNT, Box!)
+                MethodInfo placeMi = ctrlType.GetMethod("PlacePieceAt");
+                Assert.IsTrue((bool)placeMi.Invoke(ctrl, new object[] { 3, 3, CreativePieceId.FlushToilet, (byte)0, false }));
+                Assert.IsTrue((bool)placeMi.Invoke(ctrl, new object[] { 2, 3, CreativePieceId.VolcanoGeyser, (byte)0, false }));
+                Assert.IsTrue((bool)placeMi.Invoke(ctrl, new object[] { 4, 3, CreativePieceId.FallingTile, (byte)0, false }));
+                Assert.IsTrue((bool)placeMi.Invoke(ctrl, new object[] { 3, 2, CreativePieceId.IceTile, (byte)0, false }));
+                Assert.IsTrue((bool)placeMi.Invoke(ctrl, new object[] { 3, 4, CreativePieceId.TurboPad, (byte)1, false }));
+                Assert.IsTrue((bool)placeMi.Invoke(ctrl, new object[] { 2, 4, CreativePieceId.WoodenWall, (byte)0, false }));
+                Assert.IsTrue((bool)placeMi.Invoke(ctrl, new object[] { 4, 2, CreativePieceId.JumpPad, (byte)0, false }));
+                Assert.IsTrue((bool)placeMi.Invoke(ctrl, new object[] { 2, 2, CreativePieceId.ItemBoxSpawner, (byte)0, false }));
+                Assert.IsTrue((bool)placeMi.Invoke(ctrl, new object[] { 1, 3, CreativePieceId.Bumper, (byte)0, false }));
+                Assert.IsTrue((bool)placeMi.Invoke(ctrl, new object[] { 5, 3, CreativePieceId.ExplosiveBarrel, (byte)0, false }));
+                Assert.IsTrue((bool)placeMi.Invoke(ctrl, new object[] { 4, 4, CreativePieceId.OilPuddle, (byte)0, false }));
+
+                for (int i = 0; i < 8; i++) yield return null;
+
+                Assert.IsNotNull(GameObject.Find("CreativeFlushToilet"), "F-246: Sculpted 3D Flushing Toilet prop must exist.");
+                Assert.IsNotNull(GameObject.Find("CreativeVolcanoGeyser"), "F-246: Volcano Geyser prop must exist.");
+                Assert.IsNotNull(GameObject.Find("CreativeTurboPad"), "F-246: Directional Turbo Pad prop must exist.");
+                Assert.IsNotNull(GameObject.Find("CreativeWoodenWall"), "F-246: Wooden Wall prop must exist.");
+
+                MethodInfo iceCheck = ctrlType.GetMethod("IsPointOnIceTile");
+                Assert.IsTrue((bool)iceCheck.Invoke(ctrl, new object[] { CreativeArenaEngine.CellToWorld(3, 2, Vector3.zero) }));
+                Assert.IsFalse((bool)iceCheck.Invoke(ctrl, new object[] { CreativeArenaEngine.CellToWorld(3, 3, Vector3.zero) }));
+
+                // Capture live Metal GPU screenshot of the Creative Build Phase!
+                CaptureGpuIfRequested(Camera.main, "f246_creative_build_phase_ca.png");
+
+                // 3. Press Start on Gamepad to mark Ready and launch straight into Combat!
+                yield return TapGamepadButton(virtualPad, GamepadButton.Start);
+                for (int i = 0; i < 12; i++) yield return null;
+
+                Assert.IsFalse((bool)ctrlType.GetProperty("IsBuildPhaseActive").GetValue(ctrl), "F-246: Gamepad Start must finish Build Phase cleanly.");
+                Assert.IsNull(GameObject.Find("CreativeBuildHudCanvas"), "F-246: Build Phase HUD must hide once combat starts.");
+
+                // Capture live Metal GPU screenshot of Combat Phase on the custom built arena!
+                CaptureGpuIfRequested(Camera.main, "f246_creative_combat_phase.png");
+            }
+            finally
+            {
+                if (virtualPad != null && virtualPad.added)
+                    UnityEngine.InputSystem.InputSystem.RemoveDevice(virtualPad);
                 GameModeConfig.ResetToDefaults();
                 LocalizationManager.SetLanguage(GameLanguage.English);
                 LogAssert.ignoreFailingMessages = false;

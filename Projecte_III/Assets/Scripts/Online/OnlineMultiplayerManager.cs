@@ -39,6 +39,7 @@ namespace MotorBrawl.Online
         public const string MsgScrapEnemies = "MB_ScrapEnemies";
         public const string MsgScrapEvent = "MB_ScrapEvent";
         public const string MsgScrapCommand = "MB_ScrapCommand";
+        public const string MsgCreativeEdit = "MB_CreativeEdit";
 
         public static OnlineMultiplayerManager Instance { get; private set; }
 
@@ -90,6 +91,9 @@ namespace MotorBrawl.Online
         private OnlineWorldObjectPacket _hostActiveChaosEvent;
         private bool _hasHostFallingPlatformsState;
         private OnlineWorldObjectPacket _hostFallingPlatformsState;
+        private readonly System.Collections.Generic.Dictionary<int, OnlineWorldObjectPacket> _hostCreativeCells = new System.Collections.Generic.Dictionary<int, OnlineWorldObjectPacket>();
+        private bool _hasHostCreativePhaseState;
+        private OnlineWorldObjectPacket _hostCreativePhaseState;
         private ScrapStatePacket _pendingClientScrapState;
         private readonly System.Collections.Generic.List<ScrapEventPacket> _pendingClientScrapEvents = new System.Collections.Generic.List<ScrapEventPacket>(16);
 
@@ -130,6 +134,8 @@ namespace MotorBrawl.Online
             _pendingClientWorldObjects.Clear();
             _hasHostActiveChaosEvent = false;
             _hasHostFallingPlatformsState = false;
+            _hostCreativeCells.Clear();
+            _hasHostCreativePhaseState = false;
             _pendingClientScrapState = null;
             _pendingClientScrapEvents.Clear();
         }
@@ -784,9 +790,23 @@ namespace MotorBrawl.Online
                     _hasHostFallingPlatformsState = true;
                     _hostFallingPlatformsState = pkt;
                     break;
+                case OnlineWorldObjectAction.CreativeCellUpdate:
+                    _hostCreativeCells[pkt.SubType] = pkt;
+                    break;
+                case OnlineWorldObjectAction.CreativePhaseState:
+                    _hasHostCreativePhaseState = true;
+                    _hostCreativePhaseState = pkt;
+                    break;
             }
 
             SendNamedMessageToAllClients(MsgWorldObject, pkt.Serialize(), NetworkDelivery.ReliableSequenced);
+        }
+
+        public void SendClientCreativeEdit(int packedReq)
+        {
+            if (!IsClientOnly || _networkManager == null || _networkManager.CustomMessagingManager == null) return;
+            byte[] payload = BitConverter.GetBytes(packedReq);
+            SendNamedMessage(MsgCreativeEdit, NetworkManager.ServerClientId, payload, NetworkDelivery.ReliableSequenced);
         }
 
         public void SendClientArenaReady()
@@ -889,6 +909,7 @@ namespace MotorBrawl.Online
             cmm.RegisterNamedMessageHandler(MsgScrapEnemies, OnReceiveScrapEnemies);
             cmm.RegisterNamedMessageHandler(MsgScrapEvent, OnReceiveScrapEvent);
             cmm.RegisterNamedMessageHandler(MsgScrapCommand, OnReceiveScrapCommand);
+            cmm.RegisterNamedMessageHandler(MsgCreativeEdit, OnReceiveCreativeEdit);
             _messagesRegistered = true;
         }
 
@@ -918,6 +939,7 @@ namespace MotorBrawl.Online
             cmm.UnregisterNamedMessageHandler(MsgScrapEnemies);
             cmm.UnregisterNamedMessageHandler(MsgScrapEvent);
             cmm.UnregisterNamedMessageHandler(MsgScrapCommand);
+            cmm.UnregisterNamedMessageHandler(MsgCreativeEdit);
             _messagesRegistered = false;
         }
 
@@ -1388,7 +1410,25 @@ namespace MotorBrawl.Online
             {
                 SendNamedMessage(MsgWorldObject, senderClientId, _hostFallingPlatformsState.Serialize(), NetworkDelivery.ReliableSequenced);
             }
+            foreach (var kv in _hostCreativeCells)
+            {
+                SendNamedMessage(MsgWorldObject, senderClientId, kv.Value.Serialize(), NetworkDelivery.ReliableSequenced);
+            }
+            if (_hasHostCreativePhaseState)
+            {
+                SendNamedMessage(MsgWorldObject, senderClientId, _hostCreativePhaseState.Serialize(), NetworkDelivery.ReliableSequenced);
+            }
             OnHostClientArenaReady?.Invoke(senderClientId);
+        }
+
+        private void OnReceiveCreativeEdit(ulong senderClientId, FastBufferReader reader)
+        {
+            if (!IsHost) return;
+            byte[] data = ReadBytes(reader);
+            if (data == null || data.Length < 4) return;
+            int packedReq = BitConverter.ToInt32(data, 0);
+            if (MotorBrawl.Derby.CreativeArenaController.Instance != null)
+                MotorBrawl.Derby.CreativeArenaController.Instance.HandleHostClientEditRequest(packedReq);
         }
 
         private void OnReceiveScrapState(ulong senderClientId, FastBufferReader reader)

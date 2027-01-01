@@ -1,0 +1,595 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace MotorBrawl.Core
+{
+    public enum CreativeFloorKind : byte
+    {
+        Void = 0,
+        Solid = 1,
+        Falling = 2,
+        Ice = 3,
+        VolcanoObsidian = 4
+    }
+
+    public enum CreativePropKind : byte
+    {
+        None = 0,
+        VolcanoGeyser = 1,
+        TurboPad = 2,
+        JumpPad = 3,
+        Bumper = 4,
+        ExplosiveBarrel = 5,
+        OilPuddle = 6,
+        WoodenWall = 7,
+        FlushToilet = 8,
+        ItemBoxSpawner = 9
+    }
+
+    public enum CreativePieceId : byte
+    {
+        SolidFloor = 0,
+        FallingTile = 1,
+        IceTile = 2,
+        VolcanoGeyser = 3,
+        TurboPad = 4,
+        JumpPad = 5,
+        Bumper = 6,
+        ExplosiveBarrel = 7,
+        OilPuddle = 8,
+        WoodenWall = 9,
+        FlushToilet = 10,
+        ItemBoxSpawner = 11
+    }
+
+    public struct CreativeCellData : IEquatable<CreativeCellData>
+    {
+        public CreativeFloorKind Floor;
+        public CreativePropKind Prop;
+        public byte RotationQuarter; // 0..3 -> 0, 90, 180, 270 deg
+
+        public bool IsSolidFloor => Floor != CreativeFloorKind.Void;
+
+        public bool Equals(CreativeCellData other)
+        {
+            return Floor == other.Floor && Prop == other.Prop && RotationQuarter == other.RotationQuarter;
+        }
+
+        public override bool Equals(object obj) => obj is CreativeCellData other && Equals(other);
+        public override int GetHashCode() => ((int)Floor << 16) ^ ((int)Prop << 8) ^ RotationQuarter;
+
+        public int PackWithCellIndex(int cellIndex)
+        {
+            int idx = Mathf.Clamp(cellIndex, 0, CreativeArenaEngine.CellCount - 1) & 0xFF;
+            int fl = ((int)Floor) & 0xFF;
+            int pr = ((int)Prop) & 0xFF;
+            int rot = (RotationQuarter & 0x03) & 0xFF;
+            return idx | (fl << 8) | (pr << 16) | (rot << 24);
+        }
+
+        public static void UnpackWithCellIndex(int packed, out int cellIndex, out CreativeCellData cell)
+        {
+            cellIndex = Mathf.Clamp(packed & 0xFF, 0, CreativeArenaEngine.CellCount - 1);
+            byte rawFloor = (byte)((packed >> 8) & 0xFF);
+            byte rawProp = (byte)((packed >> 16) & 0xFF);
+            byte rawRot = (byte)(((packed >> 24) & 0xFF) & 0x03);
+            cell = new CreativeCellData
+            {
+                Floor = rawFloor <= (byte)CreativeFloorKind.VolcanoObsidian ? (CreativeFloorKind)rawFloor : CreativeFloorKind.Solid,
+                Prop = rawProp <= (byte)CreativePropKind.ItemBoxSpawner ? (CreativePropKind)rawProp : CreativePropKind.None,
+                RotationQuarter = rawRot
+            };
+        }
+    }
+
+    /// <summary>
+    /// F-246: Pure deterministic grid blueprint & math core for the Creative Sandbox Arena ("ARENA CREATIVA").
+    /// 7x7 tileable arena (58.8m x 58.8m) supporting simultaneous multi-player gamepad construction of tiles,
+    /// falling platforms, ice rinks, volcano geysers, neon turbos, jump pads, bumpers, TNT barrels, oil slicks,
+    /// walls, item box spawners, and a sculpted 3D flushing Toilet trap before seamlessly launching combat!
+    /// </summary>
+    public static class CreativeArenaEngine
+    {
+        public const int GridSize = 7;
+        public const int CellCount = GridSize * GridSize;
+        public const int PieceCount = 12;
+        public const float TileSize = 8.4f;
+        public const float TileDeckSize = 8.16f;
+        public const float TileThickness = 2.0f;
+        public const float ArenaHalfExtent = GridSize * TileSize * 0.5f; // 29.4m
+        public const float EffectiveArenaRadius = 33.0f;
+        public const float DefaultBuildDuration = 45.0f;
+
+        public static int ToCellIndex(int x, int z) => z * GridSize + x;
+
+        public static void FromCellIndex(int index, out int x, out int z)
+        {
+            int clamped = Mathf.Clamp(index, 0, CellCount - 1);
+            z = clamped / GridSize;
+            x = clamped % GridSize;
+        }
+
+        public static bool IsValidCoord(int x, int z) => x >= 0 && x < GridSize && z >= 0 && z < GridSize;
+
+        /// <summary>
+        /// The 4 outer corners are protected spawn pads so every player always starts on safe solid ground.
+        /// </summary>
+        public static bool IsSpawnCorner(int x, int z)
+        {
+            return (x == 0 || x == GridSize - 1) && (z == 0 || z == GridSize - 1);
+        }
+
+        public static int GetSpawnCornerSlotIndex(int x, int z)
+        {
+            if (x == 0 && z == 0) return 0; // P1 SW
+            if (x == GridSize - 1 && z == GridSize - 1) return 1; // P2 NE
+            if (x == 0 && z == GridSize - 1) return 2; // P3 NW
+            if (x == GridSize - 1 && z == 0) return 3; // P4 SE
+            return -1;
+        }
+
+        public static Vector3 CellToWorld(int x, int z, Vector3 arenaCenter, float y = 0f)
+        {
+            float half = (GridSize - 1) * 0.5f;
+            return new Vector3(
+                arenaCenter.x + (x - half) * TileSize,
+                arenaCenter.y + y,
+                arenaCenter.z + (z - half) * TileSize);
+        }
+
+        public static bool WorldToCell(Vector3 worldPos, Vector3 arenaCenter, out int x, out int z)
+        {
+            float half = (GridSize - 1) * 0.5f;
+            float gx = (worldPos.x - arenaCenter.x) / TileSize + half;
+            float gz = (worldPos.z - arenaCenter.z) / TileSize + half;
+            x = Mathf.RoundToInt(gx);
+            z = Mathf.RoundToInt(gz);
+            return IsValidCoord(x, z);
+        }
+
+        public static Vector3[] ComputeSpawnPositions(int count, Vector3 arenaCenter, float spawnY = 1.35f)
+        {
+            int clamped = Mathf.Clamp(count, 1, 4);
+            Vector3[] corners =
+            {
+                CellToWorld(0, 0, arenaCenter, spawnY),
+                CellToWorld(GridSize - 1, GridSize - 1, arenaCenter, spawnY),
+                CellToWorld(0, GridSize - 1, arenaCenter, spawnY),
+                CellToWorld(GridSize - 1, 0, arenaCenter, spawnY)
+            };
+            Vector3[] result = new Vector3[clamped];
+            for (int i = 0; i < clamped; i++)
+                result[i] = corners[i];
+            return result;
+        }
+
+        public static bool IsPropSolidObstacle(CreativePropKind prop)
+        {
+            return prop == CreativePropKind.Bumper
+                || prop == CreativePropKind.WoodenWall
+                || prop == CreativePropKind.FlushToilet;
+        }
+
+        public static bool IsPieceRotatable(CreativePieceId piece)
+        {
+            return piece == CreativePieceId.TurboPad
+                || piece == CreativePieceId.WoodenWall
+                || piece == CreativePieceId.FlushToilet;
+        }
+
+        public static string GetPieceDisplayKey(CreativePieceId piece)
+        {
+            switch (piece)
+            {
+                case CreativePieceId.SolidFloor: return "FLOOR TILE";
+                case CreativePieceId.FallingTile: return "FALLING TILE";
+                case CreativePieceId.IceTile: return "ICE FLOOR";
+                case CreativePieceId.VolcanoGeyser: return "VOLCANO GEYSER";
+                case CreativePieceId.TurboPad: return "NEON TURBO";
+                case CreativePieceId.JumpPad: return "JUMP PAD";
+                case CreativePieceId.Bumper: return "PINBALL BUMPER";
+                case CreativePieceId.ExplosiveBarrel: return "TNT BARREL";
+                case CreativePieceId.OilPuddle: return "OIL SLICK";
+                case CreativePieceId.WoodenWall: return "PIRATE WALL";
+                case CreativePieceId.FlushToilet: return "FLUSH TOILET";
+                case CreativePieceId.ItemBoxSpawner: return "ITEM BOX";
+                default: return "FLOOR TILE";
+            }
+        }
+
+        public static string GetPieceShortBadge(CreativePieceId piece)
+        {
+            switch (piece)
+            {
+                case CreativePieceId.SolidFloor: return "TILE";
+                case CreativePieceId.FallingTile: return "DROP";
+                case CreativePieceId.IceTile: return "ICE";
+                case CreativePieceId.VolcanoGeyser: return "LAVA";
+                case CreativePieceId.TurboPad: return "TURBO";
+                case CreativePieceId.JumpPad: return "JUMP";
+                case CreativePieceId.Bumper: return "BOUNCE";
+                case CreativePieceId.ExplosiveBarrel: return "TNT";
+                case CreativePieceId.OilPuddle: return "OIL";
+                case CreativePieceId.WoodenWall: return "WALL";
+                case CreativePieceId.FlushToilet: return "WC";
+                case CreativePieceId.ItemBoxSpawner: return "BOX";
+                default: return "TILE";
+            }
+        }
+
+        public static Color GetPieceAccentColor(CreativePieceId piece)
+        {
+            switch (piece)
+            {
+                case CreativePieceId.SolidFloor: return new Color(0.42f, 0.50f, 0.62f, 1f);
+                case CreativePieceId.FallingTile: return new Color(0.14f, 0.78f, 0.46f, 1f);
+                case CreativePieceId.IceTile: return new Color(0.24f, 0.76f, 0.98f, 1f);
+                case CreativePieceId.VolcanoGeyser: return new Color(0.95f, 0.30f, 0.08f, 1f);
+                case CreativePieceId.TurboPad: return new Color(0.84f, 0.18f, 0.92f, 1f);
+                case CreativePieceId.JumpPad: return new Color(0.98f, 0.78f, 0.12f, 1f);
+                case CreativePieceId.Bumper: return new Color(0.94f, 0.24f, 0.28f, 1f);
+                case CreativePieceId.ExplosiveBarrel: return new Color(0.86f, 0.14f, 0.14f, 1f);
+                case CreativePieceId.OilPuddle: return new Color(0.24f, 0.30f, 0.46f, 1f);
+                case CreativePieceId.WoodenWall: return new Color(0.68f, 0.42f, 0.16f, 1f);
+                case CreativePieceId.FlushToilet: return new Color(0.12f, 0.74f, 0.90f, 1f);
+                case CreativePieceId.ItemBoxSpawner: return new Color(0.96f, 0.62f, 0.10f, 1f);
+                default: return Color.white;
+            }
+        }
+
+        public static DerbyCameraRigTarget ComputeBuildCameraRig(Vector3 arenaCenter)
+        {
+            return new DerbyCameraRigTarget
+            {
+                FocusPoint = arenaCenter + new Vector3(0f, 0f, -3.6f),
+                CameraOffset = new Vector3(0f, 65.5f, -25.0f),
+                TargetFov = 56.0f
+            };
+        }
+
+        public static DerbyCameraRigTarget ComputeCombatCameraRig(IReadOnlyList<Vector3> activeCarPositions, Vector3 arenaCenter)
+        {
+            return DerbyArenaEngine.ComputeDynamicCameraRig(activeCarPositions, arenaCenter, EffectiveArenaRadius);
+        }
+
+        /// <summary>
+        /// Mutable deterministic 7x7 Creative Arena blueprint.
+        /// </summary>
+        public sealed class CreativeArenaBlueprint
+        {
+            private readonly CreativeCellData[] _cells = new CreativeCellData[CellCount];
+
+            public CreativeArenaBlueprint()
+            {
+                ResetToStarterLayout();
+            }
+
+            public CreativeCellData GetCell(int x, int z)
+            {
+                if (!IsValidCoord(x, z)) return default;
+                return _cells[ToCellIndex(x, z)];
+            }
+
+            public CreativeCellData GetCellByIndex(int index)
+            {
+                if (index < 0 || index >= CellCount) return default;
+                return _cells[index];
+            }
+
+            public void SetCellDirect(int cellIndex, CreativeCellData data)
+            {
+                if (cellIndex < 0 || cellIndex >= CellCount) return;
+                FromCellIndex(cellIndex, out int x, out int z);
+                if (IsSpawnCorner(x, z))
+                {
+                    _cells[cellIndex] = new CreativeCellData { Floor = CreativeFloorKind.Solid, Prop = CreativePropKind.None, RotationQuarter = 0 };
+                    return;
+                }
+                _cells[cellIndex] = data;
+            }
+
+            public int SolidTileCount
+            {
+                get
+                {
+                    int n = 0;
+                    for (int i = 0; i < CellCount; i++)
+                        if (_cells[i].IsSolidFloor) n++;
+                    return n;
+                }
+            }
+
+            public int PropCount
+            {
+                get
+                {
+                    int n = 0;
+                    for (int i = 0; i < CellCount; i++)
+                        if (_cells[i].Prop != CreativePropKind.None) n++;
+                    return n;
+                }
+            }
+
+            /// <summary>
+            /// Starter playable layout: 4 protected corner spawn pads connected diagonally into a 3x3 central plaza
+            /// (17 solid tiles, 32 wide-open void slots ready for custom bridges, islands, falling tiles & traps!).
+            /// </summary>
+            public void ResetToStarterLayout()
+            {
+                for (int i = 0; i < CellCount; i++)
+                    _cells[i] = default;
+
+                // 4 protected corner spawns + diagonal bridges into the 3x3 center plaza
+                int[,] starterSolid =
+                {
+                    { 0, 0 }, { 6, 6 }, { 0, 6 }, { 6, 0 },
+                    { 1, 1 }, { 5, 5 }, { 1, 5 }, { 5, 1 },
+                    { 2, 2 }, { 3, 2 }, { 4, 2 },
+                    { 2, 3 }, { 3, 3 }, { 4, 3 },
+                    { 2, 4 }, { 3, 4 }, { 4, 4 }
+                };
+                for (int k = 0; k < starterSolid.GetLength(0); k++)
+                {
+                    int x = starterSolid[k, 0];
+                    int z = starterSolid[k, 1];
+                    _cells[ToCellIndex(x, z)] = new CreativeCellData
+                    {
+                        Floor = CreativeFloorKind.Solid,
+                        Prop = CreativePropKind.None,
+                        RotationQuarter = 0
+                    };
+                }
+            }
+
+            public bool TryPlacePiece(int x, int z, CreativePieceId piece, byte rotationQuarter)
+            {
+                if (!IsValidCoord(x, z)) return false;
+                if (IsSpawnCorner(x, z)) return false;
+
+                int idx = ToCellIndex(x, z);
+                CreativeCellData cur = _cells[idx];
+                CreativeCellData next = cur;
+                byte rot = (byte)(rotationQuarter & 0x03);
+
+                switch (piece)
+                {
+                    case CreativePieceId.SolidFloor:
+                        next.Floor = CreativeFloorKind.Solid;
+                        break;
+                    case CreativePieceId.FallingTile:
+                        next.Floor = CreativeFloorKind.Falling;
+                        // Keep props clean off falling tiles so floating props don't hover in midair
+                        next.Prop = CreativePropKind.None;
+                        break;
+                    case CreativePieceId.IceTile:
+                        next.Floor = CreativeFloorKind.Ice;
+                        break;
+                    case CreativePieceId.VolcanoGeyser:
+                        next.Floor = CreativeFloorKind.VolcanoObsidian;
+                        next.Prop = CreativePropKind.VolcanoGeyser;
+                        next.RotationQuarter = 0;
+                        break;
+                    case CreativePieceId.TurboPad:
+                        if (!next.IsSolidFloor || next.Floor == CreativeFloorKind.Falling)
+                            next.Floor = CreativeFloorKind.Solid;
+                        next.Prop = CreativePropKind.TurboPad;
+                        next.RotationQuarter = rot;
+                        break;
+                    case CreativePieceId.JumpPad:
+                        if (!next.IsSolidFloor || next.Floor == CreativeFloorKind.Falling)
+                            next.Floor = CreativeFloorKind.Solid;
+                        next.Prop = CreativePropKind.JumpPad;
+                        next.RotationQuarter = 0;
+                        break;
+                    case CreativePieceId.Bumper:
+                        if (!next.IsSolidFloor || next.Floor == CreativeFloorKind.Falling)
+                            next.Floor = CreativeFloorKind.Solid;
+                        next.Prop = CreativePropKind.Bumper;
+                        next.RotationQuarter = 0;
+                        break;
+                    case CreativePieceId.ExplosiveBarrel:
+                        if (!next.IsSolidFloor || next.Floor == CreativeFloorKind.Falling)
+                            next.Floor = CreativeFloorKind.Solid;
+                        next.Prop = CreativePropKind.ExplosiveBarrel;
+                        next.RotationQuarter = 0;
+                        break;
+                    case CreativePieceId.OilPuddle:
+                        if (!next.IsSolidFloor || next.Floor == CreativeFloorKind.Falling)
+                            next.Floor = CreativeFloorKind.Solid;
+                        next.Prop = CreativePropKind.OilPuddle;
+                        next.RotationQuarter = 0;
+                        break;
+                    case CreativePieceId.WoodenWall:
+                        if (!next.IsSolidFloor || next.Floor == CreativeFloorKind.Falling)
+                            next.Floor = CreativeFloorKind.Solid;
+                        next.Prop = CreativePropKind.WoodenWall;
+                        next.RotationQuarter = rot;
+                        break;
+                    case CreativePieceId.FlushToilet:
+                        if (!next.IsSolidFloor || next.Floor == CreativeFloorKind.Falling)
+                            next.Floor = CreativeFloorKind.Solid;
+                        next.Prop = CreativePropKind.FlushToilet;
+                        next.RotationQuarter = rot;
+                        break;
+                    case CreativePieceId.ItemBoxSpawner:
+                        if (!next.IsSolidFloor || next.Floor == CreativeFloorKind.Falling)
+                            next.Floor = CreativeFloorKind.Solid;
+                        next.Prop = CreativePropKind.ItemBoxSpawner;
+                        next.RotationQuarter = 0;
+                        break;
+                }
+
+                bool changed = !cur.Equals(next);
+                _cells[idx] = next;
+                return changed;
+            }
+
+            public bool TryEraseCell(int x, int z)
+            {
+                if (!IsValidCoord(x, z) || IsSpawnCorner(x, z)) return false;
+
+                int idx = ToCellIndex(x, z);
+                CreativeCellData cur = _cells[idx];
+                if (cur.Prop != CreativePropKind.None)
+                {
+                    cur.Prop = CreativePropKind.None;
+                    if (cur.Floor == CreativeFloorKind.VolcanoObsidian)
+                        cur.Floor = CreativeFloorKind.Solid;
+                    _cells[idx] = cur;
+                    return true;
+                }
+                if (cur.Floor != CreativeFloorKind.Void)
+                {
+                    _cells[idx] = default;
+                    return true;
+                }
+                return false;
+            }
+
+            /// <summary>
+            /// Generates an instant hilarious preset sandbox arena with bridges, falling tiles, ice patches,
+            /// volcano geysers, flushing toilets, turbos, jump pads, bumpers, TNT barrels & item boxes!
+            /// </summary>
+            public void ApplyRandomChaosPreset(System.Random rng)
+            {
+                ResetToStarterLayout();
+                rng = rng ?? new System.Random(20270101);
+
+                // Add perimeter bridges & islands with a mix of Solid, Falling & Ice tiles
+                for (int z = 0; z < GridSize; z++)
+                {
+                    for (int x = 0; x < GridSize; x++)
+                    {
+                        if (IsSpawnCorner(x, z)) continue;
+                        if (GetCell(x, z).IsSolidFloor) continue;
+                        double roll = rng.NextDouble();
+                        if (roll < 0.28)
+                            TryPlacePiece(x, z, CreativePieceId.SolidFloor, 0);
+                        else if (roll < 0.46)
+                            TryPlacePiece(x, z, CreativePieceId.FallingTile, 0);
+                        else if (roll < 0.60)
+                            TryPlacePiece(x, z, CreativePieceId.IceTile, 0);
+                    }
+                }
+
+                // Sprinkle signature fun traps (always includes at least 1 Flushing Toilet + 1 Volcano Geyser + 2 Boxes!)
+                TryPlacePiece(3, 3, CreativePieceId.FlushToilet, (byte)rng.Next(0, 4));
+                TryPlacePiece(2, 3, CreativePieceId.VolcanoGeyser, 0);
+                TryPlacePiece(4, 3, CreativePieceId.VolcanoGeyser, 0);
+                TryPlacePiece(3, 2, CreativePieceId.ItemBoxSpawner, 0);
+                TryPlacePiece(3, 4, CreativePieceId.ItemBoxSpawner, 0);
+
+                CreativePieceId[] extras =
+                {
+                    CreativePieceId.TurboPad,
+                    CreativePieceId.JumpPad,
+                    CreativePieceId.Bumper,
+                    CreativePieceId.ExplosiveBarrel,
+                    CreativePieceId.OilPuddle,
+                    CreativePieceId.WoodenWall,
+                    CreativePieceId.FlushToilet
+                };
+
+                int placed = 0;
+                for (int attempt = 0; attempt < 28 && placed < 8; attempt++)
+                {
+                    int rx = rng.Next(0, GridSize);
+                    int rz = rng.Next(0, GridSize);
+                    if (IsSpawnCorner(rx, rz)) continue;
+                    CreativeCellData c = GetCell(rx, rz);
+                    if (!c.IsSolidFloor || c.Floor == CreativeFloorKind.Falling || c.Prop != CreativePropKind.None)
+                        continue;
+                    CreativePieceId pick = extras[rng.Next(0, extras.Length)];
+                    if (TryPlacePiece(rx, rz, pick, (byte)rng.Next(0, 4)))
+                        placed++;
+                }
+            }
+
+            public Vector3 PickSafeSolidPosition(Vector3 arenaCenter, System.Random rng, Vector3? avoidPos = null, float y = 1.65f, bool allowFalling = false)
+            {
+                var candidates = new List<Vector3>(CellCount);
+                for (int z = 0; z < GridSize; z++)
+                {
+                    for (int x = 0; x < GridSize; x++)
+                    {
+                        CreativeCellData c = GetCell(x, z);
+                        if (!c.IsSolidFloor) continue;
+                        if (!allowFalling && c.Floor == CreativeFloorKind.Falling) continue;
+                        if (IsPropSolidObstacle(c.Prop)) continue;
+                        Vector3 wp = CellToWorld(x, z, arenaCenter, y);
+                        if (avoidPos.HasValue)
+                        {
+                            Vector2 d = new Vector2(wp.x - avoidPos.Value.x, wp.z - avoidPos.Value.z);
+                            if (d.magnitude < 4.5f) continue;
+                        }
+                        candidates.Add(wp);
+                    }
+                }
+                if (candidates.Count > 0)
+                {
+                    int idx = rng != null ? rng.Next(0, candidates.Count) : 0;
+                    return candidates[idx];
+                }
+                return CellToWorld(0, 0, arenaCenter, y);
+            }
+
+            public bool IsPointOnIce(Vector3 worldPos, Vector3 arenaCenter)
+            {
+                if (!WorldToCell(worldPos, arenaCenter, out int x, out int z)) return false;
+                return GetCell(x, z).Floor == CreativeFloorKind.Ice;
+            }
+
+            public bool IsPointOverSolidFloor(Vector3 worldPos, Vector3 arenaCenter)
+            {
+                if (!WorldToCell(worldPos, arenaCenter, out int x, out int z)) return false;
+                return GetCell(x, z).IsSolidFloor;
+            }
+
+            public Vector3 ComputeAiGoal(Vector3 carPos, Vector3 arenaCenter, Vector3? rivalPos, Vector3? boxPos, bool evadeThreat)
+            {
+                // If drifting over void, steer urgently back to the nearest solid tile!
+                if (!IsPointOverSolidFloor(carPos, arenaCenter))
+                    return FindNearestSolidTileCenter(carPos, arenaCenter);
+
+                Vector3? desired = evadeThreat ? null : (boxPos ?? rivalPos);
+                if (desired.HasValue && IsPointOverSolidFloor(desired.Value, arenaCenter))
+                    return desired.Value;
+
+                if (evadeThreat && rivalPos.HasValue)
+                {
+                    Vector3 away = carPos - rivalPos.Value;
+                    away.y = 0f;
+                    Vector3 probe = carPos + (away.sqrMagnitude > 0.01f ? away.normalized : Vector3.forward) * 9f;
+                    return FindNearestSolidTileCenter(probe, arenaCenter);
+                }
+
+                // Prefer central plaza or nearest solid tile toward rival
+                Vector3 target = rivalPos.HasValue ? Vector3.Lerp(arenaCenter, rivalPos.Value, 0.55f) : arenaCenter;
+                return FindNearestSolidTileCenter(target, arenaCenter);
+            }
+
+            public Vector3 FindNearestSolidTileCenter(Vector3 worldPos, Vector3 arenaCenter)
+            {
+                float bestDistSq = float.MaxValue;
+                Vector3 best = CellToWorld(3, 3, arenaCenter, 0f);
+                for (int z = 0; z < GridSize; z++)
+                {
+                    for (int x = 0; x < GridSize; x++)
+                    {
+                        CreativeCellData c = GetCell(x, z);
+                        if (!c.IsSolidFloor || IsPropSolidObstacle(c.Prop)) continue;
+                        Vector3 wp = CellToWorld(x, z, arenaCenter, 0f);
+                        float dSq = (wp.x - worldPos.x) * (wp.x - worldPos.x) + (wp.z - worldPos.z) * (wp.z - worldPos.z);
+                        if (dSq < bestDistSq)
+                        {
+                            bestDistSq = dSq;
+                            best = wp;
+                        }
+                    }
+                }
+                return best;
+            }
+        }
+    }
+}

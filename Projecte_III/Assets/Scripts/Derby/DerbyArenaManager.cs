@@ -22,12 +22,21 @@ namespace MotorBrawl.Derby
         public static bool IsDerbyActive => Instance != null && Instance.enabled && GameModeConfig.IsDerbyArenaMapOnly;
         public static bool IsToiletArenaActive => IsDerbyActive && Instance._isToiletArena;
         public static bool IsFallingPlatformsActive => IsDerbyActive && Instance._isFallingPlatformsArena;
+        public static bool IsBuilderArenaActive => IsDerbyActive && Instance._isBuilderArena;
+        public static bool IsBuilderBuildPhaseActive => IsBuilderArenaActive && Instance._creativeController != null && Instance._creativeController.IsBuildPhaseActive;
+
+        public static bool IsPointOnCreativeIceTile(Vector3 worldPos)
+        {
+            return IsBuilderArenaActive && Instance._creativeController != null && Instance._creativeController.IsPointOnIceTile(worldPos);
+        }
 
         public Vector3 ArenaCenter => _arenaCenter;
         public float ArenaRadius => _arenaRadius;
         public GameObject ArenaRoot => _arenaRoot;
         public bool IsToiletArena => _isToiletArena;
         public bool IsFallingPlatformsArena => _isFallingPlatformsArena;
+        public bool IsBuilderArena => _isBuilderArena;
+        public CreativeArenaController CreativeController => _creativeController;
         public FallingPlatformPhase CurrentFallingPhase => _fallingCycle.Phase;
         public ushort CurrentFallingSafeMask => _fallingCycle.SafeMask;
         public float CurrentFallingPhaseNormalizedT => _fallingCycle.PhaseNormalizedT;
@@ -48,6 +57,8 @@ namespace MotorBrawl.Derby
         private float _arenaRadius = DerbyArenaEngine.DefaultArenaRadius;
         private bool _isToiletArena;
         private bool _isFallingPlatformsArena;
+        private bool _isBuilderArena;
+        private CreativeArenaController _creativeController;
         private ToiletArenaRig _toiletRig;
         private FallingPlatformsArenaRig _fallingPlatformsRig;
         private readonly FallingPlatformsEngine.CycleController _fallingCycle = new FallingPlatformsEngine.CycleController();
@@ -225,9 +236,12 @@ namespace MotorBrawl.Derby
         {
             _isToiletArena = GameModeConfig.IsToiletArena;
             _isFallingPlatformsArena = GameModeConfig.IsFallingPlatformsArena;
-            _arenaRadius = _isToiletArena
-                ? ToiletArenaEngine.ArenaRadius
-                : (_isFallingPlatformsArena ? FallingPlatformsEngine.EffectiveArenaRadius : DerbyArenaEngine.DefaultArenaRadius);
+            _isBuilderArena = GameModeConfig.IsBuilderArena;
+            _arenaRadius = _isBuilderArena
+                ? CreativeArenaEngine.EffectiveArenaRadius
+                : (_isToiletArena
+                    ? ToiletArenaEngine.ArenaRadius
+                    : (_isFallingPlatformsArena ? FallingPlatformsEngine.EffectiveArenaRadius : DerbyArenaEngine.DefaultArenaRadius));
             _fallingCycle.Reset();
             _lastFallingWarningCountdownSec = -1;
             _rng = new System.Random(20261207);
@@ -260,7 +274,7 @@ namespace MotorBrawl.Derby
             // Spawn abundant starter pickup boxes on Host/Offline (Online Clients mirror Host's exact boxes — F-042!)
             bool isOnlineClient = MotorBrawl.Online.OnlineMultiplayerManager.Instance != null
                 && MotorBrawl.Online.OnlineMultiplayerManager.Instance.IsClientOnly;
-            if (!isOnlineClient)
+            if (!isOnlineClient && !_isBuilderArena)
             {
                 for (int b = 0; b < DerbyArenaEngine.StarterBoxCount; b++)
                     SpawnModifierBox();
@@ -357,18 +371,40 @@ namespace MotorBrawl.Derby
         private void BuildCircularDerbyArena()
         {
             _arenaRoot = new GameObject(
-                _isToiletArena
-                    ? "ToiletDerbyArenaWorld"
-                    : (_isFallingPlatformsArena
-                        ? "FallingPlatformsArenaWorld"
-                        : (GameModeConfig.IsVolcanoArena
-                            ? "VolcanoArenaWorld"
-                            : (GameModeConfig.IsIceArena
-                                ? "IceGlacierArenaWorld"
-                                : (GameModeConfig.IsRooftopArena
-                                    ? "NeonRooftopArenaWorld"
-                                    : (GameModeConfig.IsPirateArena ? "PirateGalleonArenaWorld" : "DerbyArenaWorld"))))));
+                _isBuilderArena
+                    ? "CreativeSandboxArenaWorld"
+                    : (_isToiletArena
+                        ? "ToiletDerbyArenaWorld"
+                        : (_isFallingPlatformsArena
+                            ? "FallingPlatformsArenaWorld"
+                            : (GameModeConfig.IsVolcanoArena
+                                ? "VolcanoArenaWorld"
+                                : (GameModeConfig.IsIceArena
+                                    ? "IceGlacierArenaWorld"
+                                    : (GameModeConfig.IsRooftopArena
+                                        ? "NeonRooftopArenaWorld"
+                                        : (GameModeConfig.IsPirateArena ? "PirateGalleonArenaWorld" : "DerbyArenaWorld")))))));
             _arenaRoot.transform.position = _arenaCenter;
+
+            if (_isBuilderArena)
+            {
+                _boostPads.Clear();
+                _creativeController = _arenaRoot.AddComponent<CreativeArenaController>();
+                _creativeController.Initialize(
+                    this,
+                    _arenaRoot,
+                    _arenaCenter,
+                    _playersManager,
+                    _ownedAssets,
+                    GetCachedSolidMat,
+                    CreateTransparentUnlitMaterial,
+                    CreateRoadStyleTexturedMaterial,
+                    CreateBumperPillar,
+                    CreateJumpPad,
+                    _explosiveBarrelPrefab,
+                    _puddlePrefab);
+                return;
+            }
 
             if (GameModeConfig.IsVolcanoArena
                 || GameModeConfig.IsIceArena
@@ -1228,11 +1264,13 @@ namespace MotorBrawl.Derby
             }
             int count = Mathf.Clamp(activeCount, 1, _playersManager.players.Length);
 
-            Vector3[] spawns = _isFallingPlatformsArena
-                ? FallingPlatformsEngine.ComputeSpawnPositions(count, _arenaCenter, 1.35f)
-                : (_isToiletArena
-                    ? ToiletArenaEngine.ComputeToiletCarSpawnPositions(count, _arenaCenter, 1.35f)
-                    : DerbyArenaEngine.ComputeCarSpawnPositions(count, _arenaCenter, DerbyArenaEngine.CarSpawnRingRadius, 1.35f));
+            Vector3[] spawns = _isBuilderArena
+                ? CreativeArenaEngine.ComputeSpawnPositions(count, _arenaCenter, 1.35f)
+                : (_isFallingPlatformsArena
+                    ? FallingPlatformsEngine.ComputeSpawnPositions(count, _arenaCenter, 1.35f)
+                    : (_isToiletArena
+                        ? ToiletArenaEngine.ComputeToiletCarSpawnPositions(count, _arenaCenter, 1.35f)
+                        : DerbyArenaEngine.ComputeCarSpawnPositions(count, _arenaCenter, DerbyArenaEngine.CarSpawnRingRadius, 1.35f)));
             Vector3 lookTarget = _isToiletArena
                 ? ToiletArenaEngine.GetToiletArenaFocalPoint(_arenaCenter)
                 : _arenaCenter;
@@ -1289,6 +1327,12 @@ namespace MotorBrawl.Derby
             _carsPositioned = true;
         }
 
+        public void RepositionCarsAfterCreativeBuild()
+        {
+            _carsPositioned = false;
+            PositionCarsInDerbyRing();
+        }
+
         private void Update()
         {
             if (!_carsPositioned && _playersManager != null)
@@ -1309,26 +1353,30 @@ namespace MotorBrawl.Derby
 
             if (!isOnlineClient)
             {
-                bool skipChaosAndObstacles = _isFallingPlatformsArena || GameModeConfig.IsScrapMode;
+                bool inCreativeBuild = _isBuilderArena && _creativeController != null && _creativeController.IsBuildPhaseActive;
+                bool skipChaosAndObstacles = _isFallingPlatformsArena || _isBuilderArena || GameModeConfig.IsScrapMode;
                 if (!skipChaosAndObstacles && matchStarted)
                     UpdateChaosEvents(dt);
 
-                _boxSpawnTimer -= dt;
-                if (_boxSpawnTimer <= 0f)
+                if (!inCreativeBuild && (!_isBuilderArena || matchStarted))
                 {
-                    bool isFrenzy = ActiveChaosEvent == DerbyChaosEventType.BoxFrenzy;
-                    bool isScrapBossWave = GameModeConfig.IsScrapMode && MotorBrawl.Scrap.ScrapGameManager.IsBossOrTitanActiveStatic;
-                    bool isScrapWave = GameModeConfig.IsScrapMode;
-                    // F-226: Brisker & richer item boxes in SCRAP (especially during Titan/Boss waves) so players always have items!
-                    _boxSpawnTimer = isFrenzy
-                        ? DerbyArenaEngine.BoxFrenzySpawnInterval
-                        : (isScrapBossWave ? 0.45f : (isScrapWave ? 0.65f : DerbyArenaEngine.BoxSpawnInterval));
-                    int maxBoxes = isFrenzy
-                        ? DerbyArenaEngine.MaxActiveBoxes + DerbyArenaEngine.BoxFrenzyBonusCap
-                        : (isScrapBossWave ? 22 : (isScrapWave ? 18 : (_isFallingPlatformsArena ? 12 : DerbyArenaEngine.MaxActiveBoxes)));
-                    int spawnBatch = (isFrenzy || isScrapBossWave || _activeBoxes.Count < DerbyArenaEngine.BoxLowStockThreshold) ? 2 : 1;
-                    for (int s = 0; s < spawnBatch && _activeBoxes.Count < maxBoxes; s++)
-                        SpawnModifierBox();
+                    _boxSpawnTimer -= dt;
+                    if (_boxSpawnTimer <= 0f)
+                    {
+                        bool isFrenzy = ActiveChaosEvent == DerbyChaosEventType.BoxFrenzy;
+                        bool isScrapBossWave = GameModeConfig.IsScrapMode && MotorBrawl.Scrap.ScrapGameManager.IsBossOrTitanActiveStatic;
+                        bool isScrapWave = GameModeConfig.IsScrapMode;
+                        // F-226: Brisker & richer item boxes in SCRAP (especially during Titan/Boss waves) so players always have items!
+                        _boxSpawnTimer = isFrenzy
+                            ? DerbyArenaEngine.BoxFrenzySpawnInterval
+                            : (isScrapBossWave ? 0.45f : (isScrapWave ? 0.65f : (_isBuilderArena ? 2.4f : DerbyArenaEngine.BoxSpawnInterval)));
+                        int maxBoxes = isFrenzy
+                            ? DerbyArenaEngine.MaxActiveBoxes + DerbyArenaEngine.BoxFrenzyBonusCap
+                            : (isScrapBossWave ? 22 : (isScrapWave ? 18 : (_isBuilderArena ? 6 : (_isFallingPlatformsArena ? 12 : DerbyArenaEngine.MaxActiveBoxes))));
+                        int spawnBatch = (isFrenzy || isScrapBossWave || _activeBoxes.Count < DerbyArenaEngine.BoxLowStockThreshold) ? 2 : 1;
+                        for (int s = 0; s < spawnBatch && _activeBoxes.Count < maxBoxes; s++)
+                            SpawnModifierBox();
+                    }
                 }
 
                 if (!skipChaosAndObstacles && matchStarted)
@@ -1351,6 +1399,8 @@ namespace MotorBrawl.Derby
         /// </summary>
         public bool HasDerbyMatchStarted()
         {
+            if (_isBuilderArena && _creativeController != null && _creativeController.IsBuildPhaseActive)
+                return false;
             if (MotorBrawl.Visuals.SceneUIBeautifier.IsBlockingArenaModalOpen())
                 return false;
             if (_playersManager == null || _playersManager.players == null)
@@ -1881,11 +1931,13 @@ namespace MotorBrawl.Derby
                 }
             }
 
-            DerbyCameraRigTarget rig = _isFallingPlatformsArena
-                ? FallingPlatformsEngine.ComputeCameraRig(_activeCarPosBuffer, _arenaCenter)
-                : (_isToiletArena
-                    ? DerbyArenaEngine.ComputeToiletDynamicCameraRig(_activeCarPosBuffer, _arenaCenter, _arenaRadius)
-                    : DerbyArenaEngine.ComputeDynamicCameraRig(_activeCarPosBuffer, _arenaCenter, _arenaRadius));
+            DerbyCameraRigTarget rig = (_isBuilderArena && _creativeController != null)
+                ? _creativeController.GetActiveCameraRig(_activeCarPosBuffer)
+                : (_isFallingPlatformsArena
+                    ? FallingPlatformsEngine.ComputeCameraRig(_activeCarPosBuffer, _arenaCenter)
+                    : (_isToiletArena
+                        ? DerbyArenaEngine.ComputeToiletDynamicCameraRig(_activeCarPosBuffer, _arenaCenter, _arenaRadius)
+                        : DerbyArenaEngine.ComputeDynamicCameraRig(_activeCarPosBuffer, _arenaCenter, _arenaRadius)));
 
             float focusSmooth = Mathf.Clamp01(dt * 5.2f);
             float zoomSmooth = Mathf.Clamp01(dt * 4.0f);
@@ -2299,6 +2351,11 @@ namespace MotorBrawl.Derby
         public GameObject SpawnModifierBox()
         {
             Vector3 spawnPos = FindOpenDerbySpot(2.2f, 25.5f, 1.35f, 3.2f);
+            return SpawnModifierBoxAt(spawnPos);
+        }
+
+        public GameObject SpawnModifierBoxAt(Vector3 spawnPos)
+        {
             int netId = ++_nextNetObjectId;
             GameObject box = CreateDerbyBoxAt(spawnPos, netId);
 
@@ -2552,6 +2609,16 @@ namespace MotorBrawl.Derby
                         UpdateFallingPlatformsBanner();
                     }
                     break;
+
+                case OnlineWorldObjectAction.CreativeCellUpdate:
+                    if (_isBuilderArena && _creativeController != null)
+                        _creativeController.ApplyNetworkCellUpdate(pkt.NetId);
+                    break;
+
+                case OnlineWorldObjectAction.CreativePhaseState:
+                    if (_isBuilderArena && _creativeController != null)
+                        _creativeController.ApplyNetworkPhaseState(pkt.SubType, pkt.ExtraFloat);
+                    break;
             }
         }
 
@@ -2709,6 +2776,9 @@ namespace MotorBrawl.Derby
 
         private Vector3 FindOpenDerbySpot(float minR, float maxR, float y, float minCarDist, Transform ignoreCar = null)
         {
+            if (_isBuilderArena && _creativeController != null)
+                return _creativeController.PickSafeRespawnOrBoxSpot(ignoreCar != null ? (Vector3?)ignoreCar.position : null, y);
+
             bool isScrap = GameModeConfig.IsScrapMode;
             float effectiveMinR = isScrap ? Mathf.Max(minR, ScrapCatalog.ReactorExclusionRadius + 1.0f) : minR;
             Vector3 fallback = _isFallingPlatformsArena

@@ -3289,6 +3289,90 @@
     {
       "key": "Barretina",
       "value": "Barretina"
+    },
+    {
+      "key": "CREATIVE ARENA",
+      "value": "ARENA CREATIVA"
+    },
+    {
+      "key": "CREATIVE ARENA  (ACTIVE)",
+      "value": "ARENA CREATIVA  (ACTIU)"
+    },
+    {
+      "key": "MAP: CREATIVE",
+      "value": "MAPA: CREATIVA"
+    },
+    {
+      "key": "MAP: CREATIVE ARENA",
+      "value": "MAPA: ARENA CREATIVA"
+    },
+    {
+      "key": "BUILD YOUR ARENA!",
+      "value": "CONSTRUEIX L'ARENA!"
+    },
+    {
+      "key": "RANDOMIZE",
+      "value": "ALEATORI"
+    },
+    {
+      "key": "START NOW!",
+      "value": "COMENÇA ARA!"
+    },
+    {
+      "key": "BUILDING",
+      "value": "CONSTRUINT"
+    },
+    {
+      "key": "CREATIVE_CONTROLS_HINT",
+      "value": "[STICK/CREU] Moure  |  [LB/RB] Peça  |  [A/ESPAI] Posar  |  [X/DEL] Treure  |  [Y/R] Girar  |  [START/ENTER] Llest"
+    },
+    {
+      "key": "FLOOR TILE",
+      "value": "RAJOLA SÒLIDA"
+    },
+    {
+      "key": "FALLING TILE",
+      "value": "PLATAFORMA"
+    },
+    {
+      "key": "ICE FLOOR",
+      "value": "RAJOLA DE GEL"
+    },
+    {
+      "key": "VOLCANO GEYSER",
+      "value": "GUÈISER VOLCÀ"
+    },
+    {
+      "key": "NEON TURBO",
+      "value": "TURBO NEÓ"
+    },
+    {
+      "key": "JUMP PAD",
+      "value": "TRAMPOLÍ"
+    },
+    {
+      "key": "PINBALL BUMPER",
+      "value": "REBOTADOR"
+    },
+    {
+      "key": "TNT BARREL",
+      "value": "BARRIL TNT"
+    },
+    {
+      "key": "OIL SLICK",
+      "value": "BASSAL D'OLI"
+    },
+    {
+      "key": "PIRATE WALL",
+      "value": "MUR PIRATA"
+    },
+    {
+      "key": "FLUSH TOILET",
+      "value": "VÀTER TRAMPA"
+    },
+    {
+      "key": "ITEM BOX",
+      "value": "CAIXA OBJECTES"
     }
   ]
 }
