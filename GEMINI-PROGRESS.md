@@ -2144,3 +2144,20 @@
   - Full EditMode: **`109/109` passed (`0` failures)** including `F246_CreativeArenaEngine_BlueprintPlacementEraseToiletOnlinePackAndAi_WorkCleanly`.
   - Full PlayMode: **`105/105` passed (`0` failures)** including `F246_CreativeArena_GamepadBuildsCustomTilesTrapsAndToilet_TransitionsToCombat` and `MemoryBudgetPlayModeTests` (`274 -> 274` materials, **`delta=0`**, `566.1 -> 566.1 MB`).
   - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.
+
+
+---
+
+## Refinement F-248 (`feature/game-engagement`): Snappy 22s Arcade Creative Arena Controls, Auto-Dealing Hand & Color-Coded Gamepad Button Prompts
+- **Snappy 22s Timer, Auto-Deal Hand & Smart Auto-Orientation (`CreativeArenaEngine.cs`, `CreativeArenaController.cs`)**:
+  - Shortened Creative Build Phase from `45s` to **`22s`** (`CreativeArenaEngine.DefaultBuildDuration = 22.0f`) with faster cursor stepping (`0.16s` initial, `0.08s` hold-repeat).
+  - Replaced manual 12-card left/right hunting with an effortless **3-button pure-arcade loop**: dropping with **`A`** (`Space`/Click) automatically deals a fresh piece into your hand (`PickNextArcadePiece`), tapping **`Y`** (`RB`/`LB`/`E`/`Q`/Scroll) swaps cleanly to the next piece, **`X`** erases, and **`START / B`** toggles Ready.
+  - Added movement-driven **Smart Auto-Orientation** (`ComputeSmartAutoRotation`) so `TurboPad` aims along your last cursor step, `WoodenWall` aligns perpendicular to your path, and `FlushToilet` faces toward center automatically (no rotation button needed).
+- **Crystal-Clear On-Screen Controls & Sleek Arcade Hand Cards (`CreativeArenaController.cs`, `en.json`, `ca.json`)**:
+  - Replaced the 12-card bottom palette with big, readable **Arcade Player Hand Cards** (`CreativeHandBar`) showing each player's active piece badge, localized name, and clickable `NEXT` preview chip, plus live `P#: <PIECE>` floating text directly beneath each 3D cursor.
+  - Added **5 chunky color-coded Gamepad Button Pills** (`[STICK] MOVE`, `[A] DROP (+NEW)`, `[Y / RB] SWAP PIECE`, `[X] ERASE`, `[START / B] READY!`) right above the hand cards (`849/849` EN/CA parity).
+- **Verification Results**:
+  - Visually verified updated live Metal GPU capture (`02_creative_build_phase.png`) confirming unobstructed 4-corner spawn framing, color-coded gamepad button pills, 22s timer, and sleek Player Hand Card.
+  - Full EditMode: **`109/109` passed (`0` failures)**.
+  - Full PlayMode: **`105/105` passed (`0` failures)** including F-248 `Y`-swap & `A`-auto-deal Gamepad assertions and `MemoryBudgetPlayModeTests` (`276 -> 276` materials, **`delta=0`**, `544.4 -> 544.4 MB`).
+  - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.

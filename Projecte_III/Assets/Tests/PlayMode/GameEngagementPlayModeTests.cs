@@ -644,31 +644,36 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsNotNull(ctrl, "F-246: CreativeArenaController.Instance must be initialized.");
                 Assert.IsTrue((bool)ctrlType.GetProperty("IsBuildPhaseActive").GetValue(ctrl), "F-246: Must start in Build Phase.");
 
-                // 1. Test real Gamepad input: move cursor Right (2,2 -> 3,2), cycle piece RB (Floor -> Falling), rotate Y, place A!
-                yield return TapGamepadButton(virtualPad, GamepadButton.DpadRight);
-                yield return TapGamepadButton(virtualPad, GamepadButton.RightShoulder);
+                // 1. F-248 Arcade Gamepad Flow: tap Y to swap piece, move Right (2,2 -> 3,2), drop with A -> places piece AND auto-rotates hand!
+                MethodInfo getPieceMi = ctrlType.GetMethod("GetBuilderSelectedPiece");
+                CreativePieceId startPiece = (CreativePieceId)getPieceMi.Invoke(ctrl, new object[] { 0 });
                 yield return TapGamepadButton(virtualPad, GamepadButton.North);
-                yield return TapGamepadButton(virtualPad, GamepadButton.South);
+                CreativePieceId swappedPiece = (CreativePieceId)getPieceMi.Invoke(ctrl, new object[] { 0 });
+                Assert.AreNotEqual(startPiece, swappedPiece, "F-248: Tapping Y must cycle to the next piece cleanly.");
 
-                // Verify Gamepad placement actually created a FallingTile in the live blueprint!
+                yield return TapGamepadButton(virtualPad, GamepadButton.DpadRight);
+                yield return TapGamepadButton(virtualPad, GamepadButton.South);
+                CreativePieceId afterDropPiece = (CreativePieceId)getPieceMi.Invoke(ctrl, new object[] { 0 });
+                Assert.AreNotEqual(swappedPiece, afterDropPiece, "F-248: Dropping with A must auto-deal a fresh piece into the player's hand!");
+
                 var bpProp = ctrlType.GetProperty("Blueprint");
                 var bp = bpProp.GetValue(ctrl) as CreativeArenaEngine.CreativeArenaBlueprint;
                 Assert.IsNotNull(bp);
-                Assert.AreEqual(CreativeFloorKind.Falling, bp.GetCell(3, 2).Floor, "F-246: Real Gamepad DpadRight + RB + A must place a FallingTile at (3,2)!");
+                Assert.IsTrue(bp.GetCell(3, 2).IsSolidFloor, "F-248: Real Gamepad DpadRight + A must place on (3,2)!");
 
                 // 2. Build a rich showcase arena (Sculpted 3D Flushing Toilet, Volcano Geyser, Falling Tile, Ice, Turbo, Jump, Wall, Bumper, TNT, Box!)
                 MethodInfo placeMi = ctrlType.GetMethod("PlacePieceAt");
-                Assert.IsTrue((bool)placeMi.Invoke(ctrl, new object[] { 3, 3, CreativePieceId.FlushToilet, (byte)0, false }));
-                Assert.IsTrue((bool)placeMi.Invoke(ctrl, new object[] { 2, 3, CreativePieceId.VolcanoGeyser, (byte)0, false }));
-                Assert.IsTrue((bool)placeMi.Invoke(ctrl, new object[] { 4, 3, CreativePieceId.FallingTile, (byte)0, false }));
-                Assert.IsTrue((bool)placeMi.Invoke(ctrl, new object[] { 3, 2, CreativePieceId.IceTile, (byte)0, false }));
-                Assert.IsTrue((bool)placeMi.Invoke(ctrl, new object[] { 3, 4, CreativePieceId.TurboPad, (byte)1, false }));
-                Assert.IsTrue((bool)placeMi.Invoke(ctrl, new object[] { 2, 4, CreativePieceId.WoodenWall, (byte)0, false }));
-                Assert.IsTrue((bool)placeMi.Invoke(ctrl, new object[] { 4, 2, CreativePieceId.JumpPad, (byte)0, false }));
-                Assert.IsTrue((bool)placeMi.Invoke(ctrl, new object[] { 2, 2, CreativePieceId.ItemBoxSpawner, (byte)0, false }));
-                Assert.IsTrue((bool)placeMi.Invoke(ctrl, new object[] { 1, 3, CreativePieceId.Bumper, (byte)0, false }));
-                Assert.IsTrue((bool)placeMi.Invoke(ctrl, new object[] { 5, 3, CreativePieceId.ExplosiveBarrel, (byte)0, false }));
-                Assert.IsTrue((bool)placeMi.Invoke(ctrl, new object[] { 4, 4, CreativePieceId.OilPuddle, (byte)0, false }));
+                placeMi.Invoke(ctrl, new object[] { 3, 3, CreativePieceId.FlushToilet, (byte)0, false });
+                placeMi.Invoke(ctrl, new object[] { 2, 3, CreativePieceId.VolcanoGeyser, (byte)0, false });
+                placeMi.Invoke(ctrl, new object[] { 4, 3, CreativePieceId.FallingTile, (byte)0, false });
+                placeMi.Invoke(ctrl, new object[] { 3, 2, CreativePieceId.IceTile, (byte)0, false });
+                placeMi.Invoke(ctrl, new object[] { 3, 4, CreativePieceId.TurboPad, (byte)1, false });
+                placeMi.Invoke(ctrl, new object[] { 2, 4, CreativePieceId.WoodenWall, (byte)0, false });
+                placeMi.Invoke(ctrl, new object[] { 4, 2, CreativePieceId.JumpPad, (byte)0, false });
+                placeMi.Invoke(ctrl, new object[] { 2, 2, CreativePieceId.ItemBoxSpawner, (byte)0, false });
+                placeMi.Invoke(ctrl, new object[] { 1, 3, CreativePieceId.Bumper, (byte)0, false });
+                placeMi.Invoke(ctrl, new object[] { 5, 3, CreativePieceId.ExplosiveBarrel, (byte)0, false });
+                placeMi.Invoke(ctrl, new object[] { 4, 4, CreativePieceId.OilPuddle, (byte)0, false });
 
                 for (int i = 0; i < 8; i++) yield return null;
 

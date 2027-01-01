@@ -325,7 +325,11 @@ namespace MotorBrawl.Derby
             public int GridX;
             public int GridZ;
             public CreativePieceId SelectedPiece = CreativePieceId.SolidFloor;
+            public CreativePieceId NextPiece = CreativePieceId.FallingTile;
             public byte RotationQuarter;
+            public int LastStepX;
+            public int LastStepZ;
+            public float HandPopTimer;
             public bool IsReady;
             public Color AccentColor;
 
@@ -335,9 +339,8 @@ namespace MotorBrawl.Derby
             public float NextRepeatTime;
             public bool PrevPlace;
             public bool PrevErase;
-            public bool PrevRotate;
-            public bool PrevLeft;
-            public bool PrevRight;
+            public bool PrevSwap;
+            public bool PrevManualRotate;
             public bool PrevReady;
             public bool PrevRandom;
             public float DenyFlashTimer;
@@ -350,9 +353,16 @@ namespace MotorBrawl.Derby
             public Material GhostMat;
             public TextMeshPro CursorLabel;
 
-            // HUD badge
+            // HUD widgets (top status pill + sleek arcade Player Hand Card!)
             public Image StatusPillBg;
             public TextMeshProUGUI StatusPillText;
+            public RectTransform HandCardRect;
+            public Image HandCardBorder;
+            public Image HandPieceSwatchBg;
+            public TextMeshProUGUI HandPieceBadgeTxt;
+            public TextMeshProUGUI HandPieceNameTxt;
+            public Image HandNextBg;
+            public TextMeshProUGUI HandNextTxt;
         }
 
         private readonly List<BuilderCursorSlot> _builders = new List<BuilderCursorSlot>(4);
@@ -361,12 +371,19 @@ namespace MotorBrawl.Derby
         private GameObject _hudCanvasObj;
         private TextMeshProUGUI _timerText;
         private Image _timerBg;
-        private Image[] _paletteCardBgs;
-        private Image[] _paletteBorders;
-        private TextMeshProUGUI[] _paletteCursorTags;
-        private TextMeshProUGUI _selectedPieceBannerText;
+        private GameObject _handCardsContainer;
         private float _lastTickSecond = -1f;
         private bool _initialized;
+
+        public CreativePieceId GetBuilderSelectedPiece(int slotIndex)
+        {
+            for (int i = 0; i < _builders.Count; i++)
+            {
+                if (_builders[i].SlotIndex == slotIndex)
+                    return _builders[i].SelectedPiece;
+            }
+            return CreativePieceId.SolidFloor;
+        }
 
         private static readonly Color[] SlotColors =
         {
@@ -924,6 +941,7 @@ namespace MotorBrawl.Derby
                     int newIdx = _builders.Count;
                     CreateBuilderSlot(newIdx, gp.deviceId, acceptKbMouse: false, startCoords[newIdx, 0], startCoords[newIdx, 1]);
                     RebuildStatusPills();
+                    RebuildArcadeHandCards();
                 }
             }
         }
@@ -943,14 +961,28 @@ namespace MotorBrawl.Derby
         private void CreateBuilderSlot(int slotIndex, int deviceId, bool acceptKbMouse, int startX, int startZ)
         {
             Color col = SlotColors[Mathf.Clamp(slotIndex, 0, SlotColors.Length - 1)];
+            // Fun curated starting pieces per player so everyone has an exciting toy in hand immediately!
+            CreativePieceId[] starterPieces =
+            {
+                CreativePieceId.FlushToilet,
+                CreativePieceId.VolcanoGeyser,
+                CreativePieceId.FallingTile,
+                CreativePieceId.TurboPad
+            };
+            CreativePieceId firstPiece = starterPieces[slotIndex % starterPieces.Length];
+            CreativePieceId nextPiece = CreativeArenaEngine.PickNextArcadePiece(firstPiece, _rng);
+            int clampedX = Mathf.Clamp(startX, 0, CreativeArenaEngine.GridSize - 1);
+            int clampedZ = Mathf.Clamp(startZ, 0, CreativeArenaEngine.GridSize - 1);
             var slot = new BuilderCursorSlot
             {
                 SlotIndex = slotIndex,
                 DeviceId = deviceId,
                 AcceptKeyboardMouse = acceptKbMouse,
-                GridX = Mathf.Clamp(startX, 0, CreativeArenaEngine.GridSize - 1),
-                GridZ = Mathf.Clamp(startZ, 0, CreativeArenaEngine.GridSize - 1),
-                SelectedPiece = (CreativePieceId)(slotIndex % CreativeArenaEngine.PieceCount),
+                GridX = clampedX,
+                GridZ = clampedZ,
+                SelectedPiece = firstPiece,
+                NextPiece = nextPiece,
+                RotationQuarter = CreativeArenaEngine.ComputeSmartAutoRotation(firstPiece, 0, 0, clampedX, clampedZ),
                 AccentColor = col
             };
 
@@ -970,14 +1002,14 @@ namespace MotorBrawl.Derby
             CreateDecoCube("BarE", root.transform, new Vector3(half, 0.25f, 0f), Quaternion.identity, new Vector3(thick, h, CreativeArenaEngine.TileDeckSize + thick), slot.CursorFrameMat, false);
             CreateDecoCube("BarW", root.transform, new Vector3(-half, 0.25f, 0f), Quaternion.identity, new Vector3(thick, h, CreativeArenaEngine.TileDeckSize + thick), slot.CursorFrameMat, false);
 
-            // Floating world-space P1..P4 badge hovering above the cursor corner
+            // Floating world-space P1..P4 + active piece badge right below the 3D cursor so eyes stay on the board!
             GameObject lblObj = new GameObject("CursorBadge");
             lblObj.transform.SetParent(root.transform, false);
-            lblObj.transform.localPosition = new Vector3(0f, 2.2f, -half - 0.6f);
+            lblObj.transform.localPosition = new Vector3(0f, 2.5f, -half - 0.85f);
             lblObj.transform.localRotation = Quaternion.Euler(55f, 0f, 0f);
             TextMeshPro tmp = lblObj.AddComponent<TextMeshPro>();
             tmp.text = $"P{slotIndex + 1}";
-            tmp.fontSize = 18f;
+            tmp.fontSize = 16.5f;
             tmp.fontStyle = FontStyles.Bold;
             tmp.alignment = TextAlignmentOptions.Center;
             tmp.color = col;
@@ -993,20 +1025,35 @@ namespace MotorBrawl.Derby
             _builders.Add(slot);
         }
 
+        private void RotateSlotHandToNext(BuilderCursorSlot slot, bool sequentialCycle)
+        {
+            if (sequentialCycle)
+            {
+                slot.SelectedPiece = (CreativePieceId)(((int)slot.SelectedPiece + 1) % CreativeArenaEngine.PieceCount);
+                slot.NextPiece = CreativeArenaEngine.PickNextArcadePiece(slot.SelectedPiece, _rng);
+            }
+            else
+            {
+                slot.SelectedPiece = slot.NextPiece;
+                slot.NextPiece = CreativeArenaEngine.PickNextArcadePiece(slot.SelectedPiece, _rng);
+            }
+            slot.RotationQuarter = CreativeArenaEngine.ComputeSmartAutoRotation(
+                slot.SelectedPiece, slot.LastStepX, slot.LastStepZ, slot.GridX, slot.GridZ);
+            slot.HandPopTimer = 0.24f;
+        }
+
         private void UpdateBuilderCursorInput(BuilderCursorSlot slot, float dt)
         {
             int moveX = 0;
             int moveZ = 0;
             bool placeHeld = false;
             bool eraseHeld = false;
-            bool rotHeld = false;
-            bool prevPieceHeld = false;
-            bool nextPieceHeld = false;
+            bool swapHeld = false;
+            bool manualRotHeld = false;
             bool readyHeld = false;
             bool randomHeld = false;
 
             Gamepad gp = FindGamepadById(slot.DeviceId);
-            // If solo player has a single connected gamepad that got reconnected, grab it automatically!
             if (gp == null && slot.SlotIndex == 0 && _builders.Count == 1 && Gamepad.all.Count > 0)
             {
                 gp = Gamepad.all[0];
@@ -1019,16 +1066,17 @@ namespace MotorBrawl.Derby
                 Vector2 dp = gp.dpad.ReadValue();
                 float ax = Mathf.Abs(dp.x) > 0.4f ? dp.x : ls.x;
                 float az = Mathf.Abs(dp.y) > 0.4f ? dp.y : ls.y;
-                if (ax > 0.52f) moveX = 1;
-                else if (ax < -0.52f) moveX = -1;
-                if (az > 0.52f) moveZ = 1;
-                else if (az < -0.52f) moveZ = -1;
+                if (ax > 0.50f) moveX = 1;
+                else if (ax < -0.50f) moveX = -1;
+                if (az > 0.50f) moveZ = 1;
+                else if (az < -0.50f) moveZ = -1;
 
+                // F-248 Ultra-Simple Arcade Controls:
+                // A = Drop (auto-deals next piece!), Y / RB / LB = Swap piece, X = Erase, Start / B = Ready!
                 placeHeld |= gp.buttonSouth.isPressed;
                 eraseHeld |= gp.buttonWest.isPressed;
-                rotHeld |= gp.buttonNorth.isPressed;
-                prevPieceHeld |= gp.leftShoulder.isPressed || gp.leftTrigger.ReadValue() > 0.65f;
-                nextPieceHeld |= gp.rightShoulder.isPressed || gp.rightTrigger.ReadValue() > 0.65f;
+                swapHeld |= gp.buttonNorth.isPressed || gp.rightShoulder.isPressed || gp.leftShoulder.isPressed;
+                manualRotHeld |= gp.leftTrigger.ReadValue() > 0.70f || gp.rightTrigger.ReadValue() > 0.70f;
                 readyHeld |= gp.startButton.isPressed || gp.buttonEast.isPressed;
                 randomHeld |= gp.selectButton.isPressed;
             }
@@ -1045,9 +1093,8 @@ namespace MotorBrawl.Derby
 
                     placeHeld |= kb.spaceKey.isPressed;
                     eraseHeld |= kb.backspaceKey.isPressed || kb.deleteKey.isPressed;
-                    rotHeld |= kb.rKey.isPressed;
-                    prevPieceHeld |= kb.qKey.isPressed;
-                    nextPieceHeld |= kb.eKey.isPressed;
+                    swapHeld |= kb.eKey.isPressed || kb.qKey.isPressed;
+                    manualRotHeld |= kb.rKey.isPressed;
                     readyHeld |= kb.enterKey.isPressed || kb.numpadEnterKey.isPressed || kb.tabKey.isPressed;
                     randomHeld |= kb.fKey.isPressed;
                 }
@@ -1056,17 +1103,15 @@ namespace MotorBrawl.Derby
             // Rising-edge detection
             bool placePressed = placeHeld && !slot.PrevPlace;
             bool erasePressed = eraseHeld && !slot.PrevErase;
-            bool rotPressed = rotHeld && !slot.PrevRotate;
-            bool prevPressed = prevPieceHeld && !slot.PrevLeft;
-            bool nextPressed = nextPieceHeld && !slot.PrevRight;
+            bool swapPressed = swapHeld && !slot.PrevSwap;
+            bool manualRotPressed = manualRotHeld && !slot.PrevManualRotate;
             bool readyPressed = readyHeld && !slot.PrevReady;
             bool randomPressed = randomHeld && !slot.PrevRandom;
 
             slot.PrevPlace = placeHeld;
             slot.PrevErase = eraseHeld;
-            slot.PrevRotate = rotHeld;
-            slot.PrevLeft = prevPieceHeld;
-            slot.PrevRight = nextPieceHeld;
+            slot.PrevSwap = swapHeld;
+            slot.PrevManualRotate = manualRotHeld;
             slot.PrevReady = readyHeld;
             slot.PrevRandom = randomHeld;
 
@@ -1077,9 +1122,9 @@ namespace MotorBrawl.Derby
                 return;
             }
 
-            if (slot.IsReady) return; // Locked in READY state until toggled back
+            if (slot.IsReady) return;
 
-            // Crisp grid stepping with hold-repeat (0.22s initial delay, 0.11s repeat)
+            // Snappy arcade grid stepping (0.16s initial, 0.08s hold-repeat!) + automatic piece alignment!
             float now = Time.unscaledTime;
             if (moveX != 0 || moveZ != 0)
             {
@@ -1092,28 +1137,25 @@ namespace MotorBrawl.Derby
                     {
                         slot.GridX = nx;
                         slot.GridZ = nz;
-                        PlayTickSfx(1.0f);
+                        slot.LastStepX = moveX;
+                        slot.LastStepZ = moveZ;
+                        slot.RotationQuarter = CreativeArenaEngine.ComputeSmartAutoRotation(
+                            slot.SelectedPiece, slot.LastStepX, slot.LastStepZ, slot.GridX, slot.GridZ);
+                        PlayTickSfx(1.04f);
                     }
-                    slot.NextRepeatTime = now + (dirChanged ? 0.22f : 0.11f);
+                    slot.NextRepeatTime = now + (dirChanged ? 0.16f : 0.08f);
                 }
             }
             slot.LastMoveX = moveX;
             slot.LastMoveZ = moveZ;
 
-            if (prevPressed)
+            if (swapPressed)
             {
-                int nextIdx = ((int)slot.SelectedPiece - 1 + CreativeArenaEngine.PieceCount) % CreativeArenaEngine.PieceCount;
-                slot.SelectedPiece = (CreativePieceId)nextIdx;
-                PlayTickSfx(0.92f);
-            }
-            else if (nextPressed)
-            {
-                int nextIdx = ((int)slot.SelectedPiece + 1) % CreativeArenaEngine.PieceCount;
-                slot.SelectedPiece = (CreativePieceId)nextIdx;
-                PlayTickSfx(1.08f);
+                RotateSlotHandToNext(slot, sequentialCycle: true);
+                PlayTickSfx(1.12f);
             }
 
-            if (rotPressed)
+            if (manualRotPressed)
             {
                 slot.RotationQuarter = (byte)((slot.RotationQuarter + 1) & 0x03);
                 PlayTickSfx(1.22f);
@@ -1124,8 +1166,10 @@ namespace MotorBrawl.Derby
                 if (PlacePieceAt(slot.GridX, slot.GridZ, slot.SelectedPiece, slot.RotationQuarter, broadcast: true))
                 {
                     Vector3 wp = CreativeArenaEngine.CellToWorld(slot.GridX, slot.GridZ, _arenaCenter, 0.6f);
-                    DerbyArenaManager.SpawnDerbySparkBurst(wp, slot.AccentColor, CartoonUITheme.SunGold, 12, 9f);
-                    PlayPlaceSfx(1.05f);
+                    DerbyArenaManager.SpawnDerbySparkBurst(wp, slot.AccentColor, CartoonUITheme.SunGold, 14, 10f);
+                    PlayPlaceSfx(1.08f);
+                    // F-248 Arcade Auto-Deal: placing automatically rolls the next fresh piece into your hand!
+                    RotateSlotHandToNext(slot, sequentialCycle: false);
                 }
                 else if (CreativeArenaEngine.IsSpawnCorner(slot.GridX, slot.GridZ))
                 {
@@ -1162,14 +1206,12 @@ namespace MotorBrawl.Derby
             Camera cam = Camera.main;
             if (mouse == null || cam == null) return;
 
-            // Scroll wheel cycles piece cleanly
+            // Scroll wheel swaps piece cleanly
             float scrollY = mouse.scroll.ReadValue().y;
             if (Mathf.Abs(scrollY) > 0.5f)
             {
-                int dir = scrollY > 0f ? 1 : -1;
-                int nextIdx = ((int)p1.SelectedPiece + dir + CreativeArenaEngine.PieceCount) % CreativeArenaEngine.PieceCount;
-                p1.SelectedPiece = (CreativePieceId)nextIdx;
-                PlayTickSfx(dir > 0 ? 1.08f : 0.92f);
+                RotateSlotHandToNext(p1, sequentialCycle: true);
+                PlayTickSfx(1.10f);
             }
 
             bool overUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
@@ -1178,7 +1220,6 @@ namespace MotorBrawl.Derby
             Vector2 mPos = mouse.position.ReadValue();
             if (mPos.x < 0f || mPos.y < 0f || mPos.x > Screen.width || mPos.y > Screen.height) return;
 
-            // Only snap cursor to mouse when mouse actually moved or clicked (so gamepad cursor never gets yanked back!)
             bool mouseActive = mouse.delta.ReadValue().sqrMagnitude > 1.5f
                 || mouse.leftButton.wasPressedThisFrame
                 || mouse.rightButton.wasPressedThisFrame;
@@ -1191,15 +1232,23 @@ namespace MotorBrawl.Derby
                 Vector3 hit = ray.GetPoint(enter);
                 if (CreativeArenaEngine.WorldToCell(hit, _arenaCenter, out int gx, out int gz))
                 {
-                    p1.GridX = gx;
-                    p1.GridZ = gz;
+                    if (gx != p1.GridX || gz != p1.GridZ)
+                    {
+                        p1.LastStepX = Math.Sign(gx - p1.GridX);
+                        p1.LastStepZ = Math.Sign(gz - p1.GridZ);
+                        p1.GridX = gx;
+                        p1.GridZ = gz;
+                        p1.RotationQuarter = CreativeArenaEngine.ComputeSmartAutoRotation(
+                            p1.SelectedPiece, p1.LastStepX, p1.LastStepZ, gx, gz);
+                    }
                     if (mouse.leftButton.wasPressedThisFrame)
                     {
                         if (PlacePieceAt(gx, gz, p1.SelectedPiece, p1.RotationQuarter, broadcast: true))
                         {
                             Vector3 wp = CreativeArenaEngine.CellToWorld(gx, gz, _arenaCenter, 0.6f);
-                            DerbyArenaManager.SpawnDerbySparkBurst(wp, p1.AccentColor, CartoonUITheme.SunGold, 12, 9f);
-                            PlayPlaceSfx(1.05f);
+                            DerbyArenaManager.SpawnDerbySparkBurst(wp, p1.AccentColor, CartoonUITheme.SunGold, 14, 10f);
+                            PlayPlaceSfx(1.08f);
+                            RotateSlotHandToNext(p1, sequentialCycle: false);
                         }
                         else if (CreativeArenaEngine.IsSpawnCorner(gx, gz))
                         {
@@ -1210,9 +1259,7 @@ namespace MotorBrawl.Derby
                     else if (mouse.rightButton.wasPressedThisFrame)
                     {
                         if (EraseCellAt(gx, gz, broadcast: true))
-                        {
                             PlayTickSfx(0.75f);
-                        }
                         else if (CreativeArenaEngine.IsSpawnCorner(gx, gz))
                         {
                             p1.DenyFlashTimer = 0.35f;
@@ -1227,10 +1274,12 @@ namespace MotorBrawl.Derby
         {
             if (slot.CursorRoot == null) return;
             Vector3 targetPos = CreativeArenaEngine.CellToWorld(slot.GridX, slot.GridZ, _arenaCenter, 0.14f + Mathf.Sin(Time.unscaledTime * 6f + slot.SlotIndex) * 0.06f);
-            slot.CursorRoot.transform.position = Vector3.Lerp(slot.CursorRoot.transform.position, targetPos, Mathf.Clamp01(dt * 22f));
+            slot.CursorRoot.transform.position = Vector3.Lerp(slot.CursorRoot.transform.position, targetPos, Mathf.Clamp01(dt * 26f));
 
             if (slot.DenyFlashTimer > 0f)
                 slot.DenyFlashTimer = Mathf.Max(0f, slot.DenyFlashTimer - dt);
+            if (slot.HandPopTimer > 0f)
+                slot.HandPopTimer = Mathf.Max(0f, slot.HandPopTimer - dt);
 
             bool onSpawn = CreativeArenaEngine.IsSpawnCorner(slot.GridX, slot.GridZ);
             Color frameCol = slot.DenyFlashTimer > 0f
@@ -1255,9 +1304,10 @@ namespace MotorBrawl.Derby
 
             if (slot.CursorLabel != null)
             {
+                string pieceShort = LocalizationManager.TranslateText(CreativeArenaEngine.GetPieceDisplayKey(slot.SelectedPiece));
                 slot.CursorLabel.text = slot.IsReady
                     ? $"P{slot.SlotIndex + 1} OK!"
-                    : (onSpawn ? $"P{slot.SlotIndex + 1} LOCKED" : $"P{slot.SlotIndex + 1}");
+                    : (onSpawn ? $"P{slot.SlotIndex + 1} LOCKED" : $"P{slot.SlotIndex + 1}: {pieceShort}");
                 slot.CursorLabel.color = frameCol;
             }
         }
@@ -1850,7 +1900,7 @@ namespace MotorBrawl.Derby
             CartoonUITheme.StyleComicBox(_timerBg, CartoonUITheme.ArcadeBlue, pill: true, shadowOffsetY: -4f, addInkBorder: true);
             _timerText = CartoonUITheme.CreateComicText("TimerTxt", timerPill.transform,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
-                "45s", 34f, Color.white, TextAlignmentOptions.Center, true, false);
+                $"{Mathf.CeilToInt(CreativeArenaEngine.DefaultBuildDuration)}s", 34f, Color.white, TextAlignmentOptions.Center, true, false);
 
             // Right Action Buttons: RANDOMIZE & START NOW!
             CartoonUITheme.CreateComicButton("RandomPresetBtn", topBar.transform,
@@ -1869,121 +1919,35 @@ namespace MotorBrawl.Derby
 
             RebuildStatusPills();
 
-            // 2. Controls Legend Ribbon right above Bottom Palette
+            // 2. F-248: 5 Chunky Color-Coded On-Screen Gamepad Button Pills right above Player Hand Cards
+            //    so EVERY control ([STICK] MOVE, [A] DROP, [Y/RB] SWAP, [X] ERASE, [START] READY) is crystal clear at a glance!
             GameObject legendObj = new GameObject("CreativeControlsLegend", typeof(RectTransform));
             legendObj.transform.SetParent(_hudCanvasObj.transform, false);
             RectTransform lgRt = legendObj.GetComponent<RectTransform>();
             lgRt.anchorMin = new Vector2(0.5f, 0f);
             lgRt.anchorMax = new Vector2(0.5f, 0f);
             lgRt.pivot = new Vector2(0.5f, 0f);
-            lgRt.anchoredPosition = new Vector2(0f, 126f);
-            lgRt.sizeDelta = new Vector2(1560f, 38f);
+            lgRt.anchoredPosition = new Vector2(0f, 108f);
+            lgRt.sizeDelta = new Vector2(1540f, 52f);
             Image lgBg = legendObj.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(lgBg, new Color(0.06f, 0.08f, 0.16f, 0.90f), pill: true, shadowOffsetY: -3f, addInkBorder: true);
-            _selectedPieceBannerText = CartoonUITheme.CreateComicText("LegendTxt", legendObj.transform,
-                Vector2.zero, Vector2.one, new Vector2(20f, 0f), new Vector2(-20f, 0f),
-                LocalizationManager.TranslateText("CREATIVE_CONTROLS_HINT"),
-                17f, CartoonUITheme.CreamCard, TextAlignmentOptions.Center, true, false);
-            _selectedPieceBannerText.enableWordWrapping = false;
-            _selectedPieceBannerText.enableAutoSizing = true;
-            _selectedPieceBannerText.fontSizeMin = 12f;
-            _selectedPieceBannerText.fontSizeMax = 17f;
+            CartoonUITheme.StyleComicBox(lgBg, new Color(0.06f, 0.08f, 0.16f, 0.92f), pill: true, shadowOffsetY: -4f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
 
-            // 3. Bottom 12-Piece Palette Strip (clickable + shows P1-P4 live cursor tags!)
-            GameObject palBar = new GameObject("CreativePaletteBar", typeof(RectTransform));
-            palBar.transform.SetParent(_hudCanvasObj.transform, false);
-            RectTransform pbRt = palBar.GetComponent<RectTransform>();
-            pbRt.anchorMin = new Vector2(0.5f, 0f);
-            pbRt.anchorMax = new Vector2(0.5f, 0f);
-            pbRt.pivot = new Vector2(0.5f, 0f);
-            pbRt.anchoredPosition = new Vector2(0f, 14f);
-            pbRt.sizeDelta = new Vector2(1860f, 104f);
-            Image pbImg = palBar.AddComponent<Image>();
-            CartoonUITheme.StyleComicBox(pbImg, CartoonUITheme.NavyPanel, pill: false, shadowOffsetY: -6f, addInkBorder: true, borderColor: CartoonUITheme.SunGold);
+            BuildControlPromptPill(legendObj.transform, -595f, 250f, "STICK", CartoonUITheme.CreamCard, CartoonUITheme.InkNavy, LocalizationManager.TranslateText("CTRL_MOVE"));
+            BuildControlPromptPill(legendObj.transform, -305f, 290f, "A", CartoonUITheme.Emerald, Color.white, LocalizationManager.TranslateText("CTRL_DROP"));
+            BuildControlPromptPill(legendObj.transform,    5f, 300f, "Y / RB", CartoonUITheme.SunGold, CartoonUITheme.InkNavy, LocalizationManager.TranslateText("CTRL_SWAP"));
+            BuildControlPromptPill(legendObj.transform,  310f, 270f, "X", CartoonUITheme.ArcadeBlue, Color.white, LocalizationManager.TranslateText("CTRL_ERASE"));
+            BuildControlPromptPill(legendObj.transform,  595f, 260f, "START / B", CartoonUITheme.RoyalPurple, Color.white, LocalizationManager.TranslateText("CTRL_READY"));
 
-            _paletteCardBgs = new Image[CreativeArenaEngine.PieceCount];
-            _paletteBorders = new Image[CreativeArenaEngine.PieceCount];
-            _paletteCursorTags = new TextMeshProUGUI[CreativeArenaEngine.PieceCount];
-
-            const float cardW = 144f;
-            const float cardH = 84f;
-            const float gap = 9f;
-            float totalW = CreativeArenaEngine.PieceCount * cardW + (CreativeArenaEngine.PieceCount - 1) * gap;
-            float startX = -totalW * 0.5f + cardW * 0.5f;
-
-            for (int i = 0; i < CreativeArenaEngine.PieceCount; i++)
-            {
-                CreativePieceId pieceId = (CreativePieceId)i;
-                Color accent = CreativeArenaEngine.GetPieceAccentColor(pieceId);
-
-                GameObject card = new GameObject($"PaletteCard_{pieceId}", typeof(RectTransform));
-                card.transform.SetParent(palBar.transform, false);
-                RectTransform cRt = card.GetComponent<RectTransform>();
-                cRt.anchorMin = new Vector2(0.5f, 0.5f);
-                cRt.anchorMax = new Vector2(0.5f, 0.5f);
-                cRt.pivot = new Vector2(0.5f, 0.5f);
-                cRt.anchoredPosition = new Vector2(startX + i * (cardW + gap), 0f);
-                cRt.sizeDelta = new Vector2(cardW, cardH);
-
-                Image cBg = card.AddComponent<Image>();
-                CartoonUITheme.StyleComicBox(cBg, CartoonUITheme.NavyPanelMid, pill: false, shadowOffsetY: -3f, addInkBorder: true);
-                _paletteCardBgs[i] = cBg;
-                Transform bTr = card.transform.Find("MB_ComicBorder");
-                _paletteBorders[i] = bTr != null ? bTr.GetComponent<Image>() : null;
-
-                // Top color swatch bar with short icon badge
-                GameObject swatch = new GameObject("Swatch", typeof(RectTransform));
-                swatch.transform.SetParent(card.transform, false);
-                RectTransform sRt = swatch.GetComponent<RectTransform>();
-                sRt.anchorMin = new Vector2(0f, 1f);
-                sRt.anchorMax = new Vector2(1f, 1f);
-                sRt.pivot = new Vector2(0.5f, 1f);
-                sRt.anchoredPosition = new Vector2(0f, -5f);
-                sRt.sizeDelta = new Vector2(-12f, 34f);
-                Image sImg = swatch.AddComponent<Image>();
-                CartoonUITheme.StyleComicBox(sImg, accent, pill: true, shadowOffsetY: -2f, addInkBorder: true);
-
-                TextMeshProUGUI badgeTxt = CartoonUITheme.CreateComicText("Badge", swatch.transform,
-                    Vector2.zero, Vector2.one, new Vector2(6f, 0f), new Vector2(-6f, 0f),
-                    CreativeArenaEngine.GetPieceShortBadge(pieceId), 16f,
-                    (accent == CartoonUITheme.SunGold || pieceId == CreativePieceId.JumpPad) ? CartoonUITheme.InkNavy : Color.white,
-                    TextAlignmentOptions.Center, true, false);
-                badgeTxt.enableWordWrapping = false;
-                badgeTxt.enableAutoSizing = true;
-                badgeTxt.fontSizeMin = 11f;
-                badgeTxt.fontSizeMax = 16f;
-
-                // Piece Name
-                TextMeshProUGUI nameTxt = CartoonUITheme.CreateComicText("Name", card.transform,
-                    new Vector2(0f, 0f), new Vector2(1f, 0f),
-                    new Vector2(6f, 16f), new Vector2(-6f, 42f),
-                    LocalizationManager.TranslateText(CreativeArenaEngine.GetPieceDisplayKey(pieceId)),
-                    13.5f, Color.white, TextAlignmentOptions.Center, true, false);
-                nameTxt.enableWordWrapping = false;
-                nameTxt.enableAutoSizing = true;
-                nameTxt.fontSizeMin = 9.5f;
-                nameTxt.fontSizeMax = 13.5f;
-
-                // Active player cursor tags ("P1 P2") at bottom edge
-                TextMeshProUGUI tagTxt = CartoonUITheme.CreateComicText("PlayerTags", card.transform,
-                    new Vector2(0f, 0f), new Vector2(1f, 0f),
-                    new Vector2(4f, 1f), new Vector2(-4f, 18f),
-                    "", 12f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, true, false);
-                _paletteCursorTags[i] = tagTxt;
-
-                Button btn = card.AddComponent<Button>();
-                btn.transition = Selectable.Transition.None;
-                int capturedIdx = i;
-                btn.onClick.AddListener(() =>
-                {
-                    if (_builders.Count > 0)
-                    {
-                        _builders[0].SelectedPiece = (CreativePieceId)capturedIdx;
-                        _builders[0].IsReady = false;
-                        PlayTickSfx(1.06f);
-                    }
-                });
-            }
+            // 3. F-248: Sleek Arcade Player Hand Cards (1-4 big readable cards showing Active Piece + NEXT preview!)
+            _handCardsContainer = new GameObject("CreativeHandBar", typeof(RectTransform));
+            _handCardsContainer.transform.SetParent(_hudCanvasObj.transform, false);
+            RectTransform hcRt = _handCardsContainer.GetComponent<RectTransform>();
+            hcRt.anchorMin = new Vector2(0.5f, 0f);
+            hcRt.anchorMax = new Vector2(0.5f, 0f);
+            hcRt.pivot = new Vector2(0.5f, 0f);
+            hcRt.anchoredPosition = new Vector2(0f, 14f);
+            hcRt.sizeDelta = new Vector2(1820f, 86f);
+            RebuildArcadeHandCards();
 
             // Disable EventSystem navigation so gamepad stick never steals UI button focus from our 3D cursors!
             Selectable[] sels = _hudCanvasObj.GetComponentsInChildren<Selectable>(true);
@@ -1993,6 +1957,157 @@ namespace MotorBrawl.Derby
                 Navigation nav = sels[i].navigation;
                 nav.mode = Navigation.Mode.None;
                 sels[i].navigation = nav;
+            }
+        }
+
+        private static void BuildControlPromptPill(
+            Transform parent, float posX, float totalWidth,
+            string keyLabel, Color capColor, Color capTextColor, string actionLabel)
+        {
+            GameObject group = new GameObject($"CtrlPrompt_{keyLabel}", typeof(RectTransform));
+            group.transform.SetParent(parent, false);
+            RectTransform gRt = group.GetComponent<RectTransform>();
+            gRt.anchorMin = new Vector2(0.5f, 0.5f);
+            gRt.anchorMax = new Vector2(0.5f, 0.5f);
+            gRt.pivot = new Vector2(0.5f, 0.5f);
+            gRt.anchoredPosition = new Vector2(posX, 0f);
+            gRt.sizeDelta = new Vector2(totalWidth, 40f);
+
+            float capW = keyLabel.Length <= 2 ? 42f : (keyLabel.Length <= 5 ? 86f : 96f);
+            GameObject cap = new GameObject("KeyCap", typeof(RectTransform));
+            cap.transform.SetParent(group.transform, false);
+            RectTransform cRt = cap.GetComponent<RectTransform>();
+            cRt.anchorMin = new Vector2(0f, 0.5f);
+            cRt.anchorMax = new Vector2(0f, 0.5f);
+            cRt.pivot = new Vector2(0f, 0.5f);
+            cRt.anchoredPosition = new Vector2(4f, 0f);
+            cRt.sizeDelta = new Vector2(capW, 36f);
+            Image cImg = cap.AddComponent<Image>();
+            CartoonUITheme.StyleComicBox(cImg, capColor, pill: true, shadowOffsetY: -2f, addInkBorder: true);
+            TextMeshProUGUI capTxt = CartoonUITheme.CreateComicText("CapTxt", cap.transform,
+                Vector2.zero, Vector2.one, new Vector2(4f, 0f), new Vector2(-4f, 0f),
+                keyLabel, 18f, capTextColor, TextAlignmentOptions.Center, true, false);
+            capTxt.enableWordWrapping = false;
+            capTxt.enableAutoSizing = true;
+            capTxt.fontSizeMin = 12f;
+            capTxt.fontSizeMax = 18f;
+
+            TextMeshProUGUI actTxt = CartoonUITheme.CreateComicText("ActionTxt", group.transform,
+                new Vector2(0f, 0f), new Vector2(1f, 1f),
+                new Vector2(capW + 12f, 0f), new Vector2(-4f, 0f),
+                actionLabel, 19f, Color.white, TextAlignmentOptions.MidlineLeft, true, false);
+            actTxt.enableWordWrapping = false;
+            actTxt.enableAutoSizing = true;
+            actTxt.fontSizeMin = 13f;
+            actTxt.fontSizeMax = 19f;
+        }
+
+        private void RebuildArcadeHandCards()
+        {
+            if (_handCardsContainer == null) return;
+            for (int c = _handCardsContainer.transform.childCount - 1; c >= 0; c--)
+                Destroy(_handCardsContainer.transform.GetChild(c).gameObject);
+
+            int count = Mathf.Max(1, _builders.Count);
+            float cardW = count <= 2 ? 490f : 420f;
+            float gap = 18f;
+            float totalW = count * cardW + (count - 1) * gap;
+            float startX = -totalW * 0.5f + cardW * 0.5f;
+
+            for (int i = 0; i < _builders.Count; i++)
+            {
+                BuilderCursorSlot b = _builders[i];
+                GameObject card = new GameObject($"ArcadeHandCard_P{b.SlotIndex + 1}", typeof(RectTransform));
+                card.transform.SetParent(_handCardsContainer.transform, false);
+                RectTransform cRt = card.GetComponent<RectTransform>();
+                cRt.anchorMin = new Vector2(0.5f, 0.5f);
+                cRt.anchorMax = new Vector2(0.5f, 0.5f);
+                cRt.pivot = new Vector2(0.5f, 0.5f);
+                cRt.anchoredPosition = new Vector2(startX + i * (cardW + gap), 0f);
+                cRt.sizeDelta = new Vector2(cardW, 82f);
+                b.HandCardRect = cRt;
+
+                Image cBg = card.AddComponent<Image>();
+                CartoonUITheme.StyleComicBox(cBg, CartoonUITheme.NavyPanel, pill: true, shadowOffsetY: -5f, addInkBorder: true, borderColor: b.AccentColor);
+                Transform brd = card.transform.Find("MB_ComicBorder");
+                b.HandCardBorder = brd != null ? brd.GetComponent<Image>() : null;
+
+                // Left P# badge circle
+                GameObject pBadge = new GameObject("PBadge", typeof(RectTransform));
+                pBadge.transform.SetParent(card.transform, false);
+                RectTransform pbRt = pBadge.GetComponent<RectTransform>();
+                pbRt.anchorMin = new Vector2(0f, 0.5f);
+                pbRt.anchorMax = new Vector2(0f, 0.5f);
+                pbRt.pivot = new Vector2(0f, 0.5f);
+                pbRt.anchoredPosition = new Vector2(14f, 0f);
+                pbRt.sizeDelta = new Vector2(56f, 56f);
+                Image pbImg = pBadge.AddComponent<Image>();
+                CartoonUITheme.StyleComicCircle(pbImg, b.AccentColor, shadowOffsetY: -3f, addInkBorder: true);
+                CartoonUITheme.CreateComicText("PTxt", pBadge.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+                    $"P{b.SlotIndex + 1}", 22f, b.SlotIndex == 2 ? CartoonUITheme.InkNavy : Color.white, TextAlignmentOptions.Center, true, false);
+
+                // Center-left BIG Active Piece Swatch Pill
+                GameObject swatch = new GameObject("ActiveSwatch", typeof(RectTransform));
+                swatch.transform.SetParent(card.transform, false);
+                RectTransform swRt = swatch.GetComponent<RectTransform>();
+                swRt.anchorMin = new Vector2(0f, 0.5f);
+                swRt.anchorMax = new Vector2(0f, 0.5f);
+                swRt.pivot = new Vector2(0f, 0.5f);
+                swRt.anchoredPosition = new Vector2(82f, 0f);
+                swRt.sizeDelta = new Vector2(86f, 52f);
+                b.HandPieceSwatchBg = swatch.AddComponent<Image>();
+                CartoonUITheme.StyleComicBox(b.HandPieceSwatchBg, CreativeArenaEngine.GetPieceAccentColor(b.SelectedPiece), pill: true, shadowOffsetY: -3f, addInkBorder: true);
+                b.HandPieceBadgeTxt = CartoonUITheme.CreateComicText("Badge", swatch.transform, Vector2.zero, Vector2.one, new Vector2(6f, 0f), new Vector2(-6f, 0f),
+                    CreativeArenaEngine.GetPieceShortBadge(b.SelectedPiece), 18f, Color.white, TextAlignmentOptions.Center, true, false);
+                b.HandPieceBadgeTxt.enableWordWrapping = false;
+                b.HandPieceBadgeTxt.enableAutoSizing = true;
+                b.HandPieceBadgeTxt.fontSizeMin = 12f;
+                b.HandPieceBadgeTxt.fontSizeMax = 18f;
+
+                // Bold Active Piece Name
+                b.HandPieceNameTxt = CartoonUITheme.CreateComicText("PieceName", card.transform,
+                    new Vector2(0f, 0f), new Vector2(1f, 1f),
+                    new Vector2(178f, 6f), new Vector2(-128f, -6f),
+                    LocalizationManager.TranslateText(CreativeArenaEngine.GetPieceDisplayKey(b.SelectedPiece)),
+                    22f, Color.white, TextAlignmentOptions.MidlineLeft, true, false);
+                b.HandPieceNameTxt.enableWordWrapping = false;
+                b.HandPieceNameTxt.enableAutoSizing = true;
+                b.HandPieceNameTxt.fontSizeMin = 14f;
+                b.HandPieceNameTxt.fontSizeMax = 22f;
+
+                // Right clickable NEXT -> swap preview chip!
+                GameObject nextChip = new GameObject("NextChip", typeof(RectTransform));
+                nextChip.transform.SetParent(card.transform, false);
+                RectTransform nRt = nextChip.GetComponent<RectTransform>();
+                nRt.anchorMin = new Vector2(1f, 0.5f);
+                nRt.anchorMax = new Vector2(1f, 0.5f);
+                nRt.pivot = new Vector2(1f, 0.5f);
+                nRt.anchoredPosition = new Vector2(-14f, 0f);
+                nRt.sizeDelta = new Vector2(106f, 52f);
+                b.HandNextBg = nextChip.AddComponent<Image>();
+                CartoonUITheme.StyleComicBox(b.HandNextBg, CartoonUITheme.NavyPanelMid, pill: true, shadowOffsetY: -2f, addInkBorder: true);
+                b.HandNextTxt = CartoonUITheme.CreateComicText("NextTxt", nextChip.transform,
+                    Vector2.zero, Vector2.one, new Vector2(8f, 0f), new Vector2(-8f, 0f),
+                    "NEXT", 14f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, true, false);
+                b.HandNextTxt.enableWordWrapping = false;
+                b.HandNextTxt.enableAutoSizing = true;
+                b.HandNextTxt.fontSizeMin = 10f;
+                b.HandNextTxt.fontSizeMax = 14f;
+
+                BuilderCursorSlot captured = b;
+                Button swapBtn = nextChip.AddComponent<Button>();
+                swapBtn.transition = Selectable.Transition.None;
+                Navigation nav = swapBtn.navigation;
+                nav.mode = Navigation.Mode.None;
+                swapBtn.navigation = nav;
+                swapBtn.onClick.AddListener(() =>
+                {
+                    if (!captured.IsReady)
+                    {
+                        RotateSlotHandToNext(captured, sequentialCycle: true);
+                        PlayTickSfx(1.12f);
+                    }
+                });
             }
         }
 
@@ -2055,6 +2170,7 @@ namespace MotorBrawl.Derby
 
             string readyWord = LocalizationManager.TranslateText("READY!");
             string buildWord = LocalizationManager.TranslateText("BUILDING");
+            string nextWord = LocalizationManager.TranslateText("NEXT");
             for (int i = 0; i < _builders.Count; i++)
             {
                 BuilderCursorSlot b = _builders[i];
@@ -2067,39 +2183,36 @@ namespace MotorBrawl.Derby
                         : $"P{b.SlotIndex + 1} {(b.IsReady ? "OK" : "...")}";
                     b.StatusPillText.color = (!b.IsReady && b.SlotIndex == 2) ? CartoonUITheme.InkNavy : Color.white;
                 }
-            }
 
-            if (_paletteCardBgs == null) return;
-            for (int p = 0; p < CreativeArenaEngine.PieceCount; p++)
-            {
-                CreativePieceId pid = (CreativePieceId)p;
-                string tags = "";
-                Color highlightCol = CartoonUITheme.NavyPanelMid;
-                bool anySelected = false;
-                for (int i = 0; i < _builders.Count; i++)
+                // Update big readable Arcade Hand Card with spring pop on piece rotation!
+                Color pieceCol = CreativeArenaEngine.GetPieceAccentColor(b.SelectedPiece);
+                if (b.HandPieceSwatchBg != null)
+                    b.HandPieceSwatchBg.color = b.IsReady ? CartoonUITheme.Emerald : pieceCol;
+                if (b.HandPieceBadgeTxt != null)
                 {
-                    if (_builders[i].SelectedPiece == pid)
-                    {
-                        if (!anySelected)
-                        {
-                            anySelected = true;
-                            highlightCol = _builders[i].AccentColor;
-                        }
-                        tags += (tags.Length > 0 ? " " : "") + $"P{_builders[i].SlotIndex + 1}";
-                    }
+                    b.HandPieceBadgeTxt.text = b.IsReady ? "OK" : CreativeArenaEngine.GetPieceShortBadge(b.SelectedPiece);
+                    b.HandPieceBadgeTxt.color = (!b.IsReady && b.SelectedPiece == CreativePieceId.JumpPad)
+                        ? CartoonUITheme.InkNavy : Color.white;
                 }
-
-                if (_paletteCardBgs[p] != null)
+                if (b.HandPieceNameTxt != null)
                 {
-                    _paletteCardBgs[p].color = anySelected
-                        ? Color.Lerp(CartoonUITheme.NavyPanelMid, highlightCol, 0.38f)
-                        : CartoonUITheme.NavyPanelMid;
-                    _paletteCardBgs[p].transform.localScale = anySelected ? Vector3.one * 1.06f : Vector3.one;
+                    b.HandPieceNameTxt.text = b.IsReady
+                        ? readyWord
+                        : LocalizationManager.TranslateText(CreativeArenaEngine.GetPieceDisplayKey(b.SelectedPiece));
+                    b.HandPieceNameTxt.color = b.IsReady ? CartoonUITheme.Emerald : Color.white;
                 }
-                if (_paletteBorders[p] != null)
-                    _paletteBorders[p].color = anySelected ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
-                if (_paletteCursorTags[p] != null)
-                    _paletteCursorTags[p].text = tags;
+                if (b.HandNextTxt != null && b.HandNextBg != null)
+                {
+                    b.HandNextTxt.text = $"{nextWord}: {CreativeArenaEngine.GetPieceShortBadge(b.NextPiece)}";
+                    b.HandNextBg.color = Color.Lerp(CartoonUITheme.NavyPanelMid, CreativeArenaEngine.GetPieceAccentColor(b.NextPiece), 0.30f);
+                }
+                if (b.HandCardBorder != null)
+                    b.HandCardBorder.color = b.IsReady ? CartoonUITheme.Emerald : b.AccentColor;
+                if (b.HandCardRect != null)
+                {
+                    float pop = b.HandPopTimer > 0f ? (1f + Mathf.Sin((b.HandPopTimer / 0.24f) * Mathf.PI) * 0.10f) : 1f;
+                    b.HandCardRect.localScale = new Vector3(pop, pop, 1f);
+                }
             }
         }
 

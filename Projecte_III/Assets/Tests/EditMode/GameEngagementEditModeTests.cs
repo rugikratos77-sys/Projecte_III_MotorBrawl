@@ -429,7 +429,21 @@ namespace MotorBrawl.Tests.EditMode
             GameModeConfig.ResetToDefaults();
             try
             {
-                // 1. Starter blueprint has 17 solid tiles & 4 protected corner spawns
+                // 1. Starter blueprint has 17 solid tiles, 22s snappy arcade timer & 4 protected corner spawns
+                Assert.AreEqual(22f, CreativeArenaEngine.DefaultBuildDuration, 0.01f, "F-248: Build timer must be a snappy 22s.");
+                var rngDeal = new System.Random(20270101);
+                CreativePieceId prevPiece = CreativePieceId.FlushToilet;
+                for (int d = 0; d < 20; d++)
+                {
+                    CreativePieceId dealt = CreativeArenaEngine.PickNextArcadePiece(prevPiece, rngDeal);
+                    Assert.AreNotEqual(prevPiece, dealt, "F-248: Auto-dealer must rotate to a different piece.");
+                    prevPiece = dealt;
+                }
+                Assert.AreEqual(1, CreativeArenaEngine.ComputeSmartAutoRotation(CreativePieceId.TurboPad, 1, 0, 3, 3));
+                Assert.AreEqual(0, CreativeArenaEngine.ComputeSmartAutoRotation(CreativePieceId.TurboPad, 0, 1, 3, 3));
+                Assert.AreEqual(1, CreativeArenaEngine.ComputeSmartAutoRotation(CreativePieceId.WoodenWall, 1, 0, 3, 3));
+                Assert.AreEqual(0, CreativeArenaEngine.ComputeSmartAutoRotation(CreativePieceId.WoodenWall, 0, 1, 3, 3));
+
                 var bp = new CreativeArenaEngine.CreativeArenaBlueprint();
                 Assert.AreEqual(17, bp.SolidTileCount);
                 Assert.IsFalse(bp.TryEraseCell(0, 0), "Spawn corner (0,0) must stay protected.");

@@ -3324,7 +3324,7 @@
     },
     {
       "key": "CREATIVE_CONTROLS_HINT",
-      "value": "[STICK/D-PAD] Move  |  [LB/RB] Piece  |  [A/SPACE] Place  |  [X/DEL] Erase  |  [Y/R] Rotate  |  [START/ENTER] Ready"
+      "value": "[STICK] Move  |  [A / SPACE] Drop (Auto-Next!)  |  [Y / RB] Swap Piece  |  [X] Erase  |  [START] Ready"
     },
     {
       "key": "FLOOR TILE",
@@ -3373,6 +3373,30 @@
     {
       "key": "ITEM BOX",
       "value": "ITEM BOX"
+    },
+    {
+      "key": "NEXT",
+      "value": "NEXT"
+    },
+    {
+      "key": "CTRL_MOVE",
+      "value": "MOVE"
+    },
+    {
+      "key": "CTRL_DROP",
+      "value": "DROP (+NEW)"
+    },
+    {
+      "key": "CTRL_SWAP",
+      "value": "SWAP PIECE"
+    },
+    {
+      "key": "CTRL_ERASE",
+      "value": "ERASE"
+    },
+    {
+      "key": "CTRL_READY",
+      "value": "READY!"
     }
   ]
 }

@@ -3324,7 +3324,7 @@
     },
     {
       "key": "CREATIVE_CONTROLS_HINT",
-      "value": "[STICK/CREU] Moure  |  [LB/RB] Peça  |  [A/ESPAI] Posar  |  [X/DEL] Treure  |  [Y/R] Girar  |  [START/ENTER] Llest"
+      "value": "[STICK] Moure  |  [A / ESPAI] Posar (Peça nova!)  |  [Y / RB] Canviar peça  |  [X] Esborrar  |  [START] Llest"
     },
     {
       "key": "FLOOR TILE",
@@ -3373,6 +3373,30 @@
     {
       "key": "ITEM BOX",
       "value": "CAIXA OBJECTES"
+    },
+    {
+      "key": "NEXT",
+      "value": "SEG."
+    },
+    {
+      "key": "CTRL_MOVE",
+      "value": "MOURE"
+    },
+    {
+      "key": "CTRL_DROP",
+      "value": "POSAR (+NOVA)"
+    },
+    {
+      "key": "CTRL_SWAP",
+      "value": "CANVIAR PEÇA"
+    },
+    {
+      "key": "CTRL_ERASE",
+      "value": "ESBORRAR"
+    },
+    {
+      "key": "CTRL_READY",
+      "value": "LLEST!"
     }
   ]
 }

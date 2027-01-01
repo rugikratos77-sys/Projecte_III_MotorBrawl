@@ -99,7 +99,58 @@ namespace MotorBrawl.Core
         public const float TileThickness = 2.0f;
         public const float ArenaHalfExtent = GridSize * TileSize * 0.5f; // 29.4m
         public const float EffectiveArenaRadius = 33.0f;
-        public const float DefaultBuildDuration = 45.0f;
+        public const float DefaultBuildDuration = 22.0f;
+
+        /// <summary>
+        /// F-248: Arcade piece dealer that picks a fun fresh piece different from the previous one,
+        /// balancing buildable tiles and signature traps (Toilets, Volcano Geysers, Falling Tiles, Turbos, Boxes!).
+        /// </summary>
+        public static CreativePieceId PickNextArcadePiece(CreativePieceId previous, System.Random rng)
+        {
+            if (rng == null)
+                return (CreativePieceId)(((int)previous + 1) % PieceCount);
+
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                CreativePieceId candidate = (CreativePieceId)rng.Next(0, PieceCount);
+                if (candidate != previous)
+                    return candidate;
+            }
+            return (CreativePieceId)(((int)previous + 1) % PieceCount);
+        }
+
+        /// <summary>
+        /// F-248: Smart arcade auto-orientation so directional pieces (Turbo, Wall, Toilet) automatically align
+        /// intuitively from the player's last cursor step or arena center with zero manual rotation friction!
+        /// </summary>
+        public static byte ComputeSmartAutoRotation(CreativePieceId piece, int lastStepX, int lastStepZ, int gridX, int gridZ)
+        {
+            if (piece == CreativePieceId.TurboPad)
+            {
+                if (lastStepZ > 0) return 0; // +Z North
+                if (lastStepX > 0) return 1; // +X East
+                if (lastStepZ < 0) return 2; // -Z South
+                if (lastStepX < 0) return 3; // -X West
+                int dx = 3 - gridX;
+                int dz = 3 - gridZ;
+                if (Mathf.Abs(dx) >= Mathf.Abs(dz)) return dx >= 0 ? (byte)1 : (byte)3;
+                return dz >= 0 ? (byte)0 : (byte)2;
+            }
+            if (piece == CreativePieceId.WoodenWall)
+            {
+                // Perpendicular to cursor movement: moving N/S drops horizontal barricade (0), E/W drops vertical barricade (1)
+                if (lastStepX != 0 && lastStepZ == 0) return 1;
+                return 0;
+            }
+            if (piece == CreativePieceId.FlushToilet)
+            {
+                int dx = 3 - gridX;
+                int dz = 3 - gridZ;
+                if (Mathf.Abs(dx) > Mathf.Abs(dz)) return dx >= 0 ? (byte)1 : (byte)3;
+                return dz >= 0 ? (byte)0 : (byte)2;
+            }
+            return 0;
+        }
 
         public static int ToCellIndex(int x, int z) => z * GridSize + x;
 
@@ -242,8 +293,8 @@ namespace MotorBrawl.Core
         {
             return new DerbyCameraRigTarget
             {
-                FocusPoint = arenaCenter + new Vector3(0f, 0f, -3.6f),
-                CameraOffset = new Vector3(0f, 65.5f, -25.0f),
+                FocusPoint = arenaCenter + new Vector3(0f, 0f, -3.9f),
+                CameraOffset = new Vector3(0f, 66.5f, -25.0f),
                 TargetFov = 56.0f
             };
         }
