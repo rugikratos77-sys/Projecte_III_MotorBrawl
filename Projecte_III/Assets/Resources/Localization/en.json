@@ -3397,6 +3397,30 @@
     {
       "key": "CTRL_READY",
       "value": "READY!"
+    },
+    {
+      "key": "FRYING PAN",
+      "value": "FRYING PAN"
+    },
+    {
+      "key": "FRYING PAN  (ACTIVE)",
+      "value": "FRYING PAN  (ACTIVE)"
+    },
+    {
+      "key": "MAP: FRYING PAN",
+      "value": "MAP: FRYING PAN"
+    },
+    {
+      "key": "POOL TABLE",
+      "value": "POOL TABLE"
+    },
+    {
+      "key": "POOL TABLE  (ACTIVE)",
+      "value": "POOL TABLE  (ACTIVE)"
+    },
+    {
+      "key": "MAP: POOL TABLE",
+      "value": "MAP: POOL TABLE"
     }
   ]
 }

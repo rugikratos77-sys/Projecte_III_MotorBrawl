@@ -465,15 +465,19 @@ namespace MotorBrawl.Tests.PlayMode
                 Assert.IsNotNull(GameObject.Find("MapRooftopArenaButton"));
                 Assert.IsNotNull(GameObject.Find("MapPirateArenaButton"));
                 Assert.IsNotNull(GameObject.Find("MapBuilderArenaButton"));
+                Assert.IsNotNull(GameObject.Find("MapFryingPanArenaButton"));
+                Assert.IsNotNull(GameObject.Find("MapPoolTableArenaButton"));
                 CaptureGpuIfRequested(Camera.main, "f238_modeselect_8arenas_ca.png");
 
-                // 2. Verify & capture all 4 brand-new themed Arenas
+                // 2. Verify & capture all themed & absurd comedy Arenas (Volcano, Ice, Rooftop, Pirate, Frying Pan, Pool Table!)
                 var newArenas = new (ArenaMapType Map, string ExpectedRoot, string Shot)[]
                 {
-                    (ArenaMapType.VolcanoArena, "VolcanoArenaWorld",       "f238_map_volcano.png"),
-                    (ArenaMapType.IceArena,     "IceGlacierArenaWorld",    "f238_map_ice.png"),
-                    (ArenaMapType.RooftopArena, "NeonRooftopArenaWorld",   "f238_map_rooftop.png"),
-                    (ArenaMapType.PirateArena,  "PirateGalleonArenaWorld", "f238_map_pirate.png"),
+                    (ArenaMapType.VolcanoArena,   "VolcanoArenaWorld",       "f238_map_volcano.png"),
+                    (ArenaMapType.IceArena,       "IceGlacierArenaWorld",    "f238_map_ice.png"),
+                    (ArenaMapType.RooftopArena,   "NeonRooftopArenaWorld",   "f238_map_rooftop.png"),
+                    (ArenaMapType.PirateArena,    "PirateGalleonArenaWorld", "f238_map_pirate.png"),
+                    (ArenaMapType.FryingPanArena, "FryingPanArenaWorld",     "f249_map_fryingpan.png"),
+                    (ArenaMapType.PoolTableArena, "PoolTableArenaWorld",     "f249_map_pooltable.png"),
                 };
                 foreach (var a in newArenas)
                 {
@@ -491,6 +495,18 @@ namespace MotorBrawl.Tests.PlayMode
                     GameObject deck = GameObject.Find("DerbyArenaDeck");
                     Assert.IsNotNull(deck, $"F-238: {a.Map} must spawn solid DerbyArenaDeck.");
                     Assert.IsTrue(deck.CompareTag("Road"), $"F-238: {a.Map} deck must be tagged Road.");
+                    if (a.Map == ArenaMapType.FryingPanArena)
+                    {
+                        Assert.IsNotNull(GameObject.Find("GiantFriedEggYolk"), "F-249: Frying Pan must have GiantFriedEggYolk trampoline.");
+                        Assert.IsNotNull(GameObject.Find("SkilletHandleBridge"), "F-249: Frying Pan must have SkilletHandleBridge.");
+                        Assert.IsNotNull(GameObject.Find("PopcornKernel_0"), "F-249: Frying Pan must spawn exploding Popcorn Kernels.");
+                    }
+                    if (a.Map == ArenaMapType.PoolTableArena)
+                    {
+                        Assert.IsNotNull(GameObject.Find("Giant8Ball"), "F-249: Pool Table must spawn Giant8Ball.");
+                        Assert.IsNotNull(GameObject.Find("GiantCueBall"), "F-249: Pool Table must spawn GiantCueBall.");
+                        Assert.IsNotNull(GameObject.Find("PoolPocketHole_0"), "F-249: Pool Table must have 6 open pockets.");
+                    }
                     if (a.Map == ArenaMapType.RooftopArena)
                     {
                         // F-242: Verify Neon Rooftop boost pads sit strictly clear of the 4 diagonal corner spawns (±17.32, ±17.32)!

@@ -96,6 +96,10 @@ namespace MotorBrawl.HotPotato
         private TextMeshProUGUI _modalPirateMapText;
         private Image _modalBuilderMapBg;
         private TextMeshProUGUI _modalBuilderMapText;
+        private Image _modalFryingPanMapBg;
+        private TextMeshProUGUI _modalFryingPanMapText;
+        private Image _modalPoolTableMapBg;
+        private TextMeshProUGUI _modalPoolTableMapText;
         private Image _modalMapPackBadgeBg;
         private TextMeshProUGUI _modalMapPackBadgeText;
         private Image _modalAiCountBg;
@@ -954,43 +958,58 @@ namespace MotorBrawl.HotPotato
             modalTitleTxt.fontSizeMin = 20f;
             modalTitleTxt.fontSizeMax = 30f;
 
-            // Compact top arena/AI bar cleanly fitted inside the 1220px window (Row 1 + Row 2 for all 8 Arenas / 5 Circuits!)
+            // F-249: Crisp AI Bots pill tucked cleanly in the upper-right header flanking SELECT GAME MODE (109px clear!)
+            CartoonUITheme.CreateComicButton(
+                "AiBotCountButton", window.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
+                new Vector2(462f, 4f), new Vector2(206f, 44f),
+                CartoonUITheme.SunGold, "AI BOTS: 3", 15.5f, CartoonUITheme.InkNavy,
+                OnCycleAiCountClicked, out _modalAiCountBg, out _modalAiCountText, pill: true, shadowY: -4f);
+
+            // F-249: Symmetrical 6 + 6 Map Grid (182px pills across 1152px — fits ALL 11 Arenas + Random Map cleanly!)
             CartoonUITheme.CreateComicButton(
                 "MapRoadModeButton", window.transform,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(-456f, -50f), new Vector2(216f, 38f),
-                CartoonUITheme.ArcadeBlue, "ROAD MODE", 15.5f, Color.white,
-                () => SelectMapType(ArenaMapType.Road), out _modalRoadMapBg, out _modalRoadMapText, pill: true, shadowY: -4f);
+                new Vector2(-480f, -50f), new Vector2(182f, 36f),
+                CartoonUITheme.ArcadeBlue, "ROAD MODE", 13.5f, Color.white,
+                () => SelectMapType(ArenaMapType.Road), out _modalRoadMapBg, out _modalRoadMapText, pill: true, shadowY: -3f);
 
             CartoonUITheme.CreateComicButton(
                 "MapDerbyArenaButton", window.transform,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(-228f, -50f), new Vector2(216f, 38f),
-                CartoonUITheme.NavyPanelMid, "DERBY ARENA", 15.5f, CartoonUITheme.SoftSlate,
-                () => SelectMapType(ArenaMapType.DerbyArena), out _modalDerbyMapBg, out _modalDerbyMapText, pill: true, shadowY: -4f);
+                new Vector2(-288f, -50f), new Vector2(182f, 36f),
+                CartoonUITheme.NavyPanelMid, "DERBY ARENA", 13.5f, CartoonUITheme.SoftSlate,
+                () => SelectMapType(ArenaMapType.DerbyArena), out _modalDerbyMapBg, out _modalDerbyMapText, pill: true, shadowY: -3f);
 
             CartoonUITheme.CreateComicButton(
                 "MapToiletArenaButton", window.transform,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -50f), new Vector2(216f, 38f),
-                CartoonUITheme.NavyPanelMid, "TOILET ARENA", 15.5f, CartoonUITheme.SoftSlate,
-                () => SelectMapType(ArenaMapType.ToiletArena), out _modalToiletMapBg, out _modalToiletMapText, pill: true, shadowY: -4f);
+                new Vector2(-96f, -50f), new Vector2(182f, 36f),
+                CartoonUITheme.NavyPanelMid, "TOILET ARENA", 13.5f, CartoonUITheme.SoftSlate,
+                () => SelectMapType(ArenaMapType.ToiletArena), out _modalToiletMapBg, out _modalToiletMapText, pill: true, shadowY: -3f);
 
             CartoonUITheme.CreateComicButton(
                 "MapFallingPlatformsButton", window.transform,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(228f, -50f), new Vector2(216f, 38f),
-                CartoonUITheme.NavyPanelMid, "FALLING PLATFORMS", 14.5f, CartoonUITheme.SoftSlate,
-                () => SelectMapType(ArenaMapType.FallingPlatforms), out _modalFallingMapBg, out _modalFallingMapText, pill: true, shadowY: -4f);
+                new Vector2(96f, -50f), new Vector2(182f, 36f),
+                CartoonUITheme.NavyPanelMid, "FALLING PLATFORMS", 13.5f, CartoonUITheme.SoftSlate,
+                () => SelectMapType(ArenaMapType.FallingPlatforms), out _modalFallingMapBg, out _modalFallingMapText, pill: true, shadowY: -3f);
 
             CartoonUITheme.CreateComicButton(
-                "AiBotCountButton", window.transform,
+                "MapVolcanoArenaButton", window.transform,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(456f, -50f), new Vector2(216f, 38f),
-                CartoonUITheme.SunGold, "AI BOTS: 3", 15.5f, CartoonUITheme.InkNavy,
-                OnCycleAiCountClicked, out _modalAiCountBg, out _modalAiCountText, pill: true, shadowY: -4f);
+                new Vector2(288f, -50f), new Vector2(182f, 36f),
+                CartoonUITheme.NavyPanelMid, "VOLCANO CRATER", 13.5f, CartoonUITheme.SoftSlate,
+                () => SelectMapType(ArenaMapType.VolcanoArena), out _modalVolcanoMapBg, out _modalVolcanoMapText, pill: true, shadowY: -3f);
 
-            // F-238 / F-246: Row 2 of New Maps (Volcano, Ice, Rooftop, Pirate, Creative Arena + Random Map — 6 clean 182px pills!)
+            CartoonUITheme.CreateComicButton(
+                "MapIceArenaButton", window.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(480f, -50f), new Vector2(182f, 36f),
+                CartoonUITheme.NavyPanelMid, "ICE GLACIER", 13.5f, CartoonUITheme.SoftSlate,
+                () => SelectMapType(ArenaMapType.IceArena), out _modalIceMapBg, out _modalIceMapText, pill: true, shadowY: -3f);
+
+            // Row 2: Rooftop, Pirate, Creative Arena, Frying Pan, Pool Table + Random Map (6 clean 182px pills!)
             _modalMapRow2Group = new GameObject("MapRow2Group", typeof(RectTransform));
             _modalMapRow2Group.transform.SetParent(window.transform, false);
             RectTransform row2Rt = _modalMapRow2Group.GetComponent<RectTransform>();
@@ -1001,39 +1020,39 @@ namespace MotorBrawl.HotPotato
             row2Rt.sizeDelta = new Vector2(1152f, 38f);
 
             CartoonUITheme.CreateComicButton(
-                "MapVolcanoArenaButton", _modalMapRow2Group.transform,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(-480f, 0f), new Vector2(182f, 36f),
-                CartoonUITheme.NavyPanelMid, "VOLCANO CRATER", 13.5f, CartoonUITheme.SoftSlate,
-                () => SelectMapType(ArenaMapType.VolcanoArena), out _modalVolcanoMapBg, out _modalVolcanoMapText, pill: true, shadowY: -3f);
-
-            CartoonUITheme.CreateComicButton(
-                "MapIceArenaButton", _modalMapRow2Group.transform,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(-288f, 0f), new Vector2(182f, 36f),
-                CartoonUITheme.NavyPanelMid, "ICE GLACIER", 13.5f, CartoonUITheme.SoftSlate,
-                () => SelectMapType(ArenaMapType.IceArena), out _modalIceMapBg, out _modalIceMapText, pill: true, shadowY: -3f);
-
-            CartoonUITheme.CreateComicButton(
                 "MapRooftopArenaButton", _modalMapRow2Group.transform,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(-96f, 0f), new Vector2(182f, 36f),
+                new Vector2(-480f, 0f), new Vector2(182f, 36f),
                 CartoonUITheme.NavyPanelMid, "NEON ROOFTOP", 13.5f, CartoonUITheme.SoftSlate,
                 () => SelectMapType(ArenaMapType.RooftopArena), out _modalRooftopMapBg, out _modalRooftopMapText, pill: true, shadowY: -3f);
 
             CartoonUITheme.CreateComicButton(
                 "MapPirateArenaButton", _modalMapRow2Group.transform,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(96f, 0f), new Vector2(182f, 36f),
+                new Vector2(-288f, 0f), new Vector2(182f, 36f),
                 CartoonUITheme.NavyPanelMid, "PIRATE GALLEON", 13.5f, CartoonUITheme.SoftSlate,
                 () => SelectMapType(ArenaMapType.PirateArena), out _modalPirateMapBg, out _modalPirateMapText, pill: true, shadowY: -3f);
 
             CartoonUITheme.CreateComicButton(
                 "MapBuilderArenaButton", _modalMapRow2Group.transform,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(288f, 0f), new Vector2(182f, 36f),
+                new Vector2(-96f, 0f), new Vector2(182f, 36f),
                 CartoonUITheme.NavyPanelMid, "CREATIVE ARENA", 13.5f, CartoonUITheme.SoftSlate,
                 () => SelectMapType(ArenaMapType.BuilderArena), out _modalBuilderMapBg, out _modalBuilderMapText, pill: true, shadowY: -3f);
+
+            CartoonUITheme.CreateComicButton(
+                "MapFryingPanArenaButton", _modalMapRow2Group.transform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(96f, 0f), new Vector2(182f, 36f),
+                CartoonUITheme.NavyPanelMid, "FRYING PAN", 13.5f, CartoonUITheme.SoftSlate,
+                () => SelectMapType(ArenaMapType.FryingPanArena), out _modalFryingPanMapBg, out _modalFryingPanMapText, pill: true, shadowY: -3f);
+
+            CartoonUITheme.CreateComicButton(
+                "MapPoolTableArenaButton", _modalMapRow2Group.transform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(288f, 0f), new Vector2(182f, 36f),
+                CartoonUITheme.NavyPanelMid, "POOL TABLE", 13.5f, CartoonUITheme.SoftSlate,
+                () => SelectMapType(ArenaMapType.PoolTableArena), out _modalPoolTableMapBg, out _modalPoolTableMapText, pill: true, shadowY: -3f);
 
             CartoonUITheme.CreateComicButton(
                 "MapRandomToggleButton", _modalMapRow2Group.transform,
@@ -1045,7 +1064,8 @@ namespace MotorBrawl.HotPotato
             foreach (var pillTxt in new[]
             {
                 _modalRoadMapText, _modalDerbyMapText, _modalToiletMapText, _modalFallingMapText, _modalAiCountText,
-                _modalVolcanoMapText, _modalIceMapText, _modalRooftopMapText, _modalPirateMapText, _modalBuilderMapText, _modalMapPackBadgeText
+                _modalVolcanoMapText, _modalIceMapText, _modalRooftopMapText, _modalPirateMapText, _modalBuilderMapText,
+                _modalFryingPanMapText, _modalPoolTableMapText, _modalMapPackBadgeText
             })
             {
                 if (pillTxt != null)
@@ -2214,37 +2234,44 @@ namespace MotorBrawl.HotPotato
                             fb.GetComponent<Image>().color = active ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
                     }
                 }
+                bool showMapExtras = !isScrap && !isTournament && !isRandom;
+                if (_modalVolcanoMapBg != null && _modalVolcanoMapText != null)
+                {
+                    _modalVolcanoMapBg.gameObject.SetActive(showMapExtras);
+                    if (showMapExtras)
+                    {
+                        bool act = !isPerModeRandMap && (isRace ? (curRaceMap == RaceMapType.NeonCircuit) : (curMap == ArenaMapType.VolcanoArena));
+                        _modalVolcanoMapBg.color = act
+                            ? (isRace ? new Color(0.76f, 0.18f, 0.88f, 1f) : new Color(0.92f, 0.28f, 0.08f, 1f))
+                            : CartoonUITheme.NavyPanelMid;
+                        _modalVolcanoMapText.text = isRace
+                            ? (act ? "NEON SPEEDWAY  (ACTIVE)" : "NEON SPEEDWAY")
+                            : (act ? "VOLCANO CRATER  (ACTIVE)" : "VOLCANO CRATER");
+                        _modalVolcanoMapText.color = act ? Color.white : CartoonUITheme.SoftSlate;
+                        Transform b = _modalVolcanoMapBg.transform.Find("MB_ComicBorder");
+                        if (b != null && b.GetComponent<Image>() != null)
+                            b.GetComponent<Image>().color = act ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                    }
+                }
+                if (_modalIceMapBg != null && _modalIceMapText != null)
+                {
+                    _modalIceMapBg.gameObject.SetActive(showMapExtras && !isRace);
+                    if (showMapExtras && !isRace)
+                    {
+                        bool act = !isPerModeRandMap && curMap == ArenaMapType.IceArena;
+                        _modalIceMapBg.color = act ? new Color(0.18f, 0.72f, 0.96f, 1f) : CartoonUITheme.NavyPanelMid;
+                        _modalIceMapText.text = act ? "ICE GLACIER  (ACTIVE)" : "ICE GLACIER";
+                        _modalIceMapText.color = act ? Color.white : CartoonUITheme.SoftSlate;
+                        Transform b = _modalIceMapBg.transform.Find("MB_ComicBorder");
+                        if (b != null && b.GetComponent<Image>() != null)
+                            b.GetComponent<Image>().color = act ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                    }
+                }
                 if (_modalMapRow2Group != null)
                 {
-                    bool showRow2 = !isScrap && !isTournament && !isRandom;
-                    _modalMapRow2Group.SetActive(showRow2);
-                    if (showRow2)
+                    _modalMapRow2Group.SetActive(showMapExtras);
+                    if (showMapExtras)
                     {
-                        if (_modalVolcanoMapBg != null && _modalVolcanoMapText != null)
-                        {
-                            bool act = !isPerModeRandMap && (isRace ? (curRaceMap == RaceMapType.NeonCircuit) : (curMap == ArenaMapType.VolcanoArena));
-                            _modalVolcanoMapBg.color = act
-                                ? (isRace ? new Color(0.76f, 0.18f, 0.88f, 1f) : new Color(0.92f, 0.28f, 0.08f, 1f))
-                                : CartoonUITheme.NavyPanelMid;
-                            _modalVolcanoMapText.text = isRace
-                                ? (act ? "NEON SPEEDWAY  (ACTIVE)" : "NEON SPEEDWAY")
-                                : (act ? "VOLCANO CRATER  (ACTIVE)" : "VOLCANO CRATER");
-                            _modalVolcanoMapText.color = act ? Color.white : CartoonUITheme.SoftSlate;
-                            Transform b = _modalVolcanoMapBg.transform.Find("MB_ComicBorder");
-                            if (b != null && b.GetComponent<Image>() != null)
-                                b.GetComponent<Image>().color = act ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
-                        }
-                        if (_modalIceMapBg != null && _modalIceMapText != null)
-                        {
-                            _modalIceMapBg.gameObject.SetActive(!isRace);
-                            bool act = !isPerModeRandMap && !isRace && curMap == ArenaMapType.IceArena;
-                            _modalIceMapBg.color = act ? new Color(0.18f, 0.72f, 0.96f, 1f) : CartoonUITheme.NavyPanelMid;
-                            _modalIceMapText.text = act ? "ICE GLACIER  (ACTIVE)" : "ICE GLACIER";
-                            _modalIceMapText.color = act ? Color.white : CartoonUITheme.SoftSlate;
-                            Transform b = _modalIceMapBg.transform.Find("MB_ComicBorder");
-                            if (b != null && b.GetComponent<Image>() != null)
-                                b.GetComponent<Image>().color = act ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
-                        }
                         if (_modalRooftopMapBg != null && _modalRooftopMapText != null)
                         {
                             _modalRooftopMapBg.gameObject.SetActive(!isRace);
@@ -2275,6 +2302,28 @@ namespace MotorBrawl.HotPotato
                             _modalBuilderMapText.text = act ? "CREATIVE ARENA  (ACTIVE)" : "CREATIVE ARENA";
                             _modalBuilderMapText.color = act ? Color.white : CartoonUITheme.SoftSlate;
                             Transform b = _modalBuilderMapBg.transform.Find("MB_ComicBorder");
+                            if (b != null && b.GetComponent<Image>() != null)
+                                b.GetComponent<Image>().color = act ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                        }
+                        if (_modalFryingPanMapBg != null && _modalFryingPanMapText != null)
+                        {
+                            _modalFryingPanMapBg.gameObject.SetActive(!isRace);
+                            bool act = !isPerModeRandMap && !isRace && curMap == ArenaMapType.FryingPanArena;
+                            _modalFryingPanMapBg.color = act ? new Color(0.95f, 0.44f, 0.08f, 1f) : CartoonUITheme.NavyPanelMid;
+                            _modalFryingPanMapText.text = act ? "FRYING PAN  (ACTIVE)" : "FRYING PAN";
+                            _modalFryingPanMapText.color = act ? Color.white : CartoonUITheme.SoftSlate;
+                            Transform b = _modalFryingPanMapBg.transform.Find("MB_ComicBorder");
+                            if (b != null && b.GetComponent<Image>() != null)
+                                b.GetComponent<Image>().color = act ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                        }
+                        if (_modalPoolTableMapBg != null && _modalPoolTableMapText != null)
+                        {
+                            _modalPoolTableMapBg.gameObject.SetActive(!isRace);
+                            bool act = !isPerModeRandMap && !isRace && curMap == ArenaMapType.PoolTableArena;
+                            _modalPoolTableMapBg.color = act ? new Color(0.08f, 0.58f, 0.30f, 1f) : CartoonUITheme.NavyPanelMid;
+                            _modalPoolTableMapText.text = act ? "POOL TABLE  (ACTIVE)" : "POOL TABLE";
+                            _modalPoolTableMapText.color = act ? Color.white : CartoonUITheme.SoftSlate;
+                            Transform b = _modalPoolTableMapBg.transform.Find("MB_ComicBorder");
                             if (b != null && b.GetComponent<Image>() != null)
                                 b.GetComponent<Image>().color = act ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
                         }
@@ -2405,6 +2454,12 @@ namespace MotorBrawl.HotPotato
                             case ArenaMapType.BuilderArena:
                                 _lobbyMapButtonBg.color = new Color(0.08f, 0.72f, 0.86f, 1f);
                                 _lobbyMapButtonText.text = "MAP: CREATIVE"; break;
+                            case ArenaMapType.FryingPanArena:
+                                _lobbyMapButtonBg.color = new Color(0.95f, 0.44f, 0.08f, 1f);
+                                _lobbyMapButtonText.text = "MAP: FRYING PAN"; break;
+                            case ArenaMapType.PoolTableArena:
+                                _lobbyMapButtonBg.color = new Color(0.08f, 0.58f, 0.30f, 1f);
+                                _lobbyMapButtonText.text = "MAP: POOL TABLE"; break;
                             default:
                                 _lobbyMapButtonBg.color = CartoonUITheme.Emerald;
                                 _lobbyMapButtonText.text = "MAP: ROAD"; break;

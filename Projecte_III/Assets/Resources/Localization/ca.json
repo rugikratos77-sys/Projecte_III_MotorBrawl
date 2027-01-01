@@ -3397,6 +3397,30 @@
     {
       "key": "CTRL_READY",
       "value": "LLEST!"
+    },
+    {
+      "key": "FRYING PAN",
+      "value": "PAELLA GEGANT"
+    },
+    {
+      "key": "FRYING PAN  (ACTIVE)",
+      "value": "PAELLA GEGANT  (ACTIU)"
+    },
+    {
+      "key": "MAP: FRYING PAN",
+      "value": "MAPA: PAELLA"
+    },
+    {
+      "key": "POOL TABLE",
+      "value": "TAULA DE BILLAR"
+    },
+    {
+      "key": "POOL TABLE  (ACTIVE)",
+      "value": "TAULA DE BILLAR  (ACTIU)"
+    },
+    {
+      "key": "MAP: POOL TABLE",
+      "value": "MAPA: BILLAR"
     }
   ]
 }

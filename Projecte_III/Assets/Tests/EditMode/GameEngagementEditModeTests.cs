@@ -352,19 +352,19 @@ namespace MotorBrawl.Tests.EditMode
                     Assert.Greater(minEdgeDot, 0.35f, $"{rm} ribbon edges must never pinch/self-fold (minDot={minEdgeDot:F3}).");
                 }
 
-                // 3. Random Match rolls across all 21 Mode x Map combos!
-                Assert.AreEqual(21, GameModeConfig.RandomComboCount);
+                // 3. Random Match rolls across all 25 Mode x Map combos!
+                Assert.AreEqual(25, GameModeConfig.RandomComboCount);
                 GameModeConfig.SelectRandomMatchMode();
                 var rng = new System.Random(20261231);
                 var seenArenas = new System.Collections.Generic.HashSet<ArenaMapType>();
                 var seenRaces = new System.Collections.Generic.HashSet<RaceMapType>();
-                for (int i = 0; i < 400; i++)
+                for (int i = 0; i < 600; i++)
                 {
                     GameModeConfig.RollRandomMatch(rng);
                     if (GameModeConfig.IsRaceMode) seenRaces.Add(GameModeConfig.CurrentRaceMapType);
                     else seenArenas.Add(GameModeConfig.CurrentMapType);
                 }
-                Assert.AreEqual(8, seenArenas.Count, "Random Match must roll all 8 Arena maps.");
+                Assert.AreEqual(10, seenArenas.Count, "Random Match must roll all 10 instant-play Arena maps.");
                 Assert.AreEqual(5, seenRaces.Count, "Random Match must roll all 5 Race circuits.");
             }
             finally
@@ -384,7 +384,7 @@ namespace MotorBrawl.Tests.EditMode
                 GameModeConfig.IsRandomMapEnabled = true;
                 var rng = new System.Random(20270101);
                 var seenDm = new System.Collections.Generic.HashSet<ArenaMapType>();
-                for (int i = 0; i < 120; i++)
+                for (int i = 0; i < 200; i++)
                 {
                     string lbl = GameModeConfig.RollRandomMapForCurrentMode(rng);
                     Assert.IsFalse(string.IsNullOrEmpty(lbl));
@@ -392,7 +392,7 @@ namespace MotorBrawl.Tests.EditMode
                     Assert.IsTrue(GameModeConfig.IsRandomMapEnabled, "Per-mode Random Map must stay armed for rematches.");
                     seenDm.Add(GameModeConfig.CurrentMapType);
                 }
-                Assert.AreEqual(8, seenDm.Count, "F-241: Deathmatch Random Map must roll all 8 Arenas.");
+                Assert.AreEqual(10, seenDm.Count, "F-241/F-249: Deathmatch Random Map must roll all 10 instant-play Arenas.");
 
                 // 2. Race Mode + Random Map stays in Race Mode and rolls all 5 Circuits
                 GameModeConfig.SelectExplicitMode(MatchMode.RaceMode);
@@ -489,6 +489,14 @@ namespace MotorBrawl.Tests.EditMode
                 Assert.AreEqual("ARENA CREATIVA", LocalizationManager.TranslateText("CREATIVE ARENA"));
                 Assert.AreEqual("VÀTER TRAMPA", LocalizationManager.TranslateText("FLUSH TOILET"));
                 Assert.AreEqual("CONSTRUEIX L'ARENA!", LocalizationManager.TranslateText("BUILD YOUR ARENA!"));
+                Assert.AreEqual("PAELLA GEGANT", LocalizationManager.TranslateText("FRYING PAN"));
+                Assert.AreEqual("TAULA DE BILLAR", LocalizationManager.TranslateText("POOL TABLE"));
+
+                // 7. F-249: OnlineLobbyState round-trips FryingPanArena & PoolTableArena cleanly!
+                var panWire = OnlineLobbyState.Deserialize(new OnlineLobbyState { MapType = ArenaMapType.FryingPanArena }.Serialize());
+                Assert.AreEqual(ArenaMapType.FryingPanArena, panWire.MapType);
+                var poolWire = OnlineLobbyState.Deserialize(new OnlineLobbyState { MapType = ArenaMapType.PoolTableArena }.Serialize());
+                Assert.AreEqual(ArenaMapType.PoolTableArena, poolWire.MapType);
             }
             finally
             {

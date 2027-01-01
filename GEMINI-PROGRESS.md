@@ -2161,3 +2161,21 @@
   - Full EditMode: **`109/109` passed (`0` failures)**.
   - Full PlayMode: **`105/105` passed (`0` failures)** including F-248 `Y`-swap & `A`-auto-deal Gamepad assertions and `MemoryBudgetPlayModeTests` (`276 -> 276` materials, **`delta=0`**, `544.4 -> 544.4 MB`).
   - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.
+
+
+---
+
+## Feature F-249 (`feature/game-engagement`): Absurd Comedy Arenas Pack (+2 Playable Arenas: Giant Frying Pan & Giant Pool Table — 11 Arenas Total)
+- **Giant Frying Pan Arena (`ArenaMapType.FryingPanArena = 9` — `FRYING PAN` / `PAELLA GEGANT`, `AbsurdArenasBuilder.cs`, `PlayerVehicleScript.cs`)**:
+  - Cast-iron sizzling skillet (`r = 35m`) hovering over a glowing blue/orange gas stove burner and checkered kitchen tablecloth, ringed by giant Salt & Pepper shakers, Ketchup & Mustard squeeze bottles, curved rim walls with 4 diagonal pour-spout drop-offs, and a drivable 22m cast-iron skillet handle bridge (`SkilletHandleBridge`).
+  - Live comedy hazards (`FryingPanArenaBehaviour`): center **Giant Sunny-Side-Up Fried Egg Yolk Trampoline** (squash-and-stretch `BOING!` sky-launch), **3 sizzling melting Butter Pats** (`0.28x` super-slippery buttery powerslide drift in `PlayerVehicleScript.cs`), **4 exploding Giant Popcorn Kernels** (swell/shake warning -> fluffy white popcorn cloud blast), and a **Giant Stirring Wooden Chef's Spoon** sweeping around the skillet.
+- **Giant Pool Table Arena (`ArenaMapType.PoolTableArena = 10` — `POOL TABLE` / `TAULA DE BILLAR`, `AbsurdArenasBuilder.cs`, `InitPlayerManager.cs`, `DerbyArenaManager.cs`)**:
+  - Championship emerald-felt billiard table (`67.2m × 47.2m`) built from exact non-overlapping `Road` collider slabs framing **6 real open drop-off Billiard Pockets** (deep black pocket holes ringed by brass collars & hanging mesh nets), 6 mahogany & emerald bouncy cushion rails with brass sight dots, and giant blue chalk cubes.
+  - Live comedy physics (`PoolTableArenaBehaviour`): **5 Giant Rolling 3D Numbered Billiard Balls** (Cue Ball, 8-Ball, #1, #2, #3) with real elastic ball-ball, ball-rail, ball-car collisions and pocket-drop respawns, PLUS a **34m Animated Giant Wooden Pool Cue** with glowing aiming laser that pulls back and smacks the Cue Ball & cars across the table every ~7.2s.
+- **Symmetrical 6 + 6 Mode Select Grid & Full Wiring (`GameModeConfig.cs`, `OnlineProtocol.cs`, `MainMenuModeSelectorUI.cs`, `OnlineMenuUI.cs`, `en.json`, `ca.json`)**:
+  - Reflowed Mode Select into a symmetrical `6 + 6` pill bar (`182px` pills fitting all **11 Arenas + Random Map** cleanly with zero overlap), tucked `AI BOTS` cleanly into the upper-right header flanking `SELECT GAME MODE`, expanded Random Match to `25` combos (10 instant-play Arenas × 2 + 5 Circuits), wired Lobby & Online Room pills, and added EN/CA localization (`855/855` exact parity).
+- **Verification Results**:
+  - Visually verified all 3 unobstructed live Metal GPU renders (`01_frying_pan.png`, `02_pool_table.png`, `03_mode_select_11arenas.png`) with zero Z-fighting and zero UI overlap.
+  - Full EditMode: **`109/109` passed (`0` failures)**.
+  - Full PlayMode: **`105/105` passed (`0` failures)** including `MemoryBudgetPlayModeTests` (`275 -> 275` materials, **`delta=0`**, `541.4 -> 541.4 MB`).
+  - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.

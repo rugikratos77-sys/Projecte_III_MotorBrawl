@@ -902,6 +902,10 @@ namespace MotorBrawl.Online
                             _lobbyMapButtonBg.color = new Color(0.66f, 0.40f, 0.14f, 1f); break;
                         case ArenaMapType.BuilderArena:
                             _lobbyMapButtonBg.color = new Color(0.08f, 0.72f, 0.86f, 1f); break;
+                        case ArenaMapType.FryingPanArena:
+                            _lobbyMapButtonBg.color = new Color(0.95f, 0.44f, 0.08f, 1f); break;
+                        case ArenaMapType.PoolTableArena:
+                            _lobbyMapButtonBg.color = new Color(0.08f, 0.58f, 0.30f, 1f); break;
                         default:
                             _lobbyMapButtonBg.color = CartoonUITheme.Emerald; break;
                     }
