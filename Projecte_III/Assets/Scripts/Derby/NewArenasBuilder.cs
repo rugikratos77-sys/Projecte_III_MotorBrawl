@@ -103,6 +103,422 @@ namespace MotorBrawl.Derby
     }
 
     /// <summary>
+    /// F-256: Absurd Comedy Pirate Galleon live chaos controller ("VAIXELL PIRATA"):
+    /// - Giant Googly-Eyed Purple Kraken (wearing a tiny Captain's hat!) slamming giant suction-cup tentacles onto the deck!
+    /// - Pirate Cannons firing Giant Bouncing Yellow Rubber Duckies (with pirate eyepatches & synthesized squeak-honk SFX!)
+    /// - Center Jack-in-the-Box Giant Treasure Chest bursting golden doubloons & launching rivals!
+    /// - Tipped Rum Barrels spilling bubbly 0.26x tipsy-drunk Rum Puddles!
+    /// - Bobbing Giant Cartoon Parrot & circling Shark Fin slicing around the hull!
+    /// </summary>
+    public sealed class PirateComedyArenaBehaviour : MonoBehaviour
+    {
+        public static PirateComedyArenaBehaviour Instance { get; private set; }
+
+        public Vector3[] RumPuddleCenters;
+        public float RumPuddleRadius = 5.4f;
+
+        public Transform KrakenHeadPivot;
+        public Transform KrakenPupilL;
+        public Transform KrakenPupilR;
+        public Transform[] TentaclePivots;
+        public GameObject[] TentacleWarnStrips;
+        public Vector3[] TentacleHitCenters;
+        public Transform TreasureChestLid;
+        public Transform ParrotPivot;
+        public Transform ParrotWingL;
+        public Transform ParrotWingR;
+        public Transform SharkOrbitPivot;
+        public Transform[] SeaDuckies;
+
+        public sealed class FlyingDuckyState
+        {
+            public Transform Root;
+            public Vector3 Position;
+            public Vector3 Velocity;
+            public bool Active;
+            public float LifeTimer;
+        }
+
+        public readonly List<FlyingDuckyState> Duckies = new List<FlyingDuckyState>(3);
+        public Transform[] CannonBarrels;
+        public AudioSource ComedyAudioSource;
+        public AudioClip DuckySqueakClip;
+        public AudioClip KrakenSlamClip;
+
+        public int DuckiesFired { get; private set; }
+        public int KrakenSlams { get; private set; }
+
+        private float _krakenClock = 1.6f;
+        private int _activeTentacleIdx = -1;
+        private int _tentacleStage; // 0=idle, 1=warn/raise, 2=slam, 3=retract
+        private float _tentacleStageTimer;
+        private bool _tentacleHitFired;
+
+        private float _cannonClock = 2.2f;
+        private int _nextCannonIdx;
+        private float _chestLidTimer;
+        private float _chestCooldown;
+        private readonly Dictionary<int, float> _duckyHitCooldowns = new Dictionary<int, float>();
+
+        private void Awake()
+        {
+            Instance = this;
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        public static bool IsPointOnSpilledRum(Vector3 worldPos)
+        {
+            if (Instance == null || Instance.RumPuddleCenters == null) return false;
+            float rSq = Instance.RumPuddleRadius * Instance.RumPuddleRadius;
+            for (int i = 0; i < Instance.RumPuddleCenters.Length; i++)
+            {
+                Vector3 c = Instance.RumPuddleCenters[i];
+                float dx = worldPos.x - c.x;
+                float dz = worldPos.z - c.z;
+                if (dx * dx + dz * dz <= rSq) return true;
+            }
+            return false;
+        }
+
+        public void FireGiantRubberDuckyNow(int cannonIndex = 0)
+        {
+            if (CannonBarrels == null || CannonBarrels.Length == 0 || Duckies.Count == 0) return;
+            FlyingDuckyState slot = null;
+            for (int i = 0; i < Duckies.Count; i++)
+            {
+                if (!Duckies[i].Active) { slot = Duckies[i]; break; }
+            }
+            if (slot == null) slot = Duckies[0];
+
+            Transform cannon = CannonBarrels[((cannonIndex % CannonBarrels.Length) + CannonBarrels.Length) % CannonBarrels.Length];
+            if (cannon == null) return;
+
+            Vector3 spawnPos = cannon.position;
+            spawnPos.y = 2.4f;
+            Vector3 toCenter = new Vector3(-spawnPos.x, 0f, -spawnPos.z);
+            if (toCenter.sqrMagnitude < 0.05f) toCenter = Vector3.forward;
+            toCenter.Normalize();
+            float spreadDeg = ((DuckiesFired % 3) - 1) * 16f;
+            Vector3 dir = Quaternion.Euler(0f, spreadDeg, 0f) * toCenter;
+
+            slot.Active = true;
+            slot.LifeTimer = 4.6f;
+            slot.Position = spawnPos + dir * 2.2f;
+            slot.Velocity = dir * 25.5f + Vector3.up * 11.5f;
+            if (slot.Root != null)
+            {
+                slot.Root.position = slot.Position;
+                slot.Root.rotation = Quaternion.LookRotation(dir, Vector3.up);
+                slot.Root.gameObject.SetActive(true);
+            }
+
+            DuckiesFired++;
+            DerbyArenaManager.SpawnDerbySparkBurst(spawnPos + dir * 1.5f, CartoonUITheme.SunGold, Color.white, 18, 12f);
+            if (ComedyAudioSource != null && DuckySqueakClip != null)
+            {
+                float vol = Mathf.Clamp(PlayerPrefs.GetFloat("SFX_Volume", 0.88f), 0.2f, 1.0f);
+                ComedyAudioSource.PlayOneShot(DuckySqueakClip, vol * 0.72f);
+            }
+        }
+
+        private void Update()
+        {
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            float t = Time.time;
+
+            if (KrakenHeadPivot != null)
+            {
+                KrakenHeadPivot.localPosition = new Vector3(0f, -1.8f + Mathf.Sin(t * 2.1f) * 1.4f, 42.5f);
+                KrakenHeadPivot.localRotation = Quaternion.Euler(0f, Mathf.Sin(t * 1.2f) * 12f, Mathf.Sin(t * 1.8f) * 5f);
+            }
+            if (KrakenPupilL != null && KrakenPupilR != null)
+            {
+                float gx = Mathf.Sin(t * 3.7f) * 0.55f;
+                float gy = Mathf.Cos(t * 4.5f) * 0.45f;
+                KrakenPupilL.localPosition = new Vector3(gx, gy, -0.82f);
+                KrakenPupilR.localPosition = new Vector3(-gx * 0.8f, -gy * 0.9f, -0.82f);
+            }
+            if (ParrotPivot != null)
+            {
+                ParrotPivot.localRotation = Quaternion.Euler(Mathf.Sin(t * 5.2f) * 11f, 32f + Mathf.Sin(t * 2.2f) * 18f, 0f);
+                float flap = Mathf.Sin(t * 11f) * 32f;
+                if (ParrotWingL != null) ParrotWingL.localRotation = Quaternion.Euler(0f, 0f, 20f + flap);
+                if (ParrotWingR != null) ParrotWingR.localRotation = Quaternion.Euler(0f, 0f, -20f - flap);
+            }
+            if (SharkOrbitPivot != null)
+                SharkOrbitPivot.Rotate(Vector3.up, 26f * dt, Space.World);
+            if (SeaDuckies != null)
+            {
+                for (int i = 0; i < SeaDuckies.Length; i++)
+                {
+                    if (SeaDuckies[i] == null) continue;
+                    Vector3 lp = SeaDuckies[i].localPosition;
+                    lp.y = -10.0f + Mathf.Sin(t * 2.4f + i * 1.7f) * 0.55f;
+                    SeaDuckies[i].localPosition = lp;
+                    SeaDuckies[i].Rotate(Vector3.up, (i % 2 == 0 ? 18f : -15f) * dt, Space.World);
+                }
+            }
+
+            bool started = DerbyArenaManager.Instance != null && DerbyArenaManager.Instance.HasDerbyMatchStarted();
+            if (!started)
+            {
+                if (TentacleWarnStrips != null)
+                    for (int i = 0; i < TentacleWarnStrips.Length; i++)
+                        if (TentacleWarnStrips[i] != null) TentacleWarnStrips[i].SetActive(false);
+                if (TentaclePivots != null)
+                    for (int i = 0; i < TentaclePivots.Length; i++)
+                        if (TentaclePivots[i] != null) TentaclePivots[i].gameObject.SetActive(false);
+                return;
+            }
+
+            var cars = FindObjectsOfType<PlayerVehicleScript>();
+            UpdateKrakenTentacleSlam(dt, cars);
+            UpdateDuckyCannons(dt, cars);
+            UpdateTreasureChestJackInBox(dt, cars);
+        }
+
+        private void UpdateKrakenTentacleSlam(float dt, PlayerVehicleScript[] cars)
+        {
+            if (TentaclePivots == null || TentaclePivots.Length == 0) return;
+
+            if (_tentacleStage == 0)
+            {
+                _krakenClock -= dt;
+                if (_krakenClock <= 0f)
+                {
+                    _activeTentacleIdx = (_activeTentacleIdx + 1) % TentaclePivots.Length;
+                    _tentacleStage = 1;
+                    _tentacleStageTimer = 0f;
+                    _tentacleHitFired = false;
+                    if (TentacleWarnStrips != null && _activeTentacleIdx < TentacleWarnStrips.Length && TentacleWarnStrips[_activeTentacleIdx] != null)
+                        TentacleWarnStrips[_activeTentacleIdx].SetActive(true);
+                    if (TentaclePivots[_activeTentacleIdx] != null)
+                    {
+                        TentaclePivots[_activeTentacleIdx].gameObject.SetActive(true);
+                        TentaclePivots[_activeTentacleIdx].localRotation = Quaternion.Euler(-85f, 0f, 0f);
+                    }
+                }
+            }
+            else if (_tentacleStage == 1)
+            {
+                _tentacleStageTimer += dt;
+                float u = Mathf.Clamp01(_tentacleStageTimer / 1.45f);
+                Transform tp = TentaclePivots[_activeTentacleIdx];
+                if (tp != null)
+                {
+                    float pitch = Mathf.Lerp(-85f, -55f, u) + Mathf.Sin(_tentacleStageTimer * 28f) * 6f;
+                    tp.localRotation = Quaternion.Euler(pitch, Mathf.Sin(_tentacleStageTimer * 18f) * 8f, 0f);
+                }
+                if (_tentacleStageTimer >= 1.45f)
+                {
+                    _tentacleStage = 2;
+                    _tentacleStageTimer = 0f;
+                }
+            }
+            else if (_tentacleStage == 2)
+            {
+                _tentacleStageTimer += dt;
+                float u = Mathf.Clamp01(_tentacleStageTimer / 0.22f);
+                Transform tp = TentaclePivots[_activeTentacleIdx];
+                if (tp != null)
+                {
+                    float pitch = Mathf.Lerp(-55f, 0f, u * u);
+                    tp.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+                }
+
+                if (u >= 0.85f && !_tentacleHitFired)
+                {
+                    _tentacleHitFired = true;
+                    KrakenSlams++;
+                    if (TentacleWarnStrips != null && _activeTentacleIdx < TentacleWarnStrips.Length && TentacleWarnStrips[_activeTentacleIdx] != null)
+                        TentacleWarnStrips[_activeTentacleIdx].SetActive(false);
+
+                    Vector3 hitPos = (TentacleHitCenters != null && _activeTentacleIdx < TentacleHitCenters.Length)
+                        ? TentacleHitCenters[_activeTentacleIdx]
+                        : Vector3.zero;
+                    DerbyArenaManager.SpawnDerbySparkBurst(hitPos + Vector3.up * 1.4f, new Color(0.72f, 0.22f, 0.96f, 1f), CartoonUITheme.ArcadeBlue, 42, 18f);
+                    DerbyArenaManager.TriggerCameraShake(0.95f, 0.30f);
+                    if (ComedyAudioSource != null && KrakenSlamClip != null)
+                    {
+                        float vol = Mathf.Clamp(PlayerPrefs.GetFloat("SFX_Volume", 0.88f), 0.2f, 1.0f);
+                        ComedyAudioSource.PlayOneShot(KrakenSlamClip, vol * 0.9f);
+                    }
+
+                    for (int c = 0; c < cars.Length; c++)
+                    {
+                        PlayerVehicleScript car = cars[c];
+                        if (car == null || !car.gameObject.activeInHierarchy || car.vehicleRB == null || car.vehicleRB.isKinematic)
+                            continue;
+                        Vector3 d = car.transform.position - hitPos;
+                        d.y = 0f;
+                        if (d.magnitude <= 10.5f)
+                        {
+                            Vector3 away = d.sqrMagnitude > 0.04f ? d.normalized : Vector3.back;
+                            car.vehicleRB.velocity = new Vector3(away.x * 23.5f, 16.5f, away.z * 23.5f);
+                            car.vehicleRB.angularVelocity += new Vector3(0f, 11f, 0f);
+                            car.ApplyDerbyKnockbackStun(0.38f);
+                        }
+                    }
+                }
+
+                if (_tentacleStageTimer >= 1.15f)
+                {
+                    _tentacleStage = 3;
+                    _tentacleStageTimer = 0f;
+                }
+            }
+            else if (_tentacleStage == 3)
+            {
+                _tentacleStageTimer += dt;
+                float u = Mathf.Clamp01(_tentacleStageTimer / 0.85f);
+                Transform tp = TentaclePivots[_activeTentacleIdx];
+                if (tp != null)
+                    tp.localRotation = Quaternion.Euler(Mathf.Lerp(0f, -92f, u), 0f, 0f);
+                if (u >= 1f)
+                {
+                    if (tp != null) tp.gameObject.SetActive(false);
+                    _tentacleStage = 0;
+                    _krakenClock = 4.8f;
+                }
+            }
+        }
+
+        private void UpdateDuckyCannons(float dt, PlayerVehicleScript[] cars)
+        {
+            _cannonClock -= dt;
+            if (_cannonClock <= 0f)
+            {
+                _cannonClock = 4.4f;
+                FireGiantRubberDuckyNow(_nextCannonIdx++);
+            }
+
+            float now = Time.time;
+            for (int i = 0; i < Duckies.Count; i++)
+            {
+                var d = Duckies[i];
+                if (!d.Active || d.Root == null) continue;
+                d.LifeTimer -= dt;
+                if (d.LifeTimer <= 0f || d.Position.y < -12f)
+                {
+                    d.Active = false;
+                    d.Root.gameObject.SetActive(false);
+                    continue;
+                }
+
+                d.Velocity.y -= 28.0f * dt;
+                d.Position += d.Velocity * dt;
+                if (d.Position.y < 1.85f && d.Position.x * d.Position.x + d.Position.z * d.Position.z <= 34.5f * 34.5f)
+                {
+                    d.Position.y = 1.85f;
+                    if (d.Velocity.y < -2.0f)
+                    {
+                        d.Velocity.y = -d.Velocity.y * 0.78f;
+                        if (ComedyAudioSource != null && DuckySqueakClip != null)
+                            ComedyAudioSource.PlayOneShot(DuckySqueakClip, 0.35f);
+                    }
+                    else
+                    {
+                        d.Velocity.y = 5.5f;
+                    }
+                }
+
+                d.Root.position = d.Position;
+                d.Root.Rotate(Vector3.up, 260f * dt, Space.World);
+
+                for (int c = 0; c < cars.Length; c++)
+                {
+                    PlayerVehicleScript car = cars[c];
+                    if (car == null || !car.gameObject.activeInHierarchy || car.vehicleRB == null || car.vehicleRB.isKinematic)
+                        continue;
+                    Vector3 diff = car.transform.position - d.Position;
+                    diff.y = 0f;
+                    if (diff.magnitude <= 3.6f && Mathf.Abs(car.transform.position.y - d.Position.y) <= 3.4f)
+                    {
+                        int key = (i << 16) ^ car.GetInstanceID();
+                        if (_duckyHitCooldowns.TryGetValue(key, out float okAt) && now < okAt) continue;
+                        _duckyHitCooldowns[key] = now + 0.55f;
+
+                        Vector3 push = new Vector3(d.Velocity.x, 0f, d.Velocity.z);
+                        if (push.sqrMagnitude < 0.1f) push = diff.sqrMagnitude > 0.01f ? diff.normalized : Vector3.forward;
+                        else push.Normalize();
+
+                        car.vehicleRB.velocity = new Vector3(push.x * 20.5f, 9.5f, push.z * 20.5f);
+                        car.ApplyDerbyKnockbackStun(0.28f);
+                        d.Velocity = (-push) * 14f + Vector3.up * 12f;
+
+                        DerbyArenaManager.SpawnDerbySparkBurst(d.Position, CartoonUITheme.SunGold, Color.white, 20, 14f);
+                        DerbyArenaManager.TriggerCameraShake(0.45f, 0.18f);
+                        if (ComedyAudioSource != null && DuckySqueakClip != null)
+                        {
+                            float vol = Mathf.Clamp(PlayerPrefs.GetFloat("SFX_Volume", 0.88f), 0.2f, 1.0f);
+                            ComedyAudioSource.PlayOneShot(DuckySqueakClip, vol * 0.85f);
+                        }
+                    }
+                }
+            }
+        }
+
+        private void UpdateTreasureChestJackInBox(float dt, PlayerVehicleScript[] cars)
+        {
+            if (_chestCooldown > 0f) _chestCooldown = Mathf.Max(0f, _chestCooldown - dt);
+            if (_chestLidTimer > 0f)
+            {
+                _chestLidTimer = Mathf.Max(0f, _chestLidTimer - dt);
+                if (TreasureChestLid != null)
+                {
+                    float angle = Mathf.Sin((_chestLidTimer / 1.15f) * Mathf.PI) * 105f;
+                    TreasureChestLid.localRotation = Quaternion.Euler(-angle, 0f, 0f);
+                }
+            }
+            else if (TreasureChestLid != null)
+            {
+                float chatter = Mathf.Abs(Mathf.Sin(Time.time * 5.0f)) * 10f;
+                TreasureChestLid.localRotation = Quaternion.Euler(-chatter, 0f, 0f);
+            }
+
+            if (_chestCooldown > 0f) return;
+
+            for (int c = 0; c < cars.Length; c++)
+            {
+                PlayerVehicleScript car = cars[c];
+                if (car == null || !car.gameObject.activeInHierarchy || car.vehicleRB == null || car.vehicleRB.isKinematic || !car.raceStarted)
+                    continue;
+                Vector3 d = car.transform.position;
+                d.y = 0f;
+                if (d.magnitude <= 4.7f && car.transform.position.y < 4.0f)
+                {
+                    _chestCooldown = 3.4f;
+                    _chestLidTimer = 1.15f;
+                    DerbyArenaManager.SpawnDerbySparkBurst(new Vector3(0f, 2.2f, 0f), CartoonUITheme.SunGold, CartoonUITheme.CreamCard, 48, 20f);
+                    DerbyArenaManager.TriggerCameraShake(0.68f, 0.24f);
+                    if (AudioManager.Instance != null)
+                        AudioManager.Instance.Play_SFX("CountdownNumbers_SFX", 1.38f);
+
+                    for (int j = 0; j < cars.Length; j++)
+                    {
+                        PlayerVehicleScript target = cars[j];
+                        if (target == null || !target.gameObject.activeInHierarchy || target.vehicleRB == null || target.vehicleRB.isKinematic)
+                            continue;
+                        Vector3 away = target.transform.position;
+                        away.y = 0f;
+                        if (away.magnitude <= 11.5f)
+                        {
+                            Vector3 dir = away.sqrMagnitude > 0.04f ? away.normalized : Vector3.forward;
+                            target.vehicleRB.velocity = new Vector3(dir.x * 21.5f, 15.2f, dir.z * 21.5f);
+                            target.ApplyDerbyKnockbackStun(0.32f);
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// F-238 (Pillar 2): Procedural 3D builder for 4 brand-new vibrant themed Derby Arenas:
     /// 1) Volcano Crater (obsidian island over glowing magma sea, volcanic peaks & erupting lava geysers)
     /// 2) Ice Glacier (translucent polar rink over arctic fjord, icebergs, pine/snowmen floes & ice-drift feel)
@@ -625,22 +1041,222 @@ namespace MotorBrawl.Derby
                 }
             }
 
-            // 4 Pirate Cannon-Barrel Bumpers + Golden Treasure Chest Props
+            // 4 Pirate Cannon-Barrel Bumpers + Live Absurd Comedy Mayhem (F-256)!
+            Material krakenPurpleMat = getSolidMat("PirateKrakenPurple", new Color(0.56f, 0.16f, 0.78f, 1f), 0.45f, false);
+            Material krakenSuckerMat = getSolidMat("PirateKrakenSucker", new Color(1.00f, 0.56f, 0.78f, 1f), 0.40f, false);
+            Material krakenEyeWhiteMat = getSolidMat("PirateGooglyWhite", Color.white, 0.80f, true);
+            Material krakenPupilMat = getSolidMat("PirateGooglyPupil", new Color(0.06f, 0.06f, 0.10f, 1f), 0.90f, true);
+            Material duckYellowMat = getSolidMat("PirateRubberDuck", new Color(1.00f, 0.88f, 0.08f, 1f), 0.65f, false);
+            Material duckOrangeMat = getSolidMat("PirateDuckBeak", new Color(1.00f, 0.46f, 0.06f, 1f), 0.55f, false);
+            Material rumPoolMat = createTransparentUnlitMat(new Color(0.88f, 0.48f, 0.08f, 0.74f));
+            Material tentacleWarnMat = createTransparentUnlitMat(new Color(0.82f, 0.18f, 0.96f, 0.52f));
+            Material parrotRedMat = getSolidMat("PirateParrotRed", CartoonUITheme.HotCrimson, 0.45f, false);
+            Material parrotBlueMat = getSolidMat("PirateParrotBlue", CartoonUITheme.ArcadeBlue, 0.45f, false);
+            Material sharkFinMat = getSolidMat("PirateSharkFin", new Color(0.32f, 0.44f, 0.56f, 1f), 0.52f, false);
+
             Vector3[] bumpers =
             {
-                new Vector3( 23f, 0f,   0f),
-                new Vector3(-23f, 0f,   0f),
-                new Vector3(  0f, 0f,  23f),
-                new Vector3(  0f, 0f, -23f)
+                new Vector3( 24.5f, 0f,   0f),
+                new Vector3(-24.5f, 0f,   0f),
+                new Vector3(  0f, 0f,  24.5f),
+                new Vector3(  0f, 0f, -24.5f)
             };
+            Transform[] cannonBarrels = new Transform[bumpers.Length];
             for (int b = 0; b < bumpers.Length; b++)
             {
                 GameObject bm = createBumperPillar(bumpers[b], $"PirateCannonBumper_{b}", 1.05f);
-                CreateDecoPrimitive(PrimitiveType.Cylinder, "CannonBarrel", bm.transform,
-                    new Vector3(0f, 2.5f, 0f), Quaternion.Euler(0f, b * 90f, 75f), new Vector3(1.1f, 2.2f, 1.1f), ironMat);
-                CreateDecoPrimitive(PrimitiveType.Cube, "TreasureGold", bm.transform,
-                    new Vector3(0f, 3.2f, 0f), Quaternion.identity, new Vector3(1.3f, 0.55f, 0.9f), brassGoldMat);
+                Vector3 toCenter = (-bumpers[b]).normalized;
+                GameObject barrel = CreateDecoPrimitive(PrimitiveType.Cylinder, "CannonBarrel", bm.transform,
+                    new Vector3(0f, 2.35f, 0f), Quaternion.LookRotation(toCenter, Vector3.up) * Quaternion.Euler(78f, 0f, 0f),
+                    new Vector3(1.45f, 2.6f, 1.45f), ironMat);
+                CreateDecoPrimitive(PrimitiveType.Cylinder, "CannonGoldRim", barrel.transform,
+                    new Vector3(0f, 0.95f, 0f), Quaternion.identity, new Vector3(1.18f, 0.14f, 1.18f), brassGoldMat);
+                cannonBarrels[b] = barrel.transform;
             }
+
+            // 1. GIANT GOOGLY-EYED PURPLE KRAKEN wearing a tiny Pirate Captain Hat on the North Sea Rim!
+            GameObject krakenRoot = new GameObject("GiantPirateKraken");
+            krakenRoot.transform.SetParent(arenaRoot.transform, false);
+            krakenRoot.transform.localPosition = new Vector3(0f, -1.8f, 42.5f);
+            CreateDecoPrimitive(PrimitiveType.Sphere, "KrakenDome", krakenRoot.transform, new Vector3(0f, 8.5f, 0f), Quaternion.identity, new Vector3(16.5f, 18.5f, 15.0f), krakenPurpleMat);
+            GameObject eyeL = CreateDecoPrimitive(PrimitiveType.Sphere, "GooglyEyeL", krakenRoot.transform, new Vector3(-3.8f, 10.2f, -6.2f), Quaternion.identity, new Vector3(4.6f, 4.6f, 2.8f), krakenEyeWhiteMat);
+            GameObject eyeR = CreateDecoPrimitive(PrimitiveType.Sphere, "GooglyEyeR", krakenRoot.transform, new Vector3( 3.8f, 10.2f, -6.2f), Quaternion.identity, new Vector3(4.6f, 4.6f, 2.8f), krakenEyeWhiteMat);
+            GameObject pupilL = CreateDecoPrimitive(PrimitiveType.Sphere, "GooglyPupilL", eyeL.transform, new Vector3(0f, 0f, -0.82f), Quaternion.identity, new Vector3(0.46f, 0.46f, 0.42f), krakenPupilMat);
+            GameObject pupilR = CreateDecoPrimitive(PrimitiveType.Sphere, "GooglyPupilR", eyeR.transform, new Vector3(0f, 0f, -0.82f), Quaternion.identity, new Vector3(0.56f, 0.56f, 0.42f), krakenPupilMat);
+            CreateDecoPrimitive(PrimitiveType.Cube, "KrakenHatBrim", krakenRoot.transform, new Vector3(0f, 17.5f, -0.5f), Quaternion.Euler(-8f, 0f, 10f), new Vector3(8.5f, 1.2f, 6.2f), ironMat);
+            CreateDecoPrimitive(PrimitiveType.Cube, "KrakenHatCrown", krakenRoot.transform, new Vector3(0f, 19.6f, -0.5f), Quaternion.Euler(-8f, 0f, 10f), new Vector3(5.2f, 3.4f, 4.2f), ironMat);
+            CreateDecoPrimitive(PrimitiveType.Sphere, "KrakenSkullBadge", krakenRoot.transform, new Vector3(0f, 19.6f, -2.7f), Quaternion.identity, new Vector3(2.0f, 2.0f, 0.8f), krakenEyeWhiteMat);
+
+            // 2. 3 SLAMMING GIANT KRAKEN TENTACLES + Glowing Deck Warning Strips!
+            Vector3[] tentacleBaseSpots = { new Vector3(-12.5f, 0.5f, 33.5f), new Vector3(0f, 0.5f, 33.5f), new Vector3(12.5f, 0.5f, 33.5f) };
+            Vector3[] tentacleHitCenters = { new Vector3(-12.5f, 0f, 11.5f), new Vector3(0f, 0f, 10.0f), new Vector3(12.5f, 0f, 11.5f) };
+            Transform[] tentaclePivots = new Transform[3];
+            GameObject[] tentacleWarns = new GameObject[3];
+            for (int t = 0; t < 3; t++)
+            {
+                GameObject warn = CreateDecoPrimitive(PrimitiveType.Cube, $"KrakenWarnLane_{t}", arenaRoot.transform,
+                    tentacleHitCenters[t] + Vector3.up * 0.14f, Quaternion.identity, new Vector3(7.6f, 0.06f, 28.0f), tentacleWarnMat);
+                warn.SetActive(false);
+                tentacleWarns[t] = warn;
+
+                GameObject piv = new GameObject($"KrakenTentaclePivot_{t}");
+                piv.transform.SetParent(arenaRoot.transform, false);
+                piv.transform.localPosition = tentacleBaseSpots[t];
+                for (int seg = 0; seg < 6; seg++)
+                {
+                    float frac = seg / 5f;
+                    float segLen = -3.8f - seg * 4.5f;
+                    float thick = Mathf.Lerp(4.4f, 1.8f, frac);
+                    CreateDecoPrimitive(PrimitiveType.Sphere, $"Seg_{seg}", piv.transform, new Vector3(0f, 1.2f, segLen), Quaternion.identity, new Vector3(thick, thick * 0.85f, 5.2f), krakenPurpleMat);
+                    CreateDecoPrimitive(PrimitiveType.Cylinder, $"Sucker_{seg}", piv.transform, new Vector3(0f, 0.45f, segLen), Quaternion.identity, new Vector3(thick * 0.65f, 0.35f, thick * 0.65f), krakenSuckerMat);
+                }
+                piv.SetActive(false);
+                tentaclePivots[t] = piv.transform;
+            }
+
+            // 3. GIANT JACK-IN-THE-BOX EXPLODING PIRATE TREASURE CHEST at Center (0, 0, 0)!
+            GameObject chestRoot = new GameObject("GiantPirateTreasureChest");
+            chestRoot.transform.SetParent(arenaRoot.transform, false);
+            chestRoot.transform.localPosition = Vector3.zero;
+            CreateDecoPrimitive(PrimitiveType.Cylinder, "ChestGlowRing", chestRoot.transform, new Vector3(0f, 0.08f, 0f), Quaternion.identity, new Vector3(8.4f, 0.05f, 8.4f), brassGoldMat);
+            CreateDecoPrimitive(PrimitiveType.Cube, "ChestBase", chestRoot.transform, new Vector3(0f, 1.15f, 0f), Quaternion.identity, new Vector3(5.6f, 2.2f, 3.8f), darkWoodMat);
+            CreateDecoPrimitive(PrimitiveType.Cube, "ChestBandL", chestRoot.transform, new Vector3(-2.1f, 1.15f, 0f), Quaternion.identity, new Vector3(0.55f, 2.35f, 4.0f), brassGoldMat);
+            CreateDecoPrimitive(PrimitiveType.Cube, "ChestBandR", chestRoot.transform, new Vector3( 2.1f, 1.15f, 0f), Quaternion.identity, new Vector3(0.55f, 2.35f, 4.0f), brassGoldMat);
+            CreateDecoPrimitive(PrimitiveType.Sphere, "GoldPileA", chestRoot.transform, new Vector3(-0.9f, 2.25f, 0f), Quaternion.identity, new Vector3(2.4f, 1.1f, 2.2f), brassGoldMat);
+            CreateDecoPrimitive(PrimitiveType.Sphere, "GoldPileB", chestRoot.transform, new Vector3( 1.0f, 2.35f, 0.2f), Quaternion.identity, new Vector3(2.3f, 1.2f, 2.0f), brassGoldMat);
+            GameObject chestLidPivot = new GameObject("ChestLidPivot");
+            chestLidPivot.transform.SetParent(chestRoot.transform, false);
+            chestLidPivot.transform.localPosition = new Vector3(0f, 2.25f, 1.9f);
+            CreateDecoPrimitive(PrimitiveType.Cube, "ChestLid", chestLidPivot.transform, new Vector3(0f, 0.65f, -1.9f), Quaternion.identity, new Vector3(5.8f, 1.35f, 3.95f), warmWoodMat);
+            CreateDecoPrimitive(PrimitiveType.Cube, "ChestLock", chestLidPivot.transform, new Vector3(0f, 0.2f, -3.95f), Quaternion.identity, new Vector3(1.1f, 1.1f, 0.45f), brassGoldMat);
+
+            // 4. TWO GIANT TIPPED-OVER SPILLED RUM BARRELS (0.26x Drunk Rum Drift Puddles!)
+            Vector3[] rumSpots = { new Vector3(-14.5f, 0f, -6.5f), new Vector3(14.5f, 0f, -6.5f) };
+            for (int r = 0; r < rumSpots.Length; r++)
+            {
+                GameObject rumObj = new GameObject($"PirateSpilledRum_{r}");
+                rumObj.transform.SetParent(arenaRoot.transform, false);
+                rumObj.transform.localPosition = rumSpots[r];
+                CreateDecoPrimitive(PrimitiveType.Cylinder, "RumPuddle", rumObj.transform, new Vector3(0f, 0.10f, 0f), Quaternion.identity, new Vector3(10.6f, 0.05f, 9.8f), rumPoolMat);
+                CreateDecoPrimitive(PrimitiveType.Cylinder, "TippedBarrel", rumObj.transform, new Vector3((r == 0 ? -2.8f : 2.8f), 1.05f, 1.4f), Quaternion.Euler(0f, r * 140f + 25f, 82f), new Vector3(2.2f, 2.1f, 2.2f), warmWoodMat);
+                CreateDecoPrimitive(PrimitiveType.Cylinder, "BarrelHoop", rumObj.transform, new Vector3((r == 0 ? -2.8f : 2.8f), 1.05f, 1.4f), Quaternion.Euler(0f, r * 140f + 25f, 82f), new Vector3(2.35f, 0.45f, 2.35f), ironMat);
+            }
+
+            // 5. GIANT CARTOON PIRATE PARROT perched on the Port Rim + CIRCLING CARTOON SHARK FIN + SEA RUBBER DUCKIES!
+            GameObject parrotRoot = new GameObject("GiantPirateParrot");
+            parrotRoot.transform.SetParent(arenaRoot.transform, false);
+            parrotRoot.transform.localPosition = new Vector3(-31.5f, 2.5f, 16.5f);
+            CreateDecoPrimitive(PrimitiveType.Sphere, "ParrotBody", parrotRoot.transform, new Vector3(0f, 3.2f, 0f), Quaternion.identity, new Vector3(4.6f, 6.2f, 4.4f), parrotRedMat);
+            CreateDecoPrimitive(PrimitiveType.Sphere, "ParrotHead", parrotRoot.transform, new Vector3(0f, 7.2f, -0.4f), Quaternion.identity, new Vector3(3.6f, 3.4f, 3.6f), parrotRedMat);
+            CreateDecoPrimitive(PrimitiveType.Sphere, "ParrotBeak", parrotRoot.transform, new Vector3(0f, 7.0f, -2.5f), Quaternion.identity, new Vector3(1.6f, 1.9f, 2.4f), duckYellowMat);
+            CreateDecoPrimitive(PrimitiveType.Sphere, "ParrotEyePatch", parrotRoot.transform, new Vector3(1.2f, 7.6f, -1.5f), Quaternion.identity, new Vector3(1.1f, 1.1f, 0.7f), krakenPupilMat);
+            GameObject wingL = CreateDecoPrimitive(PrimitiveType.Cube, "ParrotWingL", parrotRoot.transform, new Vector3(-2.6f, 3.8f, 0.4f), Quaternion.identity, new Vector3(3.8f, 0.75f, 2.8f), parrotBlueMat);
+            GameObject wingR = CreateDecoPrimitive(PrimitiveType.Cube, "ParrotWingR", parrotRoot.transform, new Vector3( 2.6f, 3.8f, 0.4f), Quaternion.identity, new Vector3(3.8f, 0.75f, 2.8f), parrotBlueMat);
+
+            GameObject sharkOrbit = new GameObject("CirclingSharkOrbit");
+            sharkOrbit.transform.SetParent(arenaRoot.transform, false);
+            sharkOrbit.transform.localPosition = new Vector3(0f, -10.0f, 0f);
+            CreateDecoPrimitive(PrimitiveType.Cube, "GiantSharkFin", sharkOrbit.transform, new Vector3(44.5f, 3.2f, 0f), Quaternion.Euler(-16f, 0f, 0f), new Vector3(1.1f, 6.8f, 5.4f), sharkFinMat);
+
+            Vector3[] seaDuckSpots = { new Vector3(-48f, -10f, -26f), new Vector3(50f, -10f, -22f), new Vector3(46f, -10f, 24f) };
+            Transform[] seaDucks = new Transform[seaDuckSpots.Length];
+            for (int sd = 0; sd < seaDuckSpots.Length; sd++)
+            {
+                GameObject dObj = BuildGiantRubberDucky($"SeaRubberDucky_{sd}", arenaRoot.transform, duckYellowMat, duckOrangeMat, krakenEyeWhiteMat, krakenPupilMat, 2.4f);
+                dObj.transform.localPosition = seaDuckSpots[sd];
+                seaDucks[sd] = dObj.transform;
+            }
+
+            // 6. Pool of 3 Flying Giant Cannon-Fired Rubber Duckies (with pirate eyepatches!) + Synthesized SFX!
+            var comedy = arenaRoot.AddComponent<PirateComedyArenaBehaviour>();
+            comedy.RumPuddleCenters = rumSpots;
+            comedy.KrakenHeadPivot = krakenRoot.transform;
+            comedy.KrakenPupilL = pupilL.transform;
+            comedy.KrakenPupilR = pupilR.transform;
+            comedy.TentaclePivots = tentaclePivots;
+            comedy.TentacleWarnStrips = tentacleWarns;
+            comedy.TentacleHitCenters = tentacleHitCenters;
+            comedy.TreasureChestLid = chestLidPivot.transform;
+            comedy.ParrotPivot = parrotRoot.transform;
+            comedy.ParrotWingL = wingL.transform;
+            comedy.ParrotWingR = wingR.transform;
+            comedy.SharkOrbitPivot = sharkOrbit.transform;
+            comedy.SeaDuckies = seaDucks;
+            comedy.CannonBarrels = cannonBarrels;
+
+            for (int fd = 0; fd < 3; fd++)
+            {
+                GameObject flyingDuck = BuildGiantRubberDucky($"GiantCannonRubberDucky_{fd}", arenaRoot.transform, duckYellowMat, duckOrangeMat, krakenEyeWhiteMat, krakenPupilMat, 1.0f);
+                flyingDuck.SetActive(false);
+                comedy.Duckies.Add(new PirateComedyArenaBehaviour.FlyingDuckyState { Root = flyingDuck.transform, Active = false });
+            }
+
+            AudioSource audioSrc = arenaRoot.AddComponent<AudioSource>();
+            audioSrc.playOnAwake = false;
+            audioSrc.loop = false;
+            AudioManager.ConfigureExternalSfxSource(audioSrc, 0.28f);
+            AudioClip squeakClip = SynthesizeDuckySqueakClip();
+            AudioClip slamClip = SynthesizeKrakenSlamClip();
+            ownedAssets.Add(squeakClip);
+            ownedAssets.Add(slamClip);
+            comedy.ComedyAudioSource = audioSrc;
+            comedy.DuckySqueakClip = squeakClip;
+            comedy.KrakenSlamClip = slamClip;
+        }
+
+        private static GameObject BuildGiantRubberDucky(string name, Transform parent, Material yellowMat, Material orangeMat, Material whiteMat, Material blackMat, float scale)
+        {
+            GameObject duck = new GameObject(name);
+            duck.transform.SetParent(parent, false);
+            duck.transform.localScale = Vector3.one * scale;
+            CreateDecoPrimitive(PrimitiveType.Sphere, "Body", duck.transform, new Vector3(0f, 0f, 0f), Quaternion.identity, new Vector3(3.1f, 2.3f, 3.8f), yellowMat);
+            CreateDecoPrimitive(PrimitiveType.Sphere, "Head", duck.transform, new Vector3(0f, 1.75f, 1.25f), Quaternion.identity, new Vector3(2.2f, 2.1f, 2.2f), yellowMat);
+            CreateDecoPrimitive(PrimitiveType.Cube, "Beak", duck.transform, new Vector3(0f, 1.55f, 2.55f), Quaternion.identity, new Vector3(1.25f, 0.55f, 1.35f), orangeMat);
+            CreateDecoPrimitive(PrimitiveType.Sphere, "EyeL", duck.transform, new Vector3(-0.78f, 2.05f, 1.85f), Quaternion.identity, Vector3.one * 0.62f, whiteMat);
+            CreateDecoPrimitive(PrimitiveType.Sphere, "PupilL", duck.transform, new Vector3(-0.90f, 2.08f, 2.08f), Quaternion.identity, Vector3.one * 0.30f, blackMat);
+            CreateDecoPrimitive(PrimitiveType.Sphere, "PirateEyepatch", duck.transform, new Vector3(0.80f, 2.05f, 1.85f), Quaternion.identity, new Vector3(0.75f, 0.72f, 0.45f), blackMat);
+            CreateDecoPrimitive(PrimitiveType.Cube, "WingL", duck.transform, new Vector3(-1.55f, 0.25f, -0.1f), Quaternion.Euler(0f, 0f, 18f), new Vector3(0.55f, 1.25f, 2.1f), yellowMat);
+            CreateDecoPrimitive(PrimitiveType.Cube, "WingR", duck.transform, new Vector3( 1.55f, 0.25f, -0.1f), Quaternion.Euler(0f, 0f, -18f), new Vector3(0.55f, 1.25f, 2.1f), yellowMat);
+            return duck;
+        }
+
+        private static AudioClip SynthesizeDuckySqueakClip()
+        {
+            const int sr = 22050;
+            const float dur = 0.28f;
+            int n = Mathf.CeilToInt(sr * dur);
+            float[] data = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)sr;
+                float u = t / dur;
+                float env = Mathf.Sin(u * Mathf.PI);
+                float freq = Mathf.Lerp(1180f, 1920f, Mathf.Sin(u * Mathf.PI));
+                data[i] = (Mathf.Sin(2f * Mathf.PI * freq * t) * 0.6f + Mathf.Sin(4f * Mathf.PI * freq * t) * 0.25f) * env * 0.48f;
+            }
+            AudioClip clip = AudioClip.Create("PirateDuckySqueakSfx", n, 1, sr, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip SynthesizeKrakenSlamClip()
+        {
+            const int sr = 22050;
+            const float dur = 0.65f;
+            int n = Mathf.CeilToInt(sr * dur);
+            float[] data = new float[n];
+            var rng = new System.Random(20270101);
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)sr;
+                float env = Mathf.Exp(-t * 5.2f);
+                float thud = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(130f, 42f, t / dur) * t) * 0.72f;
+                float splash = (float)(rng.NextDouble() * 2.0 - 1.0) * 0.42f;
+                data[i] = Mathf.Clamp((thud + splash) * env, -0.92f, 0.92f);
+            }
+            AudioClip clip = AudioClip.Create("PirateKrakenSlamSfx", n, 1, sr, false);
+            clip.SetData(data, 0);
+            return clip;
         }
 
         // =========================================================================

@@ -499,6 +499,19 @@ namespace MotorBrawl.Tests.PlayMode
                     GameObject deck = GameObject.Find("DerbyArenaDeck");
                     Assert.IsNotNull(deck, $"F-238: {a.Map} must spawn solid DerbyArenaDeck.");
                     Assert.IsTrue(deck.CompareTag("Road"), $"F-238: {a.Map} deck must be tagged Road.");
+                    if (a.Map == ArenaMapType.PirateArena)
+                    {
+                        Assert.IsNotNull(GameObject.Find("GiantPirateKraken"), "F-256: Pirate Galleon must have GiantPirateKraken.");
+                        Assert.IsNotNull(GameObject.Find("GiantPirateTreasureChest"), "F-256: Pirate Galleon must have GiantPirateTreasureChest.");
+                        Assert.IsNotNull(GameObject.Find("GiantPirateParrot"), "F-256: Pirate Galleon must have GiantPirateParrot.");
+                        Assert.IsNotNull(GameObject.Find("PirateSpilledRum_0"), "F-256: Pirate Galleon must have spilled rum barrels.");
+                        Type pirateType = GetGameType("MotorBrawl.Derby.PirateComedyArenaBehaviour");
+                        object pirateInst = pirateType.GetProperty("Instance").GetValue(null);
+                        Assert.IsNotNull(pirateInst);
+                        pirateType.GetMethod("FireGiantRubberDuckyNow").Invoke(pirateInst, new object[] { 0 });
+                        Assert.AreEqual(1, (int)pirateType.GetProperty("DuckiesFired").GetValue(pirateInst), "F-256: Pirate cannons must fire Giant Rubber Duckies!");
+                        for (int f = 0; f < 4; f++) yield return null;
+                    }
                     if (a.Map == ArenaMapType.FryingPanArena)
                     {
                         Assert.IsNotNull(GameObject.Find("GiantFriedEggYolk"), "F-249: Frying Pan must have GiantFriedEggYolk trampoline.");

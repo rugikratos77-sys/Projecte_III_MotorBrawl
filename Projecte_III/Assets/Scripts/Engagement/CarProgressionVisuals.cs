@@ -595,20 +595,21 @@ namespace MotorBrawl.Engagement
             }
 
             EnsureUnderglowQuads();
-            // F-254: Scale underglow generously in Lobby Showcase & light up the crisp 3D glowing neon tube ring around all 4 tires!
+            // F-254 / F-258: Sleek chassis-hugging underglow + luminous underbody neon tube staying 100% inside the car bay!
             if (_glowOuterObj != null)
             {
-                _glowOuterObj.transform.localScale = isLobbyShowcase ? new Vector3(5.1f, 1f, 6.4f) : new Vector3(3.8f, 1f, 5.1f);
+                _glowOuterObj.transform.localScale = isLobbyShowcase ? new Vector3(2.95f, 1f, 4.25f) : new Vector3(3.4f, 1f, 4.6f);
                 _glowOuterObj.SetActive(true);
             }
             if (_glowInnerObj != null)
             {
-                _glowInnerObj.transform.localScale = isLobbyShowcase ? new Vector3(3.4f, 1f, 4.6f) : new Vector3(2.4f, 1f, 3.5f);
+                _glowInnerObj.transform.localScale = isLobbyShowcase ? new Vector3(2.15f, 1f, 3.25f) : new Vector3(2.3f, 1f, 3.4f);
                 _glowInnerObj.SetActive(true);
             }
             if (_glowRingObj != null)
             {
-                _glowRingObj.transform.localScale = isLobbyShowcase ? new Vector3(1.06f, 0.90f, 1.44f) : new Vector3(0.92f, 0.65f, 1.32f);
+                _glowRingObj.transform.localPosition = new Vector3(0f, -0.32f, -0.05f);
+                _glowRingObj.transform.localScale = isLobbyShowcase ? new Vector3(0.84f, 0.50f, 1.30f) : new Vector3(0.82f, 0.45f, 1.26f);
                 _glowRingObj.SetActive(true);
             }
             ApplyUnderglowColorNow(0f);
@@ -617,17 +618,17 @@ namespace MotorBrawl.Engagement
         private void EnsureUnderglowQuads()
         {
             Mesh quad = GetSharedHorizontalQuadMesh();
-            Material sharedMat = CartoonParticleMaterials.GetSoftOrbMaterial("ProgUnderglowHalo", Color.white, additive: true);
+            Material sharedMat = CartoonParticleMaterials.GetSoftOrbMaterial("ProgUnderglowHalo", Color.white, additive: false);
 
             if (_glowOuterObj == null)
-                _glowOuterObj = CreateGlowQuad("MB_UnderglowOuter", new Vector3(0f, -0.44f, -0.05f), new Vector3(3.8f, 1f, 5.1f), quad, sharedMat, out _glowOuterRenderer);
+                _glowOuterObj = CreateGlowQuad("MB_UnderglowOuter", new Vector3(0f, -0.44f, -0.05f), new Vector3(2.95f, 1f, 4.25f), quad, sharedMat, out _glowOuterRenderer);
             if (_glowInnerObj == null)
-                _glowInnerObj = CreateGlowQuad("MB_UnderglowInner", new Vector3(0f, -0.41f, -0.05f), new Vector3(2.4f, 1f, 3.5f), quad, sharedMat, out _glowInnerRenderer);
+                _glowInnerObj = CreateGlowQuad("MB_UnderglowInner", new Vector3(0f, -0.41f, -0.05f), new Vector3(2.15f, 1f, 3.25f), quad, sharedMat, out _glowInnerRenderer);
             if (_glowRingObj == null)
             {
                 if (_sharedNeonRingMesh == null)
                 {
-                    _sharedNeonRingMesh = CarHatMeshFactory.BuildTorusMesh("CarUnderglowNeonRing", 1.82f, 0.13f, 36, 12);
+                    _sharedNeonRingMesh = CarHatMeshFactory.BuildTorusMesh("CarUnderglowNeonRing_v2", 1.18f, 0.065f, 36, 12);
                     _sharedNeonRingMesh.hideFlags = HideFlags.DontUnloadUnusedAsset;
                 }
                 if (_sharedNeonRingMat == null)
@@ -639,7 +640,7 @@ namespace MotorBrawl.Engagement
                     _sharedNeonRingMat.color = Color.white;
                     if (_sharedNeonRingMat.HasProperty("_BaseColor")) _sharedNeonRingMat.SetColor("_BaseColor", Color.white);
                 }
-                _glowRingObj = CreateGlowQuad("MB_UnderglowRing", new Vector3(0f, -0.34f, -0.05f), new Vector3(0.96f, 0.72f, 1.38f), _sharedNeonRingMesh, _sharedNeonRingMat, out _glowRingRenderer);
+                _glowRingObj = CreateGlowQuad("MB_UnderglowRing", new Vector3(0f, -0.32f, -0.05f), new Vector3(0.84f, 0.50f, 1.30f), _sharedNeonRingMesh, _sharedNeonRingMat, out _glowRingRenderer);
             }
         }
 

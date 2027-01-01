@@ -2220,3 +2220,26 @@
   - Full EditMode: **`110/110` passed (`0` failures)**.
   - Full PlayMode: **`106/106` passed (`0` failures)** including `MemoryBudgetPlayModeTests` (`278 -> 278` materials, **`delta=0`**, `551.0 -> 551.0 MB`).
   - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.
+
+
+
+---
+
+## Feature F-256 & Fixes F-257, F-258 (`feature/game-engagement`): Absurd Comedy Pirate Galleon Overhaul + 3D Tournament Podium Custom Skins & Clean Red Carpet + Sleek Underbody Lobby Neon Ring
+- **Absurd Comedy Pirate Galleon Overhaul (F-256 — `NewArenasBuilder.cs`, `PlayerVehicleScript.cs`, `GameEngagementPlayModeTests.cs`)**:
+  - Overhauled `ArenaMapType.PirateArena` (`PIRATE GALLEON` / `VAIXELL PIRATA`) with `PirateComedyArenaBehaviour` packing live hilarious deck hazards:
+    - **Giant Googly-Eyed Purple Kraken** wearing a tiny Pirate Captain Hat rising behind the stern rim, slamming **3 Giant Suction-Cup Tentacles** onto glowing deck warning lanes to launch cars skyward (`KrakenSlamClip` synthesized & tracked in `ownedAssets`).
+    - **4 Goofy Broadside Pirate Cannons** firing **Giant Bouncing Yellow Rubber Duckies** wearing pirate eyepatches across the deck with synthesized squeak-honk audio (`DuckySqueakClip`) and bouncy knockback.
+    - **Center Jack-in-the-Box Exploding Giant Treasure Chest** popping open its lid, erupting 48 golden doubloon sparks, and launching nearby cars skyward.
+    - **2 Tipped-Over Spilled Rum Barrels** (`PirateComedyArenaBehaviour.IsPointOnSpilledRum`) pouring amber rum puddles triggering `0.26x` tipsy-drunk rum drift in `PlayerVehicleScript.cs`.
+    - **Giant Flapping Cartoon Pirate Parrot** on the port rim, **Circling Giant Shark Fin** orbiting the hull, and **3 Oversized Floating Sea Rubber Duckies**.
+- **3D Tournament Podium Custom Skins & Glitch-Free Red Carpet (F-257 — `TournamentPodiumCeremony.cs`)**:
+  - Switched `FrontCarpet`, `FrontCarpetTrimN/S`, `TopCarpet`, `goldTrimMat`, and `navyTrimMat` from PS1-jittering `CarToonOutline` to clean `Universal Render Pipeline/Lit` (`CreateLitMaterial`) with crisp raised Y clearance (`FrontCarpet y=0.055f, h=0.09f`; `TopCarpet y=h+0.045f, h=0.07f`) and `ShadowCastingMode.Off`, eliminating all red-carpet Z-fighting & diagonal glitch tearing.
+  - Applied full `CarProgressionVisuals.ApplyFullLoadout(...)` inside `TryBuildPristinePrefabCarVisual` for Online slots AND offline human/P1 slots (`!entry.IsCpu || slotIdx == 0`) so Tournament Podium cars show their exact custom Garage Paint Finish/Skin, 3D Wheel Rims, 3D Spoiler, Exhaust Trail & Underbody Neon.
+- **Sleek Underbody Lobby Neon Ring Fix (F-258 — `CarProgressionVisuals.cs`)**:
+  - Shrunk oversized golden hula-hoop `MB_UnderglowRing` (`radius 1.82 -> 1.18`, `tube 0.13 -> 0.065`, tight chassis scale `(0.84, 0.50, 1.30)` at `y=-0.32f`) and tightened Lobby glow halo (`2.95 × 4.25`, `additive: false`) so underbody neon hugs sleekly underneath each car footprint with zero overflow into neighboring Lobby bays.
+- **Verification Results**:
+  - Visually verified live Metal GPU renders (`01_pirate_galleon_absurd.png`, `02_tournament_podium_ca.png`, `03_lobby_neon_fixed.png`) confirming hilarious Pirate Galleon mechanics, razor-sharp glitch-free red carpet on the 3D Tournament Podium, and sleek tucked-in Lobby neon ring.
+  - Full EditMode: **`110/110` passed (`0` failures)**.
+  - Full PlayMode: **`106/106` passed (`0` failures)** including F-256 Kraken/Chest/Parrot/Rum/Rubber-Ducky assertions, `4/4` `TournamentPlayModeTests`, and `MemoryBudgetPlayModeTests` (`278 -> 278` materials, **`delta=0`**, `543.7 -> 543.7 MB`).
+  - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.

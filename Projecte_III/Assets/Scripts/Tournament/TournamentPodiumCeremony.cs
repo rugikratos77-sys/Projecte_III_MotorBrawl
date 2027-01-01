@@ -426,11 +426,14 @@ namespace MotorBrawl.Tournament
             floorMat.mainTextureScale = new Vector2(5f, 3f);
             CreateBox(_stageRoot.transform, "StageFloor", new Vector3(1.1f, -0.35f, -0.5f), new Vector3(36f, 0.7f, 26f), floorMat);
 
-            Material goldTrimMat = CreateOwnedMaterial(new Color(1.00f, 0.82f, 0.14f, 1f), smoothness: 0.85f, metallic: 0.65f, outlinePixels: 1.6f);
-            Material redCarpetMat = CreateOwnedMaterial(new Color(0.86f, 0.14f, 0.22f, 1f), smoothness: 0.25f, outlinePixels: 1.4f);
-            Material navyTrimMat = CreateOwnedMaterial(new Color(0.14f, 0.12f, 0.32f, 1f), smoothness: 0.35f, outlinePixels: 1.5f);
+            Material goldTrimMat = CreateLitMaterial(new Color(1.00f, 0.82f, 0.14f, 1f), smoothness: 0.72f, metallic: 0.55f);
+            // F-257: Use crisp URP/Lit (zero PS1 vertex crush/jitter) + clear raised Y clearance for carpets -> ZERO red floor Z-fighting!
+            Material redCarpetMat = CreateLitMaterial(new Color(0.86f, 0.12f, 0.20f, 1f), smoothness: 0.18f, metallic: 0.0f);
+            Material navyTrimMat = CreateLitMaterial(new Color(0.14f, 0.12f, 0.32f, 1f), smoothness: 0.25f, metallic: 0.05f);
 
-            CreateBox(_stageRoot.transform, "FrontCarpet", new Vector3(-1.3f, 0.015f, -4.4f), new Vector3(14.8f, 0.03f, 3.6f), redCarpetMat);
+            CreateBox(_stageRoot.transform, "FrontCarpet", new Vector3(-1.3f, 0.055f, -4.4f), new Vector3(14.8f, 0.09f, 3.6f), redCarpetMat).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            CreateBox(_stageRoot.transform, "FrontCarpetTrimN", new Vector3(-1.3f, 0.075f, -2.62f), new Vector3(14.9f, 0.07f, 0.14f), goldTrimMat).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            CreateBox(_stageRoot.transform, "FrontCarpetTrimS", new Vector3(-1.3f, 0.075f, -6.18f), new Vector3(14.9f, 0.07f, 0.14f), goldTrimMat).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             CreateBox(_stageRoot.transform, "StageFrontTrim", new Vector3(1.1f, -0.02f, -13.4f), new Vector3(36.2f, 0.25f, 0.45f), goldTrimMat);
 
             BuildGrandPrixArch(_stageRoot.transform, goldTrimMat, navyTrimMat);
@@ -465,7 +468,7 @@ namespace MotorBrawl.Tournament
 
                 CreateBox(stepRoot.transform, "Pillar", new Vector3(0f, h * 0.5f, 0f), new Vector3(w, h, 4.5f), stepMats[r]);
                 CreateBox(stepRoot.transform, "TopLip", new Vector3(0f, h - 0.10f, 0f), new Vector3(w + 0.24f, 0.20f, 4.74f), whiteTrimMat);
-                CreateBox(stepRoot.transform, "TopCarpet", new Vector3(0f, h + 0.02f, 0f), new Vector3(w - 0.15f, 0.04f, 4.35f), r == 0 ? redCarpetMat : navyTrimMat);
+                CreateBox(stepRoot.transform, "TopCarpet", new Vector3(0f, h + 0.045f, 0f), new Vector3(w - 0.18f, 0.07f, 4.32f), r == 0 ? redCarpetMat : navyTrimMat).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 CreateBox(stepRoot.transform, "BasePlinth", new Vector3(0f, 0.12f, 0f), new Vector3(w + 0.20f, 0.24f, 4.70f), navyTrimMat);
 
                 float plaqueY = r == 2 ? 0.62f : Mathf.Max(0.75f, h * 0.52f);
@@ -920,6 +923,46 @@ namespace MotorBrawl.Tournament
             {
                 CarHatAttachment hat = visualRoot.AddComponent<CarHatAttachment>();
                 hat.EquipHat(entry.Hat);
+            }
+
+            // F-257: Apply each player's full custom Garage loadout (Paint Finish/Skin, 3D Wheel Rims, 3D Spoiler,
+            // Exhaust Trail & Underbody Neon) onto the 3D Tournament Podium cars!
+            int slotIdx = Mathf.Clamp(entry.SlotIndex, 0, 3);
+            TrailId trail = TrailId.None;
+            UnderglowId glow = UnderglowId.None;
+            PaintFinishId paint = PaintFinishId.Standard;
+            WheelStyleId wheels = WheelStyleId.Standard;
+            SpoilerStyleId spoiler = SpoilerStyleId.None;
+
+            OnlineMultiplayerManager net = OnlineMultiplayerManager.Instance;
+            bool isOnline = net != null && net.IsOnlineSessionActive && net.LobbyState != null
+                && slotIdx < net.LobbyState.Slots.Length && net.LobbyState.Slots[slotIdx].Occupied;
+            if (isOnline)
+            {
+                var slot = net.LobbyState.Slots[slotIdx];
+                trail = slot.Trail;
+                glow = slot.Underglow;
+                paint = slot.PaintFinish;
+                wheels = slot.WheelStyle;
+                spoiler = slot.SpoilerStyle;
+            }
+            else if (!entry.IsCpu || slotIdx == 0)
+            {
+                var progStore = PlayerProgressionStore.Shared;
+                trail = progStore.GetEquippedTrail(slotIdx);
+                glow = progStore.GetEquippedUnderglow(slotIdx);
+                paint = progStore.GetEquippedPaintFinish(slotIdx);
+                wheels = progStore.GetEquippedWheelStyle(slotIdx);
+                spoiler = progStore.GetEquippedSpoiler(slotIdx);
+            }
+
+            bool hasCustomCosmetic = paint != PaintFinishId.Standard || wheels != WheelStyleId.Standard
+                || spoiler != SpoilerStyleId.None || trail != TrailId.None || glow != UnderglowId.None;
+            if (hasCustomCosmetic)
+            {
+                var vis = visualRoot.AddComponent<MotorBrawl.Engagement.CarProgressionVisuals>();
+                Color bodyCol = OnlineCarColorUtility.GetSwatchColor(entry.ColorIndex);
+                vis.ApplyFullLoadout(trail, glow, paint, wheels, spoiler, bodyCol, isLobbyShowcase: true, explicitColorIndex: entry.ColorIndex);
             }
 
             return true;
