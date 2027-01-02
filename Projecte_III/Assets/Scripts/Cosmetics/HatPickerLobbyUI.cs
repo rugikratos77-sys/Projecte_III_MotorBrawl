@@ -182,8 +182,11 @@ namespace MotorBrawl.Cosmetics
 
             bool modeBarFocused = MotorBrawl.HotPotato.MainMenuModeSelectorUI.IsLobbyModePanelFocused;
 
-            // F-236: Gamepad Y / Triangle in Lobby opens the unified Garage & Career Hub directly!
+            // F-236 / F-266: Gamepad Y / Triangle in Lobby opens the unified Garage & Career Hub directly
+            // ONLY when no match is launching and no player is already Ready (prevents accidental modal hijack in local MP!).
             if (!modeBarFocused
+                && !DoneButtonManager.IsLaunchingMatchStatic
+                && !DoneButtonManager.IsAnySlotReady()
                 && ProgressionHubUI.LastModalClosedFrame < Time.frameCount - 1
                 && MotorBrawl.Online.OnlineMenuUI.LastModalClosedFrame < Time.frameCount - 1
                 && MotorBrawl.HotPotato.MainMenuModeSelectorUI.LastLobbyModeClosedFrame < Time.frameCount - 1)
@@ -216,8 +219,9 @@ namespace MotorBrawl.Cosmetics
                 bool onlineOccupied = isOnlineLobby && onlineNet.LobbyState != null && onlineNet.LobbyState.Slots != null
                     && i < onlineNet.LobbyState.Slots.Length && onlineNet.LobbyState.Slots[i].Occupied;
                 bool joined = onlineOccupied || (inp != null && inp.Inited() && (_colorPickers[i] == null || _colorPickers[i].enabled));
+                bool isSlotReady = _doneButtons[i] != null && _doneButtons[i].isActive && _doneButtons[i].isReady;
 
-                if (joined && !modeBarFocused && inp != null)
+                if (joined && !modeBarFocused && !isSlotReady && inp != null)
                 {
                     bool up = inp.MenuUp;
                     bool down = inp.MenuDown;
@@ -701,6 +705,16 @@ namespace MotorBrawl.Cosmetics
 
             Transform fBorder = footer.transform.Find("MB_ComicBorder");
             if (fBorder != null) fBorder.SetAsLastSibling();
+
+            // F-266: Disable EventSystem UI Navigation across all Lobby bay & footer buttons so
+            // gamepads never accidentally highlight/submit mouse arrows!
+            foreach (Selectable sel in _canvasObj.GetComponentsInChildren<Selectable>(true))
+            {
+                if (sel == null) continue;
+                Navigation nav = sel.navigation;
+                nav.mode = Navigation.Mode.None;
+                sel.navigation = nav;
+            }
 
             BuildUnlockBanner();
         }

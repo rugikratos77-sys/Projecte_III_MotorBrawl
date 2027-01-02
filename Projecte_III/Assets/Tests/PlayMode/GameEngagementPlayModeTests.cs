@@ -11,6 +11,7 @@ using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 
 namespace MotorBrawl.Tests.PlayMode
 {
@@ -24,6 +25,8 @@ namespace MotorBrawl.Tests.PlayMode
     /// </summary>
     public class GameEngagementPlayModeTests
     {
+        private const BindingFlags AllFlags = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+
         private static Type GetGameType(string fullOrShortName)
         {
             foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
@@ -510,7 +513,7 @@ namespace MotorBrawl.Tests.PlayMode
                     {
                         Assert.IsNull(GameObject.Find("GiantPirateKraken"), "F-264: Giant purple Kraken must be removed from Pirate Galleon.");
                         Assert.IsNotNull(GameObject.Find("GiantPirateTreasureChest"), "F-256: Pirate Galleon must have GiantPirateTreasureChest.");
-                        Assert.IsNotNull(GameObject.Find("GiantPirateParrot"), "F-256: Pirate Galleon must have GiantPirateParrot.");
+                        Assert.IsNull(GameObject.Find("GiantPirateParrot"), "F-267: GiantPirateParrot must be removed from Pirate Galleon.");
                         Assert.IsNotNull(GameObject.Find("PirateSpilledRum_0"), "F-256: Pirate Galleon must have spilled rum barrels.");
                         Type pirateType = GetGameType("MotorBrawl.Derby.PirateComedyArenaBehaviour");
                         object pirateInst = pirateType.GetProperty("Instance").GetValue(null);
@@ -890,6 +893,137 @@ namespace MotorBrawl.Tests.PlayMode
                     UnityEngine.InputSystem.InputSystem.RemoveDevice(virtualPad);
                 GameModeConfig.ResetToDefaults();
                 LocalizationManager.SetLanguage(GameLanguage.English);
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator F266_LobbyGamepadControls_AndLocalMultiplayer_WorkCleanly()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            Gamepad pad1 = UnityEngine.InputSystem.InputSystem.AddDevice<Gamepad>("TestPad1_F266");
+            Gamepad pad2 = UnityEngine.InputSystem.InputSystem.AddDevice<Gamepad>("TestPad2_F266");
+            try
+            {
+                for (int i = 0; i < 4; i++) PlayerPrefs.SetInt("PlayerInputData" + i, -1);
+                PlayerPrefs.Save();
+
+                SceneManager.LoadScene("Current Building Scene");
+                for (int i = 0; i < 4; i++) yield return null;
+
+                // 1. Verify EventSystem Navigation is disabled on Lobby BackButton (prevents gamepad Back hijack)
+                GameObject backBtnGo = GameObject.Find("Back Button");
+                Assert.IsNotNull(backBtnGo, "Lobby Back Button must exist.");
+                Selectable backSel = backBtnGo.GetComponent<Selectable>();
+                Assert.IsNotNull(backSel);
+                Assert.AreEqual(Navigation.Mode.None, backSel.navigation.mode,
+                    "F-266: Lobby Back Button must use Navigation.Mode.None so gamepad never focuses/submits it.");
+
+                Type pmType = GetGameType("PlayersManager");
+                Type piType = GetGameType("PlayerInputs");
+                Type doneMgrType = GetGameType("DoneButtonManager");
+                Type doneBtnType = GetGameType("DoneButtonScript");
+                Type ccType = GetGameType("ChangeColor");
+
+                Component pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                Component doneMgr = UnityEngine.Object.FindObjectOfType(doneMgrType, true) as Component;
+                Assert.IsNotNull(pm);
+                Assert.IsNotNull(doneMgr);
+
+                Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                Transform p1 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 1 });
+                Component pi0 = p0.GetComponent(piType);
+                Component pi1 = p1.GetComponent(piType);
+                Component db0 = (Component)doneMgrType.GetMethod("GetButton", AllFlags).Invoke(doneMgr, new object[] { 0 });
+                Component db1 = (Component)doneMgrType.GetMethod("GetButton", AllFlags).Invoke(doneMgr, new object[] { 1 });
+
+                // Wait past BackButtonScript's initial 0.45s entry grace so any Start->Back regression would fire!
+                yield return new WaitForSecondsRealtime(0.50f);
+
+                // 2. Join P1 via pad1 A (South), release, and confirm P1 joins WITHOUT auto-pressing Start/Ready!
+                yield return TapGamepadButton(pad1, GamepadButton.South);
+                yield return new WaitForSecondsRealtime(0.40f);
+                Assert.IsTrue((bool)piType.GetMethod("Inited", AllFlags).Invoke(pi0, null), "F-266: P1 must join on pad1 South.");
+                Assert.IsTrue((bool)doneBtnType.GetField("isActive", AllFlags).GetValue(db0), "F-266: P1 DoneButton must become active.");
+                Assert.IsFalse((bool)doneBtnType.GetField("isReady", AllFlags).GetValue(db0), "F-266: Joining P1 with A must NOT auto-trigger Ready!");
+
+                // 3. Wait past activation debounce, then press A (South) again on pad1 -> MUST NOT trigger Ready!
+                yield return new WaitForSecondsRealtime(0.25f);
+                yield return TapGamepadButton(pad1, GamepadButton.South);
+                Assert.IsFalse((bool)doneBtnType.GetField("isReady", AllFlags).GetValue(db0),
+                    "F-266: Pressing A (buttonSouth) on Gamepad in Lobby must NEVER trigger Start/Ready!");
+                Assert.AreEqual("Current Building Scene", SceneManager.GetActiveScene().name,
+                    "F-266: Pressing A must keep players in Lobby.");
+
+                // 4. Join P2 via pad2 Start -> P2 joins WITHOUT auto-readying AND Start NEVER exits to Menu!
+                yield return TapGamepadButton(pad2, GamepadButton.Start);
+                yield return new WaitForSecondsRealtime(0.40f);
+                Assert.IsTrue((bool)piType.GetMethod("Inited", AllFlags).Invoke(pi1, null), "F-266: P2 must join on pad2 Start.");
+                Assert.IsTrue((bool)doneBtnType.GetField("isActive", AllFlags).GetValue(db1), "F-266: P2 DoneButton must become active.");
+                Assert.IsFalse((bool)doneBtnType.GetField("isReady", AllFlags).GetValue(db1), "F-266: Joining P2 with Start must NOT auto-trigger Ready!");
+                Assert.AreEqual("Current Building Scene", SceneManager.GetActiveScene().name,
+                    "F-266: Pressing Start on pad2 must NEVER exit Lobby back to Main Menu!");
+
+                // 5. Press Start on pad1 -> P1 marks Ready cleanly and NEVER goes back to Main Menu!
+                yield return new WaitForSecondsRealtime(0.25f);
+                yield return TapGamepadButton(pad1, GamepadButton.Start);
+                Assert.IsTrue((bool)doneBtnType.GetField("isReady", AllFlags).GetValue(db0),
+                    "F-266: Pressing Start on joined pad1 must toggle P1 Ready=true.");
+                Assert.AreEqual("Current Building Scene", SceneManager.GetActiveScene().name,
+                    "F-266: Pressing Start on joined pad1 must NEVER return to Main Menu!");
+
+                // 6. Press B (East) on pad1 while Ready -> UN-READIES P1 instead of kicking everyone to Menu!
+                yield return TapGamepadButton(pad1, GamepadButton.East);
+                Assert.IsFalse((bool)doneBtnType.GetField("isReady", AllFlags).GetValue(db0),
+                    "F-266: Pressing B while Ready must un-ready P1.");
+                Assert.AreEqual("Current Building Scene", SceneManager.GetActiveScene().name,
+                    "F-266: Pressing B while Ready must NOT kick players out of Lobby!");
+
+                // 7. Press B (East) on pad2 (not Ready) -> P2 drops out cleanly without kicking P1 to Menu!
+                yield return TapGamepadButton(pad2, GamepadButton.East);
+                yield return null;
+                Assert.IsFalse((bool)piType.GetMethod("Inited", AllFlags).Invoke(pi1, null),
+                    "F-266: P2 pressing B when not Ready must drop P2 out cleanly.");
+                Assert.IsFalse((bool)doneBtnType.GetField("isActive", AllFlags).GetValue(db1),
+                    "F-266: Dropped-out P2 DoneButton must deactivate.");
+                Assert.IsTrue((bool)piType.GetMethod("Inited", AllFlags).Invoke(pi0, null),
+                    "F-266: P1 must stay joined when P2 drops out.");
+                Assert.AreEqual("Current Building Scene", SceneManager.GetActiveScene().name,
+                    "F-266: P2 dropping out with B must NOT exit Lobby to Main Menu!");
+
+                // 8. P2 re-joins cleanly with pad2 and retains independent distinct color customization!
+                yield return TapGamepadButton(pad2, GamepadButton.South);
+                yield return new WaitForSecondsRealtime(0.40f);
+                Assert.IsTrue((bool)piType.GetMethod("Inited", AllFlags).Invoke(pi1, null),
+                    "F-266: P2 must be able to re-join cleanly after dropping out.");
+                Assert.IsTrue((bool)doneBtnType.GetField("isActive", AllFlags).GetValue(db1),
+                    "F-266: Re-joined P2 DoneButton must re-activate cleanly.");
+
+                Component p0Cc = null, p1Cc = null;
+                foreach (Component cc in UnityEngine.Object.FindObjectsOfType(ccType, true) as Component[])
+                {
+                    if (cc.gameObject.name == "Player1") p0Cc = cc;
+                    else if (cc.gameObject.name == "Player2") p1Cc = cc;
+                }
+                Assert.IsNotNull(p0Cc);
+                Assert.IsNotNull(p1Cc);
+                int c0 = (int)ccType.GetField("currentValue", AllFlags).GetValue(p0Cc);
+                int c1 = (int)ccType.GetField("currentValue", AllFlags).GetValue(p1Cc);
+                Assert.AreNotEqual(c0, c1, "F-266: Re-joined P2 must hold a distinct color from P1!");
+
+                // 9. Direct SceneManager.LoadScene back to Current Building Scene must NEVER duplicate PlayersManager!
+                SceneManager.LoadScene("Current Building Scene");
+                for (int i = 0; i < 3; i++) yield return null;
+                UnityEngine.Object[] allPms = UnityEngine.Object.FindObjectsOfType(pmType, true);
+                Assert.AreEqual(1, allPms.Length,
+                    "F-266: Returning to Lobby via direct SceneManager.LoadScene must never leave duplicate PlayersManagers!");
+            }
+            finally
+            {
+                if (pad1 != null && pad1.added) UnityEngine.InputSystem.InputSystem.RemoveDevice(pad1);
+                if (pad2 != null && pad2.added) UnityEngine.InputSystem.InputSystem.RemoveDevice(pad2);
+                for (int i = 0; i < 4; i++) PlayerPrefs.SetInt("PlayerInputData" + i, -1);
+                PlayerPrefs.Save();
                 LogAssert.ignoreFailingMessages = false;
             }
         }

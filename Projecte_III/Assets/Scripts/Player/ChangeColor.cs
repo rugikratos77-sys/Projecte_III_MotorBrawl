@@ -11,6 +11,7 @@ public class ChangeColor : MonoBehaviour
 
     static List<KeyValuePair<int, Material>> colorList = new List<KeyValuePair<int, Material>>();
     static List<KeyValuePair<int, Material>> defaultColorList = new List<KeyValuePair<int, Material>>();
+    static int s_lastSceneHandle = -1;
 
     [SerializeField] VehicleTriggerAndCollisionEvents player;
     public Button buttonRight, buttonLeft;
@@ -144,9 +145,14 @@ public class ChangeColor : MonoBehaviour
 
     private void OnEnable()
     {
-        PlayerData pd = player != null ? player.GetComponentInParent<PlayerData>() : null;
-        bool isSlotZero = pd != null && pd.id == 0;
-        EnsureColorListLoaded(isSlotZero);
+        // F-266: Reset static color pool ONCE per Lobby scene load (never when slot 0 re-enables mid-Lobby,
+        // which used to unclaim P2-P4's colors!). Also run EnsureColorAssignedNow() so dropping out and
+        // re-joining a Lobby bay immediately restores controls and distinct car color!
+        int sceneHandle = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
+        bool newScene = sceneHandle != s_lastSceneHandle;
+        if (newScene) s_lastSceneHandle = sceneHandle;
+        EnsureColorListLoaded(newScene);
+        EnsureColorAssignedNow();
     }
 
     private void OnDisable()
@@ -193,11 +199,13 @@ public class ChangeColor : MonoBehaviour
 
     private void Update()
     {
+        if (playerInputs == null) playerInputs = GetComponent<PlayerMenuInputsPressed>();
         if (playerInputs == null) return;
         if (MotorBrawl.Cosmetics.HatPickerLobbyUI.IsAnyGalleryOpen
             || MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen
             || MotorBrawl.Engagement.ProgressionHubUI.IsAnyModalOpen
-            || MotorBrawl.HotPotato.MainMenuModeSelectorUI.IsLobbyModePanelFocused)
+            || MotorBrawl.HotPotato.MainMenuModeSelectorUI.IsLobbyModePanelFocused
+            || DoneButtonManager.IsSlotReady(playerInputs.playerId))
             return;
         // When this player moved controller focus to the Hat row (via Up/Down), Left/Right switches hats instead of car color
         if (MotorBrawl.Cosmetics.HatPickerLobbyUI.IsHatRowFocused(playerInputs.playerId))
@@ -273,33 +281,37 @@ public class ChangeColor : MonoBehaviour
 
     public void IncreaseColorId()
     {
-        if (playerInputs != null)
-            MotorBrawl.Cosmetics.HatPickerLobbyUI.SetFocusedRow(playerInputs.playerId, MotorBrawl.Cosmetics.HatPickerLobbyUI.LobbyFocusRow.Color);
+        if (UnityEngine.EventSystems.EventSystem.current != null)
+            UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
+        if (playerInputs == null) playerInputs = GetComponent<PlayerMenuInputsPressed>();
+        if (playerInputs == null || !playerInputs.Inited() || DoneButtonManager.IsSlotReady(playerInputs.playerId))
+            return;
+
+        MotorBrawl.Cosmetics.HatPickerLobbyUI.SetFocusedRow(playerInputs.playerId, MotorBrawl.Cosmetics.HatPickerLobbyUI.LobbyFocusRow.Color);
 
         randomSFX = Random.Range(1, 5);
         if (AudioManager.Instance != null)
             AudioManager.Instance.Play_SFX("ChangeCarColor" + randomSFX + "_SFX");
 
         PressButton(buttonRight);
-
-        if (playerInputs == null || !playerInputs.UsesKeyboard())
-            return;
         SetNewColor(1);
     }
 
     public void DecreaseColorId()
     {
-        if (playerInputs != null)
-            MotorBrawl.Cosmetics.HatPickerLobbyUI.SetFocusedRow(playerInputs.playerId, MotorBrawl.Cosmetics.HatPickerLobbyUI.LobbyFocusRow.Color);
+        if (UnityEngine.EventSystems.EventSystem.current != null)
+            UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
+        if (playerInputs == null) playerInputs = GetComponent<PlayerMenuInputsPressed>();
+        if (playerInputs == null || !playerInputs.Inited() || DoneButtonManager.IsSlotReady(playerInputs.playerId))
+            return;
+
+        MotorBrawl.Cosmetics.HatPickerLobbyUI.SetFocusedRow(playerInputs.playerId, MotorBrawl.Cosmetics.HatPickerLobbyUI.LobbyFocusRow.Color);
 
         randomSFX = Random.Range(1, 5);
         if (AudioManager.Instance != null)
             AudioManager.Instance.Play_SFX("ChangeCarColor" + randomSFX + "_SFX");
 
         PressButton(buttonLeft);
-
-        if (playerInputs == null || !playerInputs.UsesKeyboard())
-            return;
         SetNewColor(-1);
     }
 

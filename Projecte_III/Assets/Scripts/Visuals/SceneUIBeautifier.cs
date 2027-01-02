@@ -881,6 +881,18 @@ namespace MotorBrawl.Visuals
                 }
             }
 
+            // 7. F-266: Disable EventSystem UI Navigation on ALL Lobby buttons (BackButton, DoneButtons,
+            //    ChangeColor arrows, etc.) and clear any selection so Gamepad inputs NEVER submit BackButton!
+            foreach (Selectable sel in Object.FindObjectsOfType<Selectable>(true))
+            {
+                if (sel == null) continue;
+                Navigation nav = sel.navigation;
+                nav.mode = Navigation.Mode.None;
+                sel.navigation = nav;
+            }
+            if (UnityEngine.EventSystems.EventSystem.current != null)
+                UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
+
             LastLobbyBeautifySceneHandle = SceneManager.GetActiveScene().handle;
         }
 

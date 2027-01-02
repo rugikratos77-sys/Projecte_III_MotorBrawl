@@ -193,32 +193,112 @@ public class InputSystem : MonoBehaviour
         return controllers.ToArray();
     }
 
+    public static bool IsDeviceConnected(int deviceId)
+    {
+        if (deviceId < 0) return false;
+        var devices = UnityEngine.InputSystem.InputSystem.devices;
+        for (int i = 0; i < devices.Count; i++)
+        {
+            if (devices[i] != null && devices[i].deviceId == deviceId)
+                return true;
+        }
+        return false;
+    }
+
+    public static UnityEngine.InputSystem.Gamepad FindGamepadByDeviceId(int deviceId)
+    {
+        if (deviceId < 0) return null;
+        var pads = UnityEngine.InputSystem.Gamepad.all;
+        for (int i = 0; i < pads.Count; i++)
+        {
+            if (pads[i] != null && pads[i].deviceId == deviceId)
+                return pads[i];
+        }
+        return null;
+    }
+
+    public static bool IsIntentionalKeyboardJoinKeyPressed(UnityEngine.InputSystem.Keyboard kb)
+    {
+        if (kb == null) return false;
+        // F-266: Only intentional gameplay/confirm keys join Keyboard+Mouse in Local Multiplayer;
+        // Escape, Tab, F-keys, or clicking Lobby UI buttons NEVER silently spawn a phantom Keyboard P2!
+        return kb.enterKey.isPressed
+            || kb.numpadEnterKey.isPressed
+            || kb.spaceKey.isPressed
+            || kb.wKey.isPressed
+            || kb.aKey.isPressed
+            || kb.sKey.isPressed
+            || kb.dKey.isPressed
+            || kb.upArrowKey.isPressed
+            || kb.downArrowKey.isPressed
+            || kb.leftArrowKey.isPressed
+            || kb.rightArrowKey.isPressed;
+    }
+
+    public static bool IsIntentionalGamepadJoinPressed(UnityEngine.InputSystem.Gamepad gp)
+    {
+        if (gp == null) return false;
+        // F-266: Join explicitly via Start, South (A/Cross), or Right Trigger (never B/Back, Y/Garage, Select, or stick drift!).
+        return gp.startButton.isPressed
+            || gp.buttonSouth.isPressed
+            || gp.rightTrigger.ReadValue() > 0.55f;
+    }
+
     // Plantejat pel mode multijugador
     public ControlData GetActiveControllerData()
     {
+        return GetActiveControllerData(allowMouseJoin: false);
+    }
+
+    public ControlData GetActiveControllerData(bool allowMouseJoin)
+    {
         EnsureControls();
 
-        // Check activeControl on ActivateController first (only when actively pressed)
-        if (controls.Quad.ActivateController.activeControl != null
-            && (controls.Quad.ActivateController.IsPressed()
-                || controls.Quad.ActivateController.activeControl.EvaluateMagnitude() > INPUT_THRESHOLD))
+        // 1. Check all connected Gamepads first with intentional join inputs (never B/Y/Select/stick noise!)
+        var pads = UnityEngine.InputSystem.Gamepad.all;
+        for (int i = 0; i < pads.Count; i++)
         {
-            var activeDevice = controls.Quad.ActivateController.activeControl.device;
-            ControlData matched = TryRegisterActiveDevice(activeDevice);
-            if (matched != null) return matched;
-        }
-
-        // Also check any Gamepad pressing Start, South (A/Cross), or any face/trigger button so controllers always join reliably on macOS
-        foreach (var gp in UnityEngine.InputSystem.Gamepad.all)
-        {
+            var gp = pads[i];
             if (gp == null) continue;
-            if (gp.startButton.isPressed || gp.buttonSouth.isPressed || gp.rightTrigger.ReadValue() > INPUT_THRESHOLD)
+            if (IsIntentionalGamepadJoinPressed(gp))
             {
                 ControlData matched = TryRegisterActiveDevice(gp);
                 if (matched != null) return matched;
             }
         }
 
+        // 2. Check Keyboard ONLY for intentional join keys (Enter, Space, WASD, Arrows — never Esc/Tab/F8)
+        var kb = UnityEngine.InputSystem.Keyboard.current;
+        if (IsIntentionalKeyboardJoinKeyPressed(kb))
+        {
+            ControlData matched = TryRegisterActiveDevice(kb);
+            if (matched != null) return matched;
+        }
+
+        // 3. Mouse join ONLY when explicitly requested (e.g. clicking an unoccupied dark bay overlay),
+        //    NEVER when clicking Mode/Map/AI/Garage/Back/Color/Hat UI controls!
+        if (allowMouseJoin)
+        {
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse != null && mouse.leftButton.isPressed)
+            {
+                ControlData matched = TryRegisterActiveDevice(mouse);
+                if (matched != null) return matched;
+            }
+        }
+
+        return null;
+    }
+
+    public ControlData TryRegisterKeyboardDirectly()
+    {
+        EnsureControls();
+        var kb = UnityEngine.InputSystem.Keyboard.current;
+        if (kb != null)
+            return TryRegisterActiveDevice(kb);
+        var mouse = UnityEngine.InputSystem.Mouse.current;
+        if (mouse != null)
+            return TryRegisterActiveDevice(mouse);
         return null;
     }
 

@@ -223,12 +223,17 @@ namespace MotorBrawl.CrownRush
 
             if (!_matchStarted)
             {
-                Transform p0 = _playersManager.GetPlayer(0);
-                if (p0 != null)
+                int limit = _playersManager.players != null ? Mathf.Min(4, _playersManager.players.Length) : 0;
+                for (int i = 0; i < limit; i++)
                 {
-                    PlayerVehicleScript v0 = p0.GetComponent<PlayerVehicleScript>();
-                    if (v0 != null && v0.raceStarted)
+                    Transform p = _playersManager.GetPlayer(i);
+                    if (p == null || !p.gameObject.activeInHierarchy) continue;
+                    PlayerVehicleScript pv = p.GetComponent<PlayerVehicleScript>();
+                    if (pv != null && pv.raceStarted)
+                    {
                         StartCrownRushNow();
+                        break;
+                    }
                 }
 
                 if (_crownVisual != null)

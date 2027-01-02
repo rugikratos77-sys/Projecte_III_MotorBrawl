@@ -258,7 +258,7 @@ namespace MotorBrawl.HotPotato
             // F-150: Pressing SELECT / Back / View / Share on any gamepad (or Tab on keyboard) toggles Lobby Mode panel focus!
             bool toggleSelect = Input.GetKeyDown(KeyCode.Tab);
             bool padLeft = false, padRight = false, padUp = false, padDown = false;
-            bool padAccept = false, padBack = false, padLb = false, padRb = false;
+            bool padAccept = false, padBack = false, padStart = false, padLb = false, padRb = false;
             bool stickLeftHeld = false, stickRightHeld = false, stickUpHeld = false, stickDownHeld = false;
 
             var pads = UnityEngine.InputSystem.Gamepad.all;
@@ -273,6 +273,7 @@ namespace MotorBrawl.HotPotato
                 if (g.dpad.down.wasPressedThisFrame) padDown = true;
                 if (g.buttonSouth.wasPressedThisFrame) padAccept = true;
                 if (g.buttonEast.wasPressedThisFrame) padBack = true;
+                if (g.startButton.wasPressedThisFrame) padStart = true;
                 if (g.leftShoulder.wasPressedThisFrame) padLb = true;
                 if (g.rightShoulder.wasPressedThisFrame) padRb = true;
                 Vector2 ls = g.leftStick.ReadValue();
@@ -301,7 +302,7 @@ namespace MotorBrawl.HotPotato
             if (!IsLobbyModePanelFocused) return;
 
             bool kbBack = Input.GetKeyDown(KeyCode.Escape);
-            if (padBack || kbBack)
+            if (padBack || padStart || kbBack)
             {
                 SetLobbyModePanelFocused(false);
                 PlayClickSfx(0.7f);

@@ -2299,3 +2299,22 @@
   - Full EditMode: **`110/110` passed (`0` failures)** including F-263 disabled-map & cycling checks.
   - Full PlayMode: **`106/106` passed (`0` failures)** including F-264 `GiantPirateKraken == null` assertion and `MemoryBudgetPlayModeTests` (`274 -> 274` materials, **`delta=0`**, `551.8 -> 551.8 MB`).
   - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.
+
+
+
+---
+
+## Fix F-266 & Visual Refinement F-267 (`feature/game-engagement`): Lobby Gamepad Controls & Local Multiplayer Overhaul + Pirate Galleon Parrot Removal
+- **Lobby Gamepad Controls & Full Local Multiplayer Overhaul (F-266 — `DoneButtonScript.cs`, `BackButtonScript.cs`, `InputSystem.cs`, `PlayerInputs.cs`, `InactiveScreensManager.cs`, `DoneButtonManager.cs`, `PlayersManager.cs`, `ChangeColor.cs`, `HatPickerLobbyUI.cs`, `SceneUIBeautifier.cs`, `PlayersHUDManager.cs`, `InitPlayerManager.cs`, `DerbyArenaManager.cs`, `RaceCircuitManager.cs`, `CrownRushManager.cs`, `HotPotatoManager.cs`, `CameraNavFollowScript.cs`, `InGameMenu.cs`, `FinishRoundMenu.cs`, `MainMenuModeSelectorUI.cs`)**:
+  - **Fixed Gamepad `A` Auto-Pressing Start (`DoneButtonScript.cs`)**: Gamepad Ready toggle now triggers strictly on rising-edge `Start` (`<Gamepad>/start`), never on `A` / `buttonSouth` (`MenuAccept`), with release-arming (`ActivateForPlayer`) + `0.18s` activation debounce so pressing `Start` or `A` to join a bay never auto-readies the player; displays localized `READY!` / `PRESS START` states and locks bay customization once Ready.
+  - **Fixed Gamepad `Start` Returning to Menu & Smart Per-Controller `B` (`BackButtonScript.cs`, `SceneUIBeautifier.cs`, `HatPickerLobbyUI.cs`, `MainMenuModeSelectorUI.cs`)**: Disabled `Navigation.Mode.None` across all Lobby `Selectable`s (including `Back Button`, `DoneBttn`, color/hat/trail/neon arrows) and cleared EventSystem selection; replaced legacy `Input.GetKeyDown(KeyCode.Escape)` with physical `Keyboard.current.escapeKey` and explicitly blocked Return-to-Menu whenever any gamepad presses `Start`; pressing `B` (`buttonEast`) on a joined controller now un-readies that player first, drops P2–P4 out of their bay cleanly without kicking P1 to Menu, and returns to Menu cleanly only from an un-readied P1 or empty Lobby.
+  - **Hardened 2–4 Player Local Multiplayer Lifecycle (`InputSystem.cs`, `PlayerInputs.cs`, `InactiveScreensManager.cs`, `DoneButtonManager.cs`, `PlayersManager.cs`, `ChangeColor.cs`, arena managers)**:
+    - Eliminated phantom Keyboard P2 spawns when clicking Lobby UI controls (mouse join now binds strictly via clicking an unoccupied bay overlay; keyboard join requires intentional gameplay keys; modal/mode-bar overlays block background bay joins; scene-entry held buttons wait for release).
+    - Added per-device direct Gamepad menu polling with a `0.58` stick deadzone + Arrow/WASD keyboard parity, live Lobby disconnect cleanup, race-free `InactiveScreensManager` join-in-flight tracking + `DropOutSlot` with clean re-join, scene-handle-scoped `ChangeColor` pool reset + mouse arrow support for all joined bays, and `PlayersManager` duplicate prevention on direct `SceneManager.LoadScene` returns (clearing saved `PlayerInputData` prefs on Menu exit).
+    - Updated `DoneButtonManager`, `PlayersManager`, `PlayersHUDManager`, `InitPlayerManager`, `DerbyArenaManager`, `RaceCircuitManager`, `CrownRushManager`, `HotPotatoManager`, `CameraNavFollowScript`, and `InGameMenu` to respect actual joined human/AI slots (including non-contiguous bays after dropout) and multi-player pause handling.
+- **Removed Giant Pirate Parrot from Pirate Galleon Arena (F-267 — `NewArenasBuilder.cs`)**:
+  - Removed `GiantPirateParrot` geometry, unused parrot materials, and `ParrotPivot`/`ParrotWingL`/`ParrotWingR` wiring from `BuildPirateGalleonArena`.
+- **Verification Results**:
+  - Full EditMode: **`110/110` passed (`0` failures)**.
+  - Full PlayMode: **`107/107` passed (`0` failures)** including new `F266_LobbyGamepadControls_AndLocalMultiplayer_WorkCleanly` (verifying `Navigation.Mode.None`, `A` never triggers Ready, `Start` never goes back and toggles Ready cleanly, `B` un-readies and drops P2 cleanly with re-join + distinct colors, and zero duplicate `PlayersManager`), `F267` `GiantPirateParrot == null` assertion, and `MemoryBudgetPlayModeTests` (`277 -> 277` materials, **`delta=0`**, `580.5 -> 580.6 MB`).
+  - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.

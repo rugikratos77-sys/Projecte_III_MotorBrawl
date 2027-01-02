@@ -123,6 +123,7 @@ public class FinishRoundMenu : MonoBehaviour
         _transitioning = true;
         MotorBrawl.Core.CampaignSession.ExitCampaign(openCampaignModalNext: false);
         MotorBrawl.Core.TournamentSession.EndTournament();
+        PlayerInputs.ClearSavedLocalBindings();
         // F-141: Disconnect active Online session cleanly before leaving Victory screen to Main Menu!
         var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
         if (onlineNet != null && onlineNet.IsOnlineSessionActive)

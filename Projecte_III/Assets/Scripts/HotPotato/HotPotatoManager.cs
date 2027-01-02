@@ -98,10 +98,10 @@ namespace MotorBrawl.HotPotato
                 return;
 
             var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
-            bool isOnline = onlineNet != null && onlineNet.IsOnlineSessionActive;
+            bool useExplicitSlots = (onlineNet != null && onlineNet.IsOnlineSessionActive) || _playersManager.HasExplicitLocalSlotLayout;
 
             int count = Mathf.Clamp(_playersManager.numOfPlayers, 2, _playersManager.players.Length);
-            if (isOnline)
+            if (useExplicitSlots)
             {
                 int maxSlot = 1;
                 for (int i = 0; i < _playersManager.players.Length; i++)
@@ -117,8 +117,8 @@ namespace MotorBrawl.HotPotato
             // Infinite respawns on falling off the map: lives are only affected by bomb detonation.
             for (int i = 0; i < _playersManager.players.Length; i++)
             {
-                if (!isOnline && i >= count) break;
-                if (isOnline && !_playersManager.IsSlotActiveForCurrentSession(i)) continue;
+                if (!useExplicitSlots && i >= count) break;
+                if (useExplicitSlots && !_playersManager.IsSlotActiveForCurrentSession(i)) continue;
                 Transform p = _playersManager.GetPlayer(i);
                 if (p == null) continue;
                 VehicleTriggerAndCollisionEvents events = p.GetComponent<VehicleTriggerAndCollisionEvents>();
@@ -201,13 +201,16 @@ namespace MotorBrawl.HotPotato
 
             if (!_bombStarted)
             {
-                Transform p0 = _playersManager.GetPlayer(0);
-                if (p0 != null)
+                int limit = _playersManager.players != null ? Mathf.Min(4, _playersManager.players.Length) : 0;
+                for (int i = 0; i < limit; i++)
                 {
-                    PlayerVehicleScript v0 = p0.GetComponent<PlayerVehicleScript>();
-                    if (v0 != null && v0.raceStarted)
+                    Transform p = _playersManager.GetPlayer(i);
+                    if (p == null || !p.gameObject.activeInHierarchy) continue;
+                    PlayerVehicleScript pv = p.GetComponent<PlayerVehicleScript>();
+                    if (pv != null && pv.raceStarted)
                     {
                         StartHotPotatoNow();
+                        break;
                     }
                 }
                 AnimateBombVisualElements(GameModeConfig.HotPotatoBombDuration, 1f);

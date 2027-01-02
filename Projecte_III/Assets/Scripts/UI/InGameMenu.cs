@@ -271,12 +271,13 @@ public class InGameMenu : MonoBehaviour
             gameStarted = true;
             return true;
         }
-        if (playersManager == null) return false;
-        Transform p0 = playersManager.GetPlayer(0);
-        if (p0 != null)
+        if (playersManager == null || playersManager.players == null) return false;
+        for (int i = 0; i < playersManager.players.Length; i++)
         {
-            PlayerVehicleScript v0 = p0.GetComponent<PlayerVehicleScript>();
-            if (v0 != null && v0.raceStarted)
+            Transform p = playersManager.GetPlayer(i);
+            if (p == null || !p.gameObject.activeInHierarchy) continue;
+            PlayerVehicleScript v = p.GetComponent<PlayerVehicleScript>();
+            if (v != null && v.raceStarted)
             {
                 gameStarted = true;
                 return true;
@@ -287,7 +288,7 @@ public class InGameMenu : MonoBehaviour
 
     bool IsManagingDeviceInput(int _inputDeviceOrigin)
     {
-        if (playerManaging == null) return true;
+        if (playerManaging == null || playerManaging.deviceId < 0) return true;
         return _inputDeviceOrigin == playerManaging.deviceId;
     }
 
@@ -387,6 +388,7 @@ public class InGameMenu : MonoBehaviour
         _transitioning = true;
         MotorBrawl.Core.CampaignSession.ExitCampaign(openCampaignModalNext: false);
         MotorBrawl.Core.TournamentSession.EndTournament();
+        PlayerInputs.ClearSavedLocalBindings();
         // F-141: Disconnect any active Online session immediately before returning to Menu so LAN beacons
         // stop right away and connected peers get notified cleanly without hanging during transition!
         var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;

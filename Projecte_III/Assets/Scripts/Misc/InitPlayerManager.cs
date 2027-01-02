@@ -52,10 +52,10 @@ public class InitPlayerManager : MonoBehaviour
         bool isSoccer = MotorBrawl.Core.GameModeConfig.IsSoccerArena;
         bool isNukeDesk = MotorBrawl.Core.GameModeConfig.IsNukeDeskArena;
         var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
-        bool isOnline = onlineNet != null && onlineNet.IsOnlineSessionActive;
+        bool useExplicitSlots = (onlineNet != null && onlineNet.IsOnlineSessionActive) || playersManager.HasExplicitLocalSlotLayout;
 
         int activeCount = 0;
-        if (isOnline)
+        if (useExplicitSlots)
         {
             for (int i = 0; i < playersManager.players.Length; i++)
             {
@@ -93,10 +93,10 @@ public class InitPlayerManager : MonoBehaviour
             : Vector3.zero;
 
         int spawnIdx = 0;
-        int loopEnd = isOnline ? playersManager.players.Length : Mathf.Min(playersManager.numOfPlayers, playersManager.players.Length);
+        int loopEnd = useExplicitSlots ? playersManager.players.Length : Mathf.Min(playersManager.numOfPlayers, playersManager.players.Length);
         for (int i = 0; i < loopEnd; i++)
         {
-            if (isOnline && !playersManager.IsSlotActiveForCurrentSession(i))
+            if (useExplicitSlots && !playersManager.IsSlotActiveForCurrentSession(i))
                 continue;
 
             Transform currPlayer = playersManager.GetPlayer(i);

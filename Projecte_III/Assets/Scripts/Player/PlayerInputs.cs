@@ -17,6 +17,10 @@ public class PlayerInputs : MonoBehaviour
     bool inputPathChecked = false;
 
     bool generalInputsEnabled = true, menuInputsEnabled = true;
+    private const float LobbyStickDeadzone = 0.58f;
+    private static int _lobbyEntrySceneHandle = -1;
+    private static readonly HashSet<int> _lobbyEntryHeldDeviceIds = new HashSet<int>();
+
     int itCount = 0;
     int _cachedSceneHandle = -1;
     bool _inLobbyScene = false;
@@ -52,12 +56,69 @@ public class PlayerInputs : MonoBehaviour
 
 
     public float ForwardFloat { get { return forward; } }
-    public float BackwardFloat { get { return forward; } }
+    public float BackwardFloat { get { return backward; } }
     public float RightFloat { get { return forward + backward; } }
     public float LeftFloat { get { return forward + backward; } }
     public float SteerLeftStrength { get { return Mathf.Clamp01(left); } }
     public float SteerRightStrength { get { return Mathf.Clamp01(right); } }
-    public float DriftFloat { get { return forward; } }
+    public float DriftFloat { get { return drift; } }
+    public int PlayerId => playerId;
+    public int MainDeviceId => (controlData != null && controlData.Length > 0 && controlData[0] != null) ? controlData[0].mainDeviceId : -1;
+
+    public static void ClearSavedLocalBindings()
+    {
+        for (int i = 0; i < 4; i++)
+            PlayerPrefs.SetInt("PlayerInputData" + i, -1);
+        PlayerPrefs.Save();
+    }
+
+    private static bool IsAnyLobbyOverlayBlockingJoin()
+    {
+        return MotorBrawl.Cosmetics.HatPickerLobbyUI.IsAnyGalleryOpen
+            || MotorBrawl.Online.OnlineMenuUI.IsAnyModalOpen
+            || MotorBrawl.Engagement.ProgressionHubUI.IsAnyModalOpen
+            || MotorBrawl.HotPotato.MainMenuModeSelectorUI.IsLobbyModePanelFocused
+            || MotorBrawl.Online.OnlineChatUI.IsTypingChat
+            || MotorBrawl.Online.OnlineChatUI.WasClosedThisFrame
+            || MotorBrawl.Cosmetics.HatPickerLobbyUI.LastGalleryClosedFrame >= Time.frameCount - 1
+            || MotorBrawl.Online.OnlineMenuUI.LastModalClosedFrame >= Time.frameCount - 1
+            || MotorBrawl.Engagement.ProgressionHubUI.LastModalClosedFrame >= Time.frameCount - 1
+            || MotorBrawl.HotPotato.MainMenuModeSelectorUI.LastLobbyModeClosedFrame >= Time.frameCount - 1
+            || DoneButtonManager.IsLaunchingMatchStatic;
+    }
+
+    private static void SyncLobbyEntryHeldDevices(Scene activeScene)
+    {
+        if (activeScene.handle != _lobbyEntrySceneHandle)
+        {
+            _lobbyEntrySceneHandle = activeScene.handle;
+            _lobbyEntryHeldDeviceIds.Clear();
+            var pads = UnityEngine.InputSystem.Gamepad.all;
+            for (int i = 0; i < pads.Count; i++)
+            {
+                var gp = pads[i];
+                if (gp != null && InputSystem.IsIntentionalGamepadJoinPressed(gp))
+                    _lobbyEntryHeldDeviceIds.Add(gp.deviceId);
+            }
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb != null && InputSystem.IsIntentionalKeyboardJoinKeyPressed(kb))
+                _lobbyEntryHeldDeviceIds.Add(kb.deviceId);
+            return;
+        }
+
+        if (_lobbyEntryHeldDeviceIds.Count == 0) return;
+
+        var padsNow = UnityEngine.InputSystem.Gamepad.all;
+        for (int i = 0; i < padsNow.Count; i++)
+        {
+            var gp = padsNow[i];
+            if (gp != null && _lobbyEntryHeldDeviceIds.Contains(gp.deviceId) && !InputSystem.IsIntentionalGamepadJoinPressed(gp))
+                _lobbyEntryHeldDeviceIds.Remove(gp.deviceId);
+        }
+        var kbNow = UnityEngine.InputSystem.Keyboard.current;
+        if (kbNow != null && _lobbyEntryHeldDeviceIds.Contains(kbNow.deviceId) && !InputSystem.IsIntentionalKeyboardJoinKeyPressed(kbNow))
+            _lobbyEntryHeldDeviceIds.Remove(kbNow.deviceId);
+    }
 
     public bool Forward { get { return forward > InputSystem.INPUT_THRESHOLD; } }
     public bool Backward { get { return backward > InputSystem.INPUT_THRESHOLD; } }
@@ -145,6 +206,12 @@ public class PlayerInputs : MonoBehaviour
                     if (!_inLobbyScene)
                         break;
 
+                    SyncLobbyEntryHeldDevices(activeScene);
+
+                    // F-266: Never let live button presses join an empty Lobby bay underneath an open modal
+                    // or while the Lobby top Mode bar is focused!
+                    bool overlayBlockingJoin = IsAnyLobbyOverlayBlockingJoin();
+
                     for (int i = 0; i <= playerId; i++)
                     {
                         if (i == playerId)
@@ -164,11 +231,21 @@ public class PlayerInputs : MonoBehaviour
                                     return;
                                 }
                             }
-                            else
+                            else if (!overlayBlockingJoin)
                             {
-                                controlData[0] = inputSystem.GetActiveControllerData();
-                                if (controlData[0] != null)
-                                    PlayerPrefs.SetInt(playerInputPath, controlData[0].mainDeviceId);
+                                InputSystem.ControlData candidate = inputSystem.GetActiveControllerData(allowMouseJoin: false);
+                                if (candidate != null)
+                                {
+                                    if (_lobbyEntryHeldDeviceIds.Contains(candidate.mainDeviceId))
+                                    {
+                                        inputSystem.ReleaseController(candidate.mainDeviceId);
+                                    }
+                                    else
+                                    {
+                                        controlData[0] = candidate;
+                                        PlayerPrefs.SetInt(playerInputPath, controlData[0].mainDeviceId);
+                                    }
+                                }
                             }
                         }
                         else
@@ -197,6 +274,24 @@ public class PlayerInputs : MonoBehaviour
                 }
                 else
                 {
+                    // F-266: If a bound local Gamepad physically disconnects in the Lobby, cleanly free its bay
+                    // so the remaining players are never soft-locked waiting for a missing controller!
+                    Scene activeScene = SceneManager.GetActiveScene();
+                    if (activeScene.handle != _cachedSceneHandle)
+                    {
+                        _cachedSceneHandle = activeScene.handle;
+                        _inLobbyScene = !string.IsNullOrEmpty(activeScene.name) && activeScene.name.Contains("Building Scene");
+                    }
+                    if (_inLobbyScene && controlData[0].deviceType == InputSystem.DeviceTypes.CONTROLLER
+                        && !InputSystem.IsDeviceConnected(controlData[0].mainDeviceId))
+                    {
+                        InactiveScreensManager ism = FindObjectOfType<InactiveScreensManager>();
+                        if (ism != null)
+                            ism.DropOutSlot(playerId);
+                        else
+                            ResetControlData();
+                        break;
+                    }
                     UpdateInputs();
                 }
 
@@ -241,12 +336,59 @@ public class PlayerInputs : MonoBehaviour
         /// Menu Inputs
         if (menuInputsEnabled)
         {
-            mUp = inputSystem.GetKeyData(InputSystem.KeyCodes.MENU_UP, controlData).pressed;
-            mDown = inputSystem.GetKeyData(InputSystem.KeyCodes.MENU_DOWN, controlData).pressed;
-            mRight = inputSystem.GetKeyData(InputSystem.KeyCodes.MENU_RIGHT, controlData).pressed;
-            mLeft = inputSystem.GetKeyData(InputSystem.KeyCodes.MENU_LEFT, controlData).pressed;
-            mAccept = inputSystem.GetKeyData(InputSystem.KeyCodes.MENU_ACCEPT, controlData).pressed;
-            mDecline = inputSystem.GetKeyData(InputSystem.KeyCodes.MENU_DECLINE, controlData).pressed;
+            // F-266: Poll each player's own bound device(s) cleanly with a firm 0.58 stick deadzone so
+            // mild analog stick drift NEVER triggers phantom Lobby jumps, AND Keyboard players get
+            // Arrow keys + WASD + Enter/Space seamlessly across up to 4 independent local players!
+            mUp = mDown = mRight = mLeft = mAccept = mDecline = false;
+            bool polledDirect = false;
+            if (controlData != null)
+            {
+                for (int idx = 0; idx < controlData.Length; idx++)
+                {
+                    var cd = controlData[idx];
+                    if (cd == null) continue;
+                    if (cd.deviceType == InputSystem.DeviceTypes.CONTROLLER)
+                    {
+                        var gp = InputSystem.FindGamepadByDeviceId(cd.mainDeviceId);
+                        if (gp != null)
+                        {
+                            polledDirect = true;
+                            Vector2 ls = gp.leftStick.ReadValue();
+                            if (gp.dpad.up.isPressed || ls.y > LobbyStickDeadzone) mUp = true;
+                            if (gp.dpad.down.isPressed || ls.y < -LobbyStickDeadzone) mDown = true;
+                            if (gp.dpad.right.isPressed || ls.x > LobbyStickDeadzone) mRight = true;
+                            if (gp.dpad.left.isPressed || ls.x < -LobbyStickDeadzone) mLeft = true;
+                            if (gp.buttonSouth.isPressed) mAccept = true;
+                            if (gp.buttonEast.isPressed) mDecline = true;
+                            if (generalInputsEnabled && gp.startButton.isPressed) start = true;
+                        }
+                    }
+                    else if (cd.deviceType == InputSystem.DeviceTypes.KEYBOARD)
+                    {
+                        var kb = UnityEngine.InputSystem.Keyboard.current;
+                        if (kb != null && kb.deviceId == cd.mainDeviceId)
+                        {
+                            polledDirect = true;
+                            if (kb.wKey.isPressed || kb.upArrowKey.isPressed) mUp = true;
+                            if (kb.sKey.isPressed || kb.downArrowKey.isPressed) mDown = true;
+                            if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) mRight = true;
+                            if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) mLeft = true;
+                            if (kb.enterKey.isPressed || kb.numpadEnterKey.isPressed || kb.spaceKey.isPressed) mAccept = true;
+                            if (kb.escapeKey.isPressed || kb.backspaceKey.isPressed) mDecline = true;
+                        }
+                    }
+                }
+            }
+
+            if (!polledDirect)
+            {
+                mUp = inputSystem.GetKeyData(InputSystem.KeyCodes.MENU_UP, controlData).pressed;
+                mDown = inputSystem.GetKeyData(InputSystem.KeyCodes.MENU_DOWN, controlData).pressed;
+                mRight = inputSystem.GetKeyData(InputSystem.KeyCodes.MENU_RIGHT, controlData).pressed;
+                mLeft = inputSystem.GetKeyData(InputSystem.KeyCodes.MENU_LEFT, controlData).pressed;
+                mAccept = inputSystem.GetKeyData(InputSystem.KeyCodes.MENU_ACCEPT, controlData).pressed;
+                mDecline = inputSystem.GetKeyData(InputSystem.KeyCodes.MENU_DECLINE, controlData).pressed;
+            }
         }
     }
 
@@ -275,12 +417,41 @@ public class PlayerInputs : MonoBehaviour
         }
         inputPathChecked = true;
     }
+    public bool TryBindKeyboardFromOverlayClick()
+    {
+        if (Inited()) return false;
+        if (inputSystem == null)
+        {
+            GameObject inputObj = GameObject.FindGameObjectWithTag("InputSystem");
+            if (inputObj != null) inputSystem = inputObj.GetComponent<InputSystem>();
+        }
+        if (inputSystem == null) return false;
+        InputSystem.ControlData kbData = inputSystem.TryRegisterKeyboardDirectly();
+        if (kbData == null) return false;
+        if (controlData == null || controlData.Length == 0)
+            controlData = new InputSystem.ControlData[1];
+        controlData[0] = kbData;
+        inputPathChecked = true;
+        PlayerPrefs.SetInt(playerInputPath, kbData.mainDeviceId);
+        return true;
+    }
+
     public bool UsesKeyboard()
     {
         if (controlData == null) return false;
         for (int i = 0; i < controlData.Length; i++)
         {
             if (controlData[i] != null && controlData[i].deviceType == InputSystem.DeviceTypes.KEYBOARD) return true;
+        }
+        return false;
+    }
+
+    public bool UsesGamepad()
+    {
+        if (controlData == null) return false;
+        for (int i = 0; i < controlData.Length; i++)
+        {
+            if (controlData[i] != null && controlData[i].deviceType == InputSystem.DeviceTypes.CONTROLLER) return true;
         }
         return false;
     }
@@ -296,7 +467,19 @@ public class PlayerInputs : MonoBehaviour
 
     public void ResetControlData()
     {
+        if (controlData != null && inputSystem != null)
+        {
+            for (int i = 0; i < controlData.Length; i++)
+            {
+                if (controlData[i] != null)
+                    inputSystem.ReleaseController(controlData[i].mainDeviceId);
+            }
+        }
         controlData = new InputSystem.ControlData[1] { null };
+        inputPathChecked = true;
+        forward = backward = right = left = drift = 0f;
+        start = escape = shootForward = shootBackward = shootLeft = shootRight = false;
+        mUp = mDown = mRight = mLeft = mAccept = mDecline = false;
         PlayerPrefs.SetInt(playerInputPath, -1);
     }
 

@@ -107,8 +107,10 @@ public class CameraNavFollowScript : MonoBehaviour
                 {
                     Transform p = players.GetPlayer(i);
                     _cachedVehicles[i] = p != null ? p.GetComponent<PlayerVehicleScript>() : null;
+                    if (firstPlayer == null && _cachedVehicles[i] != null && players.IsSlotActiveForCurrentSession(i))
+                        firstPlayer = _cachedVehicles[i];
                 }
-                if (_cachedVehicles.Length > 0)
+                if (firstPlayer == null && _cachedVehicles.Length > 0)
                     firstPlayer = _cachedVehicles[0];
             }
         }

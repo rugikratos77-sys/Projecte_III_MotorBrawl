@@ -1,10 +1,31 @@
 using System.Collections;
-using System.Collections.Generic;
-using UnityEngine;
 using TMPro;
+using UnityEngine;
 
 public class DoneButtonManager : MonoBehaviour
 {
+    private static DoneButtonManager _activeInstance;
+
+    public static bool IsLaunchingMatchStatic => _activeInstance != null && _activeInstance.loadingLevel;
+
+    public static bool IsSlotReady(int playerId)
+    {
+        if (_activeInstance == null) return false;
+        DoneButtonScript btn = _activeInstance.GetButton(playerId);
+        return btn != null && btn.isActive && btn.isReady;
+    }
+
+    public static bool IsAnySlotReady()
+    {
+        if (_activeInstance == null || _activeInstance.doneButtonScripts == null) return false;
+        for (int i = 0; i < _activeInstance.doneButtonScripts.Length; i++)
+        {
+            DoneButtonScript b = _activeInstance.doneButtonScripts[i];
+            if (b != null && b.isActive && b.isReady) return true;
+        }
+        return false;
+    }
+
     [SerializeField] internal Color selectedBttnImgColor;
     [SerializeField] Color readyBttnImgColor;
 
@@ -16,18 +37,27 @@ public class DoneButtonManager : MonoBehaviour
     bool loadingLevel = false;
 
     PlayersManager playersManager;
+    InactiveScreensManager inactiveScreensManager;
     DoneButtonScript[] doneButtonScripts;
 
     // Start is called before the first frame update
     void Start()
     {
+        _activeInstance = this;
         GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
         if (pmObj != null) playersManager = pmObj.GetComponent<PlayersManager>();
+        inactiveScreensManager = FindObjectOfType<InactiveScreensManager>();
         doneButtonScripts = new DoneButtonScript[transform.childCount];
         for (int i = 0; i < doneButtonScripts.Length; i++)
         {
             doneButtonScripts[i] = transform.GetChild(i).GetComponent<DoneButtonScript>();
         }
+    }
+
+    private void OnDestroy()
+    {
+        if (_activeInstance == this)
+            _activeInstance = null;
     }
 
     // Update is called once per frame
@@ -40,17 +70,44 @@ public class DoneButtonManager : MonoBehaviour
         }
     }
 
+    int CountActiveButtons()
+    {
+        if (doneButtonScripts == null) return 0;
+        int active = 0;
+        for (int i = 0; i < doneButtonScripts.Length; i++)
+            if (doneButtonScripts[i] != null && doneButtonScripts[i].isActive) active++;
+        return active;
+    }
+
     bool AllPlayersReady()
     {
-        if (doneButtonScripts == null || doneButtonScripts.Length == 0 || doneButtonScripts[0] == null || !doneButtonScripts[0].isActive)
+        if (doneButtonScripts == null || doneButtonScripts.Length == 0)
             return false;
 
-        foreach (DoneButtonScript button in doneButtonScripts)
+        // F-266: Never launch while another local player's join animation is still in flight!
+        if (inactiveScreensManager == null)
+            inactiveScreensManager = FindObjectOfType<InactiveScreensManager>();
+        if (inactiveScreensManager != null && inactiveScreensManager.HasAnyJoinInFlight())
+            return false;
+
+        int activeCount = 0;
+        for (int i = 0; i < doneButtonScripts.Length; i++)
         {
-            if (button != null && button.isActive && !button.isReady) return false;
+            DoneButtonScript button = doneButtonScripts[i];
+            if (button == null) continue;
+            if (button.isActive)
+            {
+                activeCount++;
+                if (!button.isReady) return false;
+            }
+            else if (inactiveScreensManager != null && inactiveScreensManager.IsSlotJoined(i))
+            {
+                // Slot is joined but its DoneButton isn't active yet — wait!
+                return false;
+            }
         }
 
-        return true;
+        return activeCount > 0;
     }
 
     public DoneButtonScript GetButton(int _idx)
@@ -62,7 +119,7 @@ public class DoneButtonManager : MonoBehaviour
 
     IEnumerator ChangeSceneEvent()
     {
-        yield return new WaitForSeconds(0.5f);
+        yield return new WaitForSecondsRealtime(0.45f);
         if (!AllPlayersReady())
         {
             loadingLevel = false;
@@ -70,26 +127,31 @@ public class DoneButtonManager : MonoBehaviour
         }
         foreach (DoneButtonScript button in doneButtonScripts)
         {
-            if (button != null) StartCoroutine(button.LerpBttnImgColor(readyBttnImgColor));
+            if (button != null && button.isActive) StartCoroutine(button.LerpBttnImgColor(readyBttnImgColor));
         }
-        yield return new WaitForSeconds(0.2f);
+        yield return new WaitForSecondsRealtime(0.20f);
         if (!AllPlayersReady())
         {
             loadingLevel = false;
             foreach (DoneButtonScript button in doneButtonScripts)
             {
-                if (button != null) StartCoroutine(button.LerpBttnImgColor(Color.white));
+                if (button != null && button.isActive) StartCoroutine(button.LerpBttnImgColor(Color.white));
             }
             yield break;
         }
+
+        int activeHumanButtons = CountActiveButtons();
+        if (activeHumanButtons > 0)
+            buttonsActive = activeHumanButtons;
+
         if (!activateWith1Player && buttonsActive == 1)
         {
-            if (doneButtonScripts[0] != null) doneButtonScripts[0].SetReady();
-            loadingLevel = false;
-            foreach (DoneButtonScript button in doneButtonScripts)
+            for (int i = 0; i < doneButtonScripts.Length; i++)
             {
-                if (button != null) StartCoroutine(button.LerpBttnImgColor(Color.white));
+                if (doneButtonScripts[i] != null && doneButtonScripts[i].isActive)
+                    doneButtonScripts[i].SetReadyState(false);
             }
+            loadingLevel = false;
             yield break;
         }
 
@@ -120,25 +182,50 @@ public class DoneButtonManager : MonoBehaviour
             yield break;
         }
 
-        int humanCount = Mathf.Clamp(buttonsActive, 1, playersManager.players.Length);
+        // F-266: Inspect ACTUAL joined human slots (supports both contiguous P1..P4 AND non-contiguous bays
+        // if e.g. P2 dropped out leaving P1 + P3!) so a human player's car NEVER gets turned into a CPU bot!
+        int maxSlots = playersManager.players.Length;
+        bool[] isHumanSlot = new bool[maxSlots];
+        int humanCount = 0;
+        for (int i = 0; i < maxSlots; i++)
+        {
+            DoneButtonScript btn = GetButton(i);
+            Transform pt = playersManager.GetPlayer(i);
+            PlayerInputs pi = pt != null ? pt.GetComponent<PlayerInputs>() : null;
+            bool joined = (btn != null && btn.isActive) || (pi != null && pi.Inited());
+            isHumanSlot[i] = joined;
+            if (joined) humanCount++;
+        }
+        if (humanCount == 0)
+        {
+            isHumanSlot[0] = true;
+            humanCount = 1;
+        }
+
         int totalPlayers = MotorBrawl.Core.GameModeConfig.ComputeTotalActivePlayers(
             humanCount,
             MotorBrawl.Core.GameModeConfig.EffectiveAiPlayerCount);
+        int aiSlotsToFill = Mathf.Max(0, totalPlayers - humanCount);
 
-        for (int i = 0; i < playersManager.players.Length; i++)
+        for (int i = 0; i < maxSlots; i++)
         {
             Transform playerTrans = playersManager.GetPlayer(i);
             if (playerTrans == null) continue;
             PlayerVehicleScript pv = playerTrans.GetComponent<PlayerVehicleScript>();
             GameObject slotRoot = playerTrans.parent != null ? playerTrans.parent.gameObject : playerTrans.gameObject;
+            Transform chasis = playerTrans.Find("vehicleChasis");
+            Transform numTxt = chasis != null ? chasis.Find("PlayerNumText") : null;
+            TextMeshPro tmPro = numTxt != null ? numTxt.GetComponent<TextMeshPro>() : null;
 
-            if (i < humanCount)
+            if (isHumanSlot[i])
             {
                 slotRoot.SetActive(true);
                 if (pv != null) pv.iaEnabled = false;
+                if (tmPro != null) tmPro.text = "P" + (i + 1);
             }
-            else if (i < totalPlayers)
+            else if (aiSlotsToFill > 0)
             {
+                aiSlotsToFill--;
                 slotRoot.SetActive(true);
                 if (changeColorManager != null && i < changeColorManager.childCount)
                 {
@@ -151,9 +238,6 @@ public class DoneButtonManager : MonoBehaviour
                 }
                 if (pv != null) pv.iaEnabled = true;
 
-                Transform chasis = playerTrans.Find("vehicleChasis");
-                Transform numTxt = chasis != null ? chasis.Find("PlayerNumText") : null;
-                TextMeshPro tmPro = numTxt != null ? numTxt.GetComponent<TextMeshPro>() : null;
                 if (tmPro != null)
                 {
                     tmPro.text = "CPU";
@@ -171,6 +255,8 @@ public class DoneButtonManager : MonoBehaviour
         }
 
         playersManager.numOfPlayers = totalPlayers;
+        playersManager.HasExplicitLocalSlotLayout = true;
+
         // F-173: When Tournament mode is selected locally, capture the live roster (colors, hats, CPUs)
         // and launch Round 1 of the Mario Kart Grand Prix Cup!
         if (!MotorBrawl.Core.CampaignSession.IsActive && MotorBrawl.Core.GameModeConfig.IsTournamentModeEnabled)

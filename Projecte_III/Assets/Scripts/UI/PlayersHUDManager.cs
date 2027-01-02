@@ -17,15 +17,16 @@ public class PlayersHUDManager : MonoBehaviour
         int playersNum = pm != null ? pm.numOfPlayers : playerHud.Length;
         playersNum = Mathf.Clamp(playersNum, 1, playerHud.Length);
         var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
-        bool useActualSlotState = onlineNet != null && onlineNet.IsOnlineSessionActive && pm != null && pm.players != null;
+        bool useActualSlotState = pm != null && pm.players != null
+            && ((onlineNet != null && onlineNet.IsOnlineSessionActive) || pm.HasExplicitLocalSlotLayout);
 
         for (int i = 0; i < playerHud.Length; i++)
         {
             playerHud[i] = transform.GetChild(i).GetComponent<PlayersHUD>();
             if (playerHud[i] == null) continue;
             playerHud[i].id = i;
-            // F-028 / F-141: Show active slots cleanly without shifting off-screen; in Online Mode respect
-            // non-contiguous active slots (e.g. P1 + P3 with P2 empty) so real human HUD cards never vanish!
+            // F-028 / F-141 / F-266: Show active slots cleanly without shifting off-screen; respect
+            // actual active slot roots (both humans and AI bots, including non-contiguous P1 + P3!) in Online & Local MP!
             bool slotActive = useActualSlotState
                 ? (i < pm.players.Length && pm.GetPlayer(i) != null && pm.GetPlayer(i).parent != null && pm.GetPlayer(i).parent.gameObject.activeSelf)
                 : (i < playersNum);

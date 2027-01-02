@@ -13,11 +13,30 @@ public class PlayersManager : MonoBehaviour
     public Transform[] players;
     //[SerializeField] Transform[] modifiers;
     bool sceneLoaded = false;
+    internal bool HasExplicitLocalSlotLayout = false;
 
 
     // Start is called before the first frame update
     void Awake()
     {
+        // F-266: Never allow two DontDestroyOnLoad PlayersManagers (8 stacked cars!) when returning
+        // to Current Building Scene directly via SceneManager.LoadScene (e.g. SCRAP / Tournament / Menu).
+        PlayersManager[] existing = FindObjectsOfType<PlayersManager>(true);
+        for (int i = 0; i < existing.Length; i++)
+        {
+            PlayersManager other = existing[i];
+            if (other == null || other == this) continue;
+            other.tag = "Untagged";
+            for (int c = 0; c < other.transform.childCount; c++)
+            {
+                PlayerData pd = other.transform.GetChild(c).GetComponent<PlayerData>();
+                if (pd != null) SceneManager.sceneLoaded -= pd.OnSceneLoaded;
+            }
+            SceneManager.sceneLoaded -= other.OnSceneLoaded;
+            other.gameObject.SetActive(false);
+            Destroy(other.gameObject);
+        }
+
         DontDestroyOnLoad(gameObject);
         SceneManager.sceneLoaded += OnSceneLoaded;
     }
@@ -28,20 +47,41 @@ public class PlayersManager : MonoBehaviour
     }
     public void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (sceneLoaded) return;
-
         if (scene.name.Contains("Menu"))
         {
-            // Do nothing
+            // F-266: Destroy stale persisted PlayersManager whenever returning to Main Menu cleanly
+            tag = "Untagged";
+            for (int c = 0; c < transform.childCount; c++)
+            {
+                PlayerData pd = transform.GetChild(c).GetComponent<PlayerData>();
+                if (pd != null) SceneManager.sceneLoaded -= pd.OnSceneLoaded;
+            }
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            gameObject.SetActive(false);
+            Destroy(gameObject);
+            return;
         }
         else if (scene.name.Contains("Building Scene"))
         {
-            //for (int i = 0; i < transform.childCount; i++)
-            //{
-            //    transform.GetChild(i).gameObject.SetActive(true);
-            //}
+            // F-266: If this PlayersManager already completed a match and Building Scene reloads fresh,
+            // retire this stale instance so the fresh Lobby scene's PlayersManager owns all 4 bays cleanly!
+            if (sceneLoaded)
+            {
+                tag = "Untagged";
+                for (int c = 0; c < transform.childCount; c++)
+                {
+                    PlayerData pd = transform.GetChild(c).GetComponent<PlayerData>();
+                    if (pd != null) SceneManager.sceneLoaded -= pd.OnSceneLoaded;
+                }
+                SceneManager.sceneLoaded -= OnSceneLoaded;
+                gameObject.SetActive(false);
+                Destroy(gameObject);
+            }
+            return;
         }
-        else
+
+        if (sceneLoaded) return;
+
         {
             if (gameMode == GameModes.MONO)
             {
@@ -51,12 +91,11 @@ public class PlayersManager : MonoBehaviour
             }
             else
             {
-                // F-141: When Online Multiplayer already configured active slots (which may be non-contiguous if
-                // a middle bay disconnected before launch), preserve each slot's configured activeSelf instead of
-                // blindly overwriting slots with i < numOfPlayers!
+                // F-141 / F-266: Preserve configured active slots when Online Multiplayer OR Local Multiplayer
+                // explicitly assigned slots (supports non-contiguous bays like P1 + P3 after P2 drops out!).
                 var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
-                bool preserveOnlineSlots = onlineNet != null && onlineNet.IsOnlineSessionActive;
-                if (!preserveOnlineSlots)
+                bool preserveExplicitSlots = (onlineNet != null && onlineNet.IsOnlineSessionActive) || HasExplicitLocalSlotLayout;
+                if (!preserveExplicitSlots)
                 {
                     for (int i = 0; i < transform.childCount; i++)
                     {
@@ -109,6 +148,12 @@ public class PlayersManager : MonoBehaviour
         if (gameMode == GameModes.MONO)
             return slotIdx == 0;
 
+        if (HasExplicitLocalSlotLayout)
+        {
+            Transform p = players[slotIdx];
+            return p.parent != null ? p.parent.gameObject.activeSelf : p.gameObject.activeSelf;
+        }
+
         return slotIdx < numOfPlayers;
     }
 
@@ -125,7 +170,7 @@ public class PlayersManager : MonoBehaviour
             Transform p = players[i];
             if (p == null) continue;
 
-            bool shouldActivate = isOnline ? IsSlotActiveForCurrentSession(i) : (i < numOfPlayers);
+            bool shouldActivate = (isOnline || HasExplicitLocalSlotLayout) ? IsSlotActiveForCurrentSession(i) : (i < numOfPlayers);
             if (!shouldActivate) continue;
 
             p.gameObject.SetActive(true);

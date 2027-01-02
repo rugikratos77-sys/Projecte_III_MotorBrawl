@@ -845,8 +845,9 @@ namespace MotorBrawl.Race
 
             var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
             bool isOnline = onlineNet != null && onlineNet.IsOnlineSessionActive;
+            bool useExplicitSlots = isOnline || _playersManager.HasExplicitLocalSlotLayout;
 
-            if (isOnline)
+            if (useExplicitSlots)
             {
                 bool[] activeMask = new bool[4];
                 int limit = Mathf.Min(4, _playersManager.players.Length);
@@ -861,10 +862,10 @@ namespace MotorBrawl.Race
             }
 
             int gridIdx = 0;
-            int loopEnd = isOnline ? Mathf.Min(4, _playersManager.players.Length) : Mathf.Clamp(_playersManager.numOfPlayers, 1, _playersManager.players.Length);
+            int loopEnd = useExplicitSlots ? Mathf.Min(4, _playersManager.players.Length) : Mathf.Clamp(_playersManager.numOfPlayers, 1, _playersManager.players.Length);
             for (int i = 0; i < loopEnd; i++)
             {
-                if (isOnline && !_playersManager.IsSlotActiveForCurrentSession(i)) continue;
+                if (useExplicitSlots && !_playersManager.IsSlotActiveForCurrentSession(i)) continue;
                 Transform car = _playersManager.GetPlayer(i);
                 if (car == null) continue;
 

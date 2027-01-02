@@ -1290,10 +1290,10 @@ namespace MotorBrawl.Derby
             if (_playersManager == null || _playersManager.players == null || _playersManager.players.Length == 0) return;
 
             var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
-            bool isOnline = onlineNet != null && onlineNet.IsOnlineSessionActive;
+            bool useExplicitSlots = (onlineNet != null && onlineNet.IsOnlineSessionActive) || _playersManager.HasExplicitLocalSlotLayout;
 
             int activeCount = 0;
-            if (isOnline)
+            if (useExplicitSlots)
             {
                 for (int i = 0; i < _playersManager.players.Length; i++)
                     if (_playersManager.IsSlotActiveForCurrentSession(i)) activeCount++;
@@ -1322,10 +1322,10 @@ namespace MotorBrawl.Derby
                 : _arenaCenter;
 
             int spawnIdx = 0;
-            int loopEnd = isOnline ? _playersManager.players.Length : count;
+            int loopEnd = useExplicitSlots ? _playersManager.players.Length : count;
             for (int i = 0; i < loopEnd; i++)
             {
-                if (isOnline && !_playersManager.IsSlotActiveForCurrentSession(i)) continue;
+                if (useExplicitSlots && !_playersManager.IsSlotActiveForCurrentSession(i)) continue;
                 Transform car = _playersManager.GetPlayer(i);
                 if (car == null || spawnIdx >= spawns.Length) continue;
 

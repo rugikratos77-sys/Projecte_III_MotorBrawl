@@ -1042,14 +1042,12 @@ namespace MotorBrawl.Derby
                 }
             }
 
-            // 4 Pirate Cannon-Barrel Bumpers + Live Absurd Comedy Mayhem (F-256 / F-264: removed purple Kraken)!
+            // 4 Pirate Cannon-Barrel Bumpers + Live Absurd Comedy Mayhem (F-256 / F-264 / F-267: removed purple Kraken & giant parrot)!
             Material eyeWhiteMat = getSolidMat("PirateGooglyWhite", Color.white, 0.80f, true);
             Material eyeBlackMat = getSolidMat("PirateGooglyPupil", new Color(0.06f, 0.06f, 0.10f, 1f), 0.90f, true);
             Material duckYellowMat = getSolidMat("PirateRubberDuck", new Color(1.00f, 0.88f, 0.08f, 1f), 0.65f, false);
             Material duckOrangeMat = getSolidMat("PirateDuckBeak", new Color(1.00f, 0.46f, 0.06f, 1f), 0.55f, false);
             Material rumPoolMat = createTransparentUnlitMat(new Color(0.88f, 0.48f, 0.08f, 0.74f));
-            Material parrotRedMat = getSolidMat("PirateParrotRed", CartoonUITheme.HotCrimson, 0.45f, false);
-            Material parrotBlueMat = getSolidMat("PirateParrotBlue", CartoonUITheme.ArcadeBlue, 0.45f, false);
             Material sharkFinMat = getSolidMat("PirateSharkFin", new Color(0.32f, 0.44f, 0.56f, 1f), 0.52f, false);
 
             Vector3[] bumpers =
@@ -1100,17 +1098,7 @@ namespace MotorBrawl.Derby
                 CreateDecoPrimitive(PrimitiveType.Cylinder, "BarrelHoop", rumObj.transform, new Vector3((r == 0 ? -2.8f : 2.8f), 1.05f, 1.4f), Quaternion.Euler(0f, r * 140f + 25f, 82f), new Vector3(2.35f, 0.45f, 2.35f), ironMat);
             }
 
-            // 5. GIANT CARTOON PIRATE PARROT perched on the Port Rim + CIRCLING CARTOON SHARK FIN + SEA RUBBER DUCKIES!
-            GameObject parrotRoot = new GameObject("GiantPirateParrot");
-            parrotRoot.transform.SetParent(arenaRoot.transform, false);
-            parrotRoot.transform.localPosition = new Vector3(-31.5f, 2.5f, 16.5f);
-            CreateDecoPrimitive(PrimitiveType.Sphere, "ParrotBody", parrotRoot.transform, new Vector3(0f, 3.2f, 0f), Quaternion.identity, new Vector3(4.6f, 6.2f, 4.4f), parrotRedMat);
-            CreateDecoPrimitive(PrimitiveType.Sphere, "ParrotHead", parrotRoot.transform, new Vector3(0f, 7.2f, -0.4f), Quaternion.identity, new Vector3(3.6f, 3.4f, 3.6f), parrotRedMat);
-            CreateDecoPrimitive(PrimitiveType.Sphere, "ParrotBeak", parrotRoot.transform, new Vector3(0f, 7.0f, -2.5f), Quaternion.identity, new Vector3(1.6f, 1.9f, 2.4f), duckYellowMat);
-            CreateDecoPrimitive(PrimitiveType.Sphere, "ParrotEyePatch", parrotRoot.transform, new Vector3(1.2f, 7.6f, -1.5f), Quaternion.identity, new Vector3(1.1f, 1.1f, 0.7f), eyeBlackMat);
-            GameObject wingL = CreateDecoPrimitive(PrimitiveType.Cube, "ParrotWingL", parrotRoot.transform, new Vector3(-2.6f, 3.8f, 0.4f), Quaternion.identity, new Vector3(3.8f, 0.75f, 2.8f), parrotBlueMat);
-            GameObject wingR = CreateDecoPrimitive(PrimitiveType.Cube, "ParrotWingR", parrotRoot.transform, new Vector3( 2.6f, 3.8f, 0.4f), Quaternion.identity, new Vector3(3.8f, 0.75f, 2.8f), parrotBlueMat);
-
+            // 5. CIRCLING CARTOON SHARK FIN + SEA RUBBER DUCKIES (F-267: removed GiantPirateParrot)!
             GameObject sharkOrbit = new GameObject("CirclingSharkOrbit");
             sharkOrbit.transform.SetParent(arenaRoot.transform, false);
             sharkOrbit.transform.localPosition = new Vector3(0f, -10.0f, 0f);
@@ -1129,9 +1117,6 @@ namespace MotorBrawl.Derby
             var comedy = arenaRoot.AddComponent<PirateComedyArenaBehaviour>();
             comedy.RumPuddleCenters = rumSpots;
             comedy.TreasureChestLid = chestLidPivot.transform;
-            comedy.ParrotPivot = parrotRoot.transform;
-            comedy.ParrotWingL = wingL.transform;
-            comedy.ParrotWingR = wingR.transform;
             comedy.SharkOrbitPivot = sharkOrbit.transform;
             comedy.SeaDuckies = seaDucks;
             comedy.CannonBarrels = cannonBarrels;
