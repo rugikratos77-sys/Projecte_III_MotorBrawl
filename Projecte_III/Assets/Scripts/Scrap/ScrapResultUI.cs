@@ -67,6 +67,10 @@ namespace MotorBrawl.Scrap
         private readonly Vector2 _panelRestPos = new Vector2(0f, -12f);
 
         public bool IsOpen { get; private set; }
+
+        private static bool IsOnlineClientSession =>
+            MotorBrawl.Online.OnlineMultiplayerManager.Instance != null
+            && MotorBrawl.Online.OnlineMultiplayerManager.Instance.IsClientOnly;
         public int LastDisplayedWavesSurvived => ScrapCatalog.ComputeWavesSurvived(_victory, _waveReached);
         public string LastHeroSurvivedText => _heroSurvivedText != null ? _heroSurvivedText.text : string.Empty;
 
@@ -320,6 +324,7 @@ namespace MotorBrawl.Scrap
             UpdateWavePips();
             ResetParticles(victory);
 
+            bool isOnlineClient = IsOnlineClientSession;
             _first = canRetryWave ? 0 : 1;
             _buttons[0].gameObject.SetActive(canRetryWave);
             for (int i = _first; i < _buttons.Length; i++)
@@ -327,6 +332,7 @@ namespace MotorBrawl.Scrap
                 float x = (i - (_first + 2) * .5f) * 298f;
                 ((RectTransform)_buttons[i].transform).anchoredPosition = new Vector2(x, -210f);
                 _buttons[i].transform.localScale = Vector3.one;
+                _buttons[i].interactable = !isOnlineClient;
             }
 
             IsOpen = true;
@@ -488,10 +494,21 @@ namespace MotorBrawl.Scrap
             _reactor.SetText(LocalizationManager.Get("scrap.reactor", "REACTOR") + "   {0}%", _percent);
             string retryBase = LocalizationManager.Get("scrap.result.retry", "RETRY WAVE");
             _labels[0].text = _retriesRemaining > 0 ? $"{retryBase} ({_retriesRemaining})" : retryBase;
-            _labels[1].text = LocalizationManager.Get("scrap.result.again", LocalizationManager.Get("PLAY AGAIN", "PLAY AGAIN"));
-            _labels[2].text = LocalizationManager.Get("scrap.result.lobby", LocalizationManager.Get("BACK TO LOBBY", "BACK TO LOBBY"));
-            if (_hint != null)
-                _hint.text = LocalizationManager.TranslateText("D-PAD / ARROWS: Move  |  A / ENTER: Select");
+            if (IsOnlineClientSession)
+            {
+                // F-269 (#17): Clearly inform Online Clients that Host controls Play Again / Back to Lobby!
+                _labels[1].text = LocalizationManager.Get("scrap.result.waiting_host", "WAITING FOR HOST...");
+                _labels[2].text = LocalizationManager.Get("scrap.result.host_controls", "HOST CONTROLS LOBBY");
+                if (_hint != null)
+                    _hint.text = LocalizationManager.Get("scrap.result.waiting_host_hint", "WAITING FOR HOST TO CONTINUE...");
+            }
+            else
+            {
+                _labels[1].text = LocalizationManager.Get("scrap.result.again", LocalizationManager.Get("PLAY AGAIN", "PLAY AGAIN"));
+                _labels[2].text = LocalizationManager.Get("scrap.result.lobby", LocalizationManager.Get("BACK TO LOBBY", "BACK TO LOBBY"));
+                if (_hint != null)
+                    _hint.text = LocalizationManager.TranslateText("D-PAD / ARROWS: Move  |  A / ENTER: Select");
+            }
         }
 
         private void Select(int index)
@@ -701,7 +718,7 @@ namespace MotorBrawl.Scrap
 
         private void Choose(int index)
         {
-            if (!IsOpen || index < _first) return;
+            if (!IsOpen || index < _first || IsOnlineClientSession) return;
             Hide();
             _actions[index]?.Invoke();
         }

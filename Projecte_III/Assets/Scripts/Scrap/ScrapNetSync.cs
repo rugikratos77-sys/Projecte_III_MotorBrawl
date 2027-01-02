@@ -199,8 +199,18 @@ namespace MotorBrawl.Scrap
             target.Wave = (byte)Mathf.Clamp(eng.Wave, 1, 255);
             target.Objective = eng.CurrentObjective;
             target.Difficulty = eng.Difficulty;
-            target.ObjectiveProgressA = eng.ObjectiveState.GetNetworkProgressA();
-            target.ObjectiveProgressB = eng.ObjectiveState.GetNetworkProgressB();
+            // F-269 (#17): Carry final TotalKills & TotalScrapEarned inside ObjectiveProgressA/B during
+            // Victory/Defeat (unused on result screen) so ScrapStatePacket stays exactly 80 bytes!
+            if (eng.Phase == ScrapPhase.Victory || eng.Phase == ScrapPhase.Defeat)
+            {
+                target.ObjectiveProgressA = (ushort)Mathf.Clamp(eng.TotalKills, 0, ushort.MaxValue);
+                target.ObjectiveProgressB = (ushort)Mathf.Clamp(eng.TotalScrapEarned, 0, ushort.MaxValue);
+            }
+            else
+            {
+                target.ObjectiveProgressA = eng.ObjectiveState.GetNetworkProgressA();
+                target.ObjectiveProgressB = eng.ObjectiveState.GetNetworkProgressB();
+            }
             target.PhaseTimeTenths = (ushort)Mathf.Clamp(Mathf.RoundToInt(eng.GetPhaseRemainingSeconds() * 10f), 0, ushort.MaxValue);
             target.ReactorHp = (ushort)Mathf.Clamp(Mathf.CeilToInt(eng.ReactorHp), 0, ushort.MaxValue);
             target.ReactorMaxHp = (ushort)Mathf.Clamp(Mathf.CeilToInt(eng.ReactorMaxHp), 1, ushort.MaxValue);
@@ -604,14 +614,22 @@ namespace MotorBrawl.Scrap
                 _mgr.ShopUI.Close();
             }
 
-            if (phaseChanged && (pkt.Phase == ScrapPhase.Victory || pkt.Phase == ScrapPhase.Defeat) && _mgr.ResultUI != null)
+            if (phaseChanged && (pkt.Phase == ScrapPhase.Victory || pkt.Phase == ScrapPhase.Defeat))
             {
-                float ratio = pkt.ReactorMaxHp > 0 ? pkt.ReactorHp / (float)pkt.ReactorMaxHp : 0f;
-                string defeatKey = pkt.ReactorHp == 0 ? "scrap.defeat.reactor_destroyed" : "scrap.defeat.team_wiped";
-                _mgr.ResultUI.Show(
-                    pkt.Phase == ScrapPhase.Victory,
-                    pkt.Phase == ScrapPhase.Victory ? "scrap.victory.subtitle" : defeatKey,
-                    pkt.Wave, displayTotal, 0, 0, ratio, canRetryWave: false, retriesRemaining: retries);
+                bool won = pkt.Phase == ScrapPhase.Victory;
+                int totalKills = pkt.ObjectiveProgressA;
+                int totalScrapEarned = pkt.ObjectiveProgressB;
+                if (_mgr.ResultUI != null)
+                {
+                    float ratio = pkt.ReactorMaxHp > 0 ? pkt.ReactorHp / (float)pkt.ReactorMaxHp : 0f;
+                    string defeatKey = pkt.ReactorHp == 0 ? "scrap.defeat.reactor_destroyed" : "scrap.defeat.team_wiped";
+                    _mgr.ResultUI.Show(
+                        won,
+                        won ? "scrap.victory.subtitle" : defeatKey,
+                        pkt.Wave, displayTotal, totalKills, totalScrapEarned, ratio, canRetryWave: false, retriesRemaining: retries);
+                }
+                // F-269 (#17): Award Online Client Career XP, Coins, Mastery & Post-Match Progression banner!
+                MotorBrawl.Engagement.MatchEngagementTracker.RecordClientScrapOutcome(won, pkt.Wave, totalKills);
             }
             else if (phaseChanged && pkt.Phase != ScrapPhase.Victory && pkt.Phase != ScrapPhase.Defeat && _mgr.ResultUI != null && _mgr.ResultUI.IsOpen)
             {

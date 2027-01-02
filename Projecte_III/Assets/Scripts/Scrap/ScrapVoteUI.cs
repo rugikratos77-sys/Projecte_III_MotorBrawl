@@ -1,8 +1,10 @@
 using System;
 using MotorBrawl.Core;
+using MotorBrawl.Online;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using Theme = MotorBrawl.Visuals.CartoonUITheme;
 
@@ -41,6 +43,13 @@ namespace MotorBrawl.Scrap
         private int _wave, _seconds;
 
         public bool IsOpen { get; private set; }
+
+        private static bool IsOnlineClientSession =>
+            OnlineMultiplayerManager.Instance != null && OnlineMultiplayerManager.Instance.IsClientOnly;
+
+        private static int LocalPointerSlot => IsOnlineClientSession
+            ? Mathf.Clamp(OnlineMultiplayerManager.Instance.LocalSlotIndex, 0, ScrapMatchEngine.MaxPlayers - 1)
+            : 0;
 
         public static ScrapVoteUI Create(Action<int, int> onPlayerCastVote)
         {
@@ -190,7 +199,7 @@ namespace MotorBrawl.Scrap
                 var button = face.gameObject.AddComponent<Button>();
                 button.targetGraphic = face;
                 button.navigation = new Navigation { mode = Navigation.Mode.None };
-                button.onClick.AddListener(() => ui._voters[0].Cast(index));
+                button.onClick.AddListener(() => ui._voters[LocalPointerSlot].Cast(index));
             }
 
             private static TextMeshProUGUI Effect(Transform root, string name, float y, Color color,
@@ -299,7 +308,20 @@ namespace MotorBrawl.Scrap
 
             private Keys ReadKeys()
             {
+                bool isOnlineClient = IsOnlineClientSession;
+                if (isOnlineClient && _slot != LocalPointerSlot)
+                    return 0;
+
                 PlayerInputs input = _slot < (_ui._inputs?.Length ?? 0) ? _ui._inputs[_slot] : null;
+                bool useDirectLocalDevice = isOnlineClient
+                    || (OnlineMultiplayerManager.Instance != null
+                        && OnlineMultiplayerManager.Instance.IsHost
+                        && _slot == 0
+                        && (input == null || !input.Inited()));
+
+                if (useDirectLocalDevice)
+                    return ReadDirectLocalKeys();
+
                 if (input == null) return 0;
                 Keys held = 0;
                 if (input.MenuLeft) held |= Keys.Left;
@@ -308,8 +330,34 @@ namespace MotorBrawl.Scrap
                 return held;
             }
 
+            private static Keys ReadDirectLocalKeys()
+            {
+                if (OnlineChatUI.IsTypingChat || OnlineChatUI.WasClosedThisFrame)
+                    return 0;
+                Keys held = 0;
+                Keyboard kb = Keyboard.current;
+                if (kb != null)
+                {
+                    if (kb.leftArrowKey.isPressed || kb.aKey.isPressed) held |= Keys.Left;
+                    if (kb.rightArrowKey.isPressed || kb.dKey.isPressed) held |= Keys.Right;
+                    if (kb.enterKey.isPressed || kb.numpadEnterKey.isPressed || kb.spaceKey.isPressed) held |= Keys.Accept;
+                }
+                var pads = Gamepad.all;
+                for (int i = 0; i < pads.Count; i++)
+                {
+                    Gamepad pad = pads[i];
+                    if (pad == null) continue;
+                    float x = pad.leftStick.x.ReadValue();
+                    if (pad.dpad.left.isPressed || x < -0.55f) held |= Keys.Left;
+                    if (pad.dpad.right.isPressed || x > 0.55f) held |= Keys.Right;
+                    if (pad.buttonSouth.isPressed) held |= Keys.Accept;
+                }
+                return held;
+            }
+
             private bool CanAct => _ui.IsOpen && _ui._seconds > 0 && _last.Active && !_last.IsCpu
-                && Time.timeScale > 0 && _actionFrame != Time.frameCount;
+                && Time.timeScale > 0 && _actionFrame != Time.frameCount
+                && (!IsOnlineClientSession || _slot == LocalPointerSlot);
 
             internal void Poll()
             {

@@ -378,6 +378,20 @@ namespace MotorBrawl.Core
         public bool IsSlotCpu(int slotIndex) =>
             slotIndex >= 0 && slotIndex < MaxPlayers && _isCpu[slotIndex];
 
+        /// <summary>
+        /// F-269 (#10): Marks a Tournament slot as CPU (or human) mid-Cup so a disconnected online Client
+        /// remains CPU-driven across all subsequent Tournament rounds instead of reverting to an uncontrolled car.
+        /// </summary>
+        public void SetSlotCpu(int slotIndex, bool isCpu, string overrideName = null)
+        {
+            if (slotIndex < 0 || slotIndex >= MaxPlayers) return;
+            _isCpu[slotIndex] = isCpu;
+            if (!string.IsNullOrWhiteSpace(overrideName))
+                _names[slotIndex] = overrideName.Trim();
+            else if (isCpu)
+                _names[slotIndex] = $"CPU {slotIndex + 1}";
+        }
+
         public string GetSlotName(int slotIndex) =>
             (slotIndex >= 0 && slotIndex < MaxPlayers) ? _names[slotIndex] : $"P{slotIndex + 1}";
 

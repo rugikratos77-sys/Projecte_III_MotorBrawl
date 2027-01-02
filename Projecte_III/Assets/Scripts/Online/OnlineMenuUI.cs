@@ -3,6 +3,7 @@ using MotorBrawl.Core;
 using MotorBrawl.Visuals;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -62,12 +63,41 @@ namespace MotorBrawl.Online
         private TextMeshProUGUI _lobbyTtsButtonText;
         private Image _lobbyTtsButtonBg;
 
+        // F-269 (#6): Gamepad navigable button cursor across Browser & Connected Lobby panels
+        private Button _closeModalBtn;
+        private Button _hostModeBtn;
+        private Button _hostAiBtn;
+        private Button _hostTtsBtn;
+        private Button _hostStartBtn;
+        private Button _directConnectBtn;
+        private Button _refreshServersBtn;
+        private readonly List<Button> _serverJoinButtons = new List<Button>(8);
+        private Button _lobbyPrevColorBtn;
+        private Button _lobbyNextColorBtn;
+        private Button _lobbyPrevHatBtn;
+        private Button _lobbyNextHatBtn;
+        private Button _lobbyReadyBtn;
+        private Button _lobbyModeBtn;
+        private Button _lobbyTtsBtn;
+        private Button _lobbyAiBtn;
+        private Button _lobbyMapBtn;
+        private Button _startOnlineMatchBtn;
+        private Button _disconnectBtn;
+        private readonly List<Button> _navButtons = new List<Button>(24);
+        private int _navFocusIndex = -1;
+        private bool _navPanelWasConnected;
+        private bool _navStickHeld;
+        private float _navRepeatTimer;
+        private int _modalOpenedFrame = -1;
+
         private MainMenuManageInputs _mainMenuInputs;
         private bool _isMainMenu;
 
         public static OnlineMenuUI Instance { get; private set; }
         public static bool IsAnyModalOpen => Instance != null && Instance.IsModalOpen;
         public static int LastModalClosedFrame { get; private set; } = -1;
+        public int NavFocusIndex => _navFocusIndex;
+        public int NavButtonCount => _navButtons.Count;
 
         public bool IsModalOpen => _modalRoot != null && _modalRoot.activeSelf && !_modalFadingOut;
 
@@ -170,14 +200,47 @@ namespace MotorBrawl.Online
                     _entryButtonObj.SetActive(show);
             }
 
+            // F-269 (#6): Lobby gamepad X / Square opens Online Play directly (mirrors Y for Garage Hub)
+            // whenever no modal/Mode Bar is open, no match is launching, and no player is Ready!
+            if (!_isMainMenu && !IsModalOpen && !OnlineChatUI.IsTypingChat && !OnlineChatUI.WasClosedThisFrame
+                && !MotorBrawl.HotPotato.MainMenuModeSelectorUI.IsLobbyModePanelFocused
+                && !MotorBrawl.Engagement.ProgressionHubUI.IsAnyModalOpen
+                && !DoneButtonManager.IsLaunchingMatchStatic
+                && !DoneButtonManager.IsAnySlotReady()
+                && LastModalClosedFrame < Time.frameCount - 1
+                && MotorBrawl.Engagement.ProgressionHubUI.LastModalClosedFrame < Time.frameCount - 1
+                && MotorBrawl.HotPotato.MainMenuModeSelectorUI.LastLobbyModeClosedFrame < Time.frameCount - 1)
+            {
+                var openPads = UnityEngine.InputSystem.Gamepad.all;
+                for (int i = 0; i < openPads.Count; i++)
+                {
+                    var g = openPads[i];
+                    if (g != null && g.buttonWest.wasPressedThisFrame)
+                    {
+                        OpenModal();
+                        return;
+                    }
+                }
+            }
+
             if (IsModalOpen && !OnlineChatUI.IsTypingChat && !OnlineChatUI.WasClosedThisFrame)
             {
+                bool typingInField = EventSystem.current != null
+                    && EventSystem.current.currentSelectedGameObject != null
+                    && EventSystem.current.currentSelectedGameObject.GetComponent<TMP_InputField>() != null;
+
                 bool close = Input.GetKeyDown(KeyCode.Escape);
                 var kb = UnityEngine.InputSystem.Keyboard.current;
                 if (kb != null && kb.escapeKey.wasPressedThisFrame) close = true;
                 bool startMatch = false;
                 bool cycleColor = false;
                 bool cycleHat = false;
+                bool navPrev = false;
+                bool navNext = false;
+                bool navSubmit = false;
+                bool stickNow = false;
+                int stickDir = 0;
+
                 var pads = UnityEngine.InputSystem.Gamepad.all;
                 for (int i = 0; i < pads.Count; i++)
                 {
@@ -187,29 +250,78 @@ namespace MotorBrawl.Online
                     if (g.startButton.wasPressedThisFrame) startMatch = true;
                     if (g.leftShoulder.wasPressedThisFrame) cycleColor = true;
                     if (g.rightShoulder.wasPressedThisFrame) cycleHat = true;
+                    if (g.dpad.up.wasPressedThisFrame || g.dpad.left.wasPressedThisFrame) navPrev = true;
+                    if (g.dpad.down.wasPressedThisFrame || g.dpad.right.wasPressedThisFrame) navNext = true;
+                    if (g.buttonSouth.wasPressedThisFrame) navSubmit = true;
+
+                    Vector2 stick = g.leftStick.ReadValue();
+                    if (stick.y > 0.55f || stick.x < -0.55f) { stickNow = true; stickDir = -1; }
+                    else if (stick.y < -0.55f || stick.x > 0.55f) { stickNow = true; stickDir = 1; }
                 }
+
+                if (stickNow)
+                {
+                    if (!_navStickHeld)
+                    {
+                        if (stickDir < 0) navPrev = true; else navNext = true;
+                        _navRepeatTimer = 0.28f;
+                    }
+                    else
+                    {
+                        _navRepeatTimer -= Time.unscaledDeltaTime;
+                        if (_navRepeatTimer <= 0f)
+                        {
+                            if (stickDir < 0) navPrev = true; else navNext = true;
+                            _navRepeatTimer = 0.16f;
+                        }
+                    }
+                }
+                _navStickHeld = stickNow;
 
                 if (close)
                 {
-                    CloseModal();
+                    if (typingInField && EventSystem.current != null)
+                        EventSystem.current.SetSelectedGameObject(null);
+                    else
+                        CloseModal();
                     return;
                 }
 
                 var net = OnlineMultiplayerManager.Instance;
                 if (_lobbyPanel != null && _lobbyPanel.activeSelf && net != null && net.IsOnlineSessionActive)
                 {
-                    if (startMatch && net.IsHost)
-                        OnStartOnlineMatchClicked();
-                    else if (cycleColor)
+                    if (startMatch)
+                    {
+                        if (net.IsHost) OnStartOnlineMatchClicked();
+                        else { net.ToggleLocalReady(); PlayClickSfx(); }
+                        return;
+                    }
+                    if (cycleColor)
                     {
                         net.CycleLocalColor(1);
                         PlayClickSfx();
+                        return;
                     }
-                    else if (cycleHat)
+                    if (cycleHat)
                     {
                         net.CycleLocalHat(1);
                         PlayClickSfx();
+                        return;
                     }
+                }
+
+                if (navPrev != navNext)
+                {
+                    if (typingInField && EventSystem.current != null)
+                        EventSystem.current.SetSelectedGameObject(null);
+                    StepNavFocus(navNext ? 1 : -1);
+                }
+
+                if (navSubmit && Time.frameCount > _modalOpenedFrame)
+                {
+                    if (typingInField && EventSystem.current != null)
+                        EventSystem.current.SetSelectedGameObject(null);
+                    InvokeFocusedNavButton();
                 }
             }
         }
@@ -219,12 +331,16 @@ namespace MotorBrawl.Online
             if (_modalRoot == null) return;
             _modalFadingOut = false;
             _modalAnimTimer = 0f;
+            _modalOpenedFrame = Time.frameCount;
+            _navStickHeld = false;
+            _navFocusIndex = 0;
             if (_modalCg != null) _modalCg.alpha = 0f;
             if (_modalWindowRt != null) _modalWindowRt.localScale = Vector3.one * 0.90f;
             _modalRoot.SetActive(true);
             OnlineMultiplayerManager.EnsureInstance().Discovery.StartListening();
             RebuildServerListRows();
             RefreshView();
+            RebuildNavigableButtons(resetFocus: true);
             PlayClickSfx();
         }
 
@@ -426,7 +542,7 @@ namespace MotorBrawl.Online
                 "ONLINE MULTIPLAYER", 27f, Color.white, TextAlignmentOptions.Center, bold: true, addShadow: true);
 
             // Dedicated top-right BACK pill safely above content panels (zero overlap with ServerListColumn!)
-            CartoonUITheme.CreateComicButton(
+            _closeModalBtn = CartoonUITheme.CreateComicButton(
                 "CloseModalBtn", window.transform,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
                 new Vector2(-24f, -18f), new Vector2(126f, 40f),
@@ -504,28 +620,28 @@ namespace MotorBrawl.Online
             _roomNameInput = CreateComicInputField("RoomNameInput", col.transform, new Vector2(22f, -92f), new Vector2(292f, 46f), "MotorBrawl Room", "Room Name");
             _hostPortInput = CreateComicInputField("HostPortInput", col.transform, new Vector2(326f, -92f), new Vector2(126f, 46f), "7777", "Port");
 
-            CartoonUITheme.CreateComicButton(
+            _hostModeBtn = CartoonUITheme.CreateComicButton(
                 "HostModeBtn", col.transform,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(22f, -152f), new Vector2(198f, 46f),
                 CartoonUITheme.ArcadeBlue, "MODE: DEATHMATCH", 14.5f, Color.white,
                 OnToggleOnlineMatchMode, out _hostModeButtonBg, out _hostModeButtonText, pill: true, shadowY: -4f);
 
-            CartoonUITheme.CreateComicButton(
+            _hostAiBtn = CartoonUITheme.CreateComicButton(
                 "HostAiBtn", col.transform,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(228f, -152f), new Vector2(110f, 46f),
                 CartoonUITheme.SunGold, "AI BOTS: 3", 14.5f, CartoonUITheme.InkNavy,
                 OnCycleOnlineAiCount, out _hostAiButtonBg, out _hostAiButtonText, pill: true, shadowY: -4f);
 
-            CartoonUITheme.CreateComicButton(
+            _hostTtsBtn = CartoonUITheme.CreateComicButton(
                 "HostTtsBtn", col.transform,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(346f, -152f), new Vector2(106f, 46f),
                 CartoonUITheme.Emerald, "TTS: ON", 14.5f, Color.white,
                 OnToggleOnlineChatTts, out _hostTtsButtonBg, out _hostTtsButtonText, pill: true, shadowY: -4f);
 
-            CartoonUITheme.CreateComicButton(
+            _hostStartBtn = CartoonUITheme.CreateComicButton(
                 "HostStartBtn", col.transform,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(22f, -210f), new Vector2(430f, 54f),
@@ -551,7 +667,7 @@ namespace MotorBrawl.Online
             _directIpInput = CreateComicInputField("DirectIpInput", col.transform, new Vector2(22f, -352f), new Vector2(292f, 46f), "127.0.0.1", "Host IP");
             _directPortInput = CreateComicInputField("DirectPortInput", col.transform, new Vector2(326f, -352f), new Vector2(126f, 46f), "7777", "Port");
 
-            CartoonUITheme.CreateComicButton(
+            _directConnectBtn = CartoonUITheme.CreateComicButton(
                 "DirectConnectBtn", col.transform,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(22f, -412f), new Vector2(430f, 54f),
@@ -578,7 +694,7 @@ namespace MotorBrawl.Online
                 new Vector2(0f, 1f), new Vector2(0.74f, 1f), new Vector2(22f, -56f), new Vector2(0f, -14f),
                 "LAN SERVER BROWSER", 23f, CartoonUITheme.SunGold, TextAlignmentOptions.MidlineLeft, true, true);
 
-            CartoonUITheme.CreateComicButton(
+            _refreshServersBtn = CartoonUITheme.CreateComicButton(
                 "RefreshServersBtn", col.transform,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
                 new Vector2(-18f, -14f), new Vector2(138f, 40f),
@@ -640,7 +756,7 @@ namespace MotorBrawl.Online
             _lobbySlotsContainer = slotsHost.transform;
 
             // Local Color selector, Hat selector & Ready button (clean single row, zero overlap)
-            CartoonUITheme.CreateComicButton("LobbyPrevColorBtn", parent,
+            _lobbyPrevColorBtn = CartoonUITheme.CreateComicButton("LobbyPrevColorBtn", parent,
                 new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
                 new Vector2(22f, 88f), new Vector2(44f, 46f), CartoonUITheme.SunGold, "<", 22f, CartoonUITheme.InkNavy,
                 () => OnlineMultiplayerManager.EnsureInstance().CycleLocalColor(-1), out _, out _, pill: true, shadowY: -3f);
@@ -664,12 +780,12 @@ namespace MotorBrawl.Online
             _lobbyColorText.fontSizeMin = 11.5f;
             _lobbyColorText.fontSizeMax = 16f;
 
-            CartoonUITheme.CreateComicButton("LobbyNextColorBtn", parent,
+            _lobbyNextColorBtn = CartoonUITheme.CreateComicButton("LobbyNextColorBtn", parent,
                 new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
                 new Vector2(264f, 88f), new Vector2(44f, 46f), CartoonUITheme.SunGold, ">", 22f, CartoonUITheme.InkNavy,
                 () => OnlineMultiplayerManager.EnsureInstance().CycleLocalColor(1), out _, out _, pill: true, shadowY: -3f);
 
-            CartoonUITheme.CreateComicButton("LobbyPrevHatBtn", parent,
+            _lobbyPrevHatBtn = CartoonUITheme.CreateComicButton("LobbyPrevHatBtn", parent,
                 new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
                 new Vector2(324f, 88f), new Vector2(44f, 46f), CartoonUITheme.SunGold, "<", 22f, CartoonUITheme.InkNavy,
                 () => OnlineMultiplayerManager.EnsureInstance().CycleLocalHat(-1), out _, out _, pill: true, shadowY: -3f);
@@ -693,12 +809,12 @@ namespace MotorBrawl.Online
             _lobbyHatText.fontSizeMin = 11f;
             _lobbyHatText.fontSizeMax = 16f;
 
-            CartoonUITheme.CreateComicButton("LobbyNextHatBtn", parent,
+            _lobbyNextHatBtn = CartoonUITheme.CreateComicButton("LobbyNextHatBtn", parent,
                 new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
                 new Vector2(600f, 88f), new Vector2(44f, 46f), CartoonUITheme.SunGold, ">", 22f, CartoonUITheme.InkNavy,
                 () => OnlineMultiplayerManager.EnsureInstance().CycleLocalHat(1), out _, out _, pill: true, shadowY: -3f);
 
-            CartoonUITheme.CreateComicButton("LobbyReadyBtn", parent,
+            _lobbyReadyBtn = CartoonUITheme.CreateComicButton("LobbyReadyBtn", parent,
                 new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
                 new Vector2(660f, 88f), new Vector2(176f, 46f), CartoonUITheme.ArcadeBlue, "TOGGLE READY", 16.5f, Color.white,
                 () => OnlineMultiplayerManager.EnsureInstance().ToggleLocalReady(), out _, out _, pill: true, shadowY: -4f);
@@ -712,22 +828,22 @@ namespace MotorBrawl.Online
             hcRt.offsetMin = Vector2.zero;
             hcRt.offsetMax = Vector2.zero;
 
-            CartoonUITheme.CreateComicButton("LobbyModeBtn", _hostControlsGroup.transform,
+            _lobbyModeBtn = CartoonUITheme.CreateComicButton("LobbyModeBtn", _hostControlsGroup.transform,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
                 new Vector2(-22f, 88f), new Vector2(248f, 46f), CartoonUITheme.ArcadeBlue, "MODE: DEATHMATCH", 16f, Color.white,
                 OnToggleOnlineMatchMode, out _lobbyModeButtonBg, out _lobbyModeButtonText, pill: true, shadowY: -4f);
 
-            CartoonUITheme.CreateComicButton("LobbyTtsBtn", _hostControlsGroup.transform,
+            _lobbyTtsBtn = CartoonUITheme.CreateComicButton("LobbyTtsBtn", _hostControlsGroup.transform,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
                 new Vector2(-680f, 20f), new Vector2(162f, 54f), CartoonUITheme.Emerald, "TTS: ON", 16.5f, Color.white,
                 OnToggleOnlineChatTts, out _lobbyTtsButtonBg, out _lobbyTtsButtonText, pill: true, shadowY: -4f);
 
-            CartoonUITheme.CreateComicButton("LobbyAiBtn", _hostControlsGroup.transform,
+            _lobbyAiBtn = CartoonUITheme.CreateComicButton("LobbyAiBtn", _hostControlsGroup.transform,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
                 new Vector2(-494f, 20f), new Vector2(174f, 54f), CartoonUITheme.SunGold, "AI BOTS: 3", 16.5f, CartoonUITheme.InkNavy,
                 OnCycleOnlineAiCount, out _lobbyAiButtonBg, out _lobbyAiButtonText, pill: true, shadowY: -4f);
 
-            CartoonUITheme.CreateComicButton("LobbyMapBtn", _hostControlsGroup.transform,
+            _lobbyMapBtn = CartoonUITheme.CreateComicButton("LobbyMapBtn", _hostControlsGroup.transform,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
                 new Vector2(-264f, 20f), new Vector2(218f, 54f), CartoonUITheme.Emerald, "MAP: ROAD MODE", 16.5f, Color.white,
                 OnToggleOnlineMapType, out _lobbyMapButtonBg, out _lobbyMapButtonText, pill: true, shadowY: -4f);
@@ -739,12 +855,12 @@ namespace MotorBrawl.Online
                 _lobbyMapButtonText.fontSizeMax = 16.5f;
             }
 
-            CartoonUITheme.CreateComicButton("StartOnlineMatchBtn", _hostControlsGroup.transform,
+            _startOnlineMatchBtn = CartoonUITheme.CreateComicButton("StartOnlineMatchBtn", _hostControlsGroup.transform,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
                 new Vector2(-22f, 20f), new Vector2(230f, 54f), CartoonUITheme.Emerald, "START MATCH", 21f, Color.white,
                 OnStartOnlineMatchClicked, out _, out _, pill: true, shadowY: -5f);
 
-            CartoonUITheme.CreateComicButton("DisconnectBtn", parent,
+            _disconnectBtn = CartoonUITheme.CreateComicButton("DisconnectBtn", parent,
                 new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
                 new Vector2(22f, 20f), new Vector2(190f, 52f), CartoonUITheme.CoralRed, "LEAVE ROOM", 18f, Color.white,
                 OnDisconnectClicked, out _, out _, pill: true, shadowY: -5f);
@@ -757,6 +873,7 @@ namespace MotorBrawl.Online
         {
             if (_serverListContainer == null || OnlineMultiplayerManager.Instance == null) return;
 
+            _serverJoinButtons.Clear();
             for (int i = _serverListContainer.childCount - 1; i >= 0; i--)
                 Destroy(_serverListContainer.GetChild(i).gameObject);
 
@@ -790,10 +907,13 @@ namespace MotorBrawl.Online
                     new Vector2(-14f, 0f), new Vector2(118f, 46f), joinCol, joinLabel, joinBlocked ? 15f : 19f, Color.white,
                     () => OnJoinDiscoveredServer(captured), out _, out _, pill: true, shadowY: -4f);
                 joinBtn.interactable = !joinBlocked;
+                if (!joinBlocked) _serverJoinButtons.Add(joinBtn);
 
                 Transform border = row.transform.Find("MB_ComicBorder");
                 if (border != null) border.SetAsLastSibling();
             }
+
+            if (IsModalOpen) RebuildNavigableButtons(resetFocus: false);
         }
 
         private void RefreshView()
@@ -1032,6 +1152,115 @@ namespace MotorBrawl.Online
                         _lobbyColorText.text = "COLOR: " + OnlineCarColorUtility.GetDisplayName(localSlot.ColorIndex).ToUpperInvariant();
                         _lobbyColorText.color = brightBg ? CartoonUITheme.InkNavy : Color.white;
                     }
+                }
+            }
+
+            bool panelSwitched = connected != _navPanelWasConnected;
+            _navPanelWasConnected = connected;
+            if (IsModalOpen)
+                RebuildNavigableButtons(resetFocus: panelSwitched);
+        }
+
+        private void RebuildNavigableButtons(bool resetFocus)
+        {
+            ClearNavHighlights();
+            _navButtons.Clear();
+
+            void TryAdd(Button b)
+            {
+                if (b != null && b.gameObject.activeInHierarchy && b.interactable)
+                    _navButtons.Add(b);
+            }
+
+            if (_lobbyPanel != null && _lobbyPanel.activeSelf)
+            {
+                TryAdd(_startOnlineMatchBtn);
+                TryAdd(_lobbyReadyBtn);
+                TryAdd(_lobbyModeBtn);
+                TryAdd(_lobbyMapBtn);
+                TryAdd(_lobbyAiBtn);
+                TryAdd(_lobbyTtsBtn);
+                TryAdd(_lobbyPrevColorBtn);
+                TryAdd(_lobbyNextColorBtn);
+                TryAdd(_lobbyPrevHatBtn);
+                TryAdd(_lobbyNextHatBtn);
+                TryAdd(_disconnectBtn);
+                TryAdd(_closeModalBtn);
+            }
+            else if (_browserPanel != null && _browserPanel.activeSelf)
+            {
+                TryAdd(_hostStartBtn);
+                TryAdd(_hostModeBtn);
+                TryAdd(_hostAiBtn);
+                TryAdd(_hostTtsBtn);
+                TryAdd(_directConnectBtn);
+                TryAdd(_refreshServersBtn);
+                for (int i = 0; i < _serverJoinButtons.Count; i++)
+                    TryAdd(_serverJoinButtons[i]);
+                TryAdd(_closeModalBtn);
+            }
+
+            if (_navButtons.Count == 0)
+            {
+                _navFocusIndex = -1;
+                return;
+            }
+
+            if (resetFocus || _navFocusIndex < 0 || _navFocusIndex >= _navButtons.Count)
+                _navFocusIndex = 0;
+
+            ApplyNavHighlight();
+        }
+
+        private void StepNavFocus(int delta)
+        {
+            if (_navButtons.Count == 0) RebuildNavigableButtons(resetFocus: true);
+            if (_navButtons.Count == 0) return;
+
+            ClearNavHighlights();
+            _navFocusIndex = (_navFocusIndex + delta + _navButtons.Count) % _navButtons.Count;
+            ApplyNavHighlight();
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.Play_SFX("Hover_SFX");
+        }
+
+        private void InvokeFocusedNavButton()
+        {
+            if (_navFocusIndex < 0 || _navFocusIndex >= _navButtons.Count) return;
+            Button focused = _navButtons[_navFocusIndex];
+            if (focused != null && focused.gameObject.activeInHierarchy && focused.interactable)
+                focused.onClick.Invoke();
+        }
+
+        private void ClearNavHighlights()
+        {
+            for (int i = 0; i < _navButtons.Count; i++)
+                SetButtonNavVisual(_navButtons[i], false);
+        }
+
+        private void ApplyNavHighlight()
+        {
+            for (int i = 0; i < _navButtons.Count; i++)
+                SetButtonNavVisual(_navButtons[i], i == _navFocusIndex);
+        }
+
+        private static void SetButtonNavVisual(Button btn, bool focused)
+        {
+            if (btn == null) return;
+            btn.transform.localScale = focused ? new Vector3(1.055f, 1.055f, 1f) : Vector3.one;
+            Transform border = btn.transform.Find("MB_ComicBorder");
+            Image borderImg = border != null ? border.GetComponent<Image>() : null;
+            if (borderImg != null)
+            {
+                if (focused)
+                {
+                    Image bg = btn.GetComponent<Image>();
+                    bool yellowFace = bg != null && bg.color.r > 0.85f && bg.color.g > 0.65f && bg.color.b < 0.35f;
+                    borderImg.color = yellowFace ? Color.white : CartoonUITheme.SunGold;
+                }
+                else
+                {
+                    borderImg.color = CartoonUITheme.InkNavy;
                 }
             }
         }

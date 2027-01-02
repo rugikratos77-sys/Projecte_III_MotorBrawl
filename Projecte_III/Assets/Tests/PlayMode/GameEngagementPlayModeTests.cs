@@ -1167,6 +1167,152 @@ namespace MotorBrawl.Tests.PlayMode
             }
         }
 
+        [UnityTest]
+        public IEnumerator F269_OnlineAuditFixes_BotsCreativePauseMenuDriftAndTournament_WorkEndToEnd()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            Gamepad pad = null;
+            Type netType = GetGameType("MotorBrawl.Online.OnlineMultiplayerManager");
+            object netInstance = null;
+            try
+            {
+                for (int i = 0; i < 4; i++) PlayerPrefs.SetInt("PlayerInputData" + i, -1);
+                PlayerPrefs.Save();
+                GameModeConfig.ResetToDefaults();
+                TournamentSession.EndTournament();
+
+                pad = UnityEngine.InputSystem.InputSystem.AddDevice<Gamepad>("F269_Pad");
+                UnityEngine.InputSystem.InputSystem.Update();
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+                yield return null;
+
+                // 1. F-269 (#6): Gamepad X (buttonWest) in Lobby opens OnlineMenuUI, D-pad Down advances focus, B closes!
+                Type onlineUiType = GetGameType("MotorBrawl.Online.OnlineMenuUI");
+                Component onlineUi = UnityEngine.Object.FindObjectOfType(onlineUiType, true) as Component;
+                Assert.IsNotNull(onlineUi, "OnlineMenuUI must exist in Lobby.");
+                Assert.IsFalse((bool)onlineUiType.GetProperty("IsModalOpen", AllFlags).GetValue(onlineUi));
+
+                yield return TapGamepadButton(pad, GamepadButton.West);
+                Assert.IsTrue((bool)onlineUiType.GetProperty("IsModalOpen", AllFlags).GetValue(onlineUi),
+                    "F-269 (#6): Pressing X / Square in Lobby must open Online Multiplayer modal.");
+                int navCount = (int)onlineUiType.GetProperty("NavButtonCount", AllFlags).GetValue(onlineUi);
+                Assert.GreaterOrEqual(navCount, 5, "F-269 (#6): Browser panel must expose navigable buttons.");
+                Assert.AreEqual(0, (int)onlineUiType.GetProperty("NavFocusIndex", AllFlags).GetValue(onlineUi));
+
+                yield return TapGamepadButton(pad, GamepadButton.DpadDown);
+                Assert.AreEqual(1, (int)onlineUiType.GetProperty("NavFocusIndex", AllFlags).GetValue(onlineUi),
+                    "F-269 (#6): D-pad Down inside OnlineMenuUI must advance button focus.");
+
+                yield return TapGamepadButton(pad, GamepadButton.East);
+                Assert.IsFalse((bool)onlineUiType.GetProperty("IsModalOpen", AllFlags).GetValue(onlineUi),
+                    "F-269 (#6): Pressing B must close OnlineMenuUI cleanly.");
+
+                // 2. F-269 (#1 & #10): Host Online session with AI bots enabled -> IsSlotActiveForCurrentSession returns true for bots,
+                // and HandOverDisconnectedSlotToCpu updates TournamentSession.ActiveEngine!
+                netInstance = netType.GetMethod("EnsureInstance", AllFlags).Invoke(null, null);
+                netType.GetMethod("StartHost", AllFlags).Invoke(netInstance, new object[] { "F269AuditRoom", (ushort)7891, null });
+                yield return null;
+
+                Type pmType = GetGameType("PlayersManager");
+                Component pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                Assert.IsNotNull(pm);
+                MethodInfo getPlayer = pmType.GetMethod("GetPlayer", AllFlags);
+                MethodInfo isSlotActive = pmType.GetMethod("IsSlotActiveForCurrentSession", AllFlags);
+                for (int i = 0; i < 4; i++)
+                {
+                    Transform p = (Transform)getPlayer.Invoke(pm, new object[] { i });
+                    GameObject root = p.parent != null ? p.parent.gameObject : p.gameObject;
+                    root.SetActive(i < 3); // P1 human + 2 AI bots active, P4 inactive
+                }
+                Assert.IsTrue((bool)isSlotActive.Invoke(pm, new object[] { 0 }));
+                Assert.IsTrue((bool)isSlotActive.Invoke(pm, new object[] { 1 }), "F-269 (#1): Active Online AI bot slot 1 must be active!");
+                Assert.IsTrue((bool)isSlotActive.Invoke(pm, new object[] { 2 }), "F-269 (#1): Active Online AI bot slot 2 must be active!");
+                Assert.IsFalse((bool)isSlotActive.Invoke(pm, new object[] { 3 }), "F-269 (#1): Disabled Online slot 3 must stay inactive.");
+
+                TournamentSession.StartNewTournament(
+                    totalRounds: 3,
+                    cupPreset: TournamentCupPreset.AllModesGrandPrix,
+                    activeSlots: new[] { true, true, false, false },
+                    isCpu: new[] { false, false, false, false },
+                    names: new[] { "Host", "Client2", "P3", "P4" },
+                    colorIndices: new[] { 0, 1, 2, 3 },
+                    hats: new[] { HatId.None, HatId.None, HatId.None, HatId.None });
+                netType.GetMethod("HandOverDisconnectedSlotToCpu", AllFlags).Invoke(netInstance, new object[] { 1 });
+                Assert.IsTrue(TournamentSession.ActiveEngine.IsSlotCpu(1),
+                    "F-269 (#10): Mid-round disconnect must mark slot 1 CPU in TournamentSession.ActiveEngine.");
+                TournamentSession.EndTournament();
+
+                // 3. F-269 (#13, #14, #18): Online Creative Arena defers TutorialWindow, blocks Pause during Build Phase,
+                // and Host fallback controls feed parsecP.drift for SCRAP Turbo / drift self-righting!
+                GameModeConfig.CurrentMode = MatchMode.Deathmatch;
+                GameModeConfig.CurrentMapType = ArenaMapType.BuilderArena;
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                yield return null;
+                yield return null;
+                yield return null;
+
+                Type creativeType = GetGameType("MotorBrawl.Derby.CreativeArenaController");
+                Component creative = UnityEngine.Object.FindObjectOfType(creativeType, true) as Component;
+                Assert.IsNotNull(creative, "CreativeArenaController must initialize in Online Creative Arena.");
+                Assert.IsTrue((bool)creativeType.GetProperty("IsBuildPhaseActive", AllFlags).GetValue(creative),
+                    "F-269 (#13): Build Phase must stay active in Online Creative Arena.");
+
+                Type tutType = GetGameType("TutorialWindow");
+                Component tut = UnityEngine.Object.FindObjectOfType(tutType, true) as Component;
+                Assert.IsNotNull(tut, "F-269 (#13): OnlineMatchSync must defer TutorialWindow (NOT destroy it) during Creative Build Phase!");
+
+                Type inGameMenuType = GetGameType("InGameMenu");
+                Component pauseMenu = UnityEngine.Object.FindObjectOfType(inGameMenuType, true) as Component;
+                Assert.IsNotNull(pauseMenu);
+                Assert.IsFalse((bool)inGameMenuType.GetMethod("CheckStarted", AllFlags).Invoke(pauseMenu, null),
+                    "F-269 (#14): InGameMenu.CheckStarted() must return false while Creative Build Phase is active!");
+                Assert.IsFalse((bool)inGameMenuType.GetProperty("IsPauseOpenStatic", AllFlags).GetValue(null));
+
+                // #18: Host fallback controls capture leftShoulder -> parsecP.drift when Host never joined Bay 1!
+                Type syncType = GetGameType("MotorBrawl.Online.OnlineMatchSync");
+                Component sync = UnityEngine.Object.FindObjectOfType(syncType, true) as Component;
+                Assert.IsNotNull(sync);
+                pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                Transform p0 = (Transform)getPlayer.Invoke(pm, new object[] { 0 });
+                Type piType = GetGameType("PlayerInputs");
+                Component p0Inputs = p0.GetComponent(piType);
+                piType.GetMethod("ResetControlData", AllFlags).Invoke(p0Inputs, null);
+                Assert.IsFalse((bool)piType.GetMethod("Inited", AllFlags).Invoke(p0Inputs, null),
+                    "F-269 (#18) setup: P1 must be unjoined (!Inited) to exercise Host fallback controls.");
+                pad.MakeCurrent();
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.LeftShoulder, true));
+                UnityEngine.InputSystem.InputSystem.Update();
+                yield return null;
+                Assert.IsTrue(pad.leftShoulder.isPressed, "F-269 (#18) setup: virtual gamepad LeftShoulder must report isPressed.");
+                syncType.GetMethod("FeedHostFallbackControlsIfNeeded", AllFlags).Invoke(sync, null);
+                object parsecP = piType.GetField("parsecP", AllFlags).GetValue(p0Inputs);
+                bool driftFed = (bool)parsecP.GetType().GetField("drift", AllFlags).GetValue(parsecP);
+                Assert.IsTrue(driftFed,
+                    $"F-269 (#18): Host fallback controls must feed parsecP.drift when LB/RB/Drift is held! (syncPm={syncType.GetField("_playersManager", AllFlags).GetValue(sync)}, p0Inited={piType.GetMethod("Inited", AllFlags).Invoke(p0Inputs, null)})");
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(pad, new GamepadState());
+                UnityEngine.InputSystem.InputSystem.Update();
+                yield return null;
+            }
+            finally
+            {
+                if (netInstance != null)
+                    netType.GetMethod("Disconnect", AllFlags).Invoke(netInstance, null);
+                TournamentSession.EndTournament();
+                GameModeConfig.ResetToDefaults();
+                foreach (GameObject oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+                {
+                    if (oldPm != null) { oldPm.tag = "Untagged"; UnityEngine.Object.Destroy(oldPm); }
+                }
+                if (pad != null && pad.added) UnityEngine.InputSystem.InputSystem.RemoveDevice(pad);
+                for (int i = 0; i < 4; i++) PlayerPrefs.SetInt("PlayerInputData" + i, -1);
+                PlayerPrefs.Save();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
         private static IEnumerator TapGamepadButton(Gamepad pad, GamepadButton button)
         {
             GamepadState pressed = new GamepadState().WithButton(button, true);

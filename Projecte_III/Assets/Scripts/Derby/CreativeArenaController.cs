@@ -623,21 +623,35 @@ namespace MotorBrawl.Derby
             // Keep cars safely anchored on their 4 spawn pads while building
             HoldCarsDuringBuildPhase();
 
-            // Allow drop-in of any newly pressed Gamepad so ANYONE holding a controller can build!
-            CheckDropInGamepads();
-
-            // Process EVERY active builder cursor simultaneously!
+            // F-269 (#14): Never let builder cursor, tile placement, or Ready bleed behind an open Pause menu!
             bool allReady = _builders.Count > 0;
-            for (int i = 0; i < _builders.Count; i++)
+            if (!InGameMenu.IsPauseOpenStatic)
             {
-                UpdateBuilderCursorInput(_builders[i], dt);
-                UpdateBuilderCursorVisual(_builders[i], dt);
-                if (!_builders[i].IsReady) allReady = false;
-            }
+                // Allow drop-in of any newly pressed Gamepad so ANYONE holding a controller can build!
+                CheckDropInGamepads();
 
-            // Mouse hover + click for P1 (when not clicking UI buttons)
-            if (_builders.Count > 0 && _builders[0].AcceptKeyboardMouse)
-                UpdateMouseGridControls(_builders[0]);
+                // Process EVERY active builder cursor simultaneously!
+                for (int i = 0; i < _builders.Count; i++)
+                {
+                    UpdateBuilderCursorInput(_builders[i], dt);
+                    UpdateBuilderCursorVisual(_builders[i], dt);
+                    if (!_builders[i].IsReady) allReady = false;
+                }
+
+                // Mouse hover + click for keyboard/mouse builder (when not clicking UI buttons)
+                for (int i = 0; i < _builders.Count; i++)
+                {
+                    if (_builders[i].AcceptKeyboardMouse)
+                    {
+                        UpdateMouseGridControls(_builders[i]);
+                        break;
+                    }
+                }
+            }
+            else
+            {
+                allReady = false;
+            }
 
             // Countdown timer (Host / Offline authoritative!)
             bool isOnlineClient = MotorBrawl.Online.OnlineMultiplayerManager.Instance != null

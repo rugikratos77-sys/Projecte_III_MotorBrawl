@@ -647,18 +647,33 @@ namespace MotorBrawl.Race
             if (!IsBuildPhaseActive) return;
 
             HoldCarsDuringBuildPhase();
-            CheckDropInGamepads();
 
+            // F-269 (#14): Never let builder cursor, obstacle placement, or Ready bleed behind an open Pause menu!
             bool allReady = _builders.Count > 0;
-            for (int i = 0; i < _builders.Count; i++)
+            if (!InGameMenu.IsPauseOpenStatic)
             {
-                UpdateBuilderCursorInput(_builders[i], dt);
-                UpdateBuilderCursorVisual(_builders[i], dt);
-                if (!_builders[i].IsReady) allReady = false;
-            }
+                CheckDropInGamepads();
 
-            if (_builders.Count > 0 && _builders[0].AcceptKeyboardMouse)
-                UpdateMouseTrackControls(_builders[0]);
+                for (int i = 0; i < _builders.Count; i++)
+                {
+                    UpdateBuilderCursorInput(_builders[i], dt);
+                    UpdateBuilderCursorVisual(_builders[i], dt);
+                    if (!_builders[i].IsReady) allReady = false;
+                }
+
+                for (int i = 0; i < _builders.Count; i++)
+                {
+                    if (_builders[i].AcceptKeyboardMouse)
+                    {
+                        UpdateMouseTrackControls(_builders[i]);
+                        break;
+                    }
+                }
+            }
+            else
+            {
+                allReady = false;
+            }
 
             bool isOnlineClient = MotorBrawl.Online.OnlineMultiplayerManager.Instance != null
                 && MotorBrawl.Online.OnlineMultiplayerManager.Instance.IsClientOnly;

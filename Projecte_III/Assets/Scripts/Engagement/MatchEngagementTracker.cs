@@ -162,6 +162,22 @@ namespace MotorBrawl.Engagement
                 campaignCleared: false);
         }
 
+        /// <summary>
+        /// F-269 (#17): Awards SCRAP Co-op Career XP, Coins, Mastery, and Post-Match Progression banner
+        /// for Online Clients (whose local ScrapMatchEngine does not tick because Host is authoritative).
+        /// </summary>
+        public static void RecordClientScrapOutcome(bool won, int waveReached, int totalKills)
+        {
+            if (Instance == null || Instance._recorded) return;
+            int wavesSurvived = ScrapCatalog.ComputeWavesSurvived(won, Mathf.Max(1, waveReached));
+            Instance.RecordAndShow(
+                won: won,
+                placement: won ? 0 : 2,
+                scrapWaves: wavesSurvived,
+                scrapKills: Mathf.Max(0, totalKills),
+                campaignCleared: false);
+        }
+
         private void HandleRoundFinished(int winnerPlayerId)
         {
             if (_recorded) return;

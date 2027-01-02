@@ -85,9 +85,16 @@ namespace MotorBrawl.Online
             }
 
             // Never let TutorialWindow freeze Time.timeScale = 0.000001 on Host or Client during an online match!
+            // F-269 (#13): Preserve Creative Build Phase deferral instead of dismissing & firing 3-2-1-GO over the builder!
             Time.timeScale = 1f;
             TutorialWindow tut = FindObjectOfType<TutorialWindow>(true);
-            if (tut != null) tut.DismissNow();
+            if (tut != null)
+            {
+                if (GameModeConfig.IsBuilderArena || GameModeConfig.IsCustomRaceMap)
+                    tut.DeferForCreativeBuildPhase();
+                else
+                    tut.DismissNow();
+            }
 
             GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
             if (pmObj != null) _playersManager = pmObj.GetComponent<PlayersManager>();
@@ -317,8 +324,14 @@ namespace MotorBrawl.Online
 
         private void Update()
         {
-            if (_net == null || !_net.IsOnlineSessionActive || _playersManager == null)
+            if (_net == null || !_net.IsOnlineSessionActive)
                 return;
+            if (_playersManager == null)
+            {
+                GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+                if (pmObj != null) _playersManager = pmObj.GetComponent<PlayersManager>();
+                if (_playersManager == null) return;
+            }
 
             // Always use unscaledDeltaTime so network sync never stalls if a local UI/effect touches timeScale!
             float dt = Time.unscaledDeltaTime;
@@ -512,6 +525,11 @@ namespace MotorBrawl.Online
 
         private void FeedHostFallbackControlsIfNeeded()
         {
+            if (_playersManager == null)
+            {
+                GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
+                if (pmObj != null) _playersManager = pmObj.GetComponent<PlayersManager>();
+            }
             Transform p0 = GetPlayerSafe(0);
             if (p0 == null) return;
             RefreshSlotCacheIfNeeded(0, p0);
@@ -522,11 +540,12 @@ namespace MotorBrawl.Online
             if (ia != null && !ia.parsecEnabled)
                 ia.parsecEnabled = true;
 
-            ReadLocalControls(out bool fwd, out bool back, out bool left, out bool right, out _, out byte shootDir);
+            ReadLocalControls(out bool fwd, out bool back, out bool left, out bool right, out bool drift, out byte shootDir);
             inputs.parsecP.forward = fwd;
             inputs.parsecP.backward = back;
             inputs.parsecP.left = left;
             inputs.parsecP.right = right;
+            inputs.parsecP.drift = drift;
             inputs.parsecP.upArrow = shootDir == 1;
             inputs.parsecP.downArrow = shootDir == 2;
             inputs.parsecP.leftArrow = shootDir == 3;
@@ -554,11 +573,11 @@ namespace MotorBrawl.Online
             else if (Input.GetKey(KeyCode.LeftArrow)) shootDir = 3;
             else if (Input.GetKey(KeyCode.RightArrow)) shootDir = 4;
 
-            var pad = UnityEngine.InputSystem.Gamepad.current;
-            if (pad == null && UnityEngine.InputSystem.Gamepad.all.Count > 0)
-                pad = UnityEngine.InputSystem.Gamepad.all[0];
-            if (pad != null)
+            var pads = UnityEngine.InputSystem.Gamepad.all;
+            for (int i = 0; i < pads.Count; i++)
             {
+                var pad = pads[i];
+                if (pad == null) continue;
                 Vector2 stick = pad.leftStick.ReadValue();
                 // F-234: Match official Tutorial gamepad controls strictly (RT=Gas, LT=Brake, LS=Steer, LB/RB=Drift,
                 // Y/A/X/B fresh press = 4-way item shoot; never fire items from right-stick drift or buttonSouth gas!)

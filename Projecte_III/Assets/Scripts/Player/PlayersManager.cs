@@ -139,10 +139,10 @@ public class PlayersManager : MonoBehaviour
         var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
         if (onlineNet != null && onlineNet.IsOnlineSessionActive)
         {
-            var lobby = onlineNet.LobbyState;
-            if (lobby != null && lobby.Slots != null && slotIdx < lobby.Slots.Length)
-                return lobby.Slots[slotIdx].Occupied;
-            return players[slotIdx].gameObject.activeSelf;
+            // F-269 (#1): Respect the actual active slot root (matches PlayersHUDManager & OnlineMultiplayerManager
+            // TransitionToOnlineArenaCoroutine) so Online AI bots are initialized, spawned, and tracked in all modes!
+            Transform p = players[slotIdx];
+            return p.parent != null ? p.parent.gameObject.activeSelf : p.gameObject.activeSelf;
         }
 
         if (gameMode == GameModes.MONO)

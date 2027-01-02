@@ -2343,3 +2343,21 @@
   - Full EditMode: **`111/111` passed (`0` failures)** (added `F268_CrownRushActiveSlotMask_AndMultiHumanRaceCamera_WorkCleanly`).
   - Full PlayMode: **`108/108` passed (`0` failures)** (added `F268_LocalMultiplayerAuditFixes_WorkEndToEnd`; `MemoryBudgetPlayModeTests` `275 -> 275` materials, **`delta=0`**, `549.3 -> 549.3 MB`).
   - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.
+
+---
+
+## Fix F-269 (`feature/game-engagement`): Online Multiplayer Audit Follow-Up (8 Verified Faults)
+- **Online AI Bots & Host Fallback Drift (`PlayersManager.cs`, `OnlineMatchSync.cs`)**:
+  - Updated `PlayersManager.IsSlotActiveForCurrentSession(int slotIdx)` during Online sessions to check the actual enabled slot root (`activeSelf`, matching `PlayersHUDManager` and `OnlineMultiplayerManager.TransitionToOnlineArenaCoroutine`) so Online AI bots are properly initialized, spawned on arena/circuit grids, tracked in Race/Crown Rush standings, and bound in SCRAP.
+  - Updated `OnlineMatchSync.FeedHostFallbackControlsIfNeeded()` to capture `out bool drift` and write `inputs.parsecP.drift = drift` (fixing SCRAP Turbo and drift self-righting when Host launches from the Online modal without joining Lobby Bay 1), lazily re-acquire `_playersManager` if null, and poll all connected gamepads in `ReadLocalControls()`.
+- **Online SCRAP Client Shop, Vote, Results & Progression (`ScrapShopUI.cs`, `ScrapVoteUI.cs`, `ScrapNetSync.cs`, `MatchEngagementTracker.cs`, `ScrapResultUI.cs`)**:
+  - Enabled pointer `Button`s on the local Online Client's own shop bay and voter slot (instead of hardcoded Bay 0 / Voter 0) and added direct local Keyboard + Gamepad navigation in `ScrapShopUI` and `ScrapVoteUI` for Online Clients (and unjoined Online Hosts).
+  - Packed final `TotalKills` and `TotalScrapEarned` into `ScrapStatePacket.ObjectiveProgressA/B` during `Victory`/`Defeat` (preserving exact `80`-byte packet size), passed them into Client `ScrapResultUI.Show(...)`, added `MatchEngagementTracker.RecordClientScrapOutcome(...)` so Online Clients earn Career XP/Coins/Mastery & see the Post-Match Progression banner, and labeled Client Result buttons `"WAITING FOR HOST..."` / `"HOST CONTROLS LOBBY"` without hiding the Result modal on press.
+- **Online Menu Gamepad Navigation, Online Tournament Disconnects & Online Creative Build Phase (`OnlineMenuUI.cs`, `TournamentEngine.cs`, `OnlineMultiplayerManager.cs`, `OnlineMatchSync.cs`, `TutorialWindow.cs`, `InGameMenu.cs`, `CreativeArenaController.cs`, `CreativeRaceController.cs`)**:
+  - Bound Lobby gamepad `X` / Square (`buttonWest`) to open `OnlineMenuUI` when safe (no active modal/Mode Bar, no match launching, no player Ready) and added full D-pad/Left-Stick/`A` focus cursor navigation with visual highlight across `_browserPanel` and `_lobbyPanel` buttons (plus Client `Start` Ready toggle).
+  - Added `TournamentEngine.SetSlotCpu(int slotIndex, bool isCpu)` and called it + `HostBroadcastTournamentState(...)` inside `OnlineMultiplayerManager.HandOverDisconnectedSlotToCpu()` so a Client who disconnects mid-Round 1 stays CPU-driven across Rounds 2..N.
+  - Updated `OnlineMatchSync.Start()` to call `TutorialWindow.DeferForCreativeBuildPhase()` instead of `DismissNow()` on Creative Arena and Creative Circuit (with order-safety guard in `TutorialWindow.Start()`), blocked `InGameMenu` Pause during Creative Build Phase, and guarded Creative Arena/Race cursor & mouse input behind `!InGameMenu.IsPauseOpenStatic`.
+- **Verification Results**:
+  - Full EditMode: **`112/112` passed (`0` failures)** (added `F269_TournamentSetSlotCpu_AndScrapResultStatsZeroBloat_WorkCleanly`).
+  - Full PlayMode: **`109/109` passed (`0` failures)** (added `F269_OnlineAuditFixes_BotsCreativePauseMenuDriftAndTournament_WorkEndToEnd`; `MemoryBudgetPlayModeTests` `277 -> 277` materials, **`delta=0`**, `549.5 -> 549.5 MB`).
+  - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.

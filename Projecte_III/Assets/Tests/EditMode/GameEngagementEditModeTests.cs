@@ -666,5 +666,49 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual(0f, rigMultiHuman.FocusPoint.x, 0.5f);
             Assert.AreEqual(-44f, rigMultiHuman.FocusPoint.z, 0.5f);
         }
+
+        [Test]
+        public void F269_TournamentSetSlotCpu_AndScrapResultStatsZeroBloat_WorkCleanly()
+        {
+            // 1. F-269 (#10): SetSlotCpu persists across OnlineTournamentSyncPacket serialization and Round 2!
+            var eng = new TournamentEngine(
+                totalRounds: 3,
+                cupPreset: TournamentCupPreset.AllModesGrandPrix,
+                activeSlots: new[] { true, true, false, false },
+                isCpu: new[] { false, false, false, false },
+                names: new[] { "Host", "Client2", "P3", "P4" });
+            Assert.IsFalse(eng.IsSlotCpu(1));
+            eng.SetSlotCpu(1, true);
+            Assert.IsTrue(eng.IsSlotCpu(1), "F-269 (#10): Disconnected slot 1 must become CPU immediately.");
+            Assert.AreEqual("CPU 2", eng.GetSlotName(1));
+
+            byte[] syncBytes = eng.BuildNetworkPacket().Serialize();
+            Assert.IsTrue(OnlineTournamentSyncPacket.TryDeserialize(syncBytes, out OnlineTournamentSyncPacket pkt));
+            TournamentEngine mirrored = TournamentEngine.FromNetworkPacket(pkt);
+            Assert.IsTrue(mirrored.IsSlotCpu(1), "F-269 (#10): CPU flag must survive Tournament network sync.");
+            Assert.IsFalse(mirrored.RecordRoundPlacements(new[] { 0, 1 }));
+            Assert.IsTrue(mirrored.AdvanceToNextRound(out _));
+            Assert.IsTrue(mirrored.IsSlotCpu(1), "F-269 (#10): Disconnected slot must stay CPU in Round 2!");
+
+            // 2. F-269 (#17): ScrapStatePacket carries TotalKills & TotalScrapEarned on Victory/Defeat in exact 80B!
+            var state = new ScrapStatePacket
+            {
+                Sequence = 99,
+                Phase = ScrapPhase.Victory,
+                Wave = 5,
+                Objective = ScrapObjective.Boss,
+                Difficulty = ScrapDifficulty.Normal,
+                ObjectiveProgressA = 47,
+                ObjectiveProgressB = 615,
+                ReactorHp = 780,
+                ReactorMaxHp = 1000
+            };
+            byte[] raw = state.Serialize();
+            Assert.AreEqual(ScrapStatePacket.ExactByteSize, raw.Length, "F-269 (#17): Must preserve exact 80B ScrapStatePacket size.");
+            Assert.IsTrue(ScrapStatePacket.TryDeserialize(raw, out ScrapStatePacket roundTrip));
+            Assert.AreEqual(ScrapPhase.Victory, roundTrip.Phase);
+            Assert.AreEqual((ushort)47, roundTrip.ObjectiveProgressA, "F-269 (#17): TotalKills round-trips via ObjectiveProgressA.");
+            Assert.AreEqual((ushort)615, roundTrip.ObjectiveProgressB, "F-269 (#17): TotalScrapEarned round-trips via ObjectiveProgressB.");
+        }
     }
 }

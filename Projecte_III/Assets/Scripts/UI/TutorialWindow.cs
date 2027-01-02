@@ -35,6 +35,12 @@ public class TutorialWindow : MonoBehaviour
     void Start()
     {
         Image img = GetComponent<Image>();
+        if (_deferredForCreative || _dismissed)
+        {
+            if (img != null) img.enabled = false;
+            if (uiSet != null) uiSet.SetActive(false);
+            return;
+        }
         if (img != null) img.enabled = true;
         if (uiSet != null)
             uiSet.SetActive(false);

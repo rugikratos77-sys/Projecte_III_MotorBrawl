@@ -1,8 +1,10 @@
 using System;
 using MotorBrawl.Core;
+using MotorBrawl.Online;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using Theme = MotorBrawl.Visuals.CartoonUITheme;
 
@@ -58,6 +60,13 @@ namespace MotorBrawl.Scrap
         private ScrapObjective _objective;
 
         public bool IsOpen { get; private set; }
+
+        private static bool IsOnlineClientSession =>
+            OnlineMultiplayerManager.Instance != null && OnlineMultiplayerManager.Instance.IsClientOnly;
+
+        private static int LocalPointerSlot => IsOnlineClientSession
+            ? Mathf.Clamp(OnlineMultiplayerManager.Instance.LocalSlotIndex, 0, ScrapMatchEngine.MaxPlayers - 1)
+            : 0;
 
         public static ScrapShopUI Create(
             Func<int, ScrapUpgrade, bool> onBuyUpgrade,
@@ -433,7 +442,20 @@ namespace MotorBrawl.Scrap
 
             private Keys ReadKeys()
             {
+                bool isOnlineClient = IsOnlineClientSession;
+                if (isOnlineClient && _slot != LocalPointerSlot)
+                    return 0;
+
                 PlayerInputs input = _slot < (_shop._inputs?.Length ?? 0) ? _shop._inputs[_slot] : null;
+                bool useDirectLocalDevice = isOnlineClient
+                    || (OnlineMultiplayerManager.Instance != null
+                        && OnlineMultiplayerManager.Instance.IsHost
+                        && _slot == 0
+                        && (input == null || !input.Inited()));
+
+                if (useDirectLocalDevice)
+                    return ReadDirectLocalKeys();
+
                 if (input == null) return 0;
                 Keys held = 0;
                 if (input.MenuUp) held |= Keys.Up;
@@ -444,6 +466,39 @@ namespace MotorBrawl.Scrap
                 if (input.MenuDecline) held |= Keys.Decline;
                 return held;
             }
+
+            private static Keys ReadDirectLocalKeys()
+            {
+                if (OnlineChatUI.IsTypingChat || OnlineChatUI.WasClosedThisFrame)
+                    return 0;
+                Keys held = 0;
+                Keyboard kb = Keyboard.current;
+                if (kb != null)
+                {
+                    if (kb.upArrowKey.isPressed || kb.wKey.isPressed) held |= Keys.Up;
+                    if (kb.downArrowKey.isPressed || kb.sKey.isPressed) held |= Keys.Down;
+                    if (kb.leftArrowKey.isPressed || kb.aKey.isPressed) held |= Keys.Left;
+                    if (kb.rightArrowKey.isPressed || kb.dKey.isPressed) held |= Keys.Right;
+                    if (kb.enterKey.isPressed || kb.numpadEnterKey.isPressed || kb.spaceKey.isPressed) held |= Keys.Accept;
+                    if (kb.backspaceKey.isPressed) held |= Keys.Decline;
+                }
+                var pads = Gamepad.all;
+                for (int i = 0; i < pads.Count; i++)
+                {
+                    Gamepad pad = pads[i];
+                    if (pad == null) continue;
+                    Vector2 stick = pad.leftStick.ReadValue();
+                    if (pad.dpad.up.isPressed || stick.y > 0.55f) held |= Keys.Up;
+                    if (pad.dpad.down.isPressed || stick.y < -0.55f) held |= Keys.Down;
+                    if (pad.dpad.left.isPressed || stick.x < -0.55f) held |= Keys.Left;
+                    if (pad.dpad.right.isPressed || stick.x > 0.55f) held |= Keys.Right;
+                    if (pad.buttonSouth.isPressed) held |= Keys.Accept;
+                    if (pad.buttonEast.isPressed) held |= Keys.Decline;
+                }
+                return held;
+            }
+
+            internal bool AllowsPointer => _slot == LocalPointerSlot;
 
             internal void Poll()
             {
@@ -496,7 +551,8 @@ namespace MotorBrawl.Scrap
             }
 
             private bool CanAct => _shop.IsOpen && _last.Active && !_last.IsCpu && Time.timeScale > 0
-                && Time.frameCount != _actionFrame;
+                && Time.frameCount != _actionFrame
+                && (!IsOnlineClientSession || _slot == LocalPointerSlot);
 
             private void Act(int index, bool refund)
             {
@@ -520,11 +576,13 @@ namespace MotorBrawl.Scrap
                 internal readonly TextMeshProUGUI Label;
                 internal readonly RectTransform Root;
                 internal bool Enabled { get; private set; }
+                private readonly Bay _bay;
                 private readonly Image _face;
                 private readonly Button _button;
 
                 internal Control(Bay bay, Transform parent, int index, bool refund, float x, float width, float height, float size)
                 {
+                    _bay = bay;
                     string name = index == HealCar ? "Heal Car"
                         : index == Repair ? "Repair Reactor"
                         : index == RefundAll ? "Refund All"
@@ -533,9 +591,9 @@ namespace MotorBrawl.Scrap
                     Root = _face.rectTransform;
                     Label = ScrapUi.Text("Label", Root, 0, 0, width - 12, height - 4, size, Theme.InkNavy, false);
                     if (refund) Label.text = "-";
-                    // Only P1 owns the pointer. The EventSystem never navigates the four cursors.
-                    if (bay._slot != 0) return;
-                    _face.raycastTarget = true;
+                    // F-269 (#2): Attach pointer buttons to all bays and gate interactability to LocalPointerSlot
+                    // (Bay 0 locally / on Host; Bay LocalSlotIndex on Online Clients).
+                    _face.raycastTarget = bay.AllowsPointer;
                     _button = _face.gameObject.AddComponent<Button>();
                     _button.targetGraphic = _face;
                     _button.navigation = new Navigation { mode = Navigation.Mode.None };
@@ -543,7 +601,11 @@ namespace MotorBrawl.Scrap
                     colors.disabledColor = Color.white;
                     colors.highlightedColor = new Color(.84f, .9f, 1f);
                     _button.colors = colors;
-                    _button.onClick.AddListener(() => bay.Act(index, refund));
+                    _button.interactable = bay.AllowsPointer;
+                    _button.onClick.AddListener(() =>
+                    {
+                        if (bay.AllowsPointer) bay.Act(index, refund);
+                    });
                 }
 
                 internal void Place(float y) => Root.anchoredPosition = new Vector2(Root.anchoredPosition.x, y);
@@ -553,7 +615,9 @@ namespace MotorBrawl.Scrap
                     Enabled = enabled;
                     _face.color = enabled ? color : Theme.NavyPanelMid;
                     Label.color = enabled ? Theme.InkNavy : Theme.SoftSlate;
-                    if (_button != null) _button.interactable = enabled;
+                    bool pointerAllowed = _bay != null && _bay.AllowsPointer;
+                    _face.raycastTarget = pointerAllowed;
+                    if (_button != null) _button.interactable = enabled && pointerAllowed;
                 }
             }
 

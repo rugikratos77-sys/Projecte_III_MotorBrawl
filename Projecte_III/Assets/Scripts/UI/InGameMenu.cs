@@ -122,6 +122,9 @@ public class InGameMenu : MonoBehaviour
 
     private bool CheckMenuIsOpen()
     {
+        if (IsCreativeBuildPhaseActive() && (menuSet == null || !menuSet.activeSelf))
+            return false;
+
         if (!CheckStarted())
             return false;
 
@@ -272,8 +275,19 @@ public class InGameMenu : MonoBehaviour
         }
     }
 
+    private static bool IsCreativeBuildPhaseActive()
+    {
+        return (MotorBrawl.Derby.CreativeArenaController.Instance != null
+                && MotorBrawl.Derby.CreativeArenaController.Instance.IsBuildPhaseActive)
+            || (MotorBrawl.Race.CreativeRaceController.Instance != null
+                && MotorBrawl.Race.CreativeRaceController.Instance.IsBuildPhaseActive);
+    }
+
     bool CheckStarted()
     {
+        // F-269 (#14): Never open Pause during Creative Arena / Creative Circuit Build Phase
+        // (Start toggles builder Ready; prevents Online Client Pause overlay over the builder!).
+        if (IsCreativeBuildPhaseActive()) return false;
         if (gameStarted) return true;
         var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
         if (onlineNet != null && onlineNet.IsClientOnly)

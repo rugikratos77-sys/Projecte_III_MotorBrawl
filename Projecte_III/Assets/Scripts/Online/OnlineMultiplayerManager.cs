@@ -1638,6 +1638,15 @@ namespace MotorBrawl.Online
         public void HandOverDisconnectedSlotToCpu(int slotIndex)
         {
             if (slotIndex <= 0 || slotIndex >= OnlineLobbyState.MaxSlots) return;
+
+            // F-269 (#10): Persist CPU takeover in Active Tournament Engine so Rounds 2..N keep driving this slot!
+            if (TournamentSession.IsActive && TournamentSession.ActiveEngine != null)
+            {
+                TournamentSession.ActiveEngine.SetSlotCpu(slotIndex, true);
+                if (IsHost)
+                    HostBroadcastTournamentState(TournamentSession.ActiveEngine.BuildNetworkPacket());
+            }
+
             GameObject pmObj = GameObject.FindGameObjectWithTag("PlayersManager");
             if (pmObj == null) return;
             PlayersManager pm = pmObj.GetComponent<PlayersManager>();
