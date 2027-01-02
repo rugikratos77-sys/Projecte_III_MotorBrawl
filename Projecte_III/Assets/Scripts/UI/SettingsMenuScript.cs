@@ -122,7 +122,8 @@ public class SettingsMenuScript : MonoBehaviour
             _horizRepeatTimer = 0f;
         }
         else if ((inputs.DeclinePressed && IsManagingDeviceInput(inputs.DeclineData.deviceId))
-            || (inputs.EscapeBttnPressed && IsManagingDeviceInput(inputs.EscapeBttnData.deviceId)))
+            || (inputs.EscapeBttnPressed && IsManagingDeviceInput(inputs.EscapeBttnData.deviceId))
+            || (inputs.StartBttnPressed && IsManagingDeviceInput(inputs.StartBttnData.deviceId)))
         {
             InGameMenu ingameMenu = inputs.GetComponent<InGameMenu>();
             if (ingameMenu != null)
@@ -168,6 +169,11 @@ public class SettingsMenuScript : MonoBehaviour
     bool IsManagingDeviceInput(int _inputDeviceOrigin)
     {
         if (!usePlayerManaging || playerManaging == null || playerManaging.deviceId < 0) return true;
+        if (!InputSystem.IsDeviceConnected(playerManaging.deviceId))
+        {
+            playerManaging = null;
+            return true;
+        }
         return _inputDeviceOrigin == playerManaging.deviceId;
     }
 

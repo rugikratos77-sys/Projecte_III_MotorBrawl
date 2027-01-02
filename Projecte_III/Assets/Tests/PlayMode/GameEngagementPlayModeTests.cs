@@ -1028,6 +1028,145 @@ namespace MotorBrawl.Tests.PlayMode
             }
         }
 
+        [UnityTest]
+        public IEnumerator F268_LocalMultiplayerAuditFixes_WorkEndToEnd()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            Gamepad pad1 = UnityEngine.InputSystem.InputSystem.AddDevice<Gamepad>("TestPad1_F268");
+            Gamepad pad3 = UnityEngine.InputSystem.InputSystem.AddDevice<Gamepad>("TestPad3_F268");
+            Gamepad padReconn = null;
+            try
+            {
+                // 1. F-268 (#12): Saved non-contiguous P1 + P3 prefs (PlayerInputData1 = -1, PlayerInputData2 = pad3)
+                //    MUST immediately restore P1 in Bay 1 and P3 in Bay 3 on Lobby load!
+                PlayerPrefs.SetInt("PlayerInputData0", pad1.deviceId);
+                PlayerPrefs.SetInt("PlayerInputData1", -1);
+                PlayerPrefs.SetInt("PlayerInputData2", pad3.deviceId);
+                PlayerPrefs.SetInt("PlayerInputData3", -1);
+                PlayerPrefs.Save();
+
+                SceneManager.LoadScene("Current Building Scene");
+                for (int i = 0; i < 5; i++) yield return null;
+                yield return new WaitForSecondsRealtime(0.45f);
+
+                Type pmType = GetGameType("PlayersManager");
+                Type piType = GetGameType("PlayerInputs");
+                Type doneMgrType = GetGameType("DoneButtonManager");
+                Type doneBtnType = GetGameType("DoneButtonScript");
+                Type modeUiType = GetGameType("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
+                Type tourBootType = GetGameType("MotorBrawl.Tournament.TournamentBootstrap");
+
+                Component pm = UnityEngine.Object.FindObjectOfType(pmType, true) as Component;
+                Component doneMgr = UnityEngine.Object.FindObjectOfType(doneMgrType, true) as Component;
+                Component modeUi = UnityEngine.Object.FindObjectOfType(modeUiType, true) as Component;
+                Transform p0 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 0 });
+                Transform p1 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 1 });
+                Transform p2 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 2 });
+                Component pi0 = p0.GetComponent(piType);
+                Component pi1 = p1.GetComponent(piType);
+                Component pi2 = p2.GetComponent(piType);
+                Component db0 = (Component)doneMgrType.GetMethod("GetButton", AllFlags).Invoke(doneMgr, new object[] { 0 });
+
+                Assert.IsTrue((bool)piType.GetMethod("Inited", AllFlags).Invoke(pi0, null), "F-268 (#12): P1 must auto-restore in Bay 1.");
+                Assert.IsFalse((bool)piType.GetMethod("Inited", AllFlags).Invoke(pi1, null), "F-268 (#12): Bay 2 must stay empty.");
+                Assert.IsTrue((bool)piType.GetMethod("Inited", AllFlags).Invoke(pi2, null), "F-268 (#12): P3 must auto-restore directly in Bay 3!");
+
+                // 2. F-268 (#19): Unjoined Bay 2's HAT/TRAIL/NEON bars MUST have blocksRaycasts == false!
+                GameObject hatP2 = GameObject.Find("HatPicker_P2");
+                Assert.IsNotNull(hatP2);
+                CanvasGroup cgHatP2 = hatP2.GetComponent<CanvasGroup>();
+                Assert.IsNotNull(cgHatP2);
+                Assert.IsFalse(cgHatP2.blocksRaycasts, "F-268 (#19): Unjoined Bay 2 Hat bar must NOT block clicks over dark join overlay.");
+                Assert.IsFalse(cgHatP2.interactable, "F-268 (#19): Unjoined Bay 2 Hat bar must NOT be interactable.");
+
+                // 3. F-268 (#11): Closing Lobby Mode Bar with a held Start press (4 frames) MUST NOT auto-Ready P1!
+                yield return new WaitForSecondsRealtime(0.25f);
+                modeUiType.GetMethod("SetLobbyModePanelFocused", AllFlags).Invoke(modeUi, new object[] { true });
+                yield return null;
+                GamepadState startHeld = new GamepadState().WithButton(GamepadButton.Start, true);
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(pad1, startHeld);
+                UnityEngine.InputSystem.InputSystem.Update();
+                for (int f = 0; f < 5; f++) yield return null;
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(pad1, new GamepadState());
+                UnityEngine.InputSystem.InputSystem.Update();
+                yield return null;
+                Assert.IsFalse((bool)modeUiType.GetProperty("IsLobbyModePanelFocused", AllFlags).GetValue(null),
+                    "F-268 (#11): Start must close the Lobby Mode Bar.");
+                Assert.IsFalse((bool)doneBtnType.GetField("isReady", AllFlags).GetValue(db0),
+                    "F-268 (#11): Holding Start to close Lobby Mode Bar must NEVER leak into P1 Ready!");
+
+                // 4. F-268 (#7): Non-contiguous Tournament roster capture (P1 + P3 active, P2 & P4 disabled) keeps P1 + P3!
+                p0.parent.gameObject.SetActive(true);
+                p1.parent.gameObject.SetActive(false);
+                p2.parent.gameObject.SetActive(true);
+                Transform p3 = (Transform)pmType.GetMethod("GetPlayer", AllFlags).Invoke(pm, new object[] { 3 });
+                if (p3 != null && p3.parent != null) p3.parent.gameObject.SetActive(false);
+                pmType.GetField("numOfPlayers", AllFlags).SetValue(pm, 2);
+                pmType.GetField("HasExplicitLocalSlotLayout", AllFlags).SetValue(pm, true);
+
+                tourBootType.GetMethod("CaptureRosterAndStartTournament", AllFlags).Invoke(null, new object[] { pm, false });
+                var tEngine = TournamentSession.ActiveEngine;
+                Assert.IsNotNull(tEngine);
+                Assert.IsTrue(tEngine.IsSlotActive(0), "F-268 (#7): Slot 0 (P1) must be active in Tournament.");
+                Assert.IsFalse(tEngine.IsSlotActive(1), "F-268 (#7): Dropped Slot 1 (P2) must stay inactive in Tournament.");
+                Assert.IsTrue(tEngine.IsSlotActive(2), "F-268 (#7): Slot 2 (P3) must remain active in Tournament!");
+                TournamentSession.EndTournament();
+
+                // 5. F-268 (#16 & #21): Enter Crown Rush Derby with non-contiguous P1 + P3 -> NO phantom ScoreSlot_P2!
+                GameModeConfig.SelectExplicitMode(MatchMode.CrownRush);
+                GameModeConfig.CurrentMapType = ArenaMapType.DerbyArena;
+                SceneManager.LoadScene("ProceduralMapSceneTest");
+                for (int i = 0; i < 6; i++) yield return null;
+                Type tutType = GetGameType("TutorialWindow");
+                Component tut = tutType != null ? UnityEngine.Object.FindObjectOfType(tutType, true) as Component : null;
+                if (tut != null) tutType.GetMethod("DismissNow", AllFlags).Invoke(tut, null);
+                Time.timeScale = 1f;
+                for (int i = 0; i < 4; i++) yield return null;
+
+                Assert.IsNotNull(GameObject.Find("ScoreSlot_P1"), "F-268 (#16): ScoreSlot_P1 must exist.");
+                Assert.IsNull(GameObject.Find("ScoreSlot_P2"), "F-268 (#16): Inactive Slot 1 must NOT spawn a phantom ScoreSlot_P2!");
+                Assert.IsNotNull(GameObject.Find("ScoreSlot_P3"), "F-268 (#16): Active Slot 2 must spawn ScoreSlot_P3!");
+
+                // 6. F-268 (#3): Mid-match disconnect & reconnect of P1's gamepad automatically rebinds P1!
+                int oldPad1Id = pad1.deviceId;
+                UnityEngine.InputSystem.InputSystem.RemoveDevice(pad1);
+                pad1 = null;
+                yield return null;
+                padReconn = UnityEngine.InputSystem.InputSystem.AddDevice<Gamepad>("TestPad1Reconn_F268");
+                UnityEngine.InputSystem.InputSystem.Update();
+                yield return null;
+                yield return null;
+                int reboundId = (int)piType.GetProperty("MainDeviceId", AllFlags).GetValue(pi0);
+                Assert.AreNotEqual(oldPad1Id, reboundId, "F-268 (#3): P1 must drop dead disconnected deviceId.");
+                Assert.AreEqual(padReconn.deviceId, reboundId, "F-268 (#3): P1 must automatically rebind to reconnected gamepad mid-match!");
+
+                // 7. F-268 (#21): OverheadPlayerTagHUD labels AI bots as "CPU" and humans as "P1..P4"!
+                Type pvType = GetGameType("PlayerVehicleScript");
+                pvType.GetField("iaEnabled", AllFlags).SetValue(p2.GetComponent(pvType), true);
+                Type tagType = GetGameType("MotorBrawl.Visuals.OverheadPlayerTagHUD");
+                Component tagHud = UnityEngine.Object.FindObjectOfType(tagType, true) as Component;
+                Assert.IsNotNull(tagHud);
+                tagType.GetMethod("RefreshSlotColors", AllFlags).Invoke(tagHud, null);
+                var labels = tagType.GetField("_tagLabels", AllFlags).GetValue(tagHud) as Array;
+                Assert.IsNotNull(labels);
+                object lbl0 = labels.GetValue(0);
+                object lbl2 = labels.GetValue(2);
+                Assert.AreEqual("P1", lbl0.GetType().GetProperty("text").GetValue(lbl0), "F-268 (#21): Human P1 overhead tag must display P1.");
+                Assert.AreEqual("CPU", lbl2.GetType().GetProperty("text").GetValue(lbl2), "F-268 (#21): AI bot overhead tag must display CPU.");
+            }
+            finally
+            {
+                TournamentSession.EndTournament();
+                GameModeConfig.ResetToDefaults();
+                if (pad1 != null && pad1.added) UnityEngine.InputSystem.InputSystem.RemoveDevice(pad1);
+                if (pad3 != null && pad3.added) UnityEngine.InputSystem.InputSystem.RemoveDevice(pad3);
+                if (padReconn != null && padReconn.added) UnityEngine.InputSystem.InputSystem.RemoveDevice(padReconn);
+                for (int i = 0; i < 4; i++) PlayerPrefs.SetInt("PlayerInputData" + i, -1);
+                PlayerPrefs.Save();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
         private static IEnumerator TapGamepadButton(Gamepad pad, GamepadButton button)
         {
             GamepadState pressed = new GamepadState().WithButton(button, true);

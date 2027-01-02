@@ -2302,28 +2302,60 @@ namespace MotorBrawl.Scrap
 
         private void OnPlayAgainClicked()
         {
-            if (ResultUI != null) ResultUI.Hide();
             if (CampaignSession.IsActive && MotorBrawl.Campaign.CampaignRuntimeManager.Instance != null)
             {
+                if (ResultUI != null) ResultUI.Hide();
                 MotorBrawl.Campaign.CampaignRuntimeManager.Instance.RetryCurrentLevel();
                 return;
             }
-            if (_finishMenu != null)
-                _finishMenu.ResetGame();
-            else
-                UnityEngine.SceneManagement.SceneManager.LoadScene("ProceduralMapSceneTest");
+
+            // F-268 (#9): PLAY AGAIN restarts SCRAP immediately (never kicks back to Lobby!);
+            // Online Host restarts for everyone via HostStartMatch, Online Client waits for Host.
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            if (onlineNet != null && onlineNet.IsOnlineSessionActive)
+            {
+                if (onlineNet.IsClientOnly)
+                {
+                    if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("Hover_SFX");
+                    return;
+                }
+                if (ResultUI != null) ResultUI.Hide();
+                Time.timeScale = 1f;
+                onlineNet.HostStartMatch();
+                return;
+            }
+
+            if (ResultUI != null) ResultUI.Hide();
+            Time.timeScale = 1f;
+            if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("Click_SFX");
+            GameObject smObj = GameObject.FindGameObjectWithTag("SceneManager");
+            LoadSceneManager lsm = smObj != null ? smObj.GetComponent<LoadSceneManager>() : null;
+            if (lsm != null) lsm.ChangeScene("ProceduralMapSceneTest");
+            else UnityEngine.SceneManagement.SceneManager.LoadScene("ProceduralMapSceneTest");
         }
 
         private void OnBackToLobbyClicked()
         {
-            if (ResultUI != null) ResultUI.Hide();
             if (CampaignSession.IsActive && MotorBrawl.Campaign.CampaignRuntimeManager.Instance != null)
             {
+                if (ResultUI != null) ResultUI.Hide();
                 MotorBrawl.Campaign.CampaignRuntimeManager.Instance.ReturnToCampaignMap();
                 return;
             }
+
+            // F-268 (#9): BACK TO LOBBY goes to Current Building Scene (via ResetGame / HostReturnToLobby),
+            // NEVER disconnecting Online rooms or dumping local players back to Main Menu!
+            var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            if (onlineNet != null && onlineNet.IsOnlineSessionActive && onlineNet.IsClientOnly)
+            {
+                if (AudioManager.Instance != null) AudioManager.Instance.Play_SFX("Hover_SFX");
+                return;
+            }
+
+            if (ResultUI != null) ResultUI.Hide();
+            Time.timeScale = 1f;
             if (_finishMenu != null)
-                _finishMenu.ExitButton();
+                _finishMenu.ResetGame();
             else
                 UnityEngine.SceneManagement.SceneManager.LoadScene("Current Building Scene");
         }

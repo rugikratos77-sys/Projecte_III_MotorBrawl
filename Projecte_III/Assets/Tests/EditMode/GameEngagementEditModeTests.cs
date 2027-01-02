@@ -639,5 +639,32 @@ namespace MotorBrawl.Tests.EditMode
                 GameModeConfig.ResetToDefaults();
             }
         }
+
+        [Test]
+        public void F268_CrownRushActiveSlotMask_AndMultiHumanRaceCamera_WorkCleanly()
+        {
+            // 1. F-268 (#16): CrownRushEngine with non-contiguous active slots [true, false, true] omits phantom P2!
+            var cr = new CrownRushEngine();
+            cr.Initialize(3, 100, 90f, CrownRushEngine.DefaultStealCooldown, new[] { true, false, true });
+            Assert.IsTrue(cr.IsSlotActive(0));
+            Assert.IsFalse(cr.IsSlotActive(1));
+            Assert.IsTrue(cr.IsSlotActive(2));
+            Assert.IsFalse(cr.PickupLooseCrown(1), "Inactive slot 1 must not pick up crown.");
+            Assert.IsTrue(cr.PickupLooseCrown(2), "Active slot 2 must pick up crown.");
+            cr.Tick(1f);
+            var standings = cr.GetRankedStandings();
+            Assert.AreEqual(2, standings.Length, "Standings must contain ONLY the 2 active slots (no phantom P2).");
+            Assert.AreEqual(2, standings[0].PlayerId);
+            Assert.AreEqual(0, standings[1].PlayerId);
+
+            // 2. F-268 (#20): In 2+ human Race Mode, a dead-last AI bot 110m behind must NOT zoom human friends to 128m!
+            var humans = new System.Collections.Generic.List<Vector3> { new Vector3(-8f, 1f, -44f), new Vector3(8f, 1f, -44f) };
+            var withFarBot = new System.Collections.Generic.List<Vector3> { new Vector3(-8f, 1f, -44f), new Vector3(8f, 1f, -44f), new Vector3(0f, 1f, 70f) };
+            var rigMultiHuman = RaceCircuitEngine.ComputeRaceCameraRig(withFarBot, humans);
+            Assert.Less(rigMultiHuman.CameraOffset.y, 55f,
+                $"F-268 (#20): Lagging CPU bot 114m away must NOT pull 2-human Race camera to max altitude (got {rigMultiHuman.CameraOffset.y:F1}m).");
+            Assert.AreEqual(0f, rigMultiHuman.FocusPoint.x, 0.5f);
+            Assert.AreEqual(-44f, rigMultiHuman.FocusPoint.z, 0.5f);
+        }
     }
 }

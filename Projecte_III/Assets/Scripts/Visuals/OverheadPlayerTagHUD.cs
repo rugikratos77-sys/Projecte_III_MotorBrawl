@@ -273,7 +273,25 @@ namespace MotorBrawl.Visuals
                 }
 
                 _cachedColors[i] = resolved;
-                if (_tagLabels[i] != null) _tagLabels[i].color = resolved;
+                if (_tagLabels[i] != null)
+                {
+                    _tagLabels[i].color = resolved;
+                    // F-268 (#21): Label AI bots "CPU" (matching their roof text) and human drivers "P1..P4"!
+                    var onlineNet = OnlineMultiplayerManager.Instance;
+                    bool isCpu = false;
+                    if (onlineNet != null && onlineNet.IsOnlineSessionActive && onlineNet.LobbyState != null
+                        && onlineNet.LobbyState.Slots != null && i < onlineNet.LobbyState.Slots.Length)
+                    {
+                        isCpu = !onlineNet.LobbyState.Slots[i].Occupied;
+                    }
+                    else if (_cachedVehicles[i] != null)
+                    {
+                        isCpu = _cachedVehicles[i].iaEnabled;
+                    }
+                    string targetLabel = isCpu ? "CPU" : $"P{i + 1}";
+                    if (_tagLabels[i].text != targetLabel)
+                        _tagLabels[i].text = targetLabel;
+                }
                 if (_pointerImages[i] != null) _pointerImages[i].color = resolved;
             }
         }

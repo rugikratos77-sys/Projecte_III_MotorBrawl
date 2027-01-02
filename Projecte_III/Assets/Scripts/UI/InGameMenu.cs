@@ -128,6 +128,16 @@ public class InGameMenu : MonoBehaviour
         if (MotorBrawl.Online.OnlineChatUI.IsTypingChat || MotorBrawl.Online.OnlineChatUI.WasClosedThisFrame)
             return menuSet.activeSelf;
 
+        // F-268 (#15): Never open Pause on top of SCRAP Victory/Defeat results screen!
+        var scrapMgr = MotorBrawl.Scrap.ScrapGameManager.Instance;
+        if (scrapMgr != null && scrapMgr.ResultUI != null && scrapMgr.ResultUI.IsOpen && !menuSet.activeSelf)
+            return false;
+
+        // F-268 (#5): If the controller that opened Pause disconnected, release exclusive lock immediately
+        // so any remaining player's controller or keyboard Escape can navigate & unpause without soft-locking!
+        if (playerManaging != null && playerManaging.deviceId >= 0 && !InputSystem.IsDeviceConnected(playerManaging.deviceId))
+            playerManaging = null;
+
         if ((inputs.StartBttnPressed || inputs.EscapeBttnPressed)
             && (playerManaging == null || IsManagingDeviceInput(inputs.StartBttnData.deviceId) || IsManagingDeviceInput(inputs.EscapeBttnData.deviceId)))
         {
@@ -289,6 +299,11 @@ public class InGameMenu : MonoBehaviour
     bool IsManagingDeviceInput(int _inputDeviceOrigin)
     {
         if (playerManaging == null || playerManaging.deviceId < 0) return true;
+        if (!InputSystem.IsDeviceConnected(playerManaging.deviceId))
+        {
+            playerManaging = null;
+            return true;
+        }
         return _inputDeviceOrigin == playerManaging.deviceId;
     }
 

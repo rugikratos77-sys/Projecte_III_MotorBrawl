@@ -875,19 +875,26 @@ namespace MotorBrawl.Race
 
                     int devId = -1;
                     bool hasBoundControlData = false;
+                    bool usesKeyboard = false;
                     PlayerInputs pi = car.GetComponent<PlayerInputs>();
                     if (pi != null && pi.ControlData != null && pi.ControlData.Length > 0 && pi.ControlData[0] != null)
                     {
                         hasBoundControlData = true;
-                        int candidate = pi.ControlData[0].mainDeviceId;
-                        if (FindGamepadById(candidate) != null && !usedDevices.Contains(candidate))
+                        usesKeyboard = pi.UsesKeyboard();
+                        if (!usesKeyboard)
                         {
-                            devId = candidate;
-                            usedDevices.Add(devId);
+                            int candidate = pi.ControlData[0].mainDeviceId;
+                            if (FindGamepadById(candidate) != null && !usedDevices.Contains(candidate))
+                            {
+                                devId = candidate;
+                                usedDevices.Add(devId);
+                            }
                         }
                     }
 
-                    if (devId < 0)
+                    // F-268 (#8): Only assign a fallback Gamepad when the slot has NO bound ControlData —
+                    // NEVER steal P2's Gamepad for a Keyboard-bound P1!
+                    if (devId < 0 && !hasBoundControlData)
                     {
                         for (int p = 0; p < pads.Count; p++)
                         {
@@ -903,7 +910,8 @@ namespace MotorBrawl.Race
                     if (humanSlotsFound > 0 && devId < 0 && !hasBoundControlData)
                         continue;
 
-                    CreateBuilderSlot(i, devId, acceptKbMouse: (humanSlotsFound == 0), startStations[i], 1);
+                    bool acceptKbMouse = hasBoundControlData ? usesKeyboard : (humanSlotsFound == 0);
+                    CreateBuilderSlot(i, devId, acceptKbMouse: acceptKbMouse, startStations[i], 1);
                     humanSlotsFound++;
                 }
             }

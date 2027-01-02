@@ -90,15 +90,16 @@ namespace MotorBrawl.Tournament
                 var usedColors = new System.Collections.Generic.HashSet<int>();
                 int paletteCount = OnlineCarColorUtility.Count;
 
-                // Pass 1: capture every human player's exact chosen color & hat first so CPUs never steal human colors
+                // Pass 1: capture every active player's exact chosen color & hat first so CPUs never steal human colors
+                // F-268 (#7): Respect IsSlotActiveForCurrentSession(i) for non-contiguous local bays (e.g. P1 + P3)!
                 for (int i = 0; i < TournamentEngine.MaxPlayers; i++)
                 {
                     Transform p = i < pm.players.Length ? pm.GetPlayer(i) : null;
-                    bool isSlotActive = i < count && p != null;
+                    bool isSlotActive = p != null && pm.IsSlotActiveForCurrentSession(i);
                     active[i] = isSlotActive;
 
                     PlayerVehicleScript pv = p != null ? p.GetComponent<PlayerVehicleScript>() : null;
-                    bool isBot = pv != null ? pv.iaEnabled : (i > 0);
+                    bool isBot = isSlotActive && (pv != null ? pv.iaEnabled : (i > 0));
                     cpu[i] = isBot;
                     names[i] = isBot ? $"CPU {i + 1}" : $"P{i + 1}";
 

@@ -45,6 +45,13 @@ namespace MotorBrawl.Core
         private float[] _holdSeconds;
         private int[] _lastAttackerId;
         private float[] _lastAttackerTimestamp;
+        private bool[] _activeSlots;
+
+        public bool IsSlotActive(int playerId)
+        {
+            if (playerId < 0 || playerId >= PlayerCount) return false;
+            return _activeSlots == null || playerId >= _activeSlots.Length || _activeSlots[playerId];
+        }
         private int _lastCrownDonorId = -1;
         private float _lastStealElapsed = -999f;
 
@@ -76,9 +83,13 @@ namespace MotorBrawl.Core
             int playerCount,
             int targetScore = DefaultTargetScore,
             float matchDuration = DefaultMatchDuration,
-            float stealCooldown = DefaultStealCooldown)
+            float stealCooldown = DefaultStealCooldown,
+            bool[] activeSlots = null)
         {
             PlayerCount = Mathf.Clamp(playerCount, 2, 4);
+            _activeSlots = new bool[PlayerCount];
+            for (int i = 0; i < PlayerCount; i++)
+                _activeSlots[i] = activeSlots == null || i >= activeSlots.Length || activeSlots[i];
             TargetScore = Mathf.Clamp(targetScore, 25, 1000);
             float safeMatchDur = (float.IsNaN(matchDuration) || float.IsInfinity(matchDuration)) ? DefaultMatchDuration : matchDuration;
             MatchDuration = Mathf.Clamp(safeMatchDur, 20f, 360f);
@@ -325,6 +336,7 @@ namespace MotorBrawl.Core
             var list = new List<CrownRushStanding>(PlayerCount);
             for (int i = 0; i < PlayerCount; i++)
             {
+                if (!IsSlotActive(i)) continue;
                 list.Add(new CrownRushStanding
                 {
                     PlayerId = i,
@@ -375,6 +387,7 @@ namespace MotorBrawl.Core
 
             for (int i = 0; i < PlayerCount; i++)
             {
+                if (!IsSlotActive(i)) continue;
                 if (_displayedScores[i] >= TargetScore)
                 {
                     FinishMatch(i);
@@ -399,6 +412,7 @@ namespace MotorBrawl.Core
 
             for (int i = 0; i < PlayerCount; i++)
             {
+                if (!IsSlotActive(i)) continue;
                 int s = _displayedScores[i];
                 if (s > bestScore)
                 {
@@ -425,7 +439,7 @@ namespace MotorBrawl.Core
 
         private bool IsValidPlayer(int playerId)
         {
-            return _scoresFloat != null && playerId >= 0 && playerId < PlayerCount;
+            return _scoresFloat != null && playerId >= 0 && playerId < PlayerCount && IsSlotActive(playerId);
         }
     }
 }

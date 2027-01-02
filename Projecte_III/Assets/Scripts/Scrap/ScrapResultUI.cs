@@ -510,6 +510,7 @@ namespace MotorBrawl.Scrap
         private void Update()
         {
             if (!IsOpen) return;
+            if (InGameMenu.IsPauseOpenStatic) return;
 
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             if (dt <= 0f) dt = 0.016f;

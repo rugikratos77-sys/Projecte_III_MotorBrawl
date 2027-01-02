@@ -140,6 +140,13 @@ public class DoneButtonScript : MonoBehaviour
             || MotorBrawl.Engagement.ProgressionHubUI.LastModalClosedFrame >= Time.frameCount - 1
             || MotorBrawl.HotPotato.MainMenuModeSelectorUI.LastLobbyModeClosedFrame >= Time.frameCount - 1)
         {
+            // F-268 (#11): Latch held Ready triggers across modal/Mode-Bar close so pressing Start to
+            // close the Lobby Mode Bar (or Enter/Space to close a modal) NEVER leaks into SetReady()!
+            if (IsReadyTriggerHeld())
+            {
+                startPressed = true;
+                _waitReadyRelease = true;
+            }
             _prevDeclineHeld = playerInputs.MenuDecline;
             return;
         }

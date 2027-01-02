@@ -725,15 +725,46 @@ namespace MotorBrawl.Core
                 };
             }
 
+            // F-047 & F-268 (#20): In 1P solo + AI, frame ALL active cars per F-047.
+            // In 2+ human multiplayer, frame ALL human cars plus nearby rivals within 45m of the human pack
+            // so a single lagging CPU bot half a lap behind never zooms human friends out to 128m!
             float minX = float.MaxValue, maxX = float.MinValue;
             float minZ = float.MaxValue, maxZ = float.MinValue;
-            for (int i = 0; i < allActivePositions.Count; i++)
+            if (humanPositions != null && humanPositions.Count >= 2)
             {
-                Vector3 p = allActivePositions[i];
-                if (p.x < minX) minX = p.x;
-                if (p.x > maxX) maxX = p.x;
-                if (p.z < minZ) minZ = p.z;
-                if (p.z > maxZ) maxZ = p.z;
+                for (int i = 0; i < humanPositions.Count; i++)
+                {
+                    Vector3 p = humanPositions[i];
+                    if (p.x < minX) minX = p.x;
+                    if (p.x > maxX) maxX = p.x;
+                    if (p.z < minZ) minZ = p.z;
+                    if (p.z > maxZ) maxZ = p.z;
+                }
+                const float nearbyBotMargin = 45f;
+                float padMinX = minX - nearbyBotMargin, padMaxX = maxX + nearbyBotMargin;
+                float padMinZ = minZ - nearbyBotMargin, padMaxZ = maxZ + nearbyBotMargin;
+                for (int i = 0; i < allActivePositions.Count; i++)
+                {
+                    Vector3 p = allActivePositions[i];
+                    if (p.x >= padMinX && p.x <= padMaxX && p.z >= padMinZ && p.z <= padMaxZ)
+                    {
+                        if (p.x < minX) minX = p.x;
+                        if (p.x > maxX) maxX = p.x;
+                        if (p.z < minZ) minZ = p.z;
+                        if (p.z > maxZ) maxZ = p.z;
+                    }
+                }
+            }
+            else
+            {
+                for (int i = 0; i < allActivePositions.Count; i++)
+                {
+                    Vector3 p = allActivePositions[i];
+                    if (p.x < minX) minX = p.x;
+                    if (p.x > maxX) maxX = p.x;
+                    if (p.z < minZ) minZ = p.z;
+                    if (p.z > maxZ) maxZ = p.z;
+                }
             }
 
             Vector3 center = new Vector3((minX + maxX) * 0.5f, 1.0f, (minZ + maxZ) * 0.5f);

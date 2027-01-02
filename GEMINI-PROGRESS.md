@@ -2318,3 +2318,28 @@
   - Full EditMode: **`110/110` passed (`0` failures)**.
   - Full PlayMode: **`107/107` passed (`0` failures)** including new `F266_LobbyGamepadControls_AndLocalMultiplayer_WorkCleanly` (verifying `Navigation.Mode.None`, `A` never triggers Ready, `Start` never goes back and toggles Ready cleanly, `B` un-readies and drops P2 cleanly with re-join + distinct colors, and zero duplicate `PlayersManager`), `F267` `GiantPirateParrot == null` assertion, and `MemoryBudgetPlayModeTests` (`277 -> 277` materials, **`delta=0`**, `580.5 -> 580.6 MB`).
   - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.
+
+
+
+---
+
+## Fix F-268 (`feature/game-engagement`): Local Multiplayer & Controller Audit Follow-Up (13 Verified Faults)
+- **Lobby & Non-Contiguous Local Bay Fixes (`DoneButtonScript.cs`, `TournamentBootstrap.cs`, `PlayerInputs.cs`, `CrownRushEngine.cs`, `CrownRushManager.cs`, `HatPickerLobbyUI.cs`)**:
+  - Latched `startPressed` / `_waitReadyRelease` across overlay/Mode-Bar close in `DoneButtonScript` so closing the Lobby top Mode Bar with `Start` (or modals with `Enter`/`Space`) never leaks into `SetReady()`.
+  - Updated `TournamentBootstrap.CaptureRosterAndStartTournament` to use `pm.IsSlotActiveForCurrentSession(i)` so non-contiguous local bays (e.g. P1 + P3 after P2 drops out) preserve P3 and never spawn a phantom P2.
+  - Restored each bay's saved `PlayerInputData{id}` binding before the sequential join gate (while preserving lower-slot priority on stale duplicate prefs) so returning to Lobby after a non-contiguous match restores P3 straight back into Bay 3.
+  - Added optional `activeSlots` bitmask to `CrownRushEngine.Initialize(...)` and skipped inactive slots in standings/win-checks and `CrownRushManager.BuildHud()` so non-contiguous bays never render a phantom `P2` card.
+  - Set `interactable = joined` and `blocksRaycasts = joined` on unjoined Lobby bay cosmetic/color/done `CanvasGroup`s so clicks pass through to the dark join overlay.
+- **Controller Lifecycle, macOS Bridge & Pause Fixes (`PlayerInputs.cs`, `MotorBrawlGCBridge.m`, `libMotorBrawlGCBridge.dylib`, `MacOSGameControllerBridge.cs`, `InGameMenu.cs`, `SettingsMenuScript.cs`)**:
+  - Added mid-match gamepad reconnect recovery in `PlayerInputs` (and `onDeviceChange` refresh in `MONO` mode) so unplugging & reconnecting a controller mid-match automatically rebinds its car.
+  - Upgraded `MotorBrawlGCBridge.m` (rebuilt universal `arm64 + x86_64` `libMotorBrawlGCBridge.dylib`) & `MacOSGameControllerBridge.cs` to track each `GCController` by stable native pointer ID and match native Unity Gamepads by controller family/name, eliminating player-swap on unplug and DualSense+Xbox duplication.
+  - Released exclusive Pause/Settings managing-device lock when that controller disconnects (preventing `Time.timeScale = 0` soft-locks) and allowed `Start` to close in-game Settings.
+- **Mixed Creative, SCRAP Results, Race Camera & CPU Labels (`CreativeArenaController.cs`, `CreativeRaceController.cs`, `ScrapGameManager.cs`, `ScrapResultUI.cs`, `RaceCircuitEngine.cs`, `OverheadPlayerTagHUD.cs`, `CrownRushManager.cs`)**:
+  - Fixed mixed Keyboard + Gamepad local cursor assignment in Creative Arena and Creative Circuit (`acceptKbMouse` & no fallback gamepad stealing for keyboard-bound slots).
+  - Fixed SCRAP Results `PLAY AGAIN` (reloads Arena / `HostStartMatch`) vs `BACK TO LOBBY` (returns to Lobby without disconnecting Online rooms or wiping local bindings), and blocked Pause/Result dual-input overlap (`InGameMenu.IsPauseOpenStatic`).
+  - Updated `RaceCircuitEngine.ComputeRaceCameraRig` so 2+ human multiplayer frames all human racers + nearby rivals within 45m (preventing a lagging CPU bot from zooming human friends out to 128m, while preserving F-047 1P framing).
+  - Labeled AI bots `"CPU"` on `OverheadPlayerTagHUD` chevrons and Crown Rush scoreboard badges across all non-Road modes.
+- **Verification Results**:
+  - Full EditMode: **`111/111` passed (`0` failures)** (added `F268_CrownRushActiveSlotMask_AndMultiHumanRaceCamera_WorkCleanly`).
+  - Full PlayMode: **`108/108` passed (`0` failures)** (added `F268_LocalMultiplayerAuditFixes_WorkEndToEnd`; `MemoryBudgetPlayModeTests` `275 -> 275` materials, **`delta=0`**, `549.3 -> 549.3 MB`).
+  - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.

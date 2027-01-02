@@ -118,12 +118,13 @@ namespace MotorBrawl.CrownRush
 
             var onlineNet = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
             bool isOnline = onlineNet != null && onlineNet.IsOnlineSessionActive;
+            bool useExplicitSlots = isOnline || _playersManager.HasExplicitLocalSlotLayout;
 
             int limit = Mathf.Min(4, _playersManager.players.Length);
             int maxSlot = Mathf.Clamp(_playersManager.numOfPlayers - 1, 1, limit - 1);
             for (int i = 0; i < limit; i++)
             {
-                if (isOnline)
+                if (useExplicitSlots)
                 {
                     if (_playersManager.IsSlotActiveForCurrentSession(i) && i > maxSlot)
                         maxSlot = i;
@@ -137,11 +138,26 @@ namespace MotorBrawl.CrownRush
             }
             int count = Mathf.Clamp(maxSlot + 1, 2, limit);
 
+            // F-268 (#16): Pass exact active-slot mask so non-contiguous bays (e.g. P1 + P3 with 0 AI)
+            // never spawn a phantom P2 competitor on the scoreboard or tie-break standings!
+            bool[] activeSlots = new bool[count];
+            int activeCount = 0;
+            for (int i = 0; i < count; i++)
+            {
+                bool active = useExplicitSlots ? _playersManager.IsSlotActiveForCurrentSession(i) : true;
+                activeSlots[i] = active;
+                if (active) activeCount++;
+            }
+            if (activeCount == 0)
+            {
+                for (int i = 0; i < count; i++) activeSlots[i] = true;
+            }
+
             // Non-stop competitive respawns: falls drop the Crown & award KO bounties instead of sitting out
             for (int i = 0; i < _playersManager.players.Length; i++)
             {
-                if (!isOnline && i >= count) break;
-                if (isOnline && !_playersManager.IsSlotActiveForCurrentSession(i)) continue;
+                if (!useExplicitSlots && i >= count) break;
+                if (useExplicitSlots && !_playersManager.IsSlotActiveForCurrentSession(i)) continue;
                 Transform p = _playersManager.GetPlayer(i);
                 if (p == null) continue;
                 VehicleTriggerAndCollisionEvents events = p.GetComponent<VehicleTriggerAndCollisionEvents>();
@@ -153,7 +169,9 @@ namespace MotorBrawl.CrownRush
             Engine.Initialize(
                 count,
                 GameModeConfig.CrownRushTargetScore,
-                GameModeConfig.CrownRushMatchDuration);
+                GameModeConfig.CrownRushMatchDuration,
+                CrownRushEngine.DefaultStealCooldown,
+                activeSlots);
 
             Engine.OnCrownPickedUp += HandleCrownPickedUp;
             Engine.OnCrownStolen += HandleCrownStolen;
@@ -899,7 +917,7 @@ namespace MotorBrawl.CrownRush
             _clockText.alignment = TextAlignmentOptions.MidlineRight;
             CartoonUITheme.StyleComicText(_clockText, 34f, CartoonUITheme.SunGold, true, true);
 
-            // Bottom row: 4 side-by-side compact live score progress meters (P1..P4)
+            // Bottom row: compact live score progress meters for active slots ONLY (F-268 #16 & #21)
             int count = Engine != null
                 ? Engine.PlayerCount
                 : (_playersManager != null && _playersManager.players != null ? Mathf.Clamp(_playersManager.players.Length, 2, 4) : 4);
@@ -911,14 +929,39 @@ namespace MotorBrawl.CrownRush
             _crownTags = new GameObject[count];
             _lastScoreStrings = new string[count];
 
+            int visibleSlots = 0;
+            for (int i = 0; i < count; i++)
+            {
+                if (Engine == null || Engine.IsSlotActive(i)) visibleSlots++;
+            }
+            visibleSlots = Mathf.Max(1, visibleSlots);
+
             float totalW = 784f;
             float gap = 10f;
-            float cardW = (totalW - gap * (count - 1)) / count;
+            float cardW = (totalW - gap * (visibleSlots - 1)) / visibleSlots;
             float startX = 18f;
+            int visIdx = 0;
+
+            var onlineNetHud = MotorBrawl.Online.OnlineMultiplayerManager.Instance;
+            bool isOnlineHud = onlineNetHud != null && onlineNetHud.IsOnlineSessionActive && onlineNetHud.LobbyState != null;
 
             for (int i = 0; i < count; i++)
             {
+                if (Engine != null && !Engine.IsSlotActive(i)) continue;
                 Color pCol = ResolvePlayerColor(i);
+
+                bool isCpuSlot = false;
+                if (isOnlineHud && i < onlineNetHud.LobbyState.Slots.Length)
+                {
+                    isCpuSlot = !onlineNetHud.LobbyState.Slots[i].Occupied;
+                }
+                else if (_playersManager != null)
+                {
+                    Transform pCar = _playersManager.GetPlayer(i);
+                    PlayerVehicleScript pvCar = pCar != null ? pCar.GetComponent<PlayerVehicleScript>() : null;
+                    if (pvCar != null && pvCar.iaEnabled) isCpuSlot = true;
+                }
+                string slotLabel = isCpuSlot ? "CPU" : $"P{i + 1}";
 
                 GameObject slot = new GameObject($"ScoreSlot_P{i + 1}");
                 slot.transform.SetParent(_topDashboardObj.transform, false);
@@ -926,7 +969,7 @@ namespace MotorBrawl.CrownRush
                 sRt.anchorMin = new Vector2(0f, 0f);
                 sRt.anchorMax = new Vector2(0f, 0f);
                 sRt.pivot = new Vector2(0f, 0f);
-                sRt.anchoredPosition = new Vector2(startX + i * (cardW + gap), 12f);
+                sRt.anchoredPosition = new Vector2(startX + (visIdx++) * (cardW + gap), 12f);
                 sRt.sizeDelta = new Vector2(cardW, 50f);
                 _scoreRowRects[i] = sRt;
 
@@ -942,12 +985,12 @@ namespace MotorBrawl.CrownRush
                 ppRt.anchorMax = new Vector2(0f, 1f);
                 ppRt.pivot = new Vector2(0f, 1f);
                 ppRt.anchoredPosition = new Vector2(6f, -5f);
-                ppRt.sizeDelta = new Vector2(34f, 22f);
+                ppRt.sizeDelta = new Vector2(isCpuSlot ? 42f : 34f, 22f);
                 Image ppImg = pPill.AddComponent<Image>();
                 CartoonUITheme.StyleComicBox(ppImg, pCol, pill: true, shadowOffsetY: 0f, addInkBorder: false);
                 CartoonUITheme.CreateComicText("PTxt", pPill.transform,
                     Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
-                    $"P{i + 1}", 13.5f, Color.white, TextAlignmentOptions.Center, true, true);
+                    slotLabel, 13.0f, Color.white, TextAlignmentOptions.Center, true, true);
 
                 // Golden KING tag (shown only on current holder)
                 GameObject crownTag = new GameObject("CrownTag");
@@ -956,7 +999,7 @@ namespace MotorBrawl.CrownRush
                 ctRt.anchorMin = new Vector2(0f, 1f);
                 ctRt.anchorMax = new Vector2(0f, 1f);
                 ctRt.pivot = new Vector2(0f, 1f);
-                ctRt.anchoredPosition = new Vector2(44f, -6f);
+                ctRt.anchoredPosition = new Vector2(isCpuSlot ? 52f : 44f, -6f);
                 ctRt.sizeDelta = new Vector2(46f, 20f);
                 Image ctImg = crownTag.AddComponent<Image>();
                 CartoonUITheme.StyleComicBox(ctImg, CartoonUITheme.SunGold, pill: true, shadowOffsetY: 0f, addInkBorder: false);

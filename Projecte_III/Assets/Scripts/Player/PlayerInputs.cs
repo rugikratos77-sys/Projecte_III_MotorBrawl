@@ -154,6 +154,63 @@ public class PlayerInputs : MonoBehaviour
             inputSystem = inputObj.GetComponent<InputSystem>();
         controlData[0] = null;
         playerInputPath = playerInputPath + playerId.ToString();
+        UnityEngine.InputSystem.InputSystem.onDeviceChange += OnInputDeviceChanged;
+    }
+
+    void OnDestroy()
+    {
+        UnityEngine.InputSystem.InputSystem.onDeviceChange -= OnInputDeviceChanged;
+    }
+
+    private void OnInputDeviceChanged(UnityEngine.InputSystem.InputDevice device, UnityEngine.InputSystem.InputDeviceChange change)
+    {
+        // F-268 (#3): Keep MONO mode live-synced when controllers reconnect mid-match
+        if (playersManagers != null && playersManagers.gameMode == PlayersManager.GameModes.MONO && inputSystem != null
+            && (change == UnityEngine.InputSystem.InputDeviceChange.Added
+                || change == UnityEngine.InputSystem.InputDeviceChange.Reconnected
+                || change == UnityEngine.InputSystem.InputDeviceChange.Removed))
+        {
+            controlData = inputSystem.GetAllControllersData();
+        }
+    }
+
+    private bool TryRebindDisconnectedGamepadMidMatch()
+    {
+        if (controlData == null || controlData.Length == 0 || controlData[0] == null) return false;
+        if (controlData[0].deviceType != InputSystem.DeviceTypes.CONTROLLER) return false;
+
+        int deadId = controlData[0].mainDeviceId;
+        var pads = UnityEngine.InputSystem.Gamepad.all;
+        for (int p = 0; p < pads.Count; p++)
+        {
+            var gp = pads[p];
+            if (gp == null || gp.deviceId == deadId) continue;
+
+            // Check whether any other active player currently owns this gamepad
+            bool ownedByOther = false;
+            if (playersManagers != null && playersManagers.players != null)
+            {
+                for (int s = 0; s < playersManagers.players.Length; s++)
+                {
+                    Transform otherT = playersManagers.GetPlayer(s);
+                    if (otherT == null || otherT == transform) continue;
+                    PlayerInputs otherPi = otherT.GetComponent<PlayerInputs>();
+                    if (otherPi != null && otherPi.Inited() && otherPi.MainDeviceId == gp.deviceId)
+                    {
+                        ownedByOther = true;
+                        break;
+                    }
+                }
+            }
+            if (ownedByOther) continue;
+
+            inputSystem?.ReleaseController(deadId);
+            controlData[0].InitFromDeviceId(gp.deviceId, InputSystem.DeviceTypes.CONTROLLER, -1);
+            PlayerPrefs.SetInt(playerInputPath, gp.deviceId);
+            Debug.Log($"[PlayerInputs] F-268: Rebound disconnected P{playerId + 1} to reconnected gamepad deviceId={gp.deviceId}");
+            return true;
+        }
+        return false;
     }
 
 
@@ -212,48 +269,71 @@ public class PlayerInputs : MonoBehaviour
                     // or while the Lobby top Mode bar is focused!
                     bool overlayBlockingJoin = IsAnyLobbyOverlayBlockingJoin();
 
-                    for (int i = 0; i <= playerId; i++)
+                    // F-268 (#12): Restore this bay's own saved controller binding BEFORE checking sequential
+                    // previous bays so returning to Lobby after a non-contiguous match (e.g. P1 + P3) restores
+                    // P3 straight back into Bay 3 instead of dropping them or moving them into Bay 2!
+                    if (!inputPathChecked)
                     {
-                        if (i == playerId)
+                        inputPathChecked = true;
+                        int savedDeviceId = PlayerPrefs.GetInt(playerInputPath, -1);
+                        if (savedDeviceId >= 0)
                         {
-                            if (!inputPathChecked)
+                            // Earlier slots (lower playerId) always take priority on stale duplicate PlayerPrefs
+                            // regardless of Unity Update() execution order across sibling PlayerInputs!
+                            bool claimedByEarlierSlotPref = false;
+                            for (int j = 0; j < playerId; j++)
                             {
-                                inputPathChecked = true;
-                                int deviceId = PlayerPrefs.GetInt(playerInputPath, -1);
-                                if (deviceId >= 0)
+                                if (PlayerPrefs.GetInt("PlayerInputData" + j, -1) == savedDeviceId)
                                 {
-                                    controlData[0] = inputSystem.GetControllerData(deviceId);
-                                    if (controlData[0] == null)
-                                    {
-                                        // Clear stale/duplicate binding so another player's device is never reused
-                                        PlayerPrefs.SetInt(playerInputPath, -1);
-                                    }
-                                    return;
+                                    claimedByEarlierSlotPref = true;
+                                    break;
                                 }
                             }
-                            else if (!overlayBlockingJoin)
+                            if (claimedByEarlierSlotPref)
                             {
-                                InputSystem.ControlData candidate = inputSystem.GetActiveControllerData(allowMouseJoin: false);
-                                if (candidate != null)
-                                {
-                                    if (_lobbyEntryHeldDeviceIds.Contains(candidate.mainDeviceId))
-                                    {
-                                        inputSystem.ReleaseController(candidate.mainDeviceId);
-                                    }
-                                    else
-                                    {
-                                        controlData[0] = candidate;
-                                        PlayerPrefs.SetInt(playerInputPath, controlData[0].mainDeviceId);
-                                    }
-                                }
+                                PlayerPrefs.SetInt(playerInputPath, -1);
+                                return;
                             }
+
+                            controlData[0] = inputSystem.GetControllerData(savedDeviceId);
+                            if (controlData[0] == null)
+                            {
+                                // Clear stale/duplicate binding so another player's device is never reused
+                                PlayerPrefs.SetInt(playerInputPath, -1);
+                            }
+                            return;
                         }
-                        else
+                    }
+
+                    if (!overlayBlockingJoin)
+                    {
+                        bool earlierBaysReady = true;
+                        for (int i = 0; i < playerId; i++)
                         {
                             Transform prevPlayer = playersManagers.GetPlayer(i);
                             PlayerInputs prevInputs = prevPlayer != null ? prevPlayer.GetComponent<PlayerInputs>() : null;
                             if (prevInputs == null || !prevInputs.Inited())
+                            {
+                                earlierBaysReady = false;
                                 break;
+                            }
+                        }
+
+                        if (earlierBaysReady)
+                        {
+                            InputSystem.ControlData candidate = inputSystem.GetActiveControllerData(allowMouseJoin: false);
+                            if (candidate != null)
+                            {
+                                if (_lobbyEntryHeldDeviceIds.Contains(candidate.mainDeviceId))
+                                {
+                                    inputSystem.ReleaseController(candidate.mainDeviceId);
+                                }
+                                else
+                                {
+                                    controlData[0] = candidate;
+                                    PlayerPrefs.SetInt(playerInputPath, controlData[0].mainDeviceId);
+                                }
+                            }
                         }
                     }
 
@@ -291,6 +371,13 @@ public class PlayerInputs : MonoBehaviour
                         else
                             ResetControlData();
                         break;
+                    }
+                    // F-268 (#3): Mid-match reconnect recovery — if this player's gamepad disconnected and
+                    // reconnected with a new deviceId, automatically rebind it so their car stays drivable!
+                    if (!_inLobbyScene && controlData[0].deviceType == InputSystem.DeviceTypes.CONTROLLER
+                        && !InputSystem.IsDeviceConnected(controlData[0].mainDeviceId))
+                    {
+                        TryRebindDisconnectedGamepadMidMatch();
                     }
                     UpdateInputs();
                 }

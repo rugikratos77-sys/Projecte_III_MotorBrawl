@@ -309,6 +309,8 @@ namespace MotorBrawl.Cosmetics
                     if (_colorPickerGroups[idx] == null) _colorPickerGroups[idx] = cc.gameObject.AddComponent<CanvasGroup>();
                 }
                 _colorPickerGroups[idx].alpha = Mathf.Lerp(_colorPickerGroups[idx].alpha, joined ? 1.0f : 0.36f, dt);
+                _colorPickerGroups[idx].interactable = joined;
+                _colorPickerGroups[idx].blocksRaycasts = joined;
 
                 Transform colorBarT = cc.transform.GetChild(0);
                 if (colorBarT.localScale != Vector3.one)
@@ -367,6 +369,8 @@ namespace MotorBrawl.Cosmetics
                     if (_doneButtonGroups[idx] == null) _doneButtonGroups[idx] = _doneButtons[idx].gameObject.AddComponent<CanvasGroup>();
                 }
                 _doneButtonGroups[idx].alpha = Mathf.Lerp(_doneButtonGroups[idx].alpha, targetBayAlpha, dt);
+                _doneButtonGroups[idx].interactable = joined;
+                _doneButtonGroups[idx].blocksRaycasts = joined;
             }
 
             if (labelsDirty)
@@ -398,6 +402,9 @@ namespace MotorBrawl.Cosmetics
                 if (group == null) group = bar.gameObject.AddComponent<CanvasGroup>();
             }
             group.alpha = Mathf.Lerp(group.alpha, targetAlpha, dt);
+            // F-268 (#19): Unjoined bays must NOT intercept clicks above the dark "PRESS START OR CLICK" overlay!
+            group.interactable = joined;
+            group.blocksRaycasts = joined;
 
             float targetScale = focused ? 1.06f : (joined ? 0.97f : 1.0f);
             bar.localScale = Vector3.Lerp(bar.localScale, Vector3.one * targetScale, dt);
