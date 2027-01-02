@@ -2377,3 +2377,18 @@
   - Full EditMode: **`112/112` passed (`0` failures)** (including `873/873` EN/CA localization parity).
   - Full PlayMode: **`110/110` passed (`0` failures)** (added `F270_LobbyGamepad_NoDuplicateTwoPlayerJoin_AndTopModeBarWorksCleanly`; `MemoryBudgetPlayModeTests` `276 -> 276` materials, **`delta=0`**, `532.6 -> 532.6 MB`).
   - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.
+
+---
+
+## Fix F-271 (`feature/game-engagement`): Race Mode Arcade Thrill & Zero-Frustration Overhaul
+- **Mario-Kart / Burnout Arcade Racing Mechanics (`RaceCircuitEngine.cs`, `PlayerVehicleScript.cs`, `RaceCircuitManager.cs`, `VehicleTriggerAndCollisionEvents.cs`)**:
+  - Added a **3-tier Drift Mini-Turbo** (`Blue` -> `Gold` -> `Magenta` wheel sparks while drifting around corners, releasing into escalating forward speed bursts `31 / 36 / 41 m/s` with `1.65x` faster charge across ice/slippery zones so sliding feels thrilling and rewarding!).
+  - Added **Slipstream Drafting** behind leading rivals (visual wind sparks + `SLIPSTREAM!` slingshot speed burst for clean overtakes), **Airtime Landing Boost** (`AIRTIME BOOST!` after super-jumps), **Final Lap Fever** (`1.08x` top speed & dramatic `FINAL LAP FEVER!!` banner on Lap 3), **Rolling-Start Respawn** (`19.5 m/s` instant forward launch with golden sparks instead of dead-stop `0` after falls), **faster Item Box respawn** (`5.5s -> 3.2s`), and Race outer-curb forgiving grip assist (normal driving only; rival Smash items still ring-out cleanly).
+- **Zero-Frustration Risk-Reward Obstacle Courses (`RaceObstacleCourseBehaviour.cs`, `NewRaceCircuitsBuilder.cs`, `AbsurdRaceCircuitsBuilder.cs`, `en.json`, `ca.json`)**:
+  - Removed all frustrating full-stop control-lock stuns (`0s` stun on obstacle contacts) and routed blocking hits through `RaceCircuitEngine.ComputeRiskRewardObstacleVelocity`, preserving `>= 76%` forward momentum and redirecting outer-curb knocks safely inward toward the track centerline.
+  - Turned track props into fun risk-reward speed toys: **Bumpers / Big Red Balls / Snowmen** grant forward **`PINBALL BOOST!`**, **Trampolines & Geysers** launch sweeping forward super-jump arcs into **`AIRTIME BOOST!`**, **Pinball Flippers** fire **`FLIPPER SHOT!`** forward volleys, **ACME TNT Crates** reward the driver who triggers them with **`BOOM BOOST!`** while launching rivals within `13m` sky-high, **Turbo Strips** fire `38 m/s` **`TURBO PAD!`**, and slip zones are softened to controllable `0.58x` drift-boosting grip.
+  - Added glowing Super-Boost Strips across `DesertCanyon`, `SnowCircuit`, `WipeoutCircuit`, and `PinballCircuit` (all keeping `<= 12` hazards per lap), plus `10` new localized EN/CA Race arcade callout keys (`883/883` parity).
+- **Verification Results**:
+  - Full EditMode: **`113/113` passed (`0` failures)** (added `F271_RaceArcadeThrill_DriftTurboSlipstreamAndInwardSafeObstacles_WorkCleanly`; `883/883` EN/CA parity).
+  - Full PlayMode: **`110/110` passed (`0` failures)** (`MemoryBudgetPlayModeTests` `275 -> 275` materials, **`delta=0`**, `542.4 -> 542.4 MB`).
+  - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.

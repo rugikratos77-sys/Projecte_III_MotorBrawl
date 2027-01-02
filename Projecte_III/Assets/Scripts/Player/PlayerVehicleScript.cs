@@ -123,6 +123,65 @@ public class PlayerVehicleScript : MonoBehaviour
     private float _baseConfiguredAccel;
     private bool _hasCapturedBaseDrive;
 
+    // F-271: Race Mode Arcade Thrill (3-tier Drift Mini-Turbo, Slipstream Drafting, Airtime Landing Boost, Turbo Surge)
+    private float _raceDriftChargeSec;
+    private bool _raceDriftWasActive;
+    private float _raceDriftSparkTimer;
+    private float _raceTurboTimer;
+    private float _raceTurboMult = 1f;
+    private float _raceAirtimeSec;
+    private bool _raceWasAirborne;
+    private float _raceSlipstreamCharge;
+    private float _raceSlipstreamSparkTimer;
+
+    public float RaceTurboRemaining => _raceTurboTimer;
+    public int RaceDriftChargeTier => MotorBrawl.Core.RaceCircuitEngine.ComputeDriftMiniTurboTier(_raceDriftChargeSec);
+
+    public void TriggerRaceArcadeBoost(
+        float speedMultiplier,
+        float durationSec,
+        string calloutLocKey,
+        string calloutFallback,
+        Color sparkA,
+        Color sparkB)
+    {
+        if (!MotorBrawl.Core.GameModeConfig.IsRaceMode) return;
+        _raceTurboMult = Mathf.Max(_raceTurboMult, Mathf.Clamp(speedMultiplier, 1.08f, 1.65f));
+        _raceTurboTimer = Mathf.Max(_raceTurboTimer, Mathf.Clamp(durationSec, 0.35f, 2.5f));
+
+        if (vehicleRB != null && !vehicleRB.isKinematic)
+        {
+            Vector3 fwd = new Vector3(transform.forward.x, 0f, transform.forward.z);
+            if (fwd.sqrMagnitude > 0.001f)
+            {
+                fwd.Normalize();
+                float targetSpd = Mathf.Max(vehicleMaxSpeed * _raceTurboMult, 28f);
+                Vector3 v = vehicleRB.velocity;
+                Vector3 flat = new Vector3(v.x, 0f, v.z);
+                float curSpd = flat.magnitude;
+                if (curSpd < targetSpd)
+                {
+                    Vector3 boosted = Vector3.Lerp(flat, fwd * targetSpd, 0.65f);
+                    if (boosted.magnitude < targetSpd * 0.90f) boosted = fwd * (targetSpd * 0.92f);
+                    vehicleRB.velocity = new Vector3(boosted.x, v.y, boosted.z);
+                }
+            }
+        }
+
+        MotorBrawl.Derby.DerbyArenaManager.SpawnDerbySparkBurst(
+            transform.position - transform.forward * 1.4f + Vector3.up * 0.55f,
+            sparkA, sparkB, 18, 12f);
+
+        if (!iaEnabled && AudioManager.Instance != null)
+            AudioManager.Instance.Play_SFX("Boost_SFX", Mathf.Clamp(0.95f + (_raceTurboMult - 1f) * 0.7f, 0.9f, 1.4f));
+
+        if (!iaEnabled && !string.IsNullOrEmpty(calloutFallback) && MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
+        {
+            string label = MotorBrawl.Core.LocalizationManager.Get(calloutLocKey, calloutFallback);
+            MotorBrawl.Race.RaceCircuitManager.Instance.ShowActionCallout(playerNum, label, sparkA);
+        }
+    }
+
     /// <summary>
     /// F-187: Allows SCRAP mode to lock car driving cleanly when downed or in shop without touching inputs.
     /// </summary>
@@ -446,6 +505,15 @@ public class PlayerVehicleScript : MonoBehaviour
         _groundCoyoteTimer = 0f;
         _initialTurboTimer = 0f;
         _dashCollidedTimer = 0f;
+        _raceDriftChargeSec = 0f;
+        _raceDriftWasActive = false;
+        _raceDriftSparkTimer = 0f;
+        _raceTurboTimer = 0f;
+        _raceTurboMult = 1f;
+        _raceAirtimeSec = 0f;
+        _raceWasAirborne = false;
+        _raceSlipstreamCharge = 0f;
+        _raceSlipstreamSparkTimer = 0f;
         ClearPlungerHook();
         targetFloorTorque = -1f;
         targetCarTorque = -1f;
@@ -1213,13 +1281,112 @@ public class PlayerVehicleScript : MonoBehaviour
         float raceCatchUpMult = (isRaceMode && MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
             ? MotorBrawl.Race.RaceCircuitManager.Instance.GetCatchUpSpeedMultiplier(playerNum)
             : 1f;
+        float finalLapMult = (isRaceMode && MotorBrawl.Race.RaceCircuitManager.IsRaceActive
+            && MotorBrawl.Race.RaceCircuitManager.Instance.IsFinalLapFeverActive)
+            ? MotorBrawl.Core.RaceCircuitEngine.FinalLapFeverSpeedMult
+            : 1f;
+
+        // F-271: Tick active Race Turbo surge, Airtime Landing Boost, 3-Tier Drift Mini-Turbo & Slipstream!
+        bool raceDriftingNow = false;
+        if (isRaceMode && raceStarted)
+        {
+            float fdt = Time.fixedDeltaTime;
+            if (_raceTurboTimer > 0f)
+            {
+                _raceTurboTimer = Mathf.Max(0f, _raceTurboTimer - fdt);
+                if (_raceTurboTimer <= 0f) _raceTurboMult = 1f;
+            }
+
+            if (_raceWasAirborne)
+            {
+                _raceWasAirborne = false;
+                if (_raceAirtimeSec >= MotorBrawl.Core.RaceCircuitEngine.AirtimeMinSec)
+                {
+                    TriggerRaceArcadeBoost(
+                        MotorBrawl.Core.RaceCircuitEngine.AirtimeBoostMult,
+                        MotorBrawl.Core.RaceCircuitEngine.AirtimeBoostDuration,
+                        "race.callout.airtime", "AIRTIME BOOST!",
+                        MotorBrawl.Visuals.CartoonUITheme.SunGold, new Color(0.14f, 0.96f, 1.0f, 1f));
+                }
+                _raceAirtimeSec = 0f;
+            }
+
+            bool driftHeld = !iaEnabled && inputs != null && (inputs.Drift || inputs.parsecP.drift);
+            bool onSlippery = MotorBrawl.Race.RaceObstacleCourseBehaviour.IsPointOnSlipperyHazard(transform.position, out _)
+                || MotorBrawl.Core.GameModeConfig.IsSnowRaceMap
+                || MotorBrawl.Race.RaceCircuitManager.IsPointOnCreativeRaceIce(transform.position);
+            raceDriftingNow = driftHeld && forward && !backward && !slippingOnOil
+                && flatV.magnitude >= 9.5f && Mathf.Abs(rawSteer) >= 0.18f;
+
+            if (raceDriftingNow)
+            {
+                _raceDriftWasActive = true;
+                _raceDriftChargeSec += fdt * (onSlippery ? 1.65f : 1.0f);
+                int tier = MotorBrawl.Core.RaceCircuitEngine.ComputeDriftMiniTurboTier(_raceDriftChargeSec);
+                _raceDriftSparkTimer -= fdt;
+                if (tier >= 1 && _raceDriftSparkTimer <= 0f)
+                {
+                    _raceDriftSparkTimer = 0.11f;
+                    Color sA = tier == 3 ? new Color(1.0f, 0.22f, 0.82f, 1f) : (tier == 2 ? MotorBrawl.Visuals.CartoonUITheme.HotOrange : new Color(0.14f, 0.96f, 1.0f, 1f));
+                    Color sB = tier == 3 ? MotorBrawl.Visuals.CartoonUITheme.SunGold : Color.white;
+                    MotorBrawl.Derby.DerbyArenaManager.SpawnDerbySparkBurst(
+                        transform.position - forwardHoriz * 1.4f + Vector3.up * 0.35f, sA, sB, 8 + tier * 3, 8.5f);
+                }
+            }
+            else if (_raceDriftWasActive)
+            {
+                int tier = MotorBrawl.Core.RaceCircuitEngine.ComputeDriftMiniTurboTier(_raceDriftChargeSec);
+                _raceDriftWasActive = false;
+                _raceDriftChargeSec = 0f;
+                if (tier >= 1)
+                {
+                    MotorBrawl.Core.RaceCircuitEngine.GetDriftTurboBurst(tier, out float mult, out float dur);
+                    string key = tier == 3 ? "race.callout.ultra_turbo" : (tier == 2 ? "race.callout.super_turbo" : "race.callout.mini_turbo");
+                    string fb = tier == 3 ? "ULTRA TURBO!!!" : (tier == 2 ? "SUPER TURBO!!" : "MINI TURBO!");
+                    Color cA = tier == 3 ? new Color(1.0f, 0.22f, 0.82f, 1f) : (tier == 2 ? MotorBrawl.Visuals.CartoonUITheme.HotOrange : new Color(0.14f, 0.96f, 1.0f, 1f));
+                    TriggerRaceArcadeBoost(mult, dur, key, fb, cA, MotorBrawl.Visuals.CartoonUITheme.SunGold);
+                }
+            }
+
+            // Slipstream Drafting behind a rival car ahead
+            if (!iaEnabled && forward && flatV.magnitude >= 12f
+                && MotorBrawl.Race.RaceCircuitManager.IsRaceActive
+                && MotorBrawl.Race.RaceCircuitManager.Instance.IsCarDraftingRival(playerNum, transform.position, forwardHoriz))
+            {
+                _raceSlipstreamCharge += fdt;
+                _raceSlipstreamSparkTimer -= fdt;
+                if (_raceSlipstreamSparkTimer <= 0f)
+                {
+                    _raceSlipstreamSparkTimer = 0.14f;
+                    MotorBrawl.Derby.DerbyArenaManager.SpawnDerbySparkBurst(
+                        transform.position + forwardHoriz * 1.1f + Vector3.up * 0.9f,
+                        new Color(0.24f, 0.94f, 1.0f, 1f), Color.white, 6, 7f);
+                }
+                if (_raceSlipstreamCharge >= MotorBrawl.Core.RaceCircuitEngine.SlipstreamChargeSec)
+                {
+                    _raceSlipstreamCharge = 0f;
+                    TriggerRaceArcadeBoost(
+                        MotorBrawl.Core.RaceCircuitEngine.SlipstreamBoostMult,
+                        MotorBrawl.Core.RaceCircuitEngine.SlipstreamBoostDuration,
+                        "race.callout.slipstream", "SLIPSTREAM!",
+                        new Color(0.14f, 0.96f, 1.0f, 1f), Color.white);
+                }
+            }
+            else
+            {
+                _raceSlipstreamCharge = Mathf.Max(0f, _raceSlipstreamCharge - fdt * 1.5f);
+            }
+        }
 
         // 1. Throttle / Brake / Reverse (braking never locks out in Derby/Race!)
         bool activelyReversing = false;
         if (forward && !backward)
         {
             if (v.y <= vehicleMaxSpeed * 0.5f)
-                flatV += forwardHoriz * (vehicleAcceleration * accelScale * raceCatchUpMult);
+            {
+                float turboAccel = _raceTurboTimer > 0f ? _raceTurboMult : 1f;
+                flatV += forwardHoriz * (vehicleAcceleration * accelScale * raceCatchUpMult * finalLapMult * turboAccel);
+            }
         }
         else if (backward && !forward)
         {
@@ -1273,6 +1440,7 @@ public class PlayerVehicleScript : MonoBehaviour
             float targetYaw = isRaceMode
                 ? MotorBrawl.Core.RaceCircuitEngine.ComputeRaceTargetYawRate(effectiveSteer, flatV.magnitude, vehicleMaxSpeed, coatedInPaint)
                 : MotorBrawl.Core.DerbyArenaEngine.ComputeDerbyTargetYawRate(effectiveSteer, flatV.magnitude, vehicleMaxSpeed, coatedInPaint);
+            if (raceDriftingNow) targetYaw *= 1.18f; // F-271: Extra snappy corner carve while holding Drift!
             float nextYaw = isRaceMode
                 ? MotorBrawl.Core.RaceCircuitEngine.StepRaceYawVelocity(vehicleRB.angularVelocity.y, targetYaw, Time.fixedDeltaTime)
                 : MotorBrawl.Core.DerbyArenaEngine.StepDerbyYawVelocity(vehicleRB.angularVelocity.y, targetYaw, Time.fixedDeltaTime);
@@ -1286,6 +1454,7 @@ public class PlayerVehicleScript : MonoBehaviour
             float gripRate = slippingOnOil
                 ? (isRaceMode ? MotorBrawl.Core.RaceCircuitEngine.RaceOilLateralGripRate : 0.16f)
                 : (isRaceMode ? MotorBrawl.Core.RaceCircuitEngine.RaceLateralGripRate : MotorBrawl.Core.DerbyArenaEngine.DerbyLateralGripRate);
+            if (raceDriftingNow) gripRate *= 0.64f; // F-271: Playful powerslide angle while charging Mini-Turbo!
             // F-238: Controllable thrilling icy drift on Ice Glacier Arena & crisp alpine rally slide on Snow Circuit!
             if (!slippingOnOil)
             {
@@ -1309,6 +1478,30 @@ public class PlayerVehicleScript : MonoBehaviour
             flatV = Vector3.Lerp(flatV, travelDir * planarSpeed, Mathf.Clamp01(Time.fixedDeltaTime * gripRate));
         }
 
+        // F-271: Forgiving Race outer-curb grip assist while driving normally (NOT stunned by rival items!)
+        // so casual cornering hugs the curb cleanly instead of cheaply dropping off the track, while
+        // rival Smash items still knock cars cleanly off-map for Need-for-Madness KOs!
+        if (isRaceMode && raceStarted && !slippingOnOil && _derbyKnockbackStunTimer <= 0f
+            && MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
+        {
+            var rMap = MotorBrawl.Race.RaceCircuitManager.Instance.ActiveRaceMapType;
+            float halfW = MotorBrawl.Core.RaceCircuitEngine.GetTrackHalfWidth(rMap);
+            var proj = MotorBrawl.Core.RaceCircuitEngine.ProjectPosition(transform.position, -1f, out float latDist, rMap);
+            if (latDist > halfW - 1.85f && latDist < halfW + 1.0f)
+            {
+                Vector3 toEdge = transform.position - proj.Position;
+                toEdge.y = 0f;
+                float sideSign = Vector3.Dot(toEdge, proj.Right) >= 0f ? 1f : -1f;
+                Vector3 outward = proj.Right * sideSign;
+                float outSpd = Vector3.Dot(flatV, outward);
+                if (outSpd > 2.5f)
+                {
+                    float damp = Mathf.Min(outSpd - 2.0f, outSpd * Mathf.Clamp01(Time.fixedDeltaTime * 10.5f));
+                    flatV -= outward * damp;
+                }
+            }
+        }
+
         vehicleRB.velocity = new Vector3(flatV.x, v.y, flatV.z);
     }
 
@@ -1330,6 +1523,11 @@ public class PlayerVehicleScript : MonoBehaviour
 
     internal void FallFunction()
     {
+        if (MotorBrawl.Core.GameModeConfig.IsRaceMode && raceStarted && transform.position.y > -2.5f)
+        {
+            _raceWasAirborne = true;
+            _raceAirtimeSec += Time.fixedDeltaTime;
+        }
         // Preserve external launch impulses (Jump Pads, Bumpers, Sweeper, Ring-Outs) instead of wiping them with stale savedVelocity
         Vector3 curHoriz = new Vector3(vehicleRB.velocity.x, 0f, vehicleRB.velocity.z);
         Vector3 savedHoriz = new Vector3(savedVelocity.x, 0f, savedVelocity.z);
@@ -1392,7 +1590,13 @@ public class PlayerVehicleScript : MonoBehaviour
         // Direction-invariant horizontal magnitude clamp (sticky paint slows max speed clearly; F-055 Race catch-up boosts trailing cars!)
         float effectiveMaxSpeed = _paintSlowTimer > 0f ? vehicleMaxSpeed * 0.68f : vehicleMaxSpeed;
         if (MotorBrawl.Race.RaceCircuitManager.IsRaceActive)
+        {
             effectiveMaxSpeed *= MotorBrawl.Race.RaceCircuitManager.Instance.GetCatchUpSpeedMultiplier(playerNum);
+            if (MotorBrawl.Race.RaceCircuitManager.Instance.IsFinalLapFeverActive)
+                effectiveMaxSpeed *= MotorBrawl.Core.RaceCircuitEngine.FinalLapFeverSpeedMult;
+            if (_raceTurboTimer > 0f)
+                effectiveMaxSpeed *= _raceTurboMult;
+        }
         vehicleRB.velocity = ClampHorizontalVelocity(vehicleRB.velocity, effectiveMaxSpeed);
     }
 

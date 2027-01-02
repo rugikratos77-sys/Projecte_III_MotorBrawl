@@ -710,5 +710,41 @@ namespace MotorBrawl.Tests.EditMode
             Assert.AreEqual((ushort)47, roundTrip.ObjectiveProgressA, "F-269 (#17): TotalKills round-trips via ObjectiveProgressA.");
             Assert.AreEqual((ushort)615, roundTrip.ObjectiveProgressB, "F-269 (#17): TotalScrapEarned round-trips via ObjectiveProgressB.");
         }
+
+        [Test]
+        public void F271_RaceArcadeThrill_DriftTurboSlipstreamAndInwardSafeObstacles_WorkCleanly()
+        {
+            // 1. 3-tier Mario-Kart Drift Mini-Turbo progression
+            Assert.AreEqual(0, RaceCircuitEngine.ComputeDriftMiniTurboTier(0.20f));
+            Assert.AreEqual(1, RaceCircuitEngine.ComputeDriftMiniTurboTier(0.55f));
+            Assert.AreEqual(2, RaceCircuitEngine.ComputeDriftMiniTurboTier(1.25f));
+            Assert.AreEqual(3, RaceCircuitEngine.ComputeDriftMiniTurboTier(2.10f));
+
+            RaceCircuitEngine.GetDriftTurboBurst(1, out float m1, out float d1);
+            RaceCircuitEngine.GetDriftTurboBurst(2, out float m2, out float d2);
+            RaceCircuitEngine.GetDriftTurboBurst(3, out float m3, out float d3);
+            Assert.Less(m1, m2);
+            Assert.Less(m2, m3);
+            Assert.Less(d1, d2);
+            Assert.Less(d2, d3);
+
+            // 2. Slipstream cone detection directly behind rival ahead
+            Assert.IsTrue(RaceCircuitEngine.IsCarInSlipstream(Vector3.zero, Vector3.forward, new Vector3(1.5f, 0f, 12f)));
+            Assert.IsFalse(RaceCircuitEngine.IsCarInSlipstream(Vector3.zero, Vector3.forward, new Vector3(12f, 0f, 2f)));
+            Assert.IsFalse(RaceCircuitEngine.IsCarInSlipstream(Vector3.zero, Vector3.forward, new Vector3(0f, 0f, -10f)));
+
+            // 3. Risk-reward obstacle velocity preserves forward momentum AND redirects outer-edge bumps safely inward!
+            Vector3 edgeOut = RaceCircuitEngine.ComputeRiskRewardObstacleVelocity(
+                currentVelocity: new Vector3(0f, 0f, 28f),
+                trackForward: Vector3.forward,
+                trackRight: Vector3.right,
+                signedLateralOffset: 9.0f, // near right outer curb of 11.2m wide road
+                trackHalfWidth: 11.2f,
+                rawPushDir: Vector3.right, // trying to push car OFF the right cliff!
+                lateralKickSpeed: 9.0f,
+                forwardBonusSpeed: 6.0f);
+            Assert.GreaterOrEqual(edgeOut.z, 25f, "F-271: Obstacle contact must preserve forward racing momentum + bonus!");
+            Assert.Less(edgeOut.x, 0f, "F-271: Near outer right curb, obstacle kick must redirect safely INWARD (never cheap cliff yeet)!");
+        }
     }
 }

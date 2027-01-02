@@ -367,7 +367,19 @@ public class VehicleTriggerAndCollisionEvents : MonoBehaviour
             player.vehicleRB.rotation = transform.rotation;
             if (!player.vehicleRB.isKinematic)
             {
-                player.vehicleRB.velocity = outVehicleRB.velocity;
+                // F-271: Instant rolling-start respawn in Race Mode (never a frustrating dead-stop 0 m/s!)
+                if (isRaceFall)
+                {
+                    Vector3 fwdRoll = (raceRespawnRot * Vector3.forward) * MotorBrawl.Core.RaceCircuitEngine.RaceRollingRespawnSpeed;
+                    player.vehicleRB.velocity = new Vector3(fwdRoll.x, 0f, fwdRoll.z);
+                    MotorBrawl.Derby.DerbyArenaManager.SpawnDerbySparkBurst(
+                        transform.position + Vector3.up * 0.7f,
+                        MotorBrawl.Visuals.CartoonUITheme.SunGold, new Color(0.14f, 0.96f, 1.0f, 1f), 16, 10f);
+                }
+                else
+                {
+                    player.vehicleRB.velocity = outVehicleRB.velocity;
+                }
                 player.vehicleRB.angularVelocity = Vector3.zero;
             }
             if (isRaceFall) Physics.SyncTransforms();

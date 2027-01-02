@@ -42,6 +42,10 @@ namespace MotorBrawl.Race
         public Vector3 CurrentCameraFocus => _currentCameraFocus;
         public Vector3 CurrentCameraOffset => _currentCameraOffset;
         public bool HasDeclaredWinner => _winnerDeclared;
+        public bool IsFinalLapFeverActive => _finalLapFeverActive;
+
+        private bool _finalLapFeverActive;
+        private float _calloutLastTime = -10f;
 
         private GameObject _circuitRoot;
         private PlayersManager _playersManager;
@@ -1093,15 +1097,17 @@ namespace MotorBrawl.Race
                 // Mirror celebratory lap pop banner & fanfare SFX on Online Clients when any racer completes a lap!
                 if (newLaps > prevLaps && newLaps < RaceCircuitEngine.TotalLaps)
                 {
-                    string banner = (newLaps == RaceCircuitEngine.TotalLaps - 1)
-                        ? $"P{i + 1}: FINAL LAP!!"
+                    bool isFinal = newLaps == RaceCircuitEngine.TotalLaps - 1;
+                    if (isFinal) _finalLapFeverActive = true;
+                    string banner = isFinal
+                        ? $"P{i + 1}: {LocalizationManager.Get("race.final_lap_fever", "FINAL LAP FEVER!!")}"
                         : $"P{i + 1}: LAP {newLaps + 1} / {RaceCircuitEngine.TotalLaps}!";
-                    Color col = (newLaps == RaceCircuitEngine.TotalLaps - 1)
+                    Color col = isFinal
                         ? CartoonUITheme.HotCrimson
                         : CartoonUITheme.SunGold;
                     ShowLapPopBanner(banner, col);
                     if (AudioManager.Instance != null)
-                        AudioManager.Instance.Play_SFX("CountdownNumbers_SFX", 1.25f);
+                        AudioManager.Instance.Play_SFX("CountdownNumbers_SFX", isFinal ? 1.40f : 1.25f);
                 }
             }
         }
@@ -1233,15 +1239,17 @@ namespace MotorBrawl.Race
                     int doneLaps = _tracker.GetCompletedLaps(i);
                     if (doneLaps < RaceCircuitEngine.TotalLaps)
                     {
-                        string banner = (doneLaps == RaceCircuitEngine.TotalLaps - 1)
-                            ? $"P{i + 1}: FINAL LAP!!"
+                        bool isFinal = doneLaps == RaceCircuitEngine.TotalLaps - 1;
+                        if (isFinal) _finalLapFeverActive = true;
+                        string banner = isFinal
+                            ? $"P{i + 1}: {LocalizationManager.Get("race.final_lap_fever", "FINAL LAP FEVER!!")}"
                             : $"P{i + 1}: LAP {doneLaps + 1} / {RaceCircuitEngine.TotalLaps}!";
-                        Color col = (doneLaps == RaceCircuitEngine.TotalLaps - 1)
+                        Color col = isFinal
                             ? CartoonUITheme.HotCrimson
                             : CartoonUITheme.SunGold;
                         ShowLapPopBanner(banner, col);
                         if (AudioManager.Instance != null)
-                            AudioManager.Instance.Play_SFX("CountdownNumbers_SFX", 1.25f);
+                            AudioManager.Instance.Play_SFX("CountdownNumbers_SFX", isFinal ? 1.40f : 1.25f);
                     }
                 }
             }
@@ -1490,6 +1498,44 @@ namespace MotorBrawl.Race
             _lapPopText = CreateHudText(popObj.transform, "PopText", "LAP 2 / 3!",
                 Vector2.zero, new Vector2(420f, 52f), 32f, CartoonUITheme.InkNavy, TextAlignmentOptions.Center);
             popObj.SetActive(false);
+        }
+
+        /// <summary>
+        /// F-271: Zero-allocation check whether racer slotIdx is drafting in the slipstream behind any active rival.
+        /// </summary>
+        public bool IsCarDraftingRival(int slotIdx, Vector3 myPos, Vector3 myForward)
+        {
+            if (_playersManager == null || _playersManager.players == null) return false;
+            int n = Mathf.Min(4, _playersManager.players.Length);
+            for (int i = 0; i < n; i++)
+            {
+                if (i == slotIdx) continue;
+                Transform other = _playersManager.GetPlayer(i);
+                if (other == null || !other.gameObject.activeInHierarchy) continue;
+                if (RaceCircuitEngine.IsCarInSlipstream(myPos, myForward, other.position))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// F-271: Snappy arcade action callout toast (Drift Turbo, Slipstream, Airtime, Pinball Boost)
+        /// that never clobbers important Lap / Final Lap Fever banners!
+        /// </summary>
+        public void ShowActionCallout(int slotIdx, string text, Color accentColor)
+        {
+            if (_lapPopBanner == null || _lapPopText == null || _lapPopBg == null) return;
+            if (_lapPopTimer > 1.0f) return; // Don't overwrite an active Lap / Final Lap banner
+            if (Time.unscaledTime - _calloutLastTime < 0.45f) return;
+            _calloutLastTime = Time.unscaledTime;
+
+            _lapPopText.text = $"P{slotIdx + 1}  {text}";
+            _lapPopBg.color = accentColor;
+            bool bright = (accentColor.r * 0.299f + accentColor.g * 0.587f + accentColor.b * 0.114f) > 0.62f;
+            _lapPopText.color = bright ? CartoonUITheme.InkNavy : Color.white;
+            _lapPopTimer = 1.15f;
+            if (_lapPopCanvasGroup != null) _lapPopCanvasGroup.alpha = 0f;
+            _lapPopBanner.gameObject.SetActive(true);
         }
 
         private void ShowLapPopBanner(string text, Color bgColor)

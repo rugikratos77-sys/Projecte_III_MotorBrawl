@@ -72,7 +72,23 @@ namespace MotorBrawl.Core
             return IsObstacleRaceMap(mapType) ? ObstacleCheckpointTriggerRadius : CheckpointTriggerRadius;
         }
         public const int RaceItemBoxCount = 12;
-        public const float RaceItemBoxRespawnSeconds = 5.5f;
+        public const float RaceItemBoxRespawnSeconds = 3.2f; // F-271: Snappier item-box cadence for nonstop arcade racing action!
+
+        // F-271: Mario-Kart-inspired Arcade Race Thrill Constants (Drift Mini-Turbo, Slipstream, Airtime, Final Lap Fever, Rolling Respawn)
+        public const float DriftTier1Sec = 0.45f;
+        public const float DriftTier2Sec = 1.15f;
+        public const float DriftTier3Sec = 1.95f;
+        public const float SlipstreamMinDist = 3.2f;
+        public const float SlipstreamMaxDist = 23.0f;
+        public const float SlipstreamMinDot = 0.88f; // ~28 deg cone directly behind rival
+        public const float SlipstreamChargeSec = 0.85f;
+        public const float SlipstreamBoostMult = 1.28f;
+        public const float SlipstreamBoostDuration = 1.25f;
+        public const float AirtimeMinSec = 0.36f;
+        public const float AirtimeBoostMult = 1.24f;
+        public const float AirtimeBoostDuration = 0.95f;
+        public const float FinalLapFeverSpeedMult = 1.08f;
+        public const float RaceRollingRespawnSpeed = 19.5f;
 
         // Dynamic Derby-style top-down camera envelope tailored to frame ALL active cars on the circuit
         public const float CamMinHeight = 26.0f;
@@ -787,6 +803,90 @@ namespace MotorBrawl.Core
                 CameraOffset = new Vector3(0f, height, backZ),
                 TargetFov = fov
             };
+        }
+
+        // =========================================================================
+        // F-271: PURE DETERMINISTIC ARCADE RACE THRILL & ZERO-FRUSTRATION HELPERS
+        // =========================================================================
+
+        public static int ComputeDriftMiniTurboTier(float chargeSeconds)
+        {
+            if (chargeSeconds >= DriftTier3Sec) return 3;
+            if (chargeSeconds >= DriftTier2Sec) return 2;
+            if (chargeSeconds >= DriftTier1Sec) return 1;
+            return 0;
+        }
+
+        public static void GetDriftTurboBurst(int tier, out float speedMultiplier, out float durationSeconds)
+        {
+            switch (tier)
+            {
+                case 3:
+                    speedMultiplier = 1.50f;
+                    durationSeconds = 1.75f;
+                    break;
+                case 2:
+                    speedMultiplier = 1.38f;
+                    durationSeconds = 1.30f;
+                    break;
+                case 1:
+                    speedMultiplier = 1.26f;
+                    durationSeconds = 0.85f;
+                    break;
+                default:
+                    speedMultiplier = 1.0f;
+                    durationSeconds = 0f;
+                    break;
+            }
+        }
+
+        public static bool IsCarInSlipstream(Vector3 followerPos, Vector3 followerForward, Vector3 leaderPos)
+        {
+            Vector3 toLeader = new Vector3(leaderPos.x - followerPos.x, 0f, leaderPos.z - followerPos.z);
+            float distSqr = toLeader.sqrMagnitude;
+            if (distSqr < SlipstreamMinDist * SlipstreamMinDist || distSqr > SlipstreamMaxDist * SlipstreamMaxDist)
+                return false;
+            Vector3 fwd = new Vector3(followerForward.x, 0f, followerForward.z);
+            if (fwd.sqrMagnitude < 0.0001f) return false;
+            float dot = Vector3.Dot(fwd.normalized, toLeader / Mathf.Sqrt(distSqr));
+            return dot >= SlipstreamMinDot;
+        }
+
+        /// <summary>
+        /// F-271: Preserves forward racing flow (>= 72% forward speed) and biases lateral kicks INWARD
+        /// when near the outer curb so comedic obstacle-course contacts feel hilarious and fair without
+        /// dead-stopping momentum or cheaply throwing cars off cliffs!
+        /// </summary>
+        public static Vector3 ComputeRiskRewardObstacleVelocity(
+            Vector3 currentVelocity,
+            Vector3 trackForward,
+            Vector3 trackRight,
+            float signedLateralOffset,
+            float trackHalfWidth,
+            Vector3 rawPushDir,
+            float lateralKickSpeed,
+            float forwardBonusSpeed)
+        {
+            Vector3 fwd = new Vector3(trackForward.x, 0f, trackForward.z);
+            fwd = fwd.sqrMagnitude > 0.0001f ? fwd.normalized : Vector3.forward;
+            Vector3 right = new Vector3(trackRight.x, 0f, trackRight.z);
+            right = right.sqrMagnitude > 0.0001f ? right.normalized : Vector3.right;
+
+            Vector3 flatCur = new Vector3(currentVelocity.x, 0f, currentVelocity.z);
+            float curFwdSpeed = Mathf.Max(0f, Vector3.Dot(flatCur, fwd));
+            float keptFwdSpeed = Mathf.Max(curFwdSpeed * 0.76f, 14.0f) + Mathf.Max(0f, forwardBonusSpeed);
+
+            Vector3 push = new Vector3(rawPushDir.x, 0f, rawPushDir.z);
+            float latSign = push.sqrMagnitude > 0.001f ? Mathf.Sign(Vector3.Dot(push.normalized, right)) : 1f;
+            if (Mathf.Approximately(latSign, 0f)) latSign = 1f;
+
+            // Near outer track curb -> ALWAYS redirect bump safely inward so obstacles stay fun instead of cheap cliff deaths!
+            float edgeRatio = trackHalfWidth > 0.5f ? (Mathf.Abs(signedLateralOffset) / trackHalfWidth) : 0f;
+            if (edgeRatio >= 0.52f && Mathf.Sign(signedLateralOffset) == latSign)
+                latSign = -Mathf.Sign(signedLateralOffset);
+
+            Vector3 outHoriz = fwd * keptFwdSpeed + right * (latSign * Mathf.Clamp(lateralKickSpeed, 0f, 11.5f));
+            return outHoriz;
         }
 
         /// <summary>

@@ -177,7 +177,21 @@ namespace MotorBrawl.Race
             RaceTrackSample tarSample = samples[104 % samples.Length];
             Vector3 tarPos = tarSample.Position - tarSample.Right * 3.8f;
             CreateDeco(PrimitiveType.Cylinder, "DesertTarSlick_0", root, tarPos + Vector3.up * 0.06f, Quaternion.identity, new Vector3(7.4f, 0.05f, 7.4f), tarMat);
-            obs.AddSlipZone(tarPos, 3.8f, 0.42f);
+            obs.AddSlipZone(tarPos, 3.8f, 0.58f);
+
+            // F-271: 3 Glowing Western Super-Boost Strips on thrilling racing lines (total <= 12 uncluttered!)
+            Material desertBoostGold = GetMat(mats, owned, "DesertBoostGold", new Color(1.00f, 0.86f, 0.14f, 1f), 0.95f, unlit: true);
+            int[] desertBoostIdx = { 16, 62, 124 };
+            for (int i = 0; i < desertBoostIdx.Length; i++)
+            {
+                RaceTrackSample bs = samples[desertBoostIdx[i] % samples.Length];
+                Vector3 bPos = bs.Position + bs.Right * ((i % 2 == 0) ? 4.4f : -4.4f);
+                GameObject pad = CreateDeco(PrimitiveType.Cube, $"DesertSuperBoost_{i}", root,
+                    bPos + Vector3.up * 0.06f, Quaternion.LookRotation(bs.Forward, Vector3.up), new Vector3(3.8f, 0.06f, 6.6f), desertBoostGold);
+                CreateDeco(PrimitiveType.Cube, "BoostStripe", pad.transform,
+                    new Vector3(0f, 0.55f, 0f), Quaternion.identity, new Vector3(0.55f, 0.30f, 0.78f), geyserGlow);
+                obs.AddTrollTurbo(bPos, bs.Forward, 3.2f, 38.0f);
+            }
         }
 
         private static void BuildSaguaroCactus(Transform parent, string name, Vector3 pos, float scale, Material mat)
@@ -344,6 +358,19 @@ namespace MotorBrawl.Race
             GameObject cRing = CreateDeco(PrimitiveType.Cylinder, "Ring", cg.transform, new Vector3(0f, 0.10f, 0f), Quaternion.identity, new Vector3(4.4f, 0.10f, 4.4f), cryoGlow);
             GameObject cJet = CreateDeco(PrimitiveType.Cylinder, "FrostJet", cg.transform, new Vector3(0f, -0.4f, 0f), Quaternion.identity, new Vector3(2.6f, 2.6f, 2.6f), curbA);
             obs.AddPopUpLauncher(cJet.transform, cRing.transform, cryoPos, 2.35f, -0.4f, 3.2f, 4.4f, 0.8f, 13.5f, 5.5f, new Color(0.24f, 0.94f, 1.0f, 1f), Color.white);
+
+            // F-271: 3 Glowing Alpine Ski-Jump Turbo Strips so Snow Pass feels blazingly fast & uncluttered (<= 12)!
+            int[] snowBoostIdx = { 16, 74, 128 };
+            for (int i = 0; i < snowBoostIdx.Length; i++)
+            {
+                RaceTrackSample bs = samples[snowBoostIdx[i] % samples.Length];
+                Vector3 bPos = bs.Position + bs.Right * ((i % 2 == 0) ? 4.4f : -4.4f);
+                GameObject pad = CreateDeco(PrimitiveType.Cube, $"AlpineSuperBoost_{i}", root,
+                    bPos + Vector3.up * 0.06f, Quaternion.LookRotation(bs.Forward, Vector3.up), new Vector3(3.8f, 0.06f, 6.6f), cryoGlow);
+                CreateDeco(PrimitiveType.Cube, "BoostStripe", pad.transform,
+                    new Vector3(0f, 0.55f, 0f), Quaternion.identity, new Vector3(0.55f, 0.30f, 0.78f), warmWinMat);
+                obs.AddTrollTurbo(bPos, bs.Forward, 3.2f, 38.0f);
+            }
         }
 
         // =========================================================================

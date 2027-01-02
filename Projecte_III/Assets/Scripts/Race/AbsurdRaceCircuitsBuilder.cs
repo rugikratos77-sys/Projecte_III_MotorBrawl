@@ -157,6 +157,19 @@ namespace MotorBrawl.Race
                 obs.AddPopUpLauncher(mat.transform, ring.transform, wp, 2.35f, 0.24f, 1.65f, 4.2f, i * 1.2f, 13.5f, 5.5f, CartoonUITheme.SunGold, CartoonUITheme.HotCrimson);
             }
 
+            // F-271: 2 Glowing Wipeout Carnival Turbo Boost Strips for thrilling speed surges (total <= 12 uncluttered!)
+            int[] wipeBoostIdx = { 24, 114 };
+            for (int i = 0; i < wipeBoostIdx.Length; i++)
+            {
+                RaceTrackSample bs = samples[wipeBoostIdx[i] % samples.Length];
+                Vector3 bPos = bs.Position + bs.Right * ((i % 2 == 0) ? 4.6f : -4.6f);
+                GameObject pad = NewRaceCircuitsBuilder.CreateDeco(PrimitiveType.Cube, $"WipeoutSuperBoost_{i}", root,
+                    bPos + Vector3.up * 0.06f, Quaternion.LookRotation(bs.Forward, Vector3.up), new Vector3(3.8f, 0.06f, 6.6f), trampBlue);
+                NewRaceCircuitsBuilder.CreateDeco(PrimitiveType.Cube, "BoostStripe", pad.transform,
+                    new Vector3(0f, 0.55f, 0f), Quaternion.identity, new Vector3(0.55f, 0.30f, 0.78f), beaconGlow);
+                obs.AddTrollTurbo(bPos, bs.Forward, 3.2f, 38.0f);
+            }
+
             // Floating Carnival Inflatable Props, Pool Floats & Circus Tents in the Pool Lagoon (strictly clear of 22.4m track!)
             Vector3[] poolFloats =
             {
@@ -418,17 +431,17 @@ namespace MotorBrawl.Race
                     new Color(0.14f, 0.96f, 1.0f, 1f), CartoonUITheme.SunGold);
             }
 
-            // 2 Glowing Pinball Super-Kicker Boost Strips!
-            int[] kickSamples = { 28, 108 };
+            // F-271: 4 Glowing Pinball Super-Kicker Boost Strips!
+            int[] kickSamples = { 28, 56, 108, 134 };
             for (int i = 0; i < kickSamples.Length; i++)
             {
                 RaceTrackSample s = samples[kickSamples[i] % samples.Length];
                 Vector3 wp = s.Position + s.Right * ((i % 2 == 0) ? -4.4f : 4.4f);
                 GameObject pad = NewRaceCircuitsBuilder.CreateDeco(PrimitiveType.Cube, $"PinballKicker_{i}", root,
-                    wp + Vector3.up * 0.06f, Quaternion.LookRotation(s.Forward, Vector3.up), new Vector3(3.6f, 0.06f, 6.2f), neonGold);
+                    wp + Vector3.up * 0.06f, Quaternion.LookRotation(s.Forward, Vector3.up), new Vector3(3.8f, 0.06f, 6.6f), neonGold);
                 NewRaceCircuitsBuilder.CreateDeco(PrimitiveType.Cube, "InnerGlow", pad.transform,
                     new Vector3(0f, 0.55f, 0f), Quaternion.identity, new Vector3(0.55f, 0.3f, 0.78f), curbMag);
-                obs.AddTrollTurbo(wp, s.Forward, 3.0f, 33.5f);
+                obs.AddTrollTurbo(wp, s.Forward, 3.2f, 38.5f);
             }
 
             // Glowing Arcade Playfield Neon Grid & Giant Bonus Stars on the cabinet floor below!

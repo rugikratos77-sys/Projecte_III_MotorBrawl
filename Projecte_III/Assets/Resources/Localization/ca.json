@@ -3505,6 +3505,46 @@
     {
       "key": "lobby.topbar.focused_hint",
       "value": "< > MOURE  |  A CANVIAR  |  B / AVALL SORTIR"
+    },
+    {
+      "key": "race.callout.mini_turbo",
+      "value": "MINI TURBO!"
+    },
+    {
+      "key": "race.callout.super_turbo",
+      "value": "SÚPER TURBO!!"
+    },
+    {
+      "key": "race.callout.ultra_turbo",
+      "value": "ULTRA TURBO!!!"
+    },
+    {
+      "key": "race.callout.slipstream",
+      "value": "REBUF!"
+    },
+    {
+      "key": "race.callout.airtime",
+      "value": "TURBO DE SALT!"
+    },
+    {
+      "key": "race.callout.pinball_boost",
+      "value": "REBOT TURBO!"
+    },
+    {
+      "key": "race.callout.flipper_shot",
+      "value": "TRET FLIPPER!"
+    },
+    {
+      "key": "race.callout.boom_boost",
+      "value": "TURBO EXPLOSIU!"
+    },
+    {
+      "key": "race.callout.turbo_pad",
+      "value": "TURBO!"
+    },
+    {
+      "key": "race.final_lap_fever",
+      "value": "ÚLTIMA VOLTA FRENÈTICA!!"
     }
   ]
 }

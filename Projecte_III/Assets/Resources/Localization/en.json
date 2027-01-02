@@ -3505,6 +3505,46 @@
     {
       "key": "lobby.topbar.focused_hint",
       "value": "< > MOVE  |  A CHANGE  |  B / DOWN DONE"
+    },
+    {
+      "key": "race.callout.mini_turbo",
+      "value": "MINI TURBO!"
+    },
+    {
+      "key": "race.callout.super_turbo",
+      "value": "SUPER TURBO!!"
+    },
+    {
+      "key": "race.callout.ultra_turbo",
+      "value": "ULTRA TURBO!!!"
+    },
+    {
+      "key": "race.callout.slipstream",
+      "value": "SLIPSTREAM!"
+    },
+    {
+      "key": "race.callout.airtime",
+      "value": "AIRTIME BOOST!"
+    },
+    {
+      "key": "race.callout.pinball_boost",
+      "value": "PINBALL BOOST!"
+    },
+    {
+      "key": "race.callout.flipper_shot",
+      "value": "FLIPPER SHOT!"
+    },
+    {
+      "key": "race.callout.boom_boost",
+      "value": "BOOM BOOST!"
+    },
+    {
+      "key": "race.callout.turbo_pad",
+      "value": "TURBO PAD!"
+    },
+    {
+      "key": "race.final_lap_fever",
+      "value": "FINAL LAP FEVER!!"
     }
   ]
 }

@@ -383,13 +383,14 @@ namespace MotorBrawl.Race
             });
         }
 
-        public void AddSlipZone(Vector3 worldPos, float radius, float gripMultiplier = 0.40f)
+        public void AddSlipZone(Vector3 worldPos, float radius, float gripMultiplier = 0.58f)
         {
             _slipZones.Add(new SlipZoneHazard
             {
                 WorldPos = worldPos,
                 Radius = radius,
-                GripMultiplier = Mathf.Clamp(gripMultiplier, 0.34f, 0.72f)
+                // F-271: Keep rally slides playful & super-controllable (and supercharging Drift Mini-Turbo!)
+                GripMultiplier = Mathf.Clamp(gripMultiplier, 0.56f, 0.78f)
             });
         }
 
@@ -479,11 +480,11 @@ namespace MotorBrawl.Race
                     {
                         r.CarCooldowns[p] = 1.15f;
                         Vector3 push = delta.sqrMagnitude > 0.01f ? delta.normalized : (s.Right * (lane >= 0f ? -1f : 1f));
-                        // F-261: Playful comedic nudge instead of brutal cliff-yeet!
-                        Vector3 launch = (push * 0.80f + s.Forward * (r.SpeedProgressPerSec < 0f ? -0.20f : 0.20f)).normalized;
-                        ApplyComedyKnock(pv, rb, launch * r.Impulse, r.UpPop, 0.22f, 5.0f);
+                        // F-271: Preserve forward racing flow & bias inward near edge (ZERO frustrating stun-lock!)
+                        Vector3 horiz = ComputeSafeComedyVelocity(car.position, rb.velocity, push, lateralKick: 8.5f, forwardBonus: 2.0f);
+                        ApplyComedyKnock(pv, rb, horiz, Mathf.Min(r.UpPop, 4.8f), 0f, 1.8f);
                         DerbyArenaManager.SpawnDerbySparkBurst(pos + Vector3.up * 1.0f, r.SparkA, r.SparkB, 20, 13f);
-                        RaceCircuitManager.TriggerCameraShake(0.65f, 0.18f);
+                        RaceCircuitManager.TriggerCameraShake(0.45f, 0.14f);
                         PlaySfx(_whackClip, 0.92f + (i % 3) * 0.09f);
                     }
                 }
@@ -533,9 +534,11 @@ namespace MotorBrawl.Race
                         sw.CarCooldowns[p] = 1.05f;
                         float sign = along >= 0f ? 1f : -1f;
                         Vector3 kick = (sweepNormal * sign + rel.normalized * 0.35f).normalized;
-                        ApplyComedyKnock(pv, rb, kick * sw.Impulse, sw.UpPop, 0.22f, 5.5f);
+                        // F-271: Keep forward racing flow & bias inward near edge (ZERO stun-lock!)
+                        Vector3 horiz = ComputeSafeComedyVelocity(car.position, rb.velocity, kick, lateralKick: 9.0f, forwardBonus: 3.0f);
+                        ApplyComedyKnock(pv, rb, horiz, Mathf.Min(sw.UpPop, 4.8f), 0f, 2.0f);
                         DerbyArenaManager.SpawnDerbySparkBurst(car.position + Vector3.up * 1.1f, sw.SparkA, sw.SparkB, 18, 13f);
-                        RaceCircuitManager.TriggerCameraShake(0.55f, 0.16f);
+                        RaceCircuitManager.TriggerCameraShake(0.45f, 0.14f);
                         PlaySfx(_whackClip, 1.05f);
                     }
                 }
@@ -618,9 +621,11 @@ namespace MotorBrawl.Race
                     if (dx * dx + dz * dz <= 2.10f * 2.10f)
                     {
                         pw.CarCooldowns[p] = 1.20f;
-                        ApplyComedyKnock(pv, rb, pw.PunchDir * pw.Impulse, pw.UpPop, 0.24f, 6.0f);
+                        // F-271: Playful comedic jab across the road while preserving forward speed & zero stun-lock!
+                        Vector3 horiz = ComputeSafeComedyVelocity(car.position, rb.velocity, pw.PunchDir, lateralKick: 10.0f, forwardBonus: 2.5f);
+                        ApplyComedyKnock(pv, rb, horiz, Mathf.Min(pw.UpPop, 5.0f), 0f, 2.2f);
                         DerbyArenaManager.SpawnDerbySparkBurst(gloveTip, CartoonUITheme.HotCrimson, CartoonUITheme.SunGold, 22, 14f);
-                        RaceCircuitManager.TriggerCameraShake(0.75f, 0.20f);
+                        RaceCircuitManager.TriggerCameraShake(0.55f, 0.16f);
                         PlaySfx(_whackClip, 0.78f);
                     }
                 }
@@ -685,11 +690,13 @@ namespace MotorBrawl.Race
                     if (dx * dx + dz * dz <= (pu.Radius + 0.85f) * (pu.Radius + 0.85f) && car.position.y < 5.0f)
                     {
                         pu.CarCooldowns[p] = 1.25f;
-                        Vector3 outDir = new Vector3(dx, 0f, dz);
-                        outDir = outDir.sqrMagnitude > 0.05f ? outDir.normalized : Vector3.right;
-                        ApplyComedyKnock(pv, rb, outDir * pu.OutwardImpulse, pu.UpImpulse, 0.24f, 4.5f);
+                        // F-271: Turn Trampolines & Geysers into exhilarating FORWARD SUPER-JUMP LAUNCHES
+                        // that soar down the track and trigger an automatic AIRTIME BOOST upon landing!
+                        RaceTrackSample proj = RaceCircuitEngine.ProjectPosition(car.position, -1f, out _, _mapType);
+                        Vector3 forwardLaunch = proj.Forward * Mathf.Max(rb.velocity.magnitude * 1.15f, 32f);
+                        ApplyComedyKnock(pv, rb, forwardLaunch, Mathf.Max(pu.UpImpulse, 13.0f), 0f, 0f);
                         DerbyArenaManager.SpawnDerbySparkBurst(car.position + Vector3.up * 0.8f, pu.SparkA, pu.SparkB, 22, 14f);
-                        RaceCircuitManager.TriggerCameraShake(0.65f, 0.20f);
+                        RaceCircuitManager.TriggerCameraShake(0.50f, 0.16f);
                         PlaySfx(pu.UseToastAudio ? _toastDingClip : _boingClip, 1.12f);
                     }
                 }
@@ -736,9 +743,13 @@ namespace MotorBrawl.Race
                         b.CarCooldowns[p] = 0.85f;
                         b.PulseTimer = 0.28f;
                         Vector3 pushDir = delta.sqrMagnitude > 0.01f ? delta.normalized : Vector3.forward;
-                        ApplyComedyKnock(pv, rb, pushDir * b.Impulse, b.UpPop, 0.18f, 4.0f);
+                        // F-271: Risk-reward PINBALL BOOST! Banking off Big Red Balls / Snowmen / Pop Bumpers
+                        // ricochets you playfully FORWARD down the track with a crisp speed burst!
+                        Vector3 horiz = ComputeSafeComedyVelocity(car.position, rb.velocity, pushDir, lateralKick: 8.0f, forwardBonus: 7.5f);
+                        ApplyComedyKnock(pv, rb, horiz, Mathf.Min(b.UpPop, 4.5f), 0f, 1.2f);
+                        pv.TriggerRaceArcadeBoost(1.22f, 0.85f, "race.callout.pinball_boost", "PINBALL BOOST!", b.SparkA, b.SparkB);
                         DerbyArenaManager.SpawnDerbySparkBurst(b.WorldPos + Vector3.up * 1.4f, b.SparkA, b.SparkB, 18, 13f);
-                        RaceCircuitManager.TriggerCameraShake(0.50f, 0.15f);
+                        RaceCircuitManager.TriggerCameraShake(0.42f, 0.14f);
                         PlaySfx(b.UsePinballBell ? _toastDingClip : _boingClip, 0.96f + (i % 4) * 0.09f);
                     }
                 }
@@ -778,11 +789,13 @@ namespace MotorBrawl.Race
                                 {
                                     fl.CarCooldowns[p] = 1.10f;
                                     fl.SnapTimer = 0.26f;
-                                    // Launch playfully across the wide track without throwing off cliffs!
-                                    Vector3 launchDir = (perpVec * (fl.SnapDeltaYaw >= 0f ? 1f : -1f) + fDir * 0.55f).normalized;
-                                    ApplyComedyKnock(pv, rb, launchDir * fl.Impulse, fl.UpPop, 0.22f, 5.5f);
+                                    // F-271: Pinball Flipper SLINGSHOTS cars thrillingly FORWARD down the track!
+                                    Vector3 crossDir = perpVec * (fl.SnapDeltaYaw >= 0f ? 1f : -1f);
+                                    Vector3 horiz = ComputeSafeComedyVelocity(car.position, rb.velocity, crossDir, lateralKick: 8.5f, forwardBonus: 11.0f);
+                                    ApplyComedyKnock(pv, rb, horiz, Mathf.Min(fl.UpPop, 5.2f), 0f, 1.5f);
+                                    pv.TriggerRaceArcadeBoost(1.28f, 0.95f, "race.callout.flipper_shot", "FLIPPER SHOT!", CartoonUITheme.SunGold, new Color(0.14f, 0.96f, 1.0f, 1f));
                                     DerbyArenaManager.SpawnDerbySparkBurst(car.position + Vector3.up * 1.0f, CartoonUITheme.SunGold, new Color(0.14f, 0.96f, 1.0f, 1f), 20, 14f);
-                                    RaceCircuitManager.TriggerCameraShake(0.65f, 0.18f);
+                                    RaceCircuitManager.TriggerCameraShake(0.50f, 0.15f);
                                     PlaySfx(_toastDingClip, 1.22f);
                                 }
                             }
@@ -828,12 +841,25 @@ namespace MotorBrawl.Race
                     if (dx * dx + dz * dz <= c.Radius * c.Radius && Mathf.Abs(car.position.y - c.WorldPos.y) < 3.2f)
                     {
                         c.CrateObj.SetActive(false);
-                        c.RespawnTimer = 4.5f;
-                        Vector3 push = new Vector3(dx, 0f, dz);
-                        push = push.sqrMagnitude > 0.01f ? push.normalized : Vector3.right;
-                        ApplyComedyKnock(pv, rb, push * 13.5f, 8.5f, 0.24f, 5.5f);
+                        c.RespawnTimer = 4.2f;
+                        // F-271: Risk-reward TNT! Smashing an ACME TNT crate gives YOU a thrilling BOOM BOOST
+                        // while blasting nearby RIVALS within 13m sky-high with Derby comedy!
+                        pv.TriggerRaceArcadeBoost(1.26f, 1.00f, "race.callout.boom_boost", "BOOM BOOST!", CartoonUITheme.HotOrange, CartoonUITheme.SunGold);
+                        for (int rival = 0; rival < 4; rival++)
+                        {
+                            if (rival == p || !TryGetActiveCar(rival, out Transform rCar, out PlayerVehicleScript rPv, out Rigidbody rRb))
+                                continue;
+                            Vector3 rDelta = rCar.position - c.WorldPos;
+                            rDelta.y = 0f;
+                            if (rDelta.sqrMagnitude <= 13f * 13f)
+                            {
+                                Vector3 rPush = rDelta.sqrMagnitude > 0.01f ? rDelta.normalized : Vector3.right;
+                                Vector3 rHoriz = ComputeSafeComedyVelocity(rCar.position, rRb.velocity, rPush, lateralKick: 10.5f, forwardBonus: 0f);
+                                ApplyComedyKnock(rPv, rRb, rHoriz, 9.5f, 0f, 4.5f);
+                            }
+                        }
                         DerbyArenaManager.SpawnDerbySparkBurst(c.WorldPos + Vector3.up * 1.2f, CartoonUITheme.HotCrimson, CartoonUITheme.SunGold, 28, 15f);
-                        RaceCircuitManager.TriggerCameraShake(0.80f, 0.22f);
+                        RaceCircuitManager.TriggerCameraShake(0.75f, 0.20f);
                         PlaySfx(_boomClip, 0.95f + (i % 3) * 0.08f);
                         break;
                     }
@@ -850,7 +876,7 @@ namespace MotorBrawl.Race
                 TickCooldowns(tb.CarCooldowns, dt);
                 for (int p = 0; p < 4; p++)
                 {
-                    if (tb.CarCooldowns[p] > 0f || !TryGetActiveCar(p, out Transform car, out _, out Rigidbody rb))
+                    if (tb.CarCooldowns[p] > 0f || !TryGetActiveCar(p, out Transform car, out PlayerVehicleScript pv, out Rigidbody rb))
                         continue;
                     float dx = car.position.x - tb.WorldPos.x;
                     float dz = car.position.z - tb.WorldPos.z;
@@ -858,7 +884,9 @@ namespace MotorBrawl.Race
                     {
                         tb.CarCooldowns[p] = 0.85f;
                         rb.WakeUp();
-                        rb.velocity = new Vector3(tb.BoostDir.x * tb.BoostSpeed, Mathf.Max(rb.velocity.y, 1.5f), tb.BoostDir.z * tb.BoostSpeed);
+                        float launchSpd = Mathf.Max(tb.BoostSpeed, 37.5f);
+                        rb.velocity = new Vector3(tb.BoostDir.x * launchSpd, Mathf.Max(rb.velocity.y, 1.2f), tb.BoostDir.z * launchSpd);
+                        pv.TriggerRaceArcadeBoost(1.32f, 1.05f, "race.callout.turbo_pad", "TURBO PAD!", new Color(0.14f, 0.96f, 1.0f, 1f), CartoonUITheme.SunGold);
                         DerbyArenaManager.SpawnDerbySparkBurst(car.position + Vector3.up * 0.6f, new Color(0.14f, 0.96f, 1.0f, 1f), CartoonUITheme.SunGold, 18, 12f);
                         PlaySfx(_boingClip, 1.38f);
                     }
@@ -881,12 +909,22 @@ namespace MotorBrawl.Race
             return true;
         }
 
+        private Vector3 ComputeSafeComedyVelocity(Vector3 carPos, Vector3 curVel, Vector3 rawPushDir, float lateralKick, float forwardBonus)
+        {
+            RaceTrackSample proj = RaceCircuitEngine.ProjectPosition(carPos, -1f, out _, _mapType);
+            float signedLat = Vector3.Dot(carPos - proj.Position, proj.Right);
+            float halfW = RaceCircuitEngine.GetTrackHalfWidth(_mapType);
+            return RaceCircuitEngine.ComputeRiskRewardObstacleVelocity(
+                curVel, proj.Forward, proj.Right, signedLat, halfW, rawPushDir, lateralKick, forwardBonus);
+        }
+
         private static void ApplyComedyKnock(PlayerVehicleScript pv, Rigidbody rb, Vector3 horizVel, float upVel, float stunSec, float spinYaw)
         {
             rb.WakeUp();
             rb.velocity = new Vector3(horizVel.x, Mathf.Max(rb.velocity.y, upVel), horizVel.z);
             rb.angularVelocity = new Vector3(rb.angularVelocity.x, spinYaw, rb.angularVelocity.z);
-            pv.ApplyDerbyKnockbackStun(stunSec);
+            if (stunSec > 0.001f)
+                pv.ApplyDerbyKnockbackStun(stunSec);
         }
 
         private static void TickCooldowns(float[] cds, float dt)
