@@ -1313,6 +1313,178 @@ namespace MotorBrawl.Tests.PlayMode
             }
         }
 
+        [UnityTest]
+        public IEnumerator F270_LobbyGamepad_NoDuplicateTwoPlayerJoin_AndTopModeBarWorksCleanly()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            Gamepad padMain = null;
+            Gamepad padMirror = null;
+            Gamepad padFriend2 = null;
+            try
+            {
+                for (int i = 0; i < 4; i++) PlayerPrefs.SetInt("PlayerInputData" + i, -1);
+                PlayerPrefs.Save();
+                GameModeConfig.ResetToDefaults();
+
+#if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
+                // 1. F-270: Verify MacOSGameControllerBridge.ComputeBridgedIds enforces strict native+bridged <= gcCount
+                //    (eliminating 1 controller -> 2 Unity Gamepads on DualSense, generic HID, or late startup enumeration!)
+                Type bridgeType = GetGameType("MotorBrawl.Inputs.MacOSGameControllerBridge");
+                Assert.IsNotNull(bridgeType);
+                MethodInfo computeBridged = bridgeType.GetMethod("ComputeBridgedIds", AllFlags);
+                Assert.IsNotNull(computeBridged);
+                var outIds = new List<ulong>();
+
+                // 1a. 1 native controller (even unrecognized generic name) + 1 GCController -> 0 bridged!
+                computeBridged.Invoke(null, new object[]
+                {
+                    new ulong[] { 0x1001UL },
+                    new[] { "Generic Wireless Controller" },
+                    new[] { "HID Gamepad" },
+                    new ulong[] { 0x1001UL }, // even if bridged on frame 0 before native arrived!
+                    outIds
+                });
+                Assert.AreEqual(0, outIds.Count, "F-270: When nativeCount >= gcCount, bridge must remove ALL bridged devices (0 duplicates!).");
+
+                // 1b. 1 native DualSense + 1 Xbox (not seen natively) -> bridge ONLY Xbox (0x2002)!
+                computeBridged.Invoke(null, new object[]
+                {
+                    new ulong[] { 0x2002UL, 0x1001UL },
+                    new[] { "Xbox Wireless Controller", "DualSense Wireless Controller" },
+                    new[] { "DualSense Gamepad HID Sony" },
+                    new ulong[0],
+                    outIds
+                });
+                Assert.AreEqual(1, outIds.Count, "F-270: Exactly 1 bridged controller for 1 native + 1 non-native.");
+                Assert.AreEqual(0x2002UL, outIds[0], "F-270: Must bridge only the non-native Xbox controller.");
+
+                // 1c. 2 bridged Xbox controllers, unplug #1 (0x2001) -> #2 (0x2002) keeps its exact ID!
+                computeBridged.Invoke(null, new object[]
+                {
+                    new ulong[] { 0x2002UL },
+                    new[] { "Xbox Wireless Controller" },
+                    new string[0],
+                    new ulong[] { 0x2001UL, 0x2002UL },
+                    outIds
+                });
+                Assert.AreEqual(1, outIds.Count);
+                Assert.AreEqual(0x2002UL, outIds[0]);
+#endif
+
+                // 2. F-270: Cross-platform mirror join guard in real Lobby scene:
+                //    Two Gamepads mirroring the exact same physical controller (e.g. XInput+HID / DS4Windows / Steam)
+                //    pressing Start together MUST activate ONLY 1 player (NEVER 2 players!), even across repeated Start presses!
+                padMain = UnityEngine.InputSystem.InputSystem.AddDevice<Gamepad>("F270_MainPad");
+                padMirror = UnityEngine.InputSystem.InputSystem.AddDevice<Gamepad>("F270_MirrorPad");
+                padFriend2 = UnityEngine.InputSystem.InputSystem.AddDevice<Gamepad>("F270_Friend2Pad");
+                UnityEngine.InputSystem.InputSystem.Update();
+
+                SceneManager.LoadScene("Current Building Scene");
+                yield return null;
+                yield return null;
+                yield return null;
+
+                Type ismType = GetGameType("InactiveScreensManager");
+                Component ism = UnityEngine.Object.FindObjectOfType(ismType, true) as Component;
+                Assert.IsNotNull(ism);
+
+                // Simultaneous Start press on padMain + padMirror (simulates 1 physical controller exposed as 2 devices!)
+                GamepadState startHeld = new GamepadState().WithButton(GamepadButton.Start, true);
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(padMain, startHeld);
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(padMirror, startHeld);
+                UnityEngine.InputSystem.InputSystem.Update();
+                yield return null;
+                yield return null;
+                Assert.AreEqual(1, (int)ismType.GetProperty("PlayersInited", AllFlags).GetValue(ism),
+                    "F-270: One physical controller mirrored as 2 Gamepads must join ONLY Bay 1 (NEVER 2 players!).");
+
+                // Release both
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(padMain, new GamepadState());
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(padMirror, new GamepadState());
+                UnityEngine.InputSystem.InputSystem.Update();
+                yield return null;
+                yield return null;
+
+                // Press Start again on BOTH (padMirror even leading by 1 frame!) -> STILL only 1 player!
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(padMirror, startHeld);
+                UnityEngine.InputSystem.InputSystem.Update();
+                yield return null;
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(padMain, startHeld);
+                UnityEngine.InputSystem.InputSystem.Update();
+                yield return null;
+                Assert.AreEqual(1, (int)ismType.GetProperty("PlayersInited", AllFlags).GetValue(ism),
+                    "F-270: Subsequent Start press on mirrored controller (even with 1-frame lead) must NEVER activate Bay 2!");
+
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(padMain, new GamepadState());
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(padMirror, new GamepadState());
+                UnityEngine.InputSystem.InputSystem.Update();
+                yield return null;
+                yield return null;
+
+                // Wait for Bay 1 fade-in to finish so Bay 1 is settled & test un-ready if needed
+                yield return new WaitForSecondsRealtime(0.50f);
+                Type doneMgrType = GetGameType("DoneButtonManager");
+                Component doneMgr = UnityEngine.Object.FindObjectOfType(doneMgrType, true) as Component;
+                Component done0 = doneMgrType.GetMethod("GetButton", AllFlags).Invoke(doneMgr, new object[] { 0 }) as Component;
+                done0.GetType().GetMethod("SetReadyState", AllFlags).Invoke(done0, new object[] { false });
+
+                // 3. F-270: Real independent 2nd controller (padFriend2) pressing Start by itself STILL joins Bay 2 cleanly!
+                yield return TapGamepadButton(padFriend2, GamepadButton.Start);
+                Assert.AreEqual(2, (int)ismType.GetProperty("PlayersInited", AllFlags).GetValue(ism),
+                    "F-270: A genuinely separate 2nd physical controller must still join Bay 2 cleanly!");
+
+                // 4. F-270: Lobby Top Mode Bar works effortlessly via LB, Right, A (changes Map!), Down (exits cleanly!),
+                //    AND pressing Up from Bay 1's COLOR row jumps focus right back up to the Top Mode Bar!
+                Type modeUiType = GetGameType("MotorBrawl.HotPotato.MainMenuModeSelectorUI");
+                Assert.IsFalse((bool)modeUiType.GetProperty("IsLobbyModePanelFocused", AllFlags).GetValue(null));
+
+                // Wait > 0.22s toggle debounce and press LB -> focuses Top Mode Bar!
+                yield return new WaitForSecondsRealtime(0.26f);
+                yield return TapGamepadButton(padMain, GamepadButton.LeftShoulder);
+                Assert.IsTrue((bool)modeUiType.GetProperty("IsLobbyModePanelFocused", AllFlags).GetValue(null),
+                    "F-270: Pressing LB in Lobby must immediately focus the Top Mode Bar!");
+
+                // Move Right from MODE (0) -> MAP (1) and press A to cycle map!
+                ArenaMapType mapBefore = GameModeConfig.CurrentMapType;
+                yield return new WaitForSecondsRealtime(0.20f);
+                yield return TapGamepadButton(padMain, GamepadButton.DpadRight);
+                yield return new WaitForSecondsRealtime(0.20f);
+                yield return TapGamepadButton(padMain, GamepadButton.South);
+                Assert.AreNotEqual(mapBefore, GameModeConfig.CurrentMapType,
+                    "F-270: Pressing Right -> A inside Lobby Top Mode Bar must change the Arena Map!");
+
+                // Press Down -> exits Top Mode Bar cleanly back to Bay 1!
+                yield return new WaitForSecondsRealtime(0.20f);
+                yield return TapGamepadButton(padMain, GamepadButton.DpadDown);
+                Assert.IsFalse((bool)modeUiType.GetProperty("IsLobbyModePanelFocused", AllFlags).GetValue(null),
+                    "F-270: Pressing Down inside Lobby Top Mode Bar must return focus cleanly to the car bays!");
+
+                // Press Up from Bay 1's COLOR row -> jumps straight back up to Top Mode Bar!
+                yield return new WaitForSecondsRealtime(0.26f);
+                yield return TapGamepadButton(padMain, GamepadButton.DpadUp);
+                Assert.IsTrue((bool)modeUiType.GetProperty("IsLobbyModePanelFocused", AllFlags).GetValue(null),
+                    "F-270: Pressing Up from Bay 1's top COLOR row must focus the Lobby Top Mode Bar!");
+
+                // Hint pill exists and stays visible
+                Assert.IsNotNull(GameObject.Find("LobbyModeGamepadHint"),
+                    "F-270: Lobby Top Mode Bar must show the compact gamepad hint pill.");
+            }
+            finally
+            {
+                GameModeConfig.ResetToDefaults();
+                foreach (GameObject oldPm in GameObject.FindGameObjectsWithTag("PlayersManager"))
+                {
+                    if (oldPm != null) { oldPm.tag = "Untagged"; UnityEngine.Object.Destroy(oldPm); }
+                }
+                if (padMain != null && padMain.added) UnityEngine.InputSystem.InputSystem.RemoveDevice(padMain);
+                if (padMirror != null && padMirror.added) UnityEngine.InputSystem.InputSystem.RemoveDevice(padMirror);
+                if (padFriend2 != null && padFriend2.added) UnityEngine.InputSystem.InputSystem.RemoveDevice(padFriend2);
+                for (int i = 0; i < 4; i++) PlayerPrefs.SetInt("PlayerInputData" + i, -1);
+                PlayerPrefs.Save();
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
         private static IEnumerator TapGamepadButton(Gamepad pad, GamepadButton button)
         {
             GamepadState pressed = new GamepadState().WithButton(button, true);

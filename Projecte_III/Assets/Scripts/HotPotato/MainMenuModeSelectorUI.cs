@@ -18,6 +18,7 @@ namespace MotorBrawl.HotPotato
         public static MainMenuModeSelectorUI Instance { get; private set; }
         public static bool IsLobbyModePanelFocused { get; private set; }
         public static int LastLobbyModeClosedFrame { get; private set; } = -1;
+        public static int LastLobbyModeOpenedFrame { get; private set; } = -1;
         public static int LastModeMenuClosedFrame { get; private set; } = -1;
 
         public bool IsMainMenuModal => _isMainMenu;
@@ -137,6 +138,7 @@ namespace MotorBrawl.HotPotato
         private bool _lobbyPrevStickUp;
         private bool _lobbyPrevStickDown;
         private float _lobbyLastActionTime = -10f;
+        private float _lobbyLastToggleTime = -10f;
         private float _lobbyLastMapUiClickTime = -10f;
 
         // Shared configurable option readouts
@@ -215,7 +217,10 @@ namespace MotorBrawl.HotPotato
             if (!focused)
                 LastLobbyModeClosedFrame = Time.frameCount;
             else
+            {
+                LastLobbyModeOpenedFrame = Time.frameCount;
                 _lobbyFocusedControl = Mathf.Clamp(_lobbyFocusedControl, 0, GetLobbyControlCount() - 1);
+            }
             RefreshLobbyFocusVisuals();
             PlayHoverSfx();
         }
@@ -255,8 +260,10 @@ namespace MotorBrawl.HotPotato
                 return;
             }
 
-            // F-150: Pressing SELECT / Back / View / Share on any gamepad (or Tab on keyboard) toggles Lobby Mode panel focus!
-            bool toggleSelect = Input.GetKeyDown(KeyCode.Tab);
+            // F-150 / F-270: Pressing SELECT/View/Back, LB, RB, or Tab focuses the Lobby top Mode/Map/AI bar!
+            // Also debounce toggle (0.22s) so duplicate events can NEVER open and immediately close the top bar.
+            var kbNow = UnityEngine.InputSystem.Keyboard.current;
+            bool toggleSelect = Input.GetKeyDown(KeyCode.Tab) || (kbNow != null && kbNow.tabKey.wasPressedThisFrame);
             bool padLeft = false, padRight = false, padUp = false, padDown = false;
             bool padAccept = false, padBack = false, padStart = false, padLb = false, padRb = false;
             bool stickLeftHeld = false, stickRightHeld = false, stickUpHeld = false, stickDownHeld = false;
@@ -295,15 +302,46 @@ namespace MotorBrawl.HotPotato
 
             if (toggleSelect)
             {
-                SetLobbyModePanelFocused(!IsLobbyModePanelFocused);
+                if (Time.unscaledTime - _lobbyLastToggleTime >= 0.22f)
+                {
+                    _lobbyLastToggleTime = Time.unscaledTime;
+                    SetLobbyModePanelFocused(!IsLobbyModePanelFocused);
+                }
                 return;
             }
 
-            if (!IsLobbyModePanelFocused) return;
-
-            bool kbBack = Input.GetKeyDown(KeyCode.Escape);
-            if (padBack || padStart || kbBack)
+            if (!IsLobbyModePanelFocused)
             {
+                // F-270: Make top Mode Bar effortlessly reachable on ANY gamepad via LB / RB (works even when
+                // Select/Share is intercepted by OS/Steam!) or Up when 0 players are joined yet!
+                if (!DoneButtonManager.IsLaunchingMatchStatic && Time.unscaledTime - _lobbyLastToggleTime >= 0.22f)
+                {
+                    bool openViaShoulder = padLb || padRb;
+                    bool openViaUpEmpty = false;
+                    if (padUp || stickUpPressed)
+                    {
+                        InactiveScreensManager ism = FindObjectOfType<InactiveScreensManager>();
+                        if (ism != null && ism.PlayersInited == 0)
+                            openViaUpEmpty = true;
+                    }
+                    if (openViaShoulder || openViaUpEmpty)
+                    {
+                        _lobbyLastToggleTime = Time.unscaledTime;
+                        _lobbyLastActionTime = Time.unscaledTime;
+                        SetLobbyModePanelFocused(true);
+                    }
+                }
+                return;
+            }
+
+            // Never consume the exact opening frame's button press as an immediate cycle or close
+            if (Time.frameCount <= LastLobbyModeOpenedFrame) return;
+
+            bool kbBack = Input.GetKeyDown(KeyCode.Escape) || (kbNow != null && kbNow.escapeKey.wasPressedThisFrame);
+            bool navDown = padDown || stickDownPressed || Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S);
+            if (padBack || padStart || kbBack || navDown)
+            {
+                _lobbyLastToggleTime = Time.unscaledTime;
                 SetLobbyModePanelFocused(false);
                 PlayClickSfx(0.7f);
                 return;
@@ -315,28 +353,10 @@ namespace MotorBrawl.HotPotato
             bool navLeft = padLeft || stickLeftPressed || Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A);
             bool navRight = padRight || stickRightPressed || Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D);
             bool navUp = padUp || stickUpPressed || Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W);
-            bool navDown = padDown || stickDownPressed || Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S);
             bool accept = padAccept || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space);
 
             if (Time.unscaledTime - _lobbyLastActionTime < 0.16f)
                 return;
-
-            if (padLb)
-            {
-                _lobbyLastActionTime = Time.unscaledTime;
-                GameModeConfig.CycleMultiplayerModeSelection(-1);
-                PlayClickSfx();
-                RefreshLobbyFocusVisuals();
-                return;
-            }
-            if (padRb)
-            {
-                _lobbyLastActionTime = Time.unscaledTime;
-                GameModeConfig.CycleMultiplayerModeSelection(1);
-                PlayClickSfx();
-                RefreshLobbyFocusVisuals();
-                return;
-            }
 
             if (navLeft)
             {
@@ -352,11 +372,11 @@ namespace MotorBrawl.HotPotato
                 PlayHoverSfx();
                 RefreshLobbyFocusVisuals();
             }
-            else if (accept || navUp || navDown)
+            else if (accept || navUp || padLb || padRb)
             {
                 _lobbyLastActionTime = Time.unscaledTime;
                 ClearLobbyEventSystemSelection();
-                int dir = navDown ? -1 : 1;
+                int dir = padLb ? -1 : 1;
                 switch (_lobbyFocusedControl)
                 {
                     case 0:
@@ -402,8 +422,8 @@ namespace MotorBrawl.HotPotato
                 _lobbyModeTagBg.color = focused ? CartoonUITheme.SunGold : CartoonUITheme.NavyPanel;
                 _lobbyModeTagText.color = focused ? CartoonUITheme.InkNavy : CartoonUITheme.SunGold;
                 _lobbyModeTagText.text = focused
-                    ? LocalizationManager.TranslateText("[B] DONE")
-                    : LocalizationManager.TranslateText("MODE [SELECT]");
+                    ? LocalizationManager.Get("lobby.topbar.focused_hint", "< > MOVE  |  A CHANGE  |  B / DOWN DONE")
+                    : LocalizationManager.Get("lobby.topbar.idle_hint", "LB / RB / SELECT  -  MODE  |  MAP  |  AI");
             }
 
             Image fourthCtrl = GameModeConfig.IsTournamentModeEnabled ? _lobbyTournamentRoundsBg : _lobbyGoalButtonBg;
@@ -412,11 +432,22 @@ namespace MotorBrawl.HotPotato
             {
                 if (controls[i] == null) continue;
                 bool isSel = focused && (_lobbyFocusedControl == i);
-                controls[i].transform.localScale = isSel ? Vector3.one * 1.07f : Vector3.one;
+                controls[i].transform.localScale = isSel ? Vector3.one * 1.08f : Vector3.one;
                 Transform b = controls[i].transform.Find("MB_ComicBorder");
                 Image bImg = b != null ? b.GetComponent<Image>() : null;
                 if (bImg != null)
-                    bImg.color = isSel ? CartoonUITheme.SunGold : CartoonUITheme.InkNavy;
+                {
+                    if (isSel)
+                    {
+                        Color face = controls[i].color;
+                        bool yellowFace = face.r > 0.85f && face.g > 0.65f && face.b < 0.35f;
+                        bImg.color = yellowFace ? Color.white : CartoonUITheme.SunGold;
+                    }
+                    else
+                    {
+                        bImg.color = CartoonUITheme.InkNavy;
+                    }
+                }
             }
         }
 
@@ -1813,6 +1844,28 @@ namespace MotorBrawl.HotPotato
                 new Vector2(-12f, 10f), new Vector2(268f, 34f),
                 CartoonUITheme.SunGold, "ROUNDS: 4", 16f, CartoonUITheme.InkNavy,
                 OnCycleTournamentRoundsClicked, out _lobbyTournamentRoundsBg, out _lobbyTournamentRoundsText, pill: true, shadowY: -3f);
+
+            // F-270: Compact, zero-overlap gamepad hint ribbon anchored directly under the top Mode Bar
+            // so players immediately see how to reach and edit Mode / Map / AI with any controller!
+            GameObject hintPill = new GameObject("LobbyModeGamepadHint");
+            hintPill.transform.SetParent(_panelRoot.transform, false);
+            RectTransform hpHintRt = hintPill.AddComponent<RectTransform>();
+            hpHintRt.anchorMin = new Vector2(0.5f, 0f);
+            hpHintRt.anchorMax = new Vector2(0.5f, 0f);
+            hpHintRt.pivot = new Vector2(0.5f, 1f);
+            hpHintRt.anchoredPosition = new Vector2(0f, -4f);
+            hpHintRt.sizeDelta = new Vector2(460f, 24f);
+            _lobbyModeTagBg = hintPill.AddComponent<Image>();
+            _lobbyModeTagBg.raycastTarget = false;
+            CartoonUITheme.StyleComicBox(_lobbyModeTagBg, CartoonUITheme.NavyPanel, pill: true, shadowOffsetY: -2f, addInkBorder: true);
+            _lobbyModeTagText = CartoonUITheme.CreateComicText("HintText", hintPill.transform,
+                Vector2.zero, Vector2.one, new Vector2(12f, 0f), new Vector2(-12f, 0f),
+                "LB / RB / SELECT  -  MODE  |  MAP  |  AI", 13.5f, CartoonUITheme.SunGold, TextAlignmentOptions.Center, true, false);
+            _lobbyModeTagText.enableWordWrapping = false;
+            _lobbyModeTagText.enableAutoSizing = true;
+            _lobbyModeTagText.fontSizeMin = 10.5f;
+            _lobbyModeTagText.fontSizeMax = 13.5f;
+            _lobbyModeTagText.raycastTarget = false;
 
             Transform border = _panelRoot.transform.Find("MB_ComicBorder");
             if (border != null) border.SetAsLastSibling();

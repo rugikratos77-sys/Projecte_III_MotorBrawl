@@ -131,6 +131,10 @@ public class MenuFunctions : MonoBehaviour
         if (_launchingLobby) return;
         _launchingLobby = true;
 
+        // F-270: Always clear any stale local PlayerPrefs device bindings before entering Lobby from Main Menu
+        // so an old saved Keyboard/Gamepad deviceId from an aborted session can NEVER auto-join a phantom player!
+        PlayerInputs.ClearSavedLocalBindings();
+
         if (transform.parent != null)
         {
             Animator anim = transform.parent.GetComponent<Animator>();

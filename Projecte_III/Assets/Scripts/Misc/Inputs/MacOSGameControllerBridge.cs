@@ -57,7 +57,10 @@ namespace MotorBrawl.Inputs
         private readonly List<string> _nativeNames = new List<string>(8);
         private readonly List<bool> _nativeMatched = new List<bool>(8);
         private readonly StringBuilder _nameBuf = new StringBuilder(128);
+        private readonly List<ulong> _gcIdList = new List<ulong>(MaxGcControllers);
+        private readonly List<string> _gcNameList = new List<string>(MaxGcControllers);
         private int _nextVirtualSerial;
+        private int _initFrame = -1;
         private bool _nativeAvailable = true;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -92,8 +95,8 @@ namespace MotorBrawl.Inputs
                 return;
             }
 
+            _initFrame = Time.frameCount;
             UnityEngine.InputSystem.InputSystem.onBeforeUpdate += PollControllers;
-            PollControllers();
         }
 
         private void OnDestroy()
@@ -116,19 +119,19 @@ namespace MotorBrawl.Inputs
             return n;
         }
 
-        private bool IsAlreadyEnumeratedNativelyByUnity(string gcName)
+        private static bool DoesGcNameMatchNative(string gcName, IReadOnlyList<string> nativeNames, bool[] nativeMatched)
         {
             string gcFamily = ClassifyControllerFamily(gcName);
-            // 1. Try exact family match against an unmatched native Unity Gamepad first
+            // 1. Exact controller family match against an unmatched native Unity Gamepad
             if (!string.IsNullOrEmpty(gcFamily))
             {
-                for (int i = 0; i < _nativeNames.Count; i++)
+                for (int i = 0; i < nativeNames.Count; i++)
                 {
-                    if (_nativeMatched[i]) continue;
-                    string natFamily = ClassifyControllerFamily(_nativeNames[i]);
+                    if (nativeMatched[i]) continue;
+                    string natFamily = ClassifyControllerFamily(nativeNames[i]);
                     if (!string.IsNullOrEmpty(natFamily) && natFamily == gcFamily)
                     {
-                        _nativeMatched[i] = true;
+                        nativeMatched[i] = true;
                         return true;
                     }
                 }
@@ -137,18 +140,74 @@ namespace MotorBrawl.Inputs
             if (!string.IsNullOrEmpty(gcName))
             {
                 string lowGc = gcName.ToLowerInvariant();
-                for (int i = 0; i < _nativeNames.Count; i++)
+                for (int i = 0; i < nativeNames.Count; i++)
                 {
-                    if (_nativeMatched[i]) continue;
-                    string lowNat = _nativeNames[i].ToLowerInvariant();
+                    if (nativeMatched[i]) continue;
+                    string lowNat = nativeNames[i].ToLowerInvariant();
                     if (lowNat.Contains(lowGc) || lowGc.Contains(lowNat))
                     {
-                        _nativeMatched[i] = true;
+                        nativeMatched[i] = true;
                         return true;
                     }
                 }
             }
             return false;
+        }
+
+        /// <summary>
+        /// F-270: Pure deterministic deduplication selector ensuring total bridged + native Unity Gamepads
+        /// NEVER exceeds the physical macOS GCController count (eliminates 1 controller -> 2 players bug!)
+        /// while preserving stable pointer IDs across disconnects for multi-Xbox setups.
+        /// </summary>
+        public static void ComputeBridgedIds(
+            IReadOnlyList<ulong> gcIds,
+            IReadOnlyList<string> gcNames,
+            IReadOnlyList<string> nativeNames,
+            ICollection<ulong> existingBridgedIds,
+            List<ulong> outLiveIds)
+        {
+            outLiveIds.Clear();
+            if (gcIds == null || gcIds.Count == 0) return;
+
+            int nativeCount = nativeNames != null ? nativeNames.Count : 0;
+            int maxAllowedBridged = Mathf.Max(0, gcIds.Count - nativeCount);
+            if (maxAllowedBridged == 0)
+                return;
+
+            bool[] nativeMatched = nativeCount > 0 ? new bool[nativeCount] : Array.Empty<bool>();
+            bool[] gcHandledNatively = new bool[gcIds.Count];
+
+            // Pass 1: Identify every GCController that Unity ALREADY enumerates natively (even if previously bridged!)
+            if (nativeCount > 0)
+            {
+                for (int i = 0; i < gcIds.Count; i++)
+                {
+                    string name = (gcNames != null && i < gcNames.Count) ? gcNames[i] : "";
+                    if (DoesGcNameMatchNative(name, nativeNames, nativeMatched))
+                        gcHandledNatively[i] = true;
+                }
+            }
+
+            // Pass 2: Preserve already-bridged unmatched IDs first so unplugging P1 NEVER swaps P2 onto P1's car
+            if (existingBridgedIds != null)
+            {
+                for (int i = 0; i < gcIds.Count && outLiveIds.Count < maxAllowedBridged; i++)
+                {
+                    ulong id = gcIds[i];
+                    if (id == 0 || gcHandledNatively[i]) continue;
+                    if (existingBridgedIds.Contains(id) && !outLiveIds.Contains(id))
+                        outLiveIds.Add(id);
+                }
+            }
+
+            // Pass 3: Fill any remaining unmatched slots up to the strict physical cap maxAllowedBridged
+            for (int i = 0; i < gcIds.Count && outLiveIds.Count < maxAllowedBridged; i++)
+            {
+                ulong id = gcIds[i];
+                if (id == 0 || gcHandledNatively[i]) continue;
+                if (!outLiveIds.Contains(id))
+                    outLiveIds.Add(id);
+            }
         }
 
         private void PollControllers()
@@ -192,20 +251,13 @@ namespace MotorBrawl.Inputs
                 _nativeMatched.Add(false);
             }
 
-            // 3. Build active set of GCController IDs that genuinely need bridging
-            _liveIds.Clear();
+            // 3. Collect all live macOS GCController IDs & names and compute exact deduplicated bridge set
+            _gcIdList.Clear();
+            _gcNameList.Clear();
             for (int i = 0; i < gcCount; i++)
             {
                 ulong gcId = _idBuffer[i];
                 if (gcId == 0) continue;
-
-                // Existing bridged ID stays bound to its exact virtual Gamepad (zero shifting!)
-                if (_bridgedById.ContainsKey(gcId))
-                {
-                    _liveIds.Add(gcId);
-                    continue;
-                }
-
                 string ctrlName = "Xbox / GameController";
                 _nameBuf.Clear();
                 try
@@ -214,20 +266,13 @@ namespace MotorBrawl.Inputs
                         ctrlName = _nameBuf.ToString();
                 }
                 catch { }
-
-                if (IsAlreadyEnumeratedNativelyByUnity(ctrlName))
-                    continue;
-
-                // Only create a new bridged device if total bridged + native doesn't exceed gcCount
-                Gamepad virtualGp = UnityEngine.InputSystem.InputSystem.AddDevice<Gamepad>($"MacOS_GC_{_nextVirtualSerial++}");
-                if (virtualGp == null) continue;
-                _bridgedById[gcId] = virtualGp;
-                _bridgedSet.Add(virtualGp);
-                _liveIds.Add(gcId);
-                Debug.Log($"[MacOSGameControllerBridge] Bridged macOS GameController id=0x{gcId:X} ('{ctrlName}') as Unity Gamepad (deviceId={virtualGp.deviceId})");
+                _gcIdList.Add(gcId);
+                _gcNameList.Add(ctrlName);
             }
 
-            // 4. Remove ONLY disconnected GCController IDs (never remove another player's live Gamepad!)
+            ComputeBridgedIds(_gcIdList, _gcNameList, _nativeNames, _bridgedById.Keys, _liveIds);
+
+            // 4. Remove disconnected OR newly native-duplicated bridged Gamepads immediately!
             _staleIds.Clear();
             foreach (var kv in _bridgedById)
             {
@@ -246,7 +291,25 @@ namespace MotorBrawl.Inputs
                 }
             }
 
-            // 5. Push live GCController state into each controller's dedicated virtual Unity Gamepad
+            // 5. Wait 2 frames after startup so Unity's native IOHIDManager finishes enumerating before creating new virtual pads
+            bool canCreateNew = _initFrame < 0 || (Time.frameCount - _initFrame) >= 2;
+            if (canCreateNew)
+            {
+                for (int i = 0; i < _liveIds.Count; i++)
+                {
+                    ulong gcId = _liveIds[i];
+                    if (_bridgedById.ContainsKey(gcId)) continue;
+                    Gamepad virtualGp = UnityEngine.InputSystem.InputSystem.AddDevice<Gamepad>($"MacOS_GC_{_nextVirtualSerial++}");
+                    if (virtualGp == null) continue;
+                    _bridgedById[gcId] = virtualGp;
+                    _bridgedSet.Add(virtualGp);
+                    int nameIdx = _gcIdList.IndexOf(gcId);
+                    string ctrlName = nameIdx >= 0 ? _gcNameList[nameIdx] : "GameController";
+                    Debug.Log($"[MacOSGameControllerBridge] Bridged macOS GameController id=0x{gcId:X} ('{ctrlName}') as Unity Gamepad (deviceId={virtualGp.deviceId})");
+                }
+            }
+
+            // 6. Push live GCController state into each controller's dedicated virtual Unity Gamepad
             for (int i = 0; i < _liveIds.Count; i++)
             {
                 ulong gcId = _liveIds[i];

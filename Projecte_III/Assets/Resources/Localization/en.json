@@ -3497,6 +3497,14 @@
     {
       "key": "MAP: PINBALL MADNESS",
       "value": "MAP: PINBALL MADNESS"
+    },
+    {
+      "key": "lobby.topbar.idle_hint",
+      "value": "LB / RB / SELECT  -  MODE  |  MAP  |  AI"
+    },
+    {
+      "key": "lobby.topbar.focused_hint",
+      "value": "< > MOVE  |  A CHANGE  |  B / DOWN DONE"
     }
   ]
 }

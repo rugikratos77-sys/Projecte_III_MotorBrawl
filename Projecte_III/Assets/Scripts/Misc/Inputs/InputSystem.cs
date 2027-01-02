@@ -59,6 +59,16 @@ public class InputSystem : MonoBehaviour
 
     List<ControlData> activatedControllers = new List<ControlData>();
 
+    // F-270: Cross-platform single-controller duplicate/mirror join guards (prevents 1 physical pad exposed
+    // twice via XInput+HID / DS4Windows / Steam Input / macOS bridge or Keyboard mirroring from joining 2 bays!)
+    private int _lastSlotJoinFrame = -10;
+    private int _lastClaimedStartFrame = -10;
+    private int _lastClaimedSouthFrame = -10;
+    private readonly HashSet<int> _blockedUntilReleaseIds = new HashSet<int>();
+    private readonly List<int> _pruneBlockedBuf = new List<int>(8);
+    private readonly Dictionary<int, int> _suspectedMirrorOf = new Dictionary<int, int>();
+    private readonly Dictionary<int, int> _mirrorSoloHoldFrames = new Dictionary<int, int>();
+
     public static void EnsureControls()
     {
         if (controls == null)
@@ -238,10 +248,122 @@ public class InputSystem : MonoBehaviour
     public static bool IsIntentionalGamepadJoinPressed(UnityEngine.InputSystem.Gamepad gp)
     {
         if (gp == null) return false;
-        // F-266: Join explicitly via Start, South (A/Cross), or Right Trigger (never B/Back, Y/Garage, Select, or stick drift!).
+        // F-266 / F-270: Join strictly via Start or A/Cross (never B/Back, Y/Garage, Select, stick drift,
+        // or analog rightTrigger which some uncalibrated HID controllers report as 1.0 at rest!).
         return gp.startButton.isPressed
-            || gp.buttonSouth.isPressed
-            || gp.rightTrigger.ReadValue() > 0.55f;
+            || gp.buttonSouth.isPressed;
+    }
+
+    private void RefreshClaimedJoinMirrorState()
+    {
+        // Track live Start / A presses on every already-claimed Gamepad so a duplicate driver/HID mirror
+        // of the same physical controller can NEVER join a second Lobby bay!
+        var pads = UnityEngine.InputSystem.Gamepad.all;
+        for (int i = 0; i < pads.Count; i++)
+        {
+            var gp = pads[i];
+            if (gp == null) continue;
+            if (IsDeviceAlreadyClaimed(gp.deviceId))
+            {
+                if (gp.startButton.isPressed) _lastClaimedStartFrame = Time.frameCount;
+                if (gp.buttonSouth.isPressed) _lastClaimedSouthFrame = Time.frameCount;
+            }
+        }
+
+        // Release blocked devices once their join button is genuinely released
+        if (_blockedUntilReleaseIds.Count > 0)
+        {
+            _pruneBlockedBuf.Clear();
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            foreach (int id in _blockedUntilReleaseIds)
+            {
+                var gp = FindGamepadByDeviceId(id);
+                if (gp != null)
+                {
+                    if (!IsIntentionalGamepadJoinPressed(gp))
+                        _pruneBlockedBuf.Add(id);
+                }
+                else if (kb != null && kb.deviceId == id)
+                {
+                    if (!IsIntentionalKeyboardJoinKeyPressed(kb))
+                        _pruneBlockedBuf.Add(id);
+                }
+                else
+                {
+                    _pruneBlockedBuf.Add(id);
+                }
+            }
+            for (int i = 0; i < _pruneBlockedBuf.Count; i++)
+                _blockedUntilReleaseIds.Remove(_pruneBlockedBuf[i]);
+        }
+    }
+
+    private void BlockCoPressedDevicesUntilRelease(int joinedDeviceId, bool joinedWithStart, bool joinedWithSouth)
+    {
+        var pads = UnityEngine.InputSystem.Gamepad.all;
+        for (int i = 0; i < pads.Count; i++)
+        {
+            var gp = pads[i];
+            if (gp == null || gp.deviceId == joinedDeviceId) continue;
+            if ((joinedWithStart && gp.startButton.isPressed) || (joinedWithSouth && gp.buttonSouth.isPressed))
+            {
+                _blockedUntilReleaseIds.Add(gp.deviceId);
+                _suspectedMirrorOf[gp.deviceId] = joinedDeviceId;
+                _mirrorSoloHoldFrames[gp.deviceId] = 0;
+            }
+        }
+        var kb = UnityEngine.InputSystem.Keyboard.current;
+        if (kb != null && kb.deviceId != joinedDeviceId
+            && (kb.enterKey.isPressed || kb.numpadEnterKey.isPressed || kb.spaceKey.isPressed))
+        {
+            _blockedUntilReleaseIds.Add(kb.deviceId);
+        }
+    }
+
+    private bool IsPendingMirrorVerification(UnityEngine.InputSystem.Gamepad gp)
+    {
+        if (gp == null || !_suspectedMirrorOf.TryGetValue(gp.deviceId, out int ownerId))
+            return false;
+
+        // If the original claimed controller disconnected or was released, lift mirror suspicion cleanly
+        var ownerGp = FindGamepadByDeviceId(ownerId);
+        if (ownerGp == null || !IsDeviceAlreadyClaimed(ownerId))
+        {
+            _suspectedMirrorOf.Remove(gp.deviceId);
+            _mirrorSoloHoldFrames.Remove(gp.deviceId);
+            return false;
+        }
+
+        // If the owner is also pressing any join button, reset solo counter and keep blocked
+        if (IsIntentionalGamepadJoinPressed(ownerGp))
+        {
+            _mirrorSoloHoldFrames[gp.deviceId] = 0;
+            _blockedUntilReleaseIds.Add(gp.deviceId);
+            return true;
+        }
+
+        // Require 3 consecutive frames held while owner is completely idle to prove physical independence
+        int solo = _mirrorSoloHoldFrames.TryGetValue(gp.deviceId, out int prev) ? prev + 1 : 1;
+        _mirrorSoloHoldFrames[gp.deviceId] = solo;
+        if (solo < 3)
+            return true;
+
+        _suspectedMirrorOf.Remove(gp.deviceId);
+        _mirrorSoloHoldFrames.Remove(gp.deviceId);
+        return false;
+    }
+
+    private int FindActiveClaimedGamepadPressing(bool startBtn, bool southBtn)
+    {
+        var pads = UnityEngine.InputSystem.Gamepad.all;
+        for (int i = 0; i < pads.Count; i++)
+        {
+            var gp = pads[i];
+            if (gp == null || !IsDeviceAlreadyClaimed(gp.deviceId)) continue;
+            if ((startBtn && gp.startButton.isPressed) || (southBtn && gp.buttonSouth.isPressed))
+                return gp.deviceId;
+        }
+        return -1;
     }
 
     // Plantejat pel mode multijugador
@@ -253,6 +375,11 @@ public class InputSystem : MonoBehaviour
     public ControlData GetActiveControllerData(bool allowMouseJoin)
     {
         EnsureControls();
+        RefreshClaimedJoinMirrorState();
+
+        // F-270: Never allow two Lobby bays to join on the exact same frame!
+        if (_lastSlotJoinFrame == Time.frameCount)
+            return null;
 
         // 1. Check all connected Gamepads first with intentional join inputs (never B/Y/Select/stick noise!)
         var pads = UnityEngine.InputSystem.Gamepad.all;
@@ -260,19 +387,63 @@ public class InputSystem : MonoBehaviour
         {
             var gp = pads[i];
             if (gp == null) continue;
-            if (IsIntentionalGamepadJoinPressed(gp))
+            if (!IsIntentionalGamepadJoinPressed(gp)) continue;
+            if (IsDeviceAlreadyClaimed(gp.deviceId)) continue;
+            if (_blockedUntilReleaseIds.Contains(gp.deviceId)) continue;
+
+            bool pressingStart = gp.startButton.isPressed;
+            bool pressingSouth = gp.buttonSouth.isPressed;
+            // F-270: If an already-claimed Gamepad ALSO pressed/held this exact same join button within <=1 frame,
+            // treat this unclaimed Gamepad as a mirrored duplicate of the same physical controller (XInput+HID /
+            // DS4Windows / Steam Input / macOS bridge) and block it until released!
+            bool mirrorsClaimedStart = pressingStart && (Time.frameCount - _lastClaimedStartFrame <= 1);
+            bool mirrorsClaimedSouth = pressingSouth && (Time.frameCount - _lastClaimedSouthFrame <= 1);
+            if (mirrorsClaimedStart || mirrorsClaimedSouth)
             {
-                ControlData matched = TryRegisterActiveDevice(gp);
-                if (matched != null) return matched;
+                _blockedUntilReleaseIds.Add(gp.deviceId);
+                int ownerId = FindActiveClaimedGamepadPressing(mirrorsClaimedStart, mirrorsClaimedSouth);
+                if (ownerId >= 0)
+                {
+                    _suspectedMirrorOf[gp.deviceId] = ownerId;
+                    _mirrorSoloHoldFrames[gp.deviceId] = 0;
+                }
+                continue;
+            }
+            if (IsPendingMirrorVerification(gp))
+                continue;
+
+            ControlData matched = TryRegisterActiveDevice(gp);
+            if (matched != null)
+            {
+                _lastSlotJoinFrame = Time.frameCount;
+                if (pressingStart) _lastClaimedStartFrame = Time.frameCount;
+                if (pressingSouth) _lastClaimedSouthFrame = Time.frameCount;
+                BlockCoPressedDevicesUntilRelease(gp.deviceId, pressingStart, pressingSouth);
+                return matched;
             }
         }
 
         // 2. Check Keyboard ONLY for intentional join keys (Enter, Space, WASD, Arrows — never Esc/Tab/F8)
         var kb = UnityEngine.InputSystem.Keyboard.current;
-        if (IsIntentionalKeyboardJoinKeyPressed(kb))
+        if (IsIntentionalKeyboardJoinKeyPressed(kb) && !_blockedUntilReleaseIds.Contains(kb.deviceId))
         {
-            ControlData matched = TryRegisterActiveDevice(kb);
-            if (matched != null) return matched;
+            // F-270: Block synthetic Enter/Space emitted by Steam Desktop Controller / JoyToKey in lockstep with a Gamepad
+            bool confirmKey = kb.enterKey.isPressed || kb.numpadEnterKey.isPressed || kb.spaceKey.isPressed;
+            bool gamepadMirroredConfirm = confirmKey
+                && ((Time.frameCount - _lastClaimedStartFrame <= 2) || (Time.frameCount - _lastClaimedSouthFrame <= 2));
+            if (gamepadMirroredConfirm)
+            {
+                _blockedUntilReleaseIds.Add(kb.deviceId);
+            }
+            else
+            {
+                ControlData matched = TryRegisterActiveDevice(kb);
+                if (matched != null)
+                {
+                    _lastSlotJoinFrame = Time.frameCount;
+                    return matched;
+                }
+            }
         }
 
         // 3. Mouse join ONLY when explicitly requested (e.g. clicking an unoccupied dark bay overlay),
@@ -283,7 +454,11 @@ public class InputSystem : MonoBehaviour
             if (mouse != null && mouse.leftButton.isPressed)
             {
                 ControlData matched = TryRegisterActiveDevice(mouse);
-                if (matched != null) return matched;
+                if (matched != null)
+                {
+                    _lastSlotJoinFrame = Time.frameCount;
+                    return matched;
+                }
             }
         }
 

@@ -240,13 +240,28 @@ namespace MotorBrawl.Cosmetics
 
                     if (downPressed)
                     {
-                        SetFocusedRow(i, (LobbyFocusRow)(((int)FocusedRows[i] + 1) % RowCount));
-                        PlayHoverSfx();
+                        // F-270: Don't consume the exact Down press that just exited the Top Mode Bar!
+                        if (MotorBrawl.HotPotato.MainMenuModeSelectorUI.LastLobbyModeClosedFrame < Time.frameCount - 1)
+                        {
+                            SetFocusedRow(i, (LobbyFocusRow)(((int)FocusedRows[i] + 1) % RowCount));
+                            PlayHoverSfx();
+                        }
                     }
                     else if (upPressed)
                     {
-                        SetFocusedRow(i, (LobbyFocusRow)(((int)FocusedRows[i] + RowCount - 1) % RowCount));
-                        PlayHoverSfx();
+                        // F-270: Pressing Up from the top bay row (COLOR) smoothly moves focus up to the Lobby Top Mode Bar!
+                        if (FocusedRows[i] == LobbyFocusRow.Color
+                            && MotorBrawl.HotPotato.MainMenuModeSelectorUI.Instance != null
+                            && MotorBrawl.HotPotato.MainMenuModeSelectorUI.LastLobbyModeClosedFrame < Time.frameCount - 1
+                            && !DoneButtonManager.IsLaunchingMatchStatic)
+                        {
+                            MotorBrawl.HotPotato.MainMenuModeSelectorUI.Instance.SetLobbyModePanelFocused(true);
+                        }
+                        else
+                        {
+                            SetFocusedRow(i, (LobbyFocusRow)(((int)FocusedRows[i] + RowCount - 1) % RowCount));
+                            PlayHoverSfx();
+                        }
                     }
                     else if (leftPressed || rightPressed)
                     {

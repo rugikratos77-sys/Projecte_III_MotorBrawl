@@ -2361,3 +2361,19 @@
   - Full EditMode: **`112/112` passed (`0` failures)** (added `F269_TournamentSetSlotCpu_AndScrapResultStatsZeroBloat_WorkCleanly`).
   - Full PlayMode: **`109/109` passed (`0` failures)** (added `F269_OnlineAuditFixes_BotsCreativePauseMenuDriftAndTournament_WorkEndToEnd`; `MemoryBudgetPlayModeTests` `277 -> 277` materials, **`delta=0`**, `549.5 -> 549.5 MB`).
   - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.
+
+---
+
+## Fix F-270 (`feature/game-engagement`): Lobby Gamepad Deduplication & Top Mode Bar Navigation Fix
+- **Eliminated Single-Controller Double-Player Activation (`MacOSGameControllerBridge.cs`, `InputSystem.cs`, `MenuFunctions.cs`)**:
+  - Added deterministic `MacOSGameControllerBridge.ComputeBridgedIds(...)` enforcing the hard physical cap `nativeCount + bridgedCount <= gcCount`, waiting 2 frames after startup for Unity's native IOHIDManager to enumerate first, and immediately pruning any bridged device whose physical controller is already natively enumerated (eliminating macOS `1 physical controller -> 2 Unity Gamepads` duplicates while keeping stable pointer IDs for multi-Xbox unplug safety).
+  - Hardened `InputSystem.GetActiveControllerData(...)` cross-platform (macOS + Windows): removed analog `rightTrigger` from `IsIntentionalGamepadJoinPressed` (join strictly via `Start` or `A`/`buttonSouth`), enforced at most 1 bay join per frame (`_lastSlotJoinFrame`), added simultaneous mirror-join suppression + 3-frame solo-hold independence verification (`_blockedUntilReleaseIds` / `_suspectedMirrorOf`) so duplicated XInput+HID / DS4Windows / Steam Input / macOS devices or mirrored Keyboard `Enter`/`Space` presses can never spawn a phantom Player 2, while genuinely separate 2nd–4th controllers join cleanly.
+  - Cleared stale `PlayerInputData0..3` bindings in `MenuFunctions.LaunchSelectedModeToLobby()` so every fresh Main Menu -> Lobby visit starts completely clean.
+- **Restored Intuitive Gamepad Control of the Lobby Top Mode Bar (`MainMenuModeSelectorUI.cs`, `HatPickerLobbyUI.cs`, `en.json`, `ca.json`)**:
+  - Added `0.22s` focus-toggle debounce so duplicate or bouncy presses never open and immediately close the top Mode/Map/AI ribbon.
+  - Made the top Mode/Map/AI bar effortlessly reachable from ANY controller via **`LB` / `RB`**, **`Select` / `View` / `Tab`**, **`Up` from Bay 1's top `COLOR` row**, or **`Up`** when no players have joined yet; once focused, **`Left`/`Right`** selects Mode/Map/AI/(Goal/Rounds), **`A`/`RB`/`LB`/`Up`** cycles the option, and **`Down`/`B`/`Select`/`Start`** returns smoothly to the car bays without auto-readying or stepping rows.
+  - Added high-contrast border highlighting (white border on gold pills, gold border on colored pills) and a compact localized bottom hint pill (`LobbyModeGamepadHint`, `873/873` EN/CA parity) anchored beneath the top bar.
+- **Verification Results**:
+  - Full EditMode: **`112/112` passed (`0` failures)** (including `873/873` EN/CA localization parity).
+  - Full PlayMode: **`110/110` passed (`0` failures)** (added `F270_LobbyGamepad_NoDuplicateTwoPlayerJoin_AndTopModeBarWorksCleanly`; `MemoryBudgetPlayModeTests` `276 -> 276` materials, **`delta=0`**, `532.6 -> 532.6 MB`).
+  - macOS Universal build (`BuildScript.BuildMacOS`): **Succeeded (`0` errors)**.
